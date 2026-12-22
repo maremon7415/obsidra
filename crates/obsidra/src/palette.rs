@@ -60,7 +60,8 @@ fn items(window: &Window) -> Vec<Item> {
         all.retain(|i| !matches!(&i.what, Do::Go(Location::Path(p)) if *p == path));
         all.push(go(Location::Path(path.clone()), label, places::short(&path), 5));
     }
-    for at in [Location::Home, Location::Recent, Location::Trash] {
+    // The home page is among the actions below, with its shortcut.
+    for at in [Location::Recent, Location::Trash] {
         let title = at.title();
         all.push(go(at, title, "Place".into(), 3));
     }

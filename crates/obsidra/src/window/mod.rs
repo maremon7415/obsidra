@@ -179,6 +179,11 @@ impl Window {
         let _ = imp.status.meter.set(Meter::new(64));
 
         let bar = adw::TabBar::builder().view(&imp.tabs).autohide(true).expand_tabs(false).build();
+        // Files can be dropped on a tab. Holding them there brings it to the front.
+        bar.setup_extra_drop_target(gdk::DragAction::COPY | gdk::DragAction::MOVE, &[gdk::FileList::static_type()]);
+        bar.connect_extra_drag_drop(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] false, move |_, page, value| {
+            page.child().downcast_ref::<Tab>().is_some_and(|tab| places::drop_files(&window, value, tab.pane().location(), ui::held_keys(&tab.pane())))
+        }));
         self.build_tabs();
         let listing = gtk::Box::builder().hexpand(true).vexpand(true).build();
         imp.tabs.set_hexpand(true);

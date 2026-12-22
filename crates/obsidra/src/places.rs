@@ -244,7 +244,7 @@ pub fn accept_files(widget: &impl IsA<gtk::Widget>, to: impl Fn() -> Option<Loca
     let target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::MOVE);
     target.connect_drop(move |target, value, _, _| {
         let (Some(to), Some(window)) = (to(), target.widget().and_then(|w| w.root()).and_downcast::<Window>()) else { return false };
-        drop_files(&window, value, to, target.current_event_state())
+        drop_files(&window, value, to, crate::ui::held_keys(&window))
     });
     widget.add_controller(target);
 }
