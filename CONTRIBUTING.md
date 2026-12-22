@@ -1,0 +1,35 @@
+# Working on Obsidra
+
+A file manager for Linux in Rust, GTK 4 and libadwaita. Fast, complete, and good to look at.
+
+## Rules
+
+- **Never block the interface thread.** Disk, archives, D-Bus and network run in `gio::spawn_blocking`
+  or async; results come back through `glib::spawn_future_local`. A dead network share must not freeze the window.
+- **Never lose data.** Write to a temporary name and rename; never overwrite without asking; paths are
+  `Path`/`OsStr`, never assumed UTF-8. File changes go through `transfers::start(window, Request)`.
+- **Runs on any distro:** GTK 4.14 and libadwaita 1.5 (Ubuntu 24.04) are the floor; features `v4_14` / `v1_5`.
+  CSS there has no `var()`, `:root` or `color-mix()`. Wayland and X11. Every outside program
+  (`git`, `pdftoppm`, `ffmpegthumbnailer`, a terminal) is optional: hide or explain the feature when it is missing.
+- **Look:** colours, radii and motion come from `style/base.css`; no hard-coded colours elsewhere.
+  Light and dark both matter. Motion respects `gtk-enable-animations`. Every icon-only button has a tooltip and an accessible name.
+- **Words:** plain, sentence case, verbs on buttons ("Move to trash"). Errors say what happened and what to do.
+- Commands go in the module's `ACTIONS` table, so menus, palette and shortcuts all get them.
+- Little code: standard library and GTK first. Comments only for the why. `shortcut:` marks a known limit.
+- Logic has a test. `cargo test -p obsidra-core` stays green, `cargo clippy` clean.
+
+## Layout
+
+- `crates/obsidra-core`: no GTK. Listing, sorting, operations, trash, archives, search, tags.
+- `crates/obsidra`: the app. `window` (shell), `pane` (listing), `transfers` (operations), `tools` (archives, usage, duplicates),
+  `model` (lazy list model), `settings`, `actions`.
+
+## Seeing it without a display
+
+Debug builds run a script (`src/script.rs`) and can draw themselves to a PNG:
+
+```bash
+gtk4-broadwayd :7 &
+OBSIDRA_NEW_INSTANCE=1 OBSIDRA_CONFIG_DIR=/tmp/cfg GDK_BACKEND=broadway BROADWAY_DISPLAY=:7 \
+  OBSIDRA_SCRIPT="dark; wait 1500; select 1 2; shot /tmp/a.png; quit" cargo run -- /some/folder
+```

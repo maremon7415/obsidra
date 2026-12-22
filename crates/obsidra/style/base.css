@@ -1,0 +1,18 @@
+/* Obsidian: a cool near-black ground, slabs of slightly lighter glass, and one signature,
+   the sheen (moss to teal to plum), kept for progress, storage meters and the active tab.
+
+   Must work on GTK 4.14: no var(), no :root, no color-mix(). Use the named colours below with
+   alpha(@name, 0.5) and mix(@a, @b, 0.5). Radii: 10px surfaces, 7px controls and rows.
+   Motion: 120ms ease-out for hover, 220ms cubic-bezier(0.2, 0.9, 0.25, 1) for things that move. */
+
+@define-color sheen_a #a9c46c;
+@define-color sheen_b #5fc4ae;
+@define-color sheen_c #a67fc4;
+@define-color ink_soft alpha(@window_fg_color, 0.62);
+@define-color hairline alpha(@window_fg_color, 0.09);
+@define-color hover alpha(@window_fg_color, 0.06);
+@define-color picked alpha(@accent_bg_color, 0.24);
+
+window { font-feature-settings: "tnum"; }
+.soft { color: @ink_soft; }
+.sheen { background-image: linear-gradient(90deg, @sheen_a, @sheen_b 45%, @sheen_c); }

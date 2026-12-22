@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/maremon7415/Obsidra">
+    <file>base.css</file>
+    <file>dark.css</file>
+    <file>light.css</file>
+    <file>pane.css</file>
+    <file>shell.css</file>
+    <file>ops.css</file>
+    <file>tools.css</file>
+  </gresource>
+</gresources>
