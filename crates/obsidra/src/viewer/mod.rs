@@ -3,7 +3,7 @@
 
 mod commands;
 mod glance;
-mod media;
+pub mod media;
 pub mod pdf;
 pub mod picture;
 pub mod syntax;
