@@ -27,6 +27,7 @@ pub mod sort;
 pub mod subtitles;
 pub mod table;
 pub mod tags;
+pub mod text;
 pub mod trash;
 pub mod usage;
 pub mod wire;

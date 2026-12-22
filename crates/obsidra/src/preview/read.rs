@@ -5,21 +5,19 @@ use super::text::{self, Styled};
 use super::{table, words};
 use crate::pages::{self, Book, Opened};
 use crate::thumbs::{self, sandbox::Desk};
-use gtk::{gdk, gdk_pixbuf, gio, glib, prelude::*};
+use crate::viewer::picture::load::{self, Loaded, texture};
+use gtk::{gdk, gio, glib, prelude::*};
 use obsidra_core::{Cancel, Entry, Kind, archive, format, list, shot, sort, subtitles};
 use std::io::Read;
 use std::path::Path;
-use std::time::Duration;
 
 /// Text past this is cut: a preview is for a look, not for reading a log of 4 GB.
 const TEXT_BYTES: u64 = 256 * 1024;
-const PIXELS: i64 = 120_000_000;
-const EDGE: i32 = 3200;
 
 pub enum Shown {
-    Picture(gdk::Texture),
-    /// An animation: each frame and how long it stays.
-    Frames(Vec<(gdk::Texture, Duration)>),
+    Picture(Loaded),
+    /// Why a picture can't be shown.
+    Refused(String),
     Text(Styled),
     /// `whole` when a page is looked at as one, as in a comic.
     Pages { book: Book, sizes: Vec<[f32; 2]>, whole: bool },
@@ -69,6 +67,18 @@ pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) ->
     facts
 }
 
+/// What `contents` below has a view for, other than text.
+pub fn knows(name: &str, mime: &str) -> bool {
+    let ext = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
+    archive::is_archive(name)
+        || ["image/", "video/", "audio/", "font/"].iter().any(|m| mime.starts_with(m))
+        || mime == "application/pdf"
+        || mime.contains("opentype")
+        || mime.contains("x-font")
+        || OFFICE.contains(&ext.as_str())
+        || ["epub", "cbz", "csv", "tsv", "md", "markdown", "desktop", "appimage", "ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str())
+}
+
 fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
     let ext = entry.extension();
     if archive::is_archive(&entry.display_name()) {
@@ -84,7 +94,7 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         return paged(path, kind, None, cancel, send);
     }
     if mime.starts_with("image/") {
-        let facts = picture(path, mime, entry.size, cancel, send);
+        let facts = picture(path, cancel, send);
         let details = shot::details(path);
         if !details.is_empty() {
             send(Shown::Details(details));
@@ -97,6 +107,7 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
             let lines = subtitles::read(&String::from_utf8_lossy(&self::head(&file, 4 << 20)));
             (!lines.is_empty()).then_some((label, lines))
         };
+        crate::viewer::media::engine::prepare();
         send(Shown::Media {
             video,
             cover: if video { None } else { thumbs::cover(path).as_ref().map(texture) },
@@ -116,7 +127,7 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
     if ext == "desktop" || ext == "appimage" {
         // The icon says more than the first lines of either.
         if let Some(icon) = thumbs::large(path) {
-            send(Shown::Picture(texture(&icon)));
+            send(Shown::Picture(Loaded::of(texture(&icon))));
             return None;
         }
     }
@@ -150,7 +161,7 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         send(Shown::Table(rows));
         return cut.then(|| "only the beginning is shown".into());
     }
-    send(Shown::Text(if ["md", "markdown"].contains(&ext.as_str()) { text::markdown(&text) } else { text::code(&text, &entry.display_name(), &ext, dark, cancel) }));
+    send(Shown::Text(if ["md", "markdown"].contains(&ext.as_str()) { text::markdown(&text) } else { text::code(&text, &entry.display_name(), dark, cancel) }));
     cut.then(|| "only the beginning is shown".into())
 }
 
@@ -182,7 +193,7 @@ fn office(path: &Path, ext: &str, cancel: &Cancel, send: &dyn Fn(Shown)) -> Opti
     let cover = thumbs::cover(path).as_ref().map(texture);
     let shown = match (words::office(path, ext), cover) {
         (Some(words), cover) => Shown::Words { cover, title: None, words },
-        (None, Some(cover)) => Shown::Picture(cover),
+        (None, Some(cover)) => Shown::Picture(Loaded::of(cover)),
         (None, None) => {
             send(Shown::Nothing(if suite.is_some() { "LibreOffice could not open this document. It may be damaged or need a password." } else { "Install LibreOffice to see this kind of document here" }));
             return None;
@@ -213,59 +224,18 @@ pub fn date(seconds: i64) -> String {
     glib::DateTime::from_unix_local(seconds).and_then(|d| d.format("%-d %b %Y, %H:%M")).map(Into::into).unwrap_or_default()
 }
 
-fn texture(pixbuf: &gdk_pixbuf::Pixbuf) -> gdk::Texture {
-    let format = if pixbuf.has_alpha() { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
-    gdk::MemoryTexture::new(pixbuf.width(), pixbuf.height(), format, &pixbuf.read_pixel_bytes(), pixbuf.rowstride() as usize).upcast()
-}
-
-fn picture(path: &Path, mime: &str, size: u64, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
-    const CANT: &str = "This picture can't be shown. The format may need a loader that is not installed, or the file is damaged.";
-    let Some((_, w, h)) = gdk_pixbuf::Pixbuf::file_info(path) else {
-        // Another program may know the format.
-        send(thumbs::large(path).map_or(Shown::Nothing(CANT), |p| Shown::Picture(texture(&p))));
-        return None;
-    };
-    let facts = Some(format!("{w} \u{d7} {h}"));
-    if w as i64 * h as i64 > PIXELS || (mime.contains("svg") && size > 20_000_000) {
-        send(Shown::Nothing("This picture is too large for a preview"));
-        return facts;
-    }
-    if ["image/gif", "image/webp", "image/apng"].contains(&mime) && let Some(frames) = frames(path, w as i64 * h as i64, cancel) {
-        send(Shown::Frames(frames));
-        return facts;
-    }
-    // Drawings have no pixels of their own, so they are made sharp for a big window.
-    let wanted = if mime.contains("svg") { 1600 } else { EDGE };
-    let small = w <= wanted && h <= wanted && !mime.contains("svg");
-    let loaded = if small { gdk_pixbuf::Pixbuf::from_file(path) } else { gdk_pixbuf::Pixbuf::from_file_at_scale(path, wanted, wanted, true) };
-    match loaded {
-        Ok(p) => send(Shown::Picture(texture(&p.apply_embedded_orientation().unwrap_or(p)))),
-        Err(_) => send(Shown::Nothing(CANT)),
-    }
-    facts
-}
-
-/// Every frame of an animation, as long as they fit in a sensible amount of memory.
-#[allow(deprecated)] // GTK has no other animation reader that works without GStreamer.
-fn frames(path: &Path, pixels: i64, cancel: &Cancel) -> Option<Vec<(gdk::Texture, Duration)>> {
-    let animation = gdk_pixbuf::PixbufAnimation::from_file(path).ok()?;
-    if animation.is_static_image() {
-        return None;
-    }
-    let mut now = std::time::SystemTime::now();
-    let iter = animation.iter(Some(now));
-    let mut out = vec![];
-    while out.len() < 400 && out.len() as i64 * pixels < 64_000_000 && !cancel.is_cancelled() {
-        let stay = iter.delay_time()?.max(Duration::from_millis(20));
-        out.push((texture(&iter.pixbuf().copy()?), stay));
-        now += stay;
-        // A looping animation comes around again; a full turn is enough.
-        iter.advance(now);
-        if iter.on_currently_loading_frame() {
-            break;
+fn picture(path: &Path, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
+    match load::base(path, cancel) {
+        Ok(loaded) => {
+            let facts = format!("{} \u{d7} {}", loaded.size.0, loaded.size.1);
+            send(Shown::Picture(loaded));
+            Some(facts)
+        }
+        Err(why) => {
+            send(Shown::Refused(why));
+            None
         }
     }
-    Some(out)
 }
 
 fn paged(path: &Path, kind: pages::Kind, desk: Option<Desk>, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
@@ -294,10 +264,5 @@ pub fn still(entry: &Entry) -> Option<gdk::Texture> {
     if !mime.starts_with("image/") {
         return None;
     }
-    let (_, w, h) = gdk_pixbuf::Pixbuf::file_info(&path)?;
-    if w as i64 * h as i64 > PIXELS {
-        return None;
-    }
-    let loaded = if w <= EDGE && h <= EDGE && !mime.contains("svg") { gdk_pixbuf::Pixbuf::from_file(&path) } else { gdk_pixbuf::Pixbuf::from_file_at_scale(&path, EDGE, EDGE, true) }.ok()?;
-    Some(texture(&loaded.apply_embedded_orientation().unwrap_or(loaded)))
+    load::base(&path, &Cancel::default()).ok().map(|l| l.base)
 }

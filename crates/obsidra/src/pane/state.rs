@@ -184,6 +184,9 @@ impl Pane {
 /// Rows to come, for places that take a while.
 pub fn skeleton() -> gtk::Widget {
     let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["bones"]).build();
+    // An endless animation keeps the whole window awake, seen or not.
+    page.connect_map(|page| page.add_css_class("alive"));
+    page.connect_unmap(|page| page.remove_css_class("alive"));
     page.update_property(&[gtk::accessible::Property::Label("Loading")]);
     for width in [180, 260, 140, 220, 300, 170, 240, 130, 200, 280] {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);

@@ -40,7 +40,7 @@ pub fn serve(app: &adw::Application) {
     );
 }
 
-fn show(app: &adw::Application, method: &str, paths: Vec<PathBuf>) {
+pub fn show(app: &adw::Application, method: &str, paths: Vec<PathBuf>) {
     if paths.is_empty() {
         return;
     }

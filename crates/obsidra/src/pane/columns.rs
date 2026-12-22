@@ -140,6 +140,13 @@ fn place(width: i32, text_x: i32, columns: &[(Column, i32)], chosen: bool) -> Ve
     out
 }
 
+/// How wide `c` may become before the name runs out of room and another column would have to go.
+fn widest(width: i32, text_x: i32, columns: &[(Column, i32)], c: Column) -> Option<i32> {
+    let places = place(width, text_x, columns, false);
+    let spare = places.first()?.1 - GAP - text_x - NAME_MIN;
+    places.iter().find(|p| p.0 == c).map(|p| p.2 + spare)
+}
+
 impl Pane {
     /// The columns of this folder; Folder only counts where files from many folders are listed.
     pub fn columns(&self) -> Columns {
@@ -179,7 +186,12 @@ impl Pane {
         self.columns_changed();
     }
 
-    pub fn set_column_width(&self, c: Column, width: i32, keep: bool) {
+    /// `row` is how wide a row is.
+    pub fn set_column_width(&self, c: Column, mut width: i32, row: i32, keep: bool) {
+        // Chosen columns never go; the pane scrolls sideways.
+        if !self.chose_columns() && let Some(most) = widest(row, self.text_x(), &self.columns(), c) {
+            width = width.min(most);
+        }
         let mut columns = self.imp().columns.borrow().clone();
         if let Some(found) = columns.iter_mut().find(|s| s.0 == c) {
             found.1 = width.clamp(56, 480);
@@ -246,6 +258,16 @@ mod tests {
         let last = *place(1000, 46, &standard(), false).last().unwrap();
         assert_eq!(last.1 + last.2, 1000 - RIGHT);
         assert_eq!(place(300, 46, &plain, true).len(), 3);
+        // Dragged as wide as it goes, a column pushes none of the others out.
+        for c in [Column::Modified, Column::Kind, Column::Size] {
+            let mut wide = plain.clone();
+            let most = widest(1000, 46, &plain, c).unwrap();
+            wide.iter_mut().find(|w| w.0 == c).unwrap().1 = most;
+            assert_eq!(place(1000, 46, &wide, false).len(), 3);
+            assert_eq!(widest(1000, 46, &wide, c), Some(most));
+            wide.iter_mut().find(|w| w.0 == c).unwrap().1 += 1;
+            assert_eq!(place(1000, 46, &wide, false).len(), 2);
+        }
     }
 
     #[test]

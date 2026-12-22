@@ -258,6 +258,14 @@ impl Pane {
         self.scroll_to(at.unwrap_or(0), true);
     }
 
+    /// Selects the row the keyboard is on when nothing is selected.
+    pub fn pick_cursor(&self) {
+        let pane = self.acting();
+        if let Some(at) = pane.board().cursor().filter(|_| pane.imp().list.selection().is_empty()) {
+            pane.select_rows(&[at]);
+        }
+    }
+
     pub(super) fn has_list_focus(&self) -> bool {
         self.root().and_then(|r| r.focus()).is_some_and(|f| f.is_ancestor(&self.imp().stage) || f == *self.imp().stage.upcast_ref::<gtk::Widget>())
     }

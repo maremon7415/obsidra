@@ -516,7 +516,7 @@ impl PathBar {
             self.chips.append(&chip);
         }
         line.append(&self.chips);
-        self.filters.set_child(Some(&gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build()));
+        self.filters.set_child(Some(&gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).css_classes(["filter-line"]).build()));
         for toggle in [&self.everywhere, &self.contents] {
             toggle.connect_toggled(glib::clone!(#[weak(rename_to = bar)] self, move |_| {
                 bar.search.set_placeholder_text(Some(if bar.contents.is_active() { "Search inside files" } else { "Search by name" }));
@@ -524,7 +524,11 @@ impl PathBar {
             }));
         }
         self.search.connect_changed(glib::clone!(#[weak(rename_to = bar)] self, move |_| bar.typed()));
-        self.search.connect_activate(glib::clone!(#[weak(rename_to = bar)] self, move |_| if let Some(w) = bar.window.upgrade() { w.pane().focus_list() }));
+        self.search.connect_activate(glib::clone!(#[weak(rename_to = bar)] self, move |_| if let Some(w) = bar.window.upgrade() {
+            // Enter goes to the first result, a second one opens it.
+            w.pane().focus_list();
+            w.pane().pick_cursor();
+        }));
         let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
         keys.connect_key_pressed(glib::clone!(#[weak(rename_to = bar)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, _| match key {
             gdk::Key::Escape => {

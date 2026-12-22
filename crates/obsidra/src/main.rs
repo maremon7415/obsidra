@@ -68,6 +68,7 @@ fn main() -> glib::ExitCode {
     flag("new-window", glib::OptionArg::None, "Open in a new window", None);
     flag("new-tab", glib::OptionArg::None, "Open a new tab", None);
     flag("select", glib::OptionArg::Filename, "Open the folder of FILE with it selected", Some("FILE"));
+    flag("view", glib::OptionArg::None, "Show files in a window of their own", None);
     flag("trash", glib::OptionArg::None, "Open the trash", None);
     flag("home", glib::OptionArg::None, "Open the home folder", None);
     flag(glib::OPTION_REMAINING, glib::OptionArg::FilenameArray, "Folders or addresses to open", Some("[FOLDER…]"));
@@ -96,6 +97,7 @@ fn main() -> glib::ExitCode {
         }));
         if !alone {
             dbus::serve(app);
+            stay_ready(app);
         }
         tools::begin_receiving(app);
     });
@@ -104,12 +106,15 @@ fn main() -> glib::ExitCode {
         if let Some(window) = window.downcast_ref::<window::Window>().filter(|w| w.chooser().is_none()) {
             ONCE.call_once(|| {
                 // After the first folder is on the screen.
-                glib::timeout_add_seconds_local_once(1, glib::clone!(#[weak] window, move || transfers::offer_unfinished(&window)));
+                glib::timeout_add_seconds_local_once(1, glib::clone!(#[weak] window, move || {
+                    transfers::offer_unfinished(&window);
+                    viewer::text::offer_unsaved(&window);
+                }));
             });
         }
     });
     app.connect_activate(|app| start(app, false));
-    app.connect_open(|app, files, _| show(app, files.iter().filter_map(place).collect(), false));
+    app.connect_open(|app, files, _| show_places(app, files.iter().filter_map(place).collect(), false));
     app.connect_command_line(|app, line| {
         let options = line.options_dict();
         let fresh = options.contains("new-window");
@@ -129,10 +134,13 @@ fn main() -> glib::ExitCode {
             let window = if fresh { window::Window::new(app) } else { front_window(app) };
             dbus::reveal(&window, vec![file]);
             window.present();
+        } else if options.contains("view") && !places.is_empty() {
+            let files = places.into_iter().filter_map(|p| if let Place::File(path) = p { Some(path) } else { None }).collect();
+            viewer::open_paths(app, files);
         } else if places.is_empty() {
             start(app, fresh);
         } else {
-            show(app, places, fresh);
+            show_places(app, places, fresh);
         }
         glib::ExitCode::SUCCESS
     });
@@ -164,13 +172,13 @@ fn launcher_actions(app: &adw::Application) {
         app.add_action(&action);
     };
     add("new-window", |app| start(app, true));
-    add("new-tab", |app| show(app, vec![Place::Known(Location::Home)], false));
-    add("home", |app| show(app, vec![Place::File(glib::home_dir())], false));
-    add("trash", |app| show(app, vec![Place::Known(Location::Trash)], false));
+    add("new-tab", |app| show_places(app, vec![Place::Known(Location::Home)], false));
+    add("home", |app| show_places(app, vec![Place::File(glib::home_dir())], false));
+    add("trash", |app| show_places(app, vec![Place::Known(Location::Trash)], false));
     let search = gio::SimpleAction::new("search", Some(glib::VariantTy::STRING));
     search.connect_activate(glib::clone!(#[weak] app, move |_, words| {
         let query = words.and_then(|w| w.get::<String>()).unwrap_or_default();
-        show(&app, vec![Place::Known(Location::Search { root: glib::home_dir(), query, contents: false })], false);
+        show_places(&app, vec![Place::Known(Location::Search { root: glib::home_dir(), query, contents: false })], false);
     }));
     app.add_action(&search);
     let reveal = gio::SimpleAction::new("reveal", Some(glib::VariantTy::STRING));
@@ -184,9 +192,40 @@ fn launcher_actions(app: &adw::Application) {
     app.add_action(&reveal);
 }
 
+/// Without windows the app waits for ten minutes, at no cost but little memory: the next window is there at once.
+fn stay_ready(app: &adw::Application) {
+    let set = glib::clone!(#[weak] app, #[upgrade_or] false, move |s: &settings::Settings| {
+        app.set_inactivity_timeout(if s.stay_ready { 10 * 60 * 1000 } else { 0 });
+        true
+    });
+    set(&settings::get());
+    settings::on_change(set);
+    app.connect_window_removed(|app, _| {
+        if app.windows().is_empty() {
+            thumbs::forget();
+            pane::give_memory_back();
+        }
+    });
+    // After an update the new version is the one to open.
+    let Some(monitor) = std::env::current_exe().ok().and_then(|exe| gio::File::for_path(exe).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE).ok()) else { return };
+    monitor.connect_changed(glib::clone!(#[weak] app, move |_, _, _, _| if app.windows().is_empty() { app.quit() }));
+    // It watches for as long as the app runs.
+    std::mem::forget(monitor);
+}
+
 /// The window used last, or a new, still empty one.
 pub fn front_window(app: &adw::Application) -> window::Window {
     window::all(app).into_iter().next().unwrap_or_else(|| window::Window::new(app))
+}
+
+/// The same, but one that shows `folder` when there was none: for work that outlived the window it began in.
+pub fn working_window(app: &adw::Application, folder: &std::path::Path) -> window::Window {
+    let window = front_window(app);
+    if window.try_tab().is_none() {
+        window.open_tab(&Location::Path(folder.into()));
+        window.present();
+    }
+    window
 }
 
 /// Started without a place: bring back the last session, or the window that is already there.
@@ -210,8 +249,12 @@ fn start(app: &adw::Application, fresh: bool) {
     }
 }
 
-/// Opens a tab for each place; a file opens its folder with the file selected.
-fn show(app: &adw::Application, places: Vec<Place>, fresh: bool) {
+/// Opens a tab for each path; a file opens its folder with the file selected.
+pub fn show(app: &adw::Application, paths: Vec<PathBuf>, fresh: bool) {
+    show_places(app, paths.into_iter().map(Place::File).collect(), fresh);
+}
+
+fn show_places(app: &adw::Application, places: Vec<Place>, fresh: bool) {
     let window = if fresh { window::Window::new(app) } else { front_window(app) };
     let app = app.clone();
     glib::spawn_future_local(async move {

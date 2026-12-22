@@ -81,6 +81,7 @@ pub fn present_at(window: &Window, page: &str) {
     ]));
     behaviour.add(&group("Starting up", &[
         &switch("Bring back open tabs", "", |s| s.restore_session, |s, v| s.restore_session = v),
+        &switch("Stay ready after closing", "The next window opens at once. Ends by itself after ten minutes.", |s| s.stay_ready, |s, v| s.stay_ready = v),
         default_app().upcast_ref(),
         for_other_apps().upcast_ref(),
     ]));

@@ -16,7 +16,7 @@ mod state;
 mod view;
 
 pub use columns::{Column, Columns, standard as standard_columns};
-pub use open::{GROUPS, column_action, content_type, open_copy, open_files, sort_name, start_app};
+pub use open::{GROUPS, app_dialog, column_action, content_type, open_copy, open_files, sort_name, start_app};
 
 use crate::actions::Action;
 use crate::clipboard;
@@ -1394,7 +1394,7 @@ impl Pane {
 
 /// Graphics drivers leave a hundred megabytes of freed memory behind when they start, and so does a huge
 /// folder that was left. The system gets it back once things are quiet.
-fn give_memory_back() {
+pub fn give_memory_back() {
     thread_local!(static DUE: RefCell<Option<glib::SourceId>> = RefCell::default());
     let timer = glib::timeout_add_local_once(Duration::from_secs(3), || {
         DUE.take();

@@ -662,6 +662,8 @@ impl Board {
         };
         let from = self.cursor().filter(|&c| self.imp().layout.borrow().rect(c).is_some());
         let to = match from {
+            // In a folder just opened the first arrow key takes the first file, not the second.
+            Some(from) if !ctrl && !shift && matches!(step, Step::Left | Step::Right | Step::Up | Step::Down) && self.list().selection().is_empty() => Some(from),
             Some(from) => self.imp().layout.borrow().step(from, step),
             None => self.top_item(),
         };

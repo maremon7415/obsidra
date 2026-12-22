@@ -59,6 +59,8 @@ pub struct Settings {
     pub show_sidebar: bool,
     pub thumbnails: bool,
     pub restore_session: bool,
+    /// Waits a while after the last window closed, so that the next one opens at once.
+    pub stay_ready: bool,
     pub confirm_trash: bool,
     /// Big copies on one drive wait for each other.
     pub queue_transfers: bool,
@@ -80,6 +82,13 @@ pub struct Settings {
     pub maximized: bool,
     /// Kinds of files that open in Obsidra itself.
     pub open_here: crate::viewer::Here,
+    pub viewer_size: (i32, i32),
+    pub viewer_maximized: bool,
+    /// The row of small pictures below a picture.
+    pub viewer_strip: bool,
+    /// From 0 to 1.
+    pub viewer_volume: f64,
+    pub editor: crate::viewer::text::Look,
     /// How the last archive was made. Never its password.
     pub pack_format: Format,
     pub pack_level: Level,
@@ -128,6 +137,7 @@ impl Default for Settings {
             show_sidebar: true,
             thumbnails: true,
             restore_session: true,
+            stay_ready: true,
             confirm_trash: false,
             queue_transfers: true,
             verify_copies: false,
@@ -141,6 +151,11 @@ impl Default for Settings {
             window_size: (1180, 740),
             maximized: false,
             open_here: Default::default(),
+            viewer_size: (980, 760),
+            viewer_maximized: false,
+            viewer_strip: true,
+            viewer_volume: 1.0,
+            editor: Default::default(),
             pack_format: Format::default(),
             pack_level: Level::default(),
             pack_split: None,
