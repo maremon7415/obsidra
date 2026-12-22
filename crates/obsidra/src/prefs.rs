@@ -241,7 +241,7 @@ fn ask_key(parent: &adw::PreferencesDialog, action: &'static Action) {
             return glib::Propagation::Stop;
         }
         let name = gtk::accelerator_name(key, mods).to_string();
-        caps.set_child(Some(&ui::keycaps(&gtk::accelerator_get_label(key, mods))));
+        caps.set_child(Some(&ui::keycaps(&actions::key_label(key, mods))));
         let letter = (bare || mods == gdk::ModifierType::SHIFT_MASK) && key.to_unicode().is_some_and(|c| c.is_alphanumeric());
         dialog.set_body(&if letter {
             "Letters alone jump to a file by its name. Add Ctrl or Alt.".into()

@@ -31,8 +31,17 @@ impl Action {
     /// The first key as people read it: "Ctrl+Shift+P".
     pub fn key_label(&self) -> Option<String> {
         let (key, mods) = gtk::accelerator_parse(self.keys_now().first()?)?;
-        Some(gtk::accelerator_get_label(key, mods).into())
+        Some(key_label(key, mods))
     }
+}
+
+/// GTK writes "Shift+Ctrl+T"; everyone else, and every keyboard, says "Ctrl+Shift+T".
+pub fn key_label(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> String {
+    use gtk::gdk::ModifierType as M;
+    let held = [(M::SUPER_MASK, "Super+"), (M::CONTROL_MASK, "Ctrl+"), (M::ALT_MASK, "Alt+"), (M::SHIFT_MASK, "Shift+")];
+    let mut label: String = held.into_iter().filter(|(m, _)| mods.contains(*m)).map(|(_, name)| name).collect();
+    label.push_str(&gtk::accelerator_get_label(key, M::empty()));
+    label
 }
 
 pub fn register(app: &adw::Application) {

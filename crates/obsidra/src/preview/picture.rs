@@ -77,7 +77,7 @@ impl Picture {
 
     /// The scale that shows the whole picture without blowing up a small one.
     fn fit(&self) -> f64 {
-        self.imp().frames.borrow().first().map_or(1.0, |(t, _)| (self.width() as f64 / t.width() as f64).min(self.height() as f64 / t.height() as f64).min(1.0).max(0.001))
+        self.imp().frames.borrow().first().map_or(1.0, |(t, _)| (self.width() as f64 / t.width() as f64).min(self.height() as f64 / t.height() as f64).clamp(0.001, 1.0))
     }
 
     fn play(&self) {

@@ -436,8 +436,8 @@ impl PathBar {
         let text = self.entry.text().to_string();
         let turn = self.asked.get() + 1;
         self.asked.set(turn);
-        let Some((_, start)) = text.rsplit_once('/') else { return self.popover.popdown() };
-        if text.contains("://") {
+        let start = text.rsplit_once('/').map_or(&text[..], |(_, s)| s);
+        if text.is_empty() || text == "~" || text.contains("://") {
             return self.popover.popdown();
         }
         let start = start.to_owned();
@@ -455,6 +455,7 @@ impl PathBar {
                 let row = gtk::ListBoxRow::builder().child(&line).name(places::short(path)).build();
                 bar.found.append(&row);
             }
+            bar.popover.set_width_request(bar.widget.width().min(520));
             if names.is_empty() { bar.popover.popdown() } else { bar.popover.popup() }
         }));
     }

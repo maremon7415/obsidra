@@ -44,10 +44,10 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "edit-copy-symbolic", keys: &["F7"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
     Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
     Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
-    Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["F4"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
+    Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
     Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
     Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
-    Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>d"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
+    Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
     Action { name: "preferences", label: "Preferences", group: "Obsidra", icon: "emblem-system-symbolic", keys: &["<Ctrl>comma"], run: crate::prefs::present, enabled: None },
     Action { name: "shortcuts", label: "Keyboard shortcuts", group: "Obsidra", icon: "preferences-desktop-keyboard-shortcuts-symbolic", keys: &["<Ctrl>question"], run: crate::prefs::shortcuts, enabled: None },
     Action { name: "about", label: "About Obsidra", group: "Obsidra", icon: "help-about-symbolic", keys: &[], run: crate::prefs::about, enabled: None },
@@ -324,6 +324,8 @@ impl Window {
         page.set_title(&tab.pane().location().title());
         if select {
             tabs.set_selected_page(&page);
+            // Arrow keys belong to the files from the start, not to the first button of the header.
+            glib::idle_add_local_once(glib::clone!(#[weak] tab, move || tab.focus_content()));
         }
         session::save_soon();
     }

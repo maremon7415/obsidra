@@ -6,6 +6,7 @@
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
+//! enter         press Enter in it
 //! wait MS       key ACCEL (what it runs)    quit
 
 use crate::window::Window;
@@ -36,6 +37,7 @@ pub fn run(window: &Window) {
                     Some(field) => field.set_text(rest),
                     None => eprintln!("script: no text field has the focus"),
                 },
+                "enter" => _ = gtk::prelude::GtkWindowExt::focus(&window).inspect(|w| if let Some(t) = w.downcast_ref::<gtk::Text>() { t.emit_activate() } else { _ = w.activate() }),
                 "size" => {
                     let (w, h) = rest.split_once(' ').expect("W H");
                     window.set_default_size(w.parse().unwrap(), h.parse().unwrap());

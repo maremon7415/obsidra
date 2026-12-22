@@ -198,14 +198,27 @@ pub fn file_icon(name: &str) -> gio::Icon {
 
 fn sample(family: &str) -> gtk::Box {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).css_classes(["font-sample"]).build();
-    for (size, text) in [(44, family), (26, "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz"), (26, "0123456789 &?!@#%*()[]{}"), (18, "Sphinx of black quartz, judge my vow."), (13, "Sphinx of black quartz, judge my vow.")] {
-        let look = pango::AttrList::new();
+    column.append(&gtk::Label::builder().label(family).xalign(0.0).css_classes(["soft"]).build());
+    let look = |size: i32| {
         let mut font = pango::FontDescription::new();
         font.set_family(family);
         font.set_absolute_size((size * pango::SCALE) as f64);
-        look.insert(pango::AttrFontDesc::new(&font));
-        look.insert(pango::AttrInt::new_fallback(false));
-        column.append(&gtk::Label::builder().label(text).attributes(&look).wrap(true).wrap_mode(pango::WrapMode::WordChar).xalign(0.0).build());
+        font
+    };
+    let context = column.pango_context();
+    let has = |c: char| context.load_font(&look(20)).is_some_and(|f| f.has_char(c));
+    let lines: Vec<(i32, String)> = if has('a') && has('Q') {
+        [(44, "Sphinx of black quartz"), (26, "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz"), (26, "0123456789 &?!@#%*()[]{}"), (18, "Sphinx of black quartz, judge my vow."), (13, "Sphinx of black quartz, judge my vow.")].map(|(s, t)| (s, t.into())).into()
+    } else {
+        // A font for another script, or for symbols, shows the characters it really has.
+        let own: String = ('\u{370}'..'\u{ffff}').chain('!'..'\u{370}').filter(|c| !c.is_control() && has(*c)).take(80).collect();
+        let first: String = own.chars().filter(|c| c.is_alphanumeric()).take(12).collect();
+        vec![(44, first), (26, own.clone()), (18, own)]
+    };
+    for (size, text) in lines {
+        let attributes = pango::AttrList::new();
+        attributes.insert(pango::AttrFontDesc::new(&look(size)));
+        column.append(&gtk::Label::builder().label(text).attributes(&attributes).wrap(true).wrap_mode(pango::WrapMode::WordChar).xalign(0.0).build());
     }
     column
 }
@@ -482,6 +495,7 @@ pub struct SidePreview {
     viewer: Rc<Viewer>,
     name: gtk::Label,
     place: gtk::Label,
+    foot: gtk::Box,
 }
 
 impl SidePreview {
@@ -493,13 +507,13 @@ impl SidePreview {
             viewer: Viewer::new(false),
             name: label("heading"),
             place: label("soft"),
+            foot: gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["side-foot"]).build(),
         });
-        let foot = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["side-foot"]).build();
-        foot.append(&side.name);
-        foot.append(&side.place);
+        side.foot.append(&side.name);
+        side.foot.append(&side.place);
         let slab = gtk::Box::builder().orientation(gtk::Orientation::Vertical).width_request(300).overflow(gtk::Overflow::Hidden).css_classes(["slab", "side-preview"]).build();
         slab.append(&side.viewer.widget);
-        slab.append(&foot);
+        slab.append(&side.foot);
         side.widget.set_child(Some(&slab));
         side.widget.set_hexpand(false);
         side.widget.set_hexpand_set(true);
@@ -527,6 +541,7 @@ impl SidePreview {
         if !self.widget.reveals_child() {
             return;
         }
+        self.foot.set_visible(!picked.is_empty());
         match picked {
             [one] => {
                 self.name.set_label(&one.display_name());

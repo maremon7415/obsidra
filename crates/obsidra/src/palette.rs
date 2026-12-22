@@ -189,6 +189,7 @@ pub fn present(window: &Window) {
         });
     });
     list.connect_row_activated(glib::clone!(#[strong] run, move |_, row| run(row.index() as usize, false)));
+    entry.connect_activate(glib::clone!(#[strong] run, #[weak] list, move |_| run(list.selected_row().map_or(0, |r| r.index()) as usize, false)));
     let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
     keys.connect_key_pressed(glib::clone!(#[weak] list, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
         let now = list.selected_row().map_or(0, |r| r.index());
@@ -197,8 +198,9 @@ pub fn present(window: &Window) {
             gdk::Key::Up => -1,
             gdk::Key::Page_Down => 8,
             gdk::Key::Page_Up => -8,
-            gdk::Key::Return | gdk::Key::KP_Enter => {
-                run(now as usize, mods.contains(gdk::ModifierType::CONTROL_MASK));
+            // Plain Enter is the field's own "activate".
+            gdk::Key::Return | gdk::Key::KP_Enter if mods.contains(gdk::ModifierType::CONTROL_MASK) => {
+                run(now as usize, true);
                 return glib::Propagation::Stop;
             }
             _ => return glib::Propagation::Proceed,

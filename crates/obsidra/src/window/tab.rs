@@ -101,6 +101,16 @@ impl Tab {
         panes[self.imp().active.get().min(panes.len() - 1)].0.clone()
     }
 
+    /// Gives the keyboard to what the active half shows: the files, or the start page.
+    pub fn focus_content(&self) {
+        let slab = self.imp().panes.borrow().iter().find(|(p, _)| *p == self.pane()).map(|(_, s)| s.clone());
+        if slab.as_ref().is_some_and(|s| s.visible_child_name().as_deref() == Some("home")) {
+            slab.unwrap().child_focus(gtk::DirectionType::TabForward);
+        } else {
+            self.pane().focus_list();
+        }
+    }
+
     pub fn other(&self) -> Option<Pane> {
         let panes = self.imp().panes.borrow();
         (panes.len() == 2).then(|| panes[1 - self.imp().active.get()].0.clone())
@@ -167,7 +177,9 @@ fn face(pane: &Pane, slab: &gtk::Stack) {
         }
         slab.add_named(&Home::new().widget, Some("home"));
         slab.set_visible_child_name("home");
-    } else {
+    } else if slab.visible_child_name().as_deref() != Some("list") {
         slab.set_visible_child_name("list");
+        // The tile that was clicked is gone, and the focus with it.
+        glib::idle_add_local_once(glib::clone!(#[weak] pane, move || pane.focus_list()));
     }
 }

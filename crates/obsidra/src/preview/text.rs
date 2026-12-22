@@ -171,9 +171,14 @@ pub fn markdown(source: &str) -> Styled {
             Some((look, lead, rest)) => {
                 push(&mut out, &mut at, &lead);
                 inline(&mut out, &mut at, rest);
-                push(&mut out, &mut at, "\n");
-                if let Some(look) = look {
-                    out.runs.push((start, at, look));
+                match look {
+                    Some(look) => {
+                        push(&mut out, &mut at, "\n");
+                        out.runs.push((start, at, look));
+                    }
+                    // The next line may still belong to this item; table rows never do.
+                    None if bare.starts_with('|') => push(&mut out, &mut at, "\n"),
+                    None => joined = true,
                 }
             }
             None if bare.is_empty() => push(&mut out, &mut at, "\n"),
@@ -264,7 +269,7 @@ pub fn view(styled: &Styled) -> gtk::TextView {
         });
         buffer.apply_tag(&tag, &buffer.iter_at_offset(*from), &buffer.iter_at_offset(*to));
     }
-    let view = gtk::TextView::builder().buffer(&buffer).editable(false).cursor_visible(false).monospace(!styled.prose).css_classes(["preview-text"]).build();
+    let view = gtk::TextView::builder().buffer(&buffer).editable(false).cursor_visible(false).css_classes(if styled.prose { &["preview-text"][..] } else { &["preview-text", "monospace"] }.to_vec()).build();
     let (side, top) = if styled.prose { (28, 24) } else { (18, 14) };
     view.set_left_margin(side);
     view.set_right_margin(side);
@@ -290,6 +295,7 @@ mod tests {
     fn markdown_runs_land_on_their_words() {
         let s = markdown("# É title\n\nsome **bold** and\n`code` my_file_name\n- item [link](http://x)\n```\nraw *x*\n```\n");
         assert_eq!(s.text, "É title\n\nsome bold and code my_file_name\n  \u{2022} item link\nraw *x*\n");
+        assert_eq!(markdown("- one\n  more\n- two\n\nend").text, "  \u{2022} one more\n  \u{2022} two\n\nend");
         assert_eq!(looks(&s), [
             ("É title\n".into(), Look::Heading(1)),
             ("bold".into(), Look::Bold),
