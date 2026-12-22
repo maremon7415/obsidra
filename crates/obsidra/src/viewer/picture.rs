@@ -46,6 +46,9 @@ struct Picture {
     ready: RefCell<VecDeque<(Arc<Entry>, Loaded)>>,
     /// Counts the pictures that were asked for, for work that comes back late.
     turn: Cell<u64>,
+    /// Stops the reading of what is no longer looked at.
+    cancel: RefCell<Cancel>,
+    loading: Cell<bool>,
     view: Cell<u64>,
     slides: RefCell<Option<glib::SourceId>>,
     actions: gio::SimpleActionGroup,
@@ -66,12 +69,15 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         shown: RefCell::default(),
         ready: RefCell::default(),
         turn: Cell::default(),
+        cancel: RefCell::default(),
+        loading: Cell::default(),
         view: Cell::default(),
         slides: RefCell::default(),
         actions: gio::SimpleActionGroup::new(),
         fullscreen: RefCell::default(),
     });
     picture.stage.add_named(&picture.canvas, Some("picture"));
+    picture.stage.add_named(&gtk::Spinner::builder().spinning(true).width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build(), Some("wait"));
     picture.stage.add_named(&adw::StatusPage::builder().icon_name("image-missing-symbolic").build(), Some("why"));
     picture.info.set_child(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&picture.details).build()));
     let line = gtk::Box::builder().vexpand(true).build();
@@ -108,9 +114,11 @@ impl Picture {
     fn load(self: &Rc<Self>) {
         let turn = self.turn.get() + 1;
         self.turn.set(turn);
+        self.cancel.replace(Cancel::default()).cancel();
         self.view.set(self.view.get() + 1);
         let entry = self.entry.borrow().clone();
         if let Some(ready) = self.cached(&entry) {
+            self.loading.set(false);
             self.show(ready);
             return self.ahead(turn);
         }
@@ -123,13 +131,19 @@ impl Picture {
                 }
             }
             let path = entry.path();
-            let read = gio::spawn_blocking(move || load::base(&path)).await;
+            let cancel = picture.cancel.borrow().clone();
+            picture.loading.set(true);
+            glib::timeout_add_local_once(Duration::from_millis(350), glib::clone!(#[weak] picture, move || if picture.turn.get() == turn && picture.loading.get() {
+                picture.stage.set_visible_child_name("wait");
+            }));
+            let read = gio::spawn_blocking(move || load::base(&path, &cancel)).await;
             if let Ok(Ok(loaded)) = &read {
                 picture.keep(entry, loaded.clone());
             }
             if picture.turn.get() != turn {
                 return;
             }
+            picture.loading.set(false);
             match read {
                 Ok(Ok(loaded)) => picture.show(loaded),
                 Ok(Err(why)) => picture.fail(&why),
@@ -150,7 +164,8 @@ impl Picture {
                     continue;
                 }
                 let path = entry.path();
-                let read = gio::spawn_blocking(move || load::base(&path)).await;
+                let cancel = picture.cancel.borrow().clone();
+                let read = gio::spawn_blocking(move || load::base(&path, &cancel)).await;
                 if picture.turn.get() != turn {
                     return;
                 }
@@ -235,7 +250,8 @@ impl Picture {
         let path = self.entry.borrow().path();
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
             let turn = picture.turn.get();
-            let part = gio::spawn_blocking(move || load::part(&path, shown.how, shown.size, want, needed)).await;
+            let cancel = picture.cancel.borrow().clone();
+            let part = gio::spawn_blocking(move || load::part(&path, shown.how, shown.size, want, needed, &cancel)).await;
             // For another view it may still be the better one, but not for another picture.
             if picture.turn.get() != turn {
                 return;
@@ -535,6 +551,7 @@ impl Reader for Picture {
     }
 
     fn leave(&self) {
+        self.cancel.borrow().cancel();
         self.turn.set(self.turn.get() + 1);
         self.view.set(self.view.get() + 1);
         self.stop_slides();

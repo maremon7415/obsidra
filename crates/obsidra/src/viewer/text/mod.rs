@@ -91,6 +91,8 @@ fn zoom(how: Zoom) {
 struct Wish {
     coding: Option<Coding>,
     bytes: bool,
+    /// JSON with every value on a line of its own.
+    format: bool,
 }
 
 /// What the editor needs to know about a file.
@@ -105,6 +107,7 @@ struct Doc {
     whole: bool,
     /// It holds values to cover.
     secrets: bool,
+    formatted: bool,
     /// Changes that were not saved last time.
     kept: Option<(keep::Note, String)>,
 }
@@ -137,19 +140,24 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
     if text.contains('\0') {
         return Ok(Loaded::Pages(coding, "This file holds bytes that are no text, so it can’t be edited here.".into()));
     }
+    let mut text = text;
+    let ends = Ends::of(&text);
+    let whole = lossless && text::encode(&ends.written(ends.plain(text.clone())), coding).is_ok_and(|b| b == bytes);
+    let formatted = wish.format && whole;
+    if formatted {
+        text = text::json::format(&text, "  ").map_err(|why| std::io::Error::other(format!("This is not valid JSON. {why}")))?;
+    }
     if text.split(['\n', '\r']).any(|l| l.len() > LONG && l.chars().count() > LONG) {
         return Ok(Loaded::Pages(coding, "This file has a line that is too long to edit here.".into()));
     }
-    let ends = Ends::of(&text);
     let text = ends.plain(text);
-    let whole = lossless && text::encode(&ends.written(text.clone()), coding).is_ok_and(|b| b == bytes);
     let mut finder = Finder::new(hides(name));
     let mut kept = keep::read(&unsaved_dir(path), path);
     if kept.take_if(|(_, t)| *t == text).is_some() {
         keep::drop(&unsaved_dir(path), path);
     }
     Ok(Loaded::Doc(Box::new(Doc {
-        secrets: text.lines().any(|l| finder.next(l).is_some()),
+        secrets: text.lines().any(|l| !finder.next(l).is_empty()),
         indent: Indent::of(&text).unwrap_or(Indent::Spaces(4)),
         writable: text::may_write(path),
         text,
@@ -157,6 +165,7 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
         ends,
         seen,
         whole,
+        formatted,
         kept,
     })))
 }
@@ -205,11 +214,19 @@ impl Text {
             let loaded = gio::spawn_blocking(move || load(&from, &called, wish)).await;
             let Some(frame) = text.frame.upgrade().filter(|_| text.turn.get() == turn) else { return };
             let hide = hides(&name);
+            let (title, size) = (name.clone(), frame.entry.borrow().size);
             let inner: Rc<dyn Reader> = match loaded {
                 Ok(Ok(Loaded::Doc(doc))) => editor::Editor::new(&text, &frame, &name, *doc),
                 Ok(Ok(Loaded::Pages(coding, why))) => match paper::Paged::open(&text, &frame, path, name, pages::Kind::Text(coding), hide).await {
                     Ok(paged) => {
-                        frame.notice("large", &why, vec![]);
+                        let mut buttons: Vec<(&str, Box<dyn Fn(&Rc<Frame>)>)> = vec![];
+                        if is_json(&title) && size <= EDIT {
+                            let text = Rc::downgrade(&text);
+                            buttons.push(("Format and edit", Box::new(move |_| if let Some(text) = text.upgrade() {
+                                text.again(Wish { coding: Some(coding), format: true, ..Default::default() });
+                            })));
+                        }
+                        frame.notice("large", &why, buttons);
                         paged
                     }
                     Err(e) => return frame.fail("This file can’t be opened", &ops::explain(&e)),
@@ -243,7 +260,7 @@ impl Text {
         frame.refresh();
         frame.make_menu();
         if !frame.bar.is_search_mode() {
-            widget.grab_focus();
+            super::focus_in(&widget);
         }
     }
 
@@ -352,6 +369,11 @@ impl Reader for Text {
 }
 
 // ---- what the editor and the page share
+
+fn is_json(name: &str) -> bool {
+    let name = name.to_lowercase();
+    ["json", "jsonc", "geojson", "webmanifest", "ipynb"].contains(&name.rsplit_once('.').map_or("", |(_, e)| e))
+}
 
 /// A button in the line at the bottom that opens a menu.
 fn foot_button(tip: &str) -> gtk::MenuButton {

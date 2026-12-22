@@ -17,7 +17,7 @@
 .notice { padding: 6px 8px 6px 16px; min-height: 34px; background-color: @hover; border-bottom: 1px solid @hairline; }
 
 /* The editor and the page for large files. */
-.sheet, .sheet > text, .paper { background-color: transparent; color: @view_fg_color; }
+.sheet, .sheet > text, .sheet > border, .paper { background-color: transparent; color: @view_fg_color; }
 .sheet > text > selection, .sheet text selection { background-color: @picked; color: inherit; }
 .numbers { color: @number; }
 @define-color number alpha(@view_fg_color, 0.38);
@@ -53,8 +53,8 @@
 .player-hint { padding: 3px 8px; border-radius: 7px; font-size: 0.86em; }
 .player-list { background: none; padding: 8px; }
 .player-list > row { border-radius: 7px; padding: 7px 8px; }
-.player .subtitle { margin: 0 32px 24px 32px; padding: 4px 12px; border-radius: 7px; font-size: 1.5em; font-weight: 500; color: #ffffff; background-color: rgba(0, 0, 0, 0.55); transition: margin 180ms ease-out; }
-.player .subtitle.raised { margin-bottom: 116px; }
+.said { margin: 0 32px 24px 32px; padding: 4px 12px; border-radius: 7px; font-size: 1.5em; font-weight: 500; color: #ffffff; background-color: rgba(0, 0, 0, 0.55); transition: margin 180ms ease-out; }
+.said.raised { margin-bottom: 116px; }
 
 /* Documents: pages on the ground of the window; the colour is that of selected text. */
 plane { color: @accent_bg_color; }

@@ -3,7 +3,8 @@
 
 use crate::thumbs;
 use gtk::{gdk, gdk_pixbuf, gio, glib, prelude::*};
-use std::io::Read;
+use obsidra_core::Cancel;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::LazyLock;
@@ -72,12 +73,50 @@ fn package(ext: &str) -> Option<&'static str> {
     })
 }
 
-pub fn base(path: &Path) -> Result<Loaded, String> {
+/// The format and the size in pixels, from the first bytes: the library may decode everything to tell.
+fn measure(path: &Path) -> Option<(String, i32, i32)> {
+    header(&mut std::io::BufReader::new(std::fs::File::open(path).ok()?)).or_else(|| {
+        let (format, w, h) = gdk_pixbuf::Pixbuf::file_info(path)?;
+        Some((format.name().unwrap_or_default().to_lowercase(), w, h))
+    })
+}
+
+fn header(file: &mut (impl Read + Seek)) -> Option<(String, i32, i32)> {
+    let mut head = [0; 24];
+    file.read_exact(&mut head).ok()?;
+    let sized = |name: &str, w: u32, h: u32| Some((name.to_owned(), i32::try_from(w).ok().filter(|w| *w > 0)?, i32::try_from(h).ok().filter(|h| *h > 0)?));
+    if head.starts_with(b"\x89PNG\r\n\x1a\n") && &head[12..16] == b"IHDR" {
+        let number = |at: usize| u32::from_be_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]);
+        return sized("png", number(16), number(20));
+    }
+    if !head.starts_with(b"\xff\xd8\xff") {
+        return None;
+    }
+    file.seek(SeekFrom::Start(2)).ok()?;
+    // Each part says how long it is; one of the first few dozen has the size.
+    for _ in 0..500 {
+        let mut mark = [0; 4];
+        file.read_exact(&mut mark).ok()?;
+        let long = i64::from(u16::from_be_bytes([mark[2], mark[3]]));
+        match mark[1] {
+            _ if mark[0] != 0xff || long < 2 => return None,
+            0xc0..=0xcf if !matches!(mark[1], 0xc4 | 0xc8 | 0xcc) => {
+                let mut size = [0; 5];
+                file.read_exact(&mut size).ok()?;
+                return sized("jpeg", u32::from(u16::from_be_bytes([size[3], size[4]])), u32::from(u16::from_be_bytes([size[1], size[2]])));
+            }
+            _ => _ = file.seek(SeekFrom::Current(long - 2)).ok()?,
+        }
+    }
+    None
+}
+
+pub fn base(path: &Path, cancel: &Cancel) -> Result<Loaded, String> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if std::fs::File::open(path).is_err() {
         return Err("This file can’t be read. It may be gone, or you may not have permission.".into());
     }
-    let Some((format, w, h)) = gdk_pixbuf::Pixbuf::file_info(path) else {
+    let Some((name, w, h)) = measure(path) else {
         // Another program may know the format well enough for a small picture.
         if let Some(p) = thumbs::large(path) {
             return Ok(Loaded { size: (p.width(), p.height()), alpha: p.has_alpha(), base: texture(&p), how: How::Small });
@@ -87,7 +126,6 @@ pub fn base(path: &Path) -> Result<Loaded, String> {
             None => "This picture can’t be shown. The file may be damaged.".into(),
         });
     };
-    let name = format.name().unwrap_or_default().to_lowercase();
     let damaged = |_| "This picture can’t be shown. The file may be damaged.".to_owned();
     if name.contains("svg") {
         let (w, h) = if w > 0 && h > 0 { (w, h) } else { (512, 512) };
@@ -99,7 +137,7 @@ pub fn base(path: &Path) -> Result<Loaded, String> {
             let turned = obsidra_core::shot::upright(path);
             let step = rows.wide.max(rows.high).div_ceil(BASE as usize);
             let all = Part { x: 0.0, y: 0.0, w: rows.wide as f64, h: rows.high as f64 };
-            let p = upright_by(rows.part(all, step).ok_or("This picture can’t be shown. The file may be damaged.")?, turned);
+            let p = upright_by(rows.part(all, step, cancel).ok_or("This picture can’t be shown. The file may be damaged.")?, turned);
             // shortcut: a very large photo that has to be turned stays as sharp as its small version; turn the parts too when somebody misses it.
             let how = if turned == 1 { How::Rows } else { How::Small };
             let size = if turned > 4 { (h, w) } else { (w, h) };
@@ -128,12 +166,12 @@ fn upright_by(p: gdk_pixbuf::Pixbuf, turned: u32) -> gdk_pixbuf::Pixbuf {
 
 /// All pixels, when they are not too many.
 pub fn whole(path: &Path) -> Option<gdk::Texture> {
-    let (_, w, h) = gdk_pixbuf::Pixbuf::file_info(path)?;
+    let (_, w, h) = measure(path)?;
     (i64::from(w) * i64::from(h) <= FULL).then(|| gdk_pixbuf::Pixbuf::from_file(path).ok().map(|p| texture(&upright(p)))).flatten()
 }
 
 /// A part, with at least `scale` pixels for each of its own. Says which part it really is.
-pub fn part(path: &Path, how: How, size: (i32, i32), want: Part, scale: f64) -> Option<(Part, gdk::Texture)> {
+pub fn part(path: &Path, how: How, size: (i32, i32), want: Part, scale: f64, cancel: &Cancel) -> Option<(Part, gdk::Texture)> {
     let all = Part { x: 0.0, y: 0.0, w: f64::from(size.0), h: f64::from(size.1) };
     match how {
         How::Whole => Some((all, whole(path)?)),
@@ -144,7 +182,7 @@ pub fn part(path: &Path, how: How, size: (i32, i32), want: Part, scale: f64) -> 
             let (x, y) = ((want.x / step).floor() * step, (want.y / step).floor() * step);
             let part = Part { x, y, w: (want.w / step).ceil().max(1.0) * step, h: (want.h / step).ceil().max(1.0) * step };
             let part = Part { w: part.w.min(all.w - x), h: part.h.min(all.h - y), ..part };
-            let p = Rows::open(path, Ok(part))?.part(part, step as usize)?;
+            let p = Rows::open(path, Ok(part))?.part(part, step as usize, cancel)?;
             Some((part, texture(&p)))
         }
         How::Drawn => {
@@ -313,7 +351,7 @@ impl Rows {
     }
 
     /// One pixel for each square of `step` pixels of a part. What is missing at the end of a damaged file stays empty.
-    fn part(mut self, part: Part, step: usize) -> Option<gdk_pixbuf::Pixbuf> {
+    fn part(mut self, part: Part, step: usize, cancel: &Cancel) -> Option<gdk_pixbuf::Pixbuf> {
         let (x, y) = ((part.x as usize).checked_sub(self.from.0)?, (part.y as usize).checked_sub(self.from.1)?);
         let (w, h) = ((part.w as usize).min(self.wide.checked_sub(x)?), (part.h as usize).min(self.high.checked_sub(y)?));
         let (cols, rows) = (w.div_ceil(step), h.div_ceil(step));
@@ -327,6 +365,9 @@ impl Rows {
         let mut row = vec![];
         let mut some = false;
         for at in 0..y + h {
+            if cancel.is_cancelled() {
+                return None;
+            }
             if (self.next)(&mut row).is_none() {
                 break;
             }
@@ -394,6 +435,18 @@ mod tests {
     }
 
     #[test]
+    fn sizes_come_from_the_first_bytes() {
+        let of = |bytes: &[u8]| header(&mut std::io::Cursor::new(bytes.to_vec()));
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\x4e\x20\0\0\x36\xb0";
+        assert_eq!(of(png), Some(("png".into(), 20000, 14000)));
+        let jpeg = b"\xff\xd8\xff\xe0\0\x04ab\xff\xc4\0\x03x\xff\xc2\0\x0b\x08\x01\x02\x03\x04\x03zzzzzzzzz";
+        assert_eq!(of(jpeg), Some(("jpeg".into(), 0x304, 0x102)));
+        assert_eq!(of(&jpeg[..16]), None);
+        assert_eq!(of(&[0xff; 64]), None);
+        assert_eq!(of(b"GIF89a and so on, long enough"), None);
+    }
+
+    #[test]
     fn rows_become_smaller() {
         // 5 × 4 grey pixels: 0, 10, 20, … in each row, 100 more in the last two.
         let rows = || {
@@ -406,10 +459,11 @@ mod tests {
         };
         let bytes = |p: gdk_pixbuf::Pixbuf| p.read_pixel_bytes().chunks(3).map(|c| c[0]).collect::<Vec<_>>();
         let all = Part { x: 0.0, y: 0.0, w: 5.0, h: 4.0 };
-        assert_eq!(bytes(rows().part(all, 2).unwrap()), [5, 25, 40, 105, 125, 140]);
-        assert_eq!(bytes(rows().part(Part { x: 3.0, y: 1.0, w: 2.0, h: 2.0 }, 1).unwrap()), [30, 40, 130, 140]);
-        assert!(rows().part(Part { x: 6.0, y: 0.0, w: 1.0, h: 1.0 }, 1).is_none());
+        let no = Cancel::default();
+        assert_eq!(bytes(rows().part(all, 2, &no).unwrap()), [5, 25, 40, 105, 125, 140]);
+        assert_eq!(bytes(rows().part(Part { x: 3.0, y: 1.0, w: 2.0, h: 2.0 }, 1, &no).unwrap()), [30, 40, 130, 140]);
+        assert!(rows().part(Part { x: 6.0, y: 0.0, w: 1.0, h: 1.0 }, 1, &no).is_none());
         // It ends too soon.
-        assert_eq!(rows().part(Part { h: 9.0, ..all }, 4).unwrap().height(), 1);
+        assert_eq!(rows().part(Part { h: 9.0, ..all }, 4, &no).unwrap().height(), 1);
     }
 }

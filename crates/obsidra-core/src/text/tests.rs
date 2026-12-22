@@ -147,8 +147,16 @@ fn a_file_that_is_gone_is_made_again() {
 /// /dev/full takes no byte, but it is no file; a drive that is full needs one that is small.
 #[test]
 fn a_full_drive_leaves_the_old_text() {
-    // Set to a folder on a small tmpfs to run this: OBSIDRA_SMALL_DRIVE=/mnt/tiny
-    let Some(dir) = std::env::var_os("OBSIDRA_SMALL_DRIVE") else { return };
+    let Some(dir) = std::env::var_os("OBSIDRA_SMALL_DRIVE") else {
+        let small = tempfile::tempdir().unwrap();
+        let script = "mount -t tmpfs -o size=8m none \"$1\" && OBSIDRA_SMALL_DRIVE=\"$1\" exec \"$2\" --exact text::tests::a_full_drive_leaves_the_old_text --nocapture";
+        let out = std::process::Command::new("unshare").args(["-Urm", "sh", "-c", script, "sh"]).arg(small.path()).arg(std::env::current_exe().unwrap()).output();
+        // Not every system lets users do this.
+        let Ok(out) = out else { return };
+        let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+        assert!(text.contains("really ran") && out.status.success() || text.contains("not permitted") || text.contains("unshare"), "{text}");
+        return;
+    };
     let (file, twin) = (Path::new(&dir).join("a"), Path::new(&dir).join("b"));
     std::fs::write(&file, "old").unwrap();
     let big = vec![b'x'; 64 << 20];
@@ -157,4 +165,5 @@ fn a_full_drive_leaves_the_old_text() {
     assert!(matches!(save(&file, &big, None, &|| Ok(())), Err(Refused::Failed(e)) if e.raw_os_error() == Some(libc::ENOSPC)));
     assert_eq!(std::fs::read(&file).unwrap(), b"old");
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    println!("really ran");
 }
