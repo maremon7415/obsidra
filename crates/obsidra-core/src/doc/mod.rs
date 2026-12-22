@@ -7,11 +7,12 @@ mod css;
 mod dml;
 mod docx;
 mod epub;
+mod escher;
 pub mod grid;
 mod html;
 mod markup;
-//mod msdoc;
-//mod msppt;
+mod msdoc;
+mod msppt;
 pub mod number;
 mod odf;
 mod odp;
@@ -19,7 +20,8 @@ mod ods;
 mod ole;
 mod pack;
 mod pptx;
-//mod rtf;
+mod rows;
+mod rtf;
 pub mod shape;
 pub mod separated;
 mod symbols;
@@ -677,8 +679,8 @@ impl std::error::Error for Trouble {}
 
 pub type Read<T> = Result<T, Trouble>;
 
-/// Endings that `read` takes.
-pub const DOCUMENTS: &[&str] = &["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "doc", "dot", "epub", "html", "htm", "xhtml", "md", "markdown", "mkd"];
+/// Endings that `read` takes. ".dot" is not one of them: more often it is a graph, and the content type says which.
+pub const DOCUMENTS: &[&str] = &["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "doc", "epub", "html", "htm", "xhtml", "md", "markdown", "mkd"];
 pub const DECKS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "odp", "otp", "fodp", "ppt", "pps"];
 pub const SHEETS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "ods", "ots", "fods", "csv", "tsv", "tab"];
 
@@ -704,15 +706,16 @@ pub fn read(path: &Path) -> Read<Doc> {
     let doc = match ending(path).as_str() {
         "md" | "markdown" | "mkd" => html::markdown(path)?,
         "html" | "htm" | "xhtml" => html::page(path)?,
-        //_ if head.starts_with(b"{\\rt") => rtf::read(path)?,
-        //_ if head == ole::MAGIC => msdoc::read(path)?,
+        _ if head.starts_with(b"{\\rt") => rtf::read(path)?,
+        _ if head == ole::MAGIC => msdoc::read(path)?,
         "epub" => epub::read(path)?,
         "odt" | "ott" | "fodt" => odf::text(path)?,
         "docx" | "docm" | "dotx" | "dotm" => docx::read(path)?,
         // Web pages and new documents are often saved with the old ending.
         "doc" | "dot" if head.starts_with(b"PK") => docx::read(path)?,
         "doc" | "dot" if head.starts_with(b"<") => html::page(path)?,
-        "doc" | "dot" | "rtf" => return Err(Trouble::Damaged),
+        // Plain text goes by this name too.
+        "doc" | "rtf" => msdoc::bare(path)?,
         _ => return Err(Trouble::Unknown),
     };
     if doc.is_empty() {
@@ -724,7 +727,7 @@ pub fn read(path: &Path) -> Read<Doc> {
 pub fn read_deck(path: &Path) -> Read<Deck> {
     let head = head(path)?;
     let deck: Deck = match ending(path).as_str() {
-        //_ if head == ole::MAGIC => msppt::read(path)?,
+        _ if head == ole::MAGIC => msppt::read(path)?,
         "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" => pptx::read(path)?,
         "ppt" | "pps" if head.starts_with(b"PK") => pptx::read(path)?,
         "odp" | "otp" | "fodp" => odp::read(path)?,
@@ -734,5 +737,5 @@ pub fn read_deck(path: &Path) -> Read<Deck> {
     if deck.slides.is_empty() { Err(Trouble::Empty) } else { Ok(deck) }
 }
 
-//#[cfg(test)]
-//mod tests;
+#[cfg(test)]
+mod tests;

@@ -19,7 +19,7 @@ use setter::Tone;
 pub const KINDS: &[Kind] = &[Kind {
     group: Group::Documents,
     ends: obsidra_core::doc::DOCUMENTS,
-    mimes: &["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/msword", "application/rtf", "application/epub+zip", "text/html", "text/markdown"],
+    mimes: &["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/msword", "application/msword-template", "application/rtf", "application/epub+zip", "text/html", "text/markdown"],
     make: pages::make,
 }, Kind {
     group: Group::Documents,

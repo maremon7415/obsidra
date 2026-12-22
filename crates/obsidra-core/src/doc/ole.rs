@@ -150,6 +150,20 @@ impl Ole {
     }
 }
 
+/// A picture of Windows with the head it would have in a file.
+pub fn bitmap(bytes: &[u8]) -> Vec<u8> {
+    let bits = u16_at(bytes, 14);
+    let colours = match (bits, u32_at(bytes, 32) as usize) { (1..=8, 0) => 1 << bits, (1..=8, n) => n.min(256), _ => 0 };
+    let start = (14 + u32_at(bytes, 0) as usize).saturating_add(colours * 4);
+    let mut out = Vec::with_capacity(bytes.len() + 14);
+    out.extend_from_slice(b"BM");
+    out.extend_from_slice(&(bytes.len() as u32).wrapping_add(14).to_le_bytes());
+    out.extend_from_slice(&[0; 4]);
+    out.extend_from_slice(&(start as u32).to_le_bytes());
+    out.extend_from_slice(bytes);
+    out
+}
+
 /// The picture formats that old files hold, found by how they begin.
 pub fn picture(record: &[u8]) -> Option<&[u8]> {
     let kind = u16_at(record, 2);
