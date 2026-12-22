@@ -117,7 +117,12 @@ pub fn run(window: &Window) {
                     let chain = std::iter::successors(gtk::prelude::GtkWindowExt::focus(&here), |w| w.parent());
                     let handlers = chain.flat_map(|w| w.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::EventControllerKey>().ok()).collect::<Vec<_>>());
                     let taken = handlers.filter(|c| c.propagation_phase() != gtk::PropagationPhase::None).any(|c| c.emit_by_name::<bool>("key-pressed", &[&gtk::glib::translate::IntoGlib::into_glib(key), &0u32, &mods]));
-                    if !taken {
+                    let bound = || std::iter::successors(gtk::prelude::GtkWindowExt::focus(&here), |w| w.parent()).any(|w| {
+                        let all = w.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::ShortcutController>().ok()).collect::<Vec<_>>();
+                        let run = all.iter().flat_map(|c| c.iter::<glib::Object>().flatten()).filter_map(|s| s.downcast::<gtk::Shortcut>().ok()).find(|s| s.trigger().is_some_and(|t| hits(&t, key, mods)));
+                        run.and_then(|s| s.action()).is_some_and(|a| a.activate(gtk::ShortcutActionFlags::empty(), &w, None))
+                    });
+                    if !taken && !bound() {
                         let own = match rest { "<Control>z" => "text.undo", "<Control><Shift>z" => "text.redo", "<Control>c" => "clipboard.copy", "<Control>v" => "clipboard.paste", "<Control>a" => "selection.select-all", _ => "" };
                         if gtk::prelude::GtkWindowExt::focus(&here).is_none_or(|w| w.activate_action(own, None).is_err()) {
                             eprintln!("script: nobody took {rest}");
@@ -267,6 +272,13 @@ pub fn run(window: &Window) {
             }
         }
     });
+}
+
+fn hits(trigger: &gtk::ShortcutTrigger, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+    if let Some(both) = trigger.downcast_ref::<gtk::AlternativeTrigger>() {
+        return hits(&both.first(), key, mods) || hits(&both.second(), key, mods);
+    }
+    trigger.downcast_ref::<gtk::KeyvalTrigger>().is_some_and(|t| t.keyval() == key && t.modifiers() == mods)
 }
 
 fn place(name: &str) -> Location {

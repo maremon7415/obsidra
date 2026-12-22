@@ -40,6 +40,13 @@ pub struct Loaded {
     pub how: How,
 }
 
+impl Loaded {
+    /// A picture that is no file of its own, such as a cover.
+    pub fn of(base: gdk::Texture) -> Self {
+        Loaded { size: (base.width(), base.height()), base, alpha: false, how: How::Small }
+    }
+}
+
 /// A part of the picture, in its own pixels.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Part {

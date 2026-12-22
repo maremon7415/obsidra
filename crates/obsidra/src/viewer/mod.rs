@@ -4,7 +4,7 @@
 mod commands;
 mod glance;
 mod media;
-mod picture;
+pub mod picture;
 pub mod syntax;
 pub mod text;
 

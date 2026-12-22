@@ -124,7 +124,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         tracks: menu("media-view-subtitles-symbolic", "Subtitles and sound"),
         again,
         list: gtk::ListBox::builder().css_classes(["player-list"]).build(),
-        aside: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
+        aside: gtk::Revealer::builder().hexpand(false).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
         entry: RefCell::new(entry.clone()),
         media: RefCell::default(),
         engine: RefCell::default(),

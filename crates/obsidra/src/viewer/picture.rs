@@ -1,13 +1,13 @@
 //! Pictures: one at a time, the next ones ready before they are asked for.
 
 mod canvas;
-mod load;
+pub mod load;
 mod strip;
 
 use super::{Can, Frame, Group, Kind, Reader, Zoom, kind_of, text};
 use crate::{settings, ui, wallpaper};
 use adw::prelude::*;
-use canvas::Canvas;
+pub use canvas::Canvas;
 pub use load::texture;
 use gtk::{gdk, gio, glib, pango};
 use load::{How, Loaded, Part};
@@ -62,7 +62,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         body: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
         stage: gtk::Stack::new(),
         canvas: Canvas::new(),
-        info: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
+        info: gtk::Revealer::builder().hexpand(false).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
         details: gtk::Grid::builder().row_spacing(8).column_spacing(14).css_classes(["picture-facts"]).build(),
         strip: Strip::new(frame),
         entry: RefCell::new(entry.clone()),
@@ -90,6 +90,26 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
     picture.load();
     picture.show_strip();
     picture
+}
+
+/// Plays the frames of a picture that moves, for as long as the canvas is there and `on` says so.
+pub fn animate(canvas: &Canvas, entry: &Entry, on: impl Fn() -> bool + 'static) {
+    if !matches!(entry.extension().as_str(), "gif" | "webp" | "apng" | "png" | "avif") || !ui::animations() {
+        return;
+    }
+    let (out, frames) = async_channel::bounded(2);
+    let path = entry.path();
+    // Ends when nobody takes its frames any more.
+    let _ = std::thread::Builder::new().name("animation".into()).spawn(move || load::play(&path, &out));
+    let canvas = canvas.downgrade();
+    glib::spawn_future_local(async move {
+        while let Ok((frame, stay)) = frames.recv().await {
+            let Some(canvas) = canvas.upgrade().filter(|_| on()) else { return };
+            canvas.set_frame(frame);
+            drop(canvas);
+            glib::timeout_future(stay).await;
+        }
+    });
 }
 
 impl Picture {
@@ -194,29 +214,14 @@ impl Picture {
         self.shown.replace(Some(loaded));
         self.told();
         self.tell_details();
-        if matches!(entry.extension().as_str(), "gif" | "webp" | "apng" | "png" | "avif") && ui::animations() {
-            self.play(&entry);
-        }
-    }
-
-    fn play(self: &Rc<Self>, entry: &Entry) {
-        let (out, frames) = async_channel::bounded(2);
-        let path = entry.path();
-        // Ends when nobody takes its frames any more.
-        let _ = std::thread::Builder::new().name("animation".into()).spawn(move || load::play(&path, &out));
         let turn = self.turn.get();
-        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
-            while let Ok((frame, stay)) = frames.recv().await {
-                if picture.turn.get() != turn {
-                    return;
-                }
-                picture.canvas.set_frame(frame);
-                if let Some(shown) = &mut *picture.shown.borrow_mut() {
-                    // One frame can't be made sharper than another.
-                    shown.how = How::Small;
-                }
-                glib::timeout_future(stay).await;
+        animate(&self.canvas, &entry, glib::clone!(#[weak(rename_to = picture)] self, #[upgrade_or] false, move || {
+            let on = picture.turn.get() == turn;
+            if on && let Some(shown) = &mut *picture.shown.borrow_mut() {
+                // One frame can't be made sharper than another.
+                shown.how = How::Small;
             }
+            on
         }));
     }
 
