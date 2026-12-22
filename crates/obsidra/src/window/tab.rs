@@ -86,7 +86,13 @@ impl Tab {
         focus.connect_enter(glib::clone!(#[strong] make_active, move |_| make_active()));
         slab.add_controller(focus);
         let click = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
-        click.connect_pressed(move |_, _, _, _| make_active());
+        click.connect_pressed(glib::clone!(#[weak(rename_to = tab)] self, #[weak] slab, move |_, _, _, _| {
+            make_active();
+            // The empty part of a listing takes no focus by itself.
+            if slab.focus_child().is_none() {
+                tab.focus_content();
+            }
+        }));
         slab.add_controller(click);
 
         let halves = &self.imp().halves;

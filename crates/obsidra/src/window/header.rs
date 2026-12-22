@@ -42,7 +42,7 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
     row.append(&views);
     row.append(&view_menu());
     row.append(&new_menu());
-    // transfers::indicator(window) goes here.
+    row.append(&crate::transfers::indicator(window));
     row.append(&main_menu());
     row.append(&controls(gtk::PackType::End));
     let second = gtk::Box::builder().css_classes(["header", "second"]).visible(false).build();

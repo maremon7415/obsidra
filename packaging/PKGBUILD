@@ -1,0 +1,29 @@
+# Builds from a checkout: cd packaging && makepkg -si
+pkgname=obsidra
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Super fast, beautiful file manager'
+arch=(x86_64 aarch64)
+url='https://github.com/maremon7415/obsidra'
+license=(MIT)
+depends=(gtk4 libadwaita adwaita-icon-theme)
+makedepends=(cargo)
+optdepends=('gvfs: network places, phones and mounting'
+            'gvfs-smb: Windows shares'
+            'gvfs-mtp: phones'
+            'poppler: PDF previews'
+            'ffmpegthumbnailer: video thumbnails'
+            'gst-plugins-good: sound and video previews'
+            'gst-libav: more sound and video formats'
+            'git: status marks in repositories')
+options=(!lto !debug)
+
+build() {
+  cd "$startdir/.."
+  cargo build --release --locked -p obsidra
+}
+
+package() {
+  cd "$startdir/.."
+  OBSIDRA_PREFIX=/usr packaging/install.sh "$pkgdir/usr"
+}

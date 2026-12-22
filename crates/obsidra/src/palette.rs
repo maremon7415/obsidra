@@ -172,21 +172,25 @@ pub fn present(window: &Window) {
 
     let run = glib::clone!(#[weak] window, #[weak] dialog, move |index: usize, new_tab: bool| {
         let Some(what) = shown.borrow().get(index).cloned() else { return };
+        // A command runs once the dialog is gone: some refuse to touch files under an open one.
+        let what = std::cell::RefCell::new(Some(what));
+        dialog.connect_closed(glib::clone!(#[weak] window, move |_| {
+            let Some(what) = what.take() else { return };
+            glib::idle_add_local_once(move || match what {
+                Do::Action(name) => _ = WidgetExt::activate_action(&window, &format!("win.{name}"), None),
+                Do::Go(at) if new_tab => window.open_tab(&at),
+                Do::Go(at) => window.go(&at),
+                Do::Tab(index) => window.select_tab(index),
+                Do::Path(path) => {
+                    glib::spawn_future_local(async move {
+                        if !window.go_path(&path).await {
+                            window.toast(&format!("There is nothing at {}", places::short(&path)));
+                        }
+                    });
+                }
+            });
+        }));
         dialog.close();
-        // The dialog gives the focus back first, so a command finds the pane it expects.
-        glib::idle_add_local_once(move || match what {
-            Do::Action(name) => _ = WidgetExt::activate_action(&window, &format!("win.{name}"), None),
-            Do::Go(at) if new_tab => window.open_tab(&at),
-            Do::Go(at) => window.go(&at),
-            Do::Tab(index) => window.select_tab(index),
-            Do::Path(path) => {
-                glib::spawn_future_local(async move {
-                    if !window.go_path(&path).await {
-                        window.toast(&format!("There is nothing at {}", places::short(&path)));
-                    }
-                });
-            }
-        });
     });
     list.connect_row_activated(glib::clone!(#[strong] run, move |_, row| run(row.index() as usize, false)));
     entry.connect_activate(glib::clone!(#[strong] run, #[weak] list, move |_| run(list.selected_row().map_or(0, |r| r.index()) as usize, false)));

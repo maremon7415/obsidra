@@ -97,6 +97,10 @@ mod imp {
     impl WindowImpl for Window {
         fn close_request(&self) -> glib::Propagation {
             let window = self.obj();
+            if transfers::is_busy() && window.application().is_some_and(|a| a.windows().iter().filter(|w| w.is::<super::Window>()).count() == 1) {
+                window.quit();
+                return glib::Propagation::Stop;
+            }
             settings::update(|s| {
                 s.maximized = window.is_maximized();
                 if !s.maximized && !window.is_fullscreen() {
@@ -388,10 +392,18 @@ impl Window {
     }
 
     fn quit(&self) {
-        session::save();
-        if let Some(app) = self.application() {
-            app.quit();
-        }
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
+            if !transfers::is_busy() || window.stop_transfers().await {
+                session::save();
+                if let Some(app) = window.application() {
+                    app.quit();
+                }
+            }
+        }));
+    }
+
+    async fn stop_transfers(&self) -> bool {
+        ui::confirm(self, "Quit while files are being transferred?", "What is not finished yet stays undone.", "Quit").await
     }
 
     fn tab(&self) -> Tab {
@@ -504,11 +516,7 @@ impl Window {
     }
 
     pub fn empty_trash(&self) {
-        glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
-            if ui::confirm(&window, "Empty the trash?", "Everything in it is deleted for good.", "Empty trash").await {
-                transfers::start(&window, Request::EmptyTrash);
-            }
-        }));
+        transfers::start(self, Request::EmptyTrash);
     }
 
     // ---- keeping the shell in step with the pane
