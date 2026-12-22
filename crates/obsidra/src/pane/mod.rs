@@ -1341,7 +1341,7 @@ impl Pane {
 
 /// Graphics drivers leave a hundred megabytes of freed memory behind when they start, and so does a huge
 /// folder that was left. The system gets it back once things are quiet.
-fn give_memory_back() {
+pub fn give_memory_back() {
     thread_local!(static DUE: RefCell<Option<glib::SourceId>> = RefCell::default());
     let timer = glib::timeout_add_local_once(Duration::from_secs(3), || {
         DUE.take();

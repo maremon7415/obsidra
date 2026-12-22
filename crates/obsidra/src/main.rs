@@ -86,6 +86,7 @@ fn main() -> glib::ExitCode {
         }));
         if !alone {
             dbus::serve(app);
+            stay_ready(app);
         }
         tools::begin_receiving(app);
     });
@@ -130,6 +131,27 @@ fn main() -> glib::ExitCode {
         glib::ExitCode::SUCCESS
     });
     app.run()
+}
+
+/// Without windows the app waits for ten minutes, at no cost but little memory: the next window is there at once.
+fn stay_ready(app: &adw::Application) {
+    let set = glib::clone!(#[weak] app, #[upgrade_or] false, move |s: &settings::Settings| {
+        app.set_inactivity_timeout(if s.stay_ready { 10 * 60 * 1000 } else { 0 });
+        true
+    });
+    set(&settings::get());
+    settings::on_change(set);
+    app.connect_window_removed(|app, _| {
+        if app.windows().is_empty() {
+            thumbs::forget();
+            pane::give_memory_back();
+        }
+    });
+    // After an update the new version is the one to open.
+    let Some(monitor) = std::env::current_exe().ok().and_then(|exe| gio::File::for_path(exe).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE).ok()) else { return };
+    monitor.connect_changed(glib::clone!(#[weak] app, move |_, _, _, _| if app.windows().is_empty() { app.quit() }));
+    // It watches for as long as the app runs.
+    std::mem::forget(monitor);
 }
 
 /// The window used last, or a new, still empty one.

@@ -113,6 +113,11 @@ pub fn cached(want: &Want) -> Option<gdk::Texture> {
     })
 }
 
+/// Lets go of every picture in memory; they are still on the disk.
+pub fn forget() {
+    CACHE.take();
+}
+
 /// Called with each picture as it is ready, until it returns false.
 pub fn on_ready(listener: impl Fn(&Want, &gdk::Texture) -> bool + 'static) {
     system::prepare();

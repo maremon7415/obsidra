@@ -59,6 +59,8 @@ pub struct Settings {
     pub show_sidebar: bool,
     pub thumbnails: bool,
     pub restore_session: bool,
+    /// Waits a while after the last window closed, so that the next one opens at once.
+    pub stay_ready: bool,
     pub confirm_trash: bool,
     /// Big copies on one drive wait for each other.
     pub queue_transfers: bool,
@@ -135,6 +137,7 @@ impl Default for Settings {
             show_sidebar: true,
             thumbnails: true,
             restore_session: true,
+            stay_ready: true,
             confirm_trash: false,
             queue_transfers: true,
             verify_copies: false,
