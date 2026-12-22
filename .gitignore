@@ -1,3 +1,6 @@
 /target
 /dist
 *.log
+/packaging/pkg
+/packaging/src
+/packaging/*.pkg.tar.*
