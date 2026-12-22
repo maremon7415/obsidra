@@ -3,3 +3,13 @@
 .viewer-window .slab { margin: 0 8px; }
 .viewer-foot { padding: 4px 12px 6px 16px; min-height: 28px; }
 .viewer-foot button { min-width: 26px; min-height: 26px; padding: 0; }
+
+/* Documents: pages on the ground of the window; the colour is that of selected text. */
+plane { color: @accent_bg_color; }
+plane:focus-visible { outline: none; }
+.viewer-window .slab .document { background: none; }
+plane.pages { background: @page_ground; }
+.headings { background: none; padding: 8px 6px; }
+.headings > row { min-height: 26px; padding: 2px 10px; border-radius: 6px; }
+.paper-choice { padding: 5px 8px; }
+popover.note > contents { padding: 10px 14px; }

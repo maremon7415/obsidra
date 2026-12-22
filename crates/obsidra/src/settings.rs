@@ -107,6 +107,8 @@ pub struct Settings {
     pub commands: Vec<crate::commands::Own>,
     /// Menu entries that other programs brought along.
     pub foreign_commands: bool,
+    /// How documents are shown in their own window.
+    pub documents: crate::viewer::office::Shown,
 }
 
 impl Default for Settings {
@@ -159,6 +161,7 @@ impl Default for Settings {
             hidden_places: BTreeMap::new(),
             commands: vec![],
             foreign_commands: true,
+            documents: Default::default(),
         }
     }
 }

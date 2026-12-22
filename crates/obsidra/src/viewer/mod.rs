@@ -4,6 +4,7 @@
 #![allow(dead_code)] // Until the readers of every kind are here.
 
 mod glance;
+pub mod office;
 
 use crate::pane::{content_type, start_app};
 use crate::settings;
@@ -64,7 +65,7 @@ pub struct Kind {
 
 /// Every reader adds its table here.
 fn kinds() -> impl Iterator<Item = &'static Kind> {
-    let all: [&'static [Kind]; 0] = [];
+    let all: [&'static [Kind]; 1] = [office::KINDS];
     all.into_iter().flatten()
 }
 

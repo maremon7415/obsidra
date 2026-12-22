@@ -58,7 +58,7 @@ pub fn colour(text: &str) -> Option<Rgb> {
     let text = text.split(" [").next().unwrap_or(text);
     if text.starts_with('#') {
         return match text.len() {
-            5 => dml::hex(&text[..4]),
+            5 => dml::hex(text.get(..4)?),
             9 => dml::hex(text.get(..7)?),
             _ => dml::hex(text),
         };

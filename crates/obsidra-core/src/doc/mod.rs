@@ -26,7 +26,7 @@ mod symbols;
 //mod xls;
 //mod xlsx;
 
-pub use dml::Theme;
+pub use dml::{Theme, from_hsl, to_hsl};
 pub use shape::{Fill, Frame, Seg, Shape, Stroke};
 
 use std::collections::HashMap;
@@ -720,7 +720,7 @@ pub fn read(path: &Path) -> Read<Doc> {
 
 pub fn read_deck(path: &Path) -> Read<Deck> {
     let head = head(path)?;
-    let deck = match ending(path).as_str() {
+    let deck: Deck = match ending(path).as_str() {
         //_ if head == ole::MAGIC => msppt::read(path)?,
         //"pptx" | "pptm" | "ppsx" | "ppsm" | "potx" => pptx::read(path)?,
         //"ppt" | "pps" if head.starts_with(b"PK") => pptx::read(path)?,

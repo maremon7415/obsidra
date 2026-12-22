@@ -45,7 +45,7 @@ const BUDGET: usize = 96 << 20;
 /// Below this a page of text or a folder's contents are only noise.
 const READABLE: i32 = 90;
 
-struct Image {
+pub struct Image {
     width: i32,
     height: i32,
     stride: usize,
@@ -152,8 +152,7 @@ fn finished(want: Want, image: Option<Image>) {
         CACHE.with_borrow_mut(|c| c.failed.insert(want));
         return;
     };
-    let format = if i.alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
-    let texture: gdk::Texture = gdk::MemoryTexture::new(i.width, i.height, format, &i.bytes, i.stride).upcast();
+    let texture = i.texture();
     CACHE.with_borrow_mut(|c| {
         c.clock += 1;
         c.bytes += i.bytes.len();
@@ -272,7 +271,18 @@ fn file(path: &Path, modified: i64, px: i32) -> Option<Pixbuf> {
     }
 }
 
-fn raw(p: &Pixbuf) -> Option<Image> {
+impl Image {
+    pub fn texture(&self) -> gdk::Texture {
+        let format = if self.alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
+        gdk::MemoryTexture::new(self.width, self.height, format, &self.bytes, self.stride).upcast()
+    }
+
+    pub fn weight(&self) -> usize {
+        self.bytes.len()
+    }
+}
+
+pub fn raw(p: &Pixbuf) -> Option<Image> {
     Some(Image { width: p.width(), height: p.height(), stride: p.rowstride() as usize, alpha: p.has_alpha(), bytes: p.read_pixel_bytes() })
 }
 
@@ -409,10 +419,15 @@ pub fn large(path: &Path) -> Option<Pixbuf> {
 
 /// A cover or first page that lies inside the file.
 pub fn cover(path: &Path) -> Option<Pixbuf> {
+    from_bytes(&covers::cover(path)?, 1024)
+}
+
+/// A picture that came inside another file, decoded as carefully as those on the disk.
+pub fn from_bytes(bytes: &[u8], px: i32) -> Option<Pixbuf> {
     let desk = Desk::new()?;
     let file = desk.at("cover");
-    std::fs::write(&file, covers::cover(path)?).ok()?;
-    decode(&file, 1024, &desk)
+    std::fs::write(&file, bytes).ok()?;
+    decode(&file, px, &desk)
 }
 
 /// Whether this font can be read without harm, tried out in the sandbox first.

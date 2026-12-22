@@ -3,7 +3,7 @@
 pub mod compare;
 pub mod font;
 pub mod pager;
-mod picture;
+pub mod picture;
 mod read;
 mod table;
 pub mod text;
