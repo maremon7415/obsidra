@@ -3,6 +3,8 @@
 
 pub mod admin;
 pub mod archive;
+pub mod child;
+pub mod cloud;
 pub mod compare;
 pub mod convert;
 pub mod covers;
