@@ -63,6 +63,12 @@ pub fn present(window: &Window) {
         &switch("Bring back open tabs", "", |s| s.restore_session, |s, v| s.restore_session = v),
         default_app().upcast_ref(),
     ]));
+    let name = adw::EntryRow::builder().title("Name others see").text(crate::tools::own_name()).show_apply_button(true).build();
+    name.connect_apply(|n| settings::update(|s| s.share_name = n.text().trim().into()));
+    behaviour.add(&group("Receiving files", &[
+        &switch("Receive from nearby devices", "From LocalSend on the same network. You are asked before anything is saved.", |s| s.receive, |s, v| s.receive = v),
+        name.upcast_ref(),
+    ]));
     behaviour.add(&pins());
 
     let keys = page("Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic");

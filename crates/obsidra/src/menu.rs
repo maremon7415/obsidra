@@ -96,7 +96,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*paste-into", "duplicate", "*copy-across", "*move-across", "copy-path"]);
+    group(menu, None, &["*paste-into", "duplicate", "*copy-across", "*move-across", "copy-path", "*send-to"]);
     let packed = picked.iter().all(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         // One archive already gets a folder when it needs one.

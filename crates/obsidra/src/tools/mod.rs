@@ -7,7 +7,9 @@ mod dupes;
 mod extract;
 mod inside;
 mod job;
+mod nearby;
 mod parts;
+mod send;
 mod sums;
 mod terminal;
 mod treemap;
@@ -15,6 +17,7 @@ mod usage;
 
 pub use disc::{detach as unmount_image, mounted as mounted_images};
 pub use extract::{ask_password, open_member};
+pub use nearby::{begin as begin_receiving, own_name};
 pub use inside::{copy as copy_packed, dragged as dragged_packed, folder as packed_folder, folder_at as packed_folder_at, take};
 
 use crate::actions::Action;
@@ -36,6 +39,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "rotate-left", label: "Rotate left", group: "Pictures", icon: "object-rotate-left-symbolic", keys: &[], run: convert::turn_left, enabled: Some(convert::can_turn) },
     Action { name: "rotate-right", label: "Rotate right", group: "Pictures", icon: "object-rotate-right-symbolic", keys: &[], run: convert::turn_right, enabled: Some(convert::can_turn) },
     Action { name: "strip-details", label: "Remove details…", group: "Pictures", icon: "edit-clear-all-symbolic", keys: &[], run: convert::strip, enabled: Some(convert::can_strip) },
+    Action { name: "send-to", label: "Send to…", group: "Tools", icon: "document-send-symbolic", keys: &["<Ctrl><Alt>s"], run: send::open, enabled: Some(|w| !picked_files(w).is_empty()) },
     Action { name: "mount-image", label: "Mount as a drive", group: "Tools", icon: "media-optical-symbolic", keys: &[], run: disc::mount, enabled: Some(|w| disc::picked(w).is_some()) },
     Action { name: "verify-checksums", label: "Verify checksums…", group: "Tools", icon: "security-high-symbolic", keys: &[], run: sums::verify, enabled: Some(only_files) },
     Action { name: "create-checksums", label: "Create checksum file", group: "Tools", icon: "document-new-symbolic", keys: &[], run: sums::create, enabled: Some(only_files) },

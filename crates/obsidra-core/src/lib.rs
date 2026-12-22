@@ -9,6 +9,7 @@ pub mod format;
 pub mod git;
 pub mod list;
 pub mod load;
+pub mod localsend;
 pub mod location;
 pub mod ops;
 pub mod picture;

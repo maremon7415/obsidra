@@ -68,3 +68,6 @@ progressbar.share > trough > progress { min-height: 3px; border-radius: 3px; bac
 .sum-face.bad, .sum-row .bad { color: @error_color; }
 .sum-list { background: none; }
 .sum-row { padding: 7px 12px; }
+
+/* Send */
+.send-empty { padding: 22px 28px; }

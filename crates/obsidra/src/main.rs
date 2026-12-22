@@ -66,6 +66,7 @@ fn main() -> glib::ExitCode {
         if !alone {
             dbus::serve(app);
         }
+        tools::begin_receiving(app);
     });
     app.connect_activate(|app| start(app, false));
     app.connect_open(|app, files, _| show(app, files.iter().filter_map(|f| f.path()).collect(), false));

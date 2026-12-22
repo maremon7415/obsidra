@@ -68,6 +68,10 @@ pub struct Settings {
     pub convert_to: Vec<String>,
     pub convert_quality: Level,
     pub convert_metadata: bool,
+    /// Whether nearby LocalSend devices may ask to send files here.
+    pub receive: bool,
+    /// What other devices see; empty means the name of the computer.
+    pub share_name: String,
 }
 
 impl Default for Settings {
@@ -99,6 +103,8 @@ impl Default for Settings {
             convert_to: vec![],
             convert_quality: Level::default(),
             convert_metadata: true,
+            receive: false,
+            share_name: String::new(),
         }
     }
 }
