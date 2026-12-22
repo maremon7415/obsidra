@@ -93,16 +93,32 @@ pub fn known_drives() -> Vec<Drive> {
     DRIVES.with_borrow(Clone::clone)
 }
 
-/// Asks the volume monitor, which can take a moment the first time: call it after the window shows.
-pub fn read_drives(monitor: &gio::VolumeMonitor) -> Vec<Drive> {
+/// The desktop's list of drives. Its first use waits for the services behind it to start, and the one for cameras
+/// can take half a minute while a phone is plugged in, so they are started here first, without holding up the app.
+pub async fn monitor() -> gio::VolumeMonitor {
+    if let Ok(bus) = gio::bus_get_future(gio::BusType::Session).await {
+        let starting = ["UDisks2", "MTP", "GPhoto2", "Goa", "Afc"].map(|kind| {
+            let service = (format!("org.gtk.vfs.{kind}VolumeMonitor"), 0u32).to_variant();
+            bus.call_future(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "StartServiceByName", Some(&service), None, gio::DBusCallFlags::NONE, 120_000)
+        });
+        for started in starting {
+            // One that is not installed is an error here, and the monitor does without it.
+            let _ = started.await;
+        }
+    }
+    gio::VolumeMonitor::get()
+}
+
+/// Without a monitor yet, the drives the system itself knows.
+pub fn read_drives(monitor: Option<&gio::VolumeMonitor>) -> Vec<Drive> {
     let themed = |name: &str| gio::ThemedIcon::new(name).upcast::<gio::Icon>();
     let mut drives = vec![Drive { name: "System".into(), icon: themed("drive-harddisk-system-symbolic"), path: Some("/".into()), mount: None, volume: None, network: false }];
-    for volume in monitor.volumes() {
+    for volume in monitor.map(|m| m.volumes()).unwrap_or_default() {
         let mount = volume.get_mount();
         let path = mount.as_ref().and_then(|m| m.root().path());
         drives.push(Drive { name: volume.name().into(), icon: volume.symbolic_icon(), path, mount, volume: Some(volume), network: false });
     }
-    for mount in monitor.mounts().into_iter().filter(|m| m.volume().is_none() && !m.is_shadowed()) {
+    for mount in monitor.map(|m| m.mounts()).unwrap_or_default().into_iter().filter(|m| m.volume().is_none() && !m.is_shadowed()) {
         let root = mount.root();
         let network = !root.is_native() && !["mtp", "gphoto2", "afc"].iter().any(|s| root.has_uri_scheme(s));
         drives.push(Drive { name: mount.name().into(), icon: mount.symbolic_icon(), path: root.path(), mount: Some(mount), volume: None, network });

@@ -34,6 +34,9 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.1" date="2026-12-22">
+      <description><p>Opening the app no longer freezes while a phone or camera is plugged in.</p></description>
+    </release>
     <release version="0.1.0" date="2026-12-22">
       <description><p>First version.</p></description>
     </release>

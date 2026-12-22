@@ -271,16 +271,22 @@ impl Sidebar {
     }
 
     fn watch(self: &Rc<Self>) {
-        let monitor = gio::VolumeMonitor::get();
-        let changed = glib::clone!(#[weak(rename_to = side)] self, move || side.fill_drives_soon());
-        monitor.connect_mount_added(glib::clone!(#[strong] changed, move |_, _| changed()));
-        monitor.connect_mount_removed(glib::clone!(#[strong] changed, move |_, _| changed()));
-        monitor.connect_mount_changed(glib::clone!(#[strong] changed, move |_, _| changed()));
-        monitor.connect_volume_added(glib::clone!(#[strong] changed, move |_, _| changed()));
-        monitor.connect_volume_removed(glib::clone!(#[strong] changed, move |_, _| changed()));
-        monitor.connect_volume_changed(move |_, _| changed());
-        let _ = self.monitor.set(monitor);
         self.fill_drives();
+        let side = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let monitor = places::monitor().await;
+            // The window may be closed by now.
+            let Some(side) = side.upgrade() else { return };
+            let changed = glib::clone!(#[weak] side, move || side.fill_drives_soon());
+            monitor.connect_mount_added(glib::clone!(#[strong] changed, move |_, _| changed()));
+            monitor.connect_mount_removed(glib::clone!(#[strong] changed, move |_, _| changed()));
+            monitor.connect_mount_changed(glib::clone!(#[strong] changed, move |_, _| changed()));
+            monitor.connect_volume_added(glib::clone!(#[strong] changed, move |_, _| changed()));
+            monitor.connect_volume_removed(glib::clone!(#[strong] changed, move |_, _| changed()));
+            monitor.connect_volume_changed(move |_, _| changed());
+            let _ = side.monitor.set(monitor);
+            side.fill_drives();
+        });
 
         let cans = gio::File::for_path(glib::user_data_dir().join("Trash/files"));
         if let Ok(watch) = cans.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE) {
@@ -308,12 +314,11 @@ impl Sidebar {
 
     fn fill_drives(&self) {
         self.refill.set(false);
-        let Some(monitor) = self.monitor.get() else { return };
         for section in [&self.drives, &self.servers] {
             ui::clear(&section.list);
             section.rows.borrow_mut().clear();
         }
-        let drives = places::read_drives(monitor);
+        let drives = places::read_drives(self.monitor.get());
         let saved = settings::get().servers;
         for drive in &drives {
             let section = if drive.network { &self.servers } else { &self.drives };
