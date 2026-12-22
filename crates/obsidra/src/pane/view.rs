@@ -38,7 +38,7 @@ impl Pane {
         imp.header.replace(Some(header));
         self.make_view();
 
-        imp.selection.connect_selection_changed(glib::clone!(
+        imp.list.connect_selection_changed(glib::clone!(
             #[weak(rename_to = pane)]
             self,
             move |_, _, _| pane.emit_by_name::<()>("selection-changed", &[])
@@ -130,12 +130,12 @@ impl Pane {
         );
         let label = gtk::accessible::Property::Label("Files");
         if self.view() == ViewMode::Details {
-            let view = gtk::ListView::builder().model(&imp.selection).factory(&factory).enable_rubberband(true).css_classes(["files"]).build();
+            let view = gtk::ListView::builder().model(&imp.list).factory(&factory).enable_rubberband(true).css_classes(["files"]).build();
             view.connect_activate(move |_, at| open(at));
             view.update_property(&[label]);
             imp.scroller.set_child(Some(&view));
         } else {
-            let view = gtk::GridView::builder().model(&imp.selection).factory(&factory).enable_rubberband(true).css_classes(["files"]).build();
+            let view = gtk::GridView::builder().model(&imp.list).factory(&factory).enable_rubberband(true).css_classes(["files"]).build();
             view.add_css_class(if self.view() == ViewMode::Grid { "tiles" } else { "compact" });
             view.connect_activate(move |_, at| open(at));
             view.update_property(&[label]);
@@ -189,6 +189,12 @@ impl Pane {
         let line = row / self.grid_columns().max(1) as u32;
         self.imp().scroller.vadjustment().set_value(line as f64 * self.row_height());
         self.wake_thumbnails();
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn scroll_by(&self, pixels: f64) {
+        let v = self.imp().scroller.vadjustment();
+        v.set_value(v.value() + pixels);
     }
 
     /// The first row that is fully in view.
@@ -310,7 +316,7 @@ impl Pane {
             imp.stage.grab_focus();
             return;
         }
-        let set = imp.selection.selection();
+        let set = imp.list.selection();
         self.scroll_to(if set.is_empty() { self.top_row() } else { set.minimum() }, gtk::ListScrollFlags::FOCUS);
         if !self.has_list_focus()
             && let Some(view) = imp.scroller.child()
@@ -372,11 +378,11 @@ impl Pane {
                     gdk::BUTTON_SECONDARY => {
                         g.set_state(gtk::EventSequenceState::Claimed);
                         match at {
-                            Some(at) if !pane.imp().selection.is_selected(at) => {
+                            Some(at) if !pane.imp().list.is_selected(at) => {
                                 pane.select_rows(&[at]);
                                 pane.scroll_to(at, gtk::ListScrollFlags::FOCUS);
                             }
-                            None => _ = pane.imp().selection.unselect_all(),
+                            None => _ = pane.imp().list.unselect_all(),
                             _ => {}
                         }
                         menu::popup(&pane, x, y);
@@ -419,7 +425,7 @@ impl Pane {
             move |g, _, x, y| {
                 let held = g.current_event_state().intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK);
                 if !held && pane.cell_at(x, y).is_none() {
-                    pane.imp().selection.unselect_all();
+                    pane.imp().list.unselect_all();
                     pane.stop_renaming();
                 }
             }
@@ -490,7 +496,7 @@ impl Pane {
             } else if !imp.cut.borrow().is_empty() {
                 clipboard::forget_cut();
             } else {
-                imp.selection.unselect_all();
+                imp.list.unselect_all();
             }
             return true;
         }

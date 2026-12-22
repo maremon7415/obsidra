@@ -20,7 +20,7 @@ impl Pane {
         if imp.renaming.borrow().is_some() || imp.arriving.get().is_some() {
             return;
         }
-        if imp.selection.is_selected(at) && self.selected_count() > 1 {
+        if imp.list.is_selected(at) && self.selected_count() > 1 {
             return self.open_selected();
         }
         let entry = imp.list.entries().get(at as usize).cloned();
@@ -64,6 +64,9 @@ impl Pane {
         self.open_tabs(&places);
         if files.is_empty() {
             return;
+        }
+        if let Some(e) = files.iter().find(|e| self.is_locked(e)) {
+            return window.toast(&format!("You don’t have permission to read “{}”", e.display_name()));
         }
         match self.location() {
             Location::Trash => window.toast("Restore this file from the trash to open it"),

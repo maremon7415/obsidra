@@ -50,11 +50,11 @@ pub const ACTIONS: &[Action] = &[
     action("paste-into", "Paste into folder", "Edit", "edit-paste-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| w.pane().on_disk() && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
     action("copy-path", "Copy path", "Edit", "edit-copy-symbolic", &["<Ctrl><Shift>c"], |w| w.pane().copy_path(), None),
     action("rename", "Rename", "Edit", "document-edit-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(changeable)),
-    action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| _ = w.pane().imp().selection.select_all(), None),
+    action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| _ = w.pane().imp().list.select_all(), None),
     action("invert-selection", "Invert selection", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
     action("view-details", "Details", "View", "view-list-symbolic", &["<Ctrl>1"], |w| w.pane().set_view(ViewMode::Details), None),
     action("view-grid", "Grid", "View", "view-grid-symbolic", &["<Ctrl>2"], |w| w.pane().set_view(ViewMode::Grid), None),
-    action("view-compact", "Compact", "View", "view-columns-symbolic", &["<Ctrl>3"], |w| w.pane().set_view(ViewMode::Compact), None),
+    action("view-compact", "Compact", "View", "obsidra-compact-symbolic", &["<Ctrl>3"], |w| w.pane().set_view(ViewMode::Compact), None),
     action("zoom-in", "Larger icons", "View", "zoom-in-symbolic", &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"], |w| w.pane().zoom(1), Some(|w| w.pane().view() == ViewMode::Grid)),
     action("zoom-out", "Smaller icons", "View", "zoom-out-symbolic", &["<Ctrl>minus", "<Ctrl>KP_Subtract"], |w| w.pane().zoom(-1), Some(|w| w.pane().view() == ViewMode::Grid)),
     action("zoom-reset", "Normal icon size", "View", "zoom-original-symbolic", &["<Ctrl>0"], |w| w.pane().zoom(0), Some(|w| w.pane().view() == ViewMode::Grid)),
@@ -93,7 +93,6 @@ mod imp {
         /// What was selected in the places this pane has left.
         pub left: RefCell<HashMap<Location, Vec<OsString>>>,
         pub list: EntryList,
-        pub selection: gtk::MultiSelection,
         /// Everything read from the disk; the list shows it filtered and sorted.
         pub all: RefCell<Arc<Vec<Arc<Entry>>>>,
         pub loading: RefCell<Cancel>,
@@ -144,7 +143,6 @@ mod imp {
                 back: RefCell::default(),
                 forward: RefCell::default(),
                 left: RefCell::default(),
-                selection: gtk::MultiSelection::new(Some(list.clone())),
                 list,
                 all: RefCell::default(),
                 loading: RefCell::default(),
@@ -309,7 +307,7 @@ impl Pane {
         };
         imp.arriving.set(Some(if out { Way::Out } else { Way::In }));
         // The old rows stay until the new ones are in, but nothing may act on them any more.
-        imp.selection.unselect_all();
+        imp.list.unselect_all();
         imp.monitor.take();
         imp.expected.take();
         imp.git.take();
@@ -597,18 +595,18 @@ impl Pane {
     /// What is selected, in the order it is shown.
     pub fn selected(&self) -> Vec<Arc<Entry>> {
         let imp = self.imp();
-        let set = imp.selection.selection();
+        let set = imp.list.selection();
         let entries = imp.list.entries();
         let Some((iter, first)) = gtk::BitsetIter::init_first(&set) else { return vec![] };
         std::iter::once(first).chain(iter).filter_map(|i| entries.get(i as usize).cloned()).collect()
     }
 
     pub fn selected_count(&self) -> usize {
-        self.imp().selection.selection().size() as usize
+        self.imp().list.selection().size() as usize
     }
 
     pub fn one_selected(&self) -> Option<Arc<Entry>> {
-        let set = self.imp().selection.selection();
+        let set = self.imp().list.selection();
         if set.size() == 1 { self.imp().list.entries().get(set.minimum() as usize).cloned() } else { None }
     }
 
@@ -636,7 +634,7 @@ impl Pane {
 
     fn select_set(&self, set: &gtk::Bitset) {
         let all = gtk::Bitset::new_range(0, self.imp().list.n_items());
-        self.imp().selection.set_selection(set, &all);
+        self.imp().list.set_selection(set, &all);
     }
 
     /// Selects what matches and tells where the first one is.
@@ -686,7 +684,7 @@ impl Pane {
 
     pub fn invert_selection(&self) {
         let set = gtk::Bitset::new_range(0, self.imp().list.n_items());
-        set.subtract(&self.imp().selection.selection());
+        set.subtract(&self.imp().list.selection());
         self.select_set(&set);
     }
 
@@ -830,7 +828,7 @@ impl Pane {
                 }
             };
         }
-        if !self.on_disk() {
+        if !self.on_disk() || entry.broken {
             return false;
         }
         ME.with(|(uid, groups)| {

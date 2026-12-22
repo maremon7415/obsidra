@@ -37,7 +37,7 @@ fn problem(name: &str, taken: bool) -> Option<String> {
 impl Pane {
     /// Starts editing the first selected name.
     pub fn rename_selected(&self) {
-        let set = self.imp().selection.selection();
+        let set = self.imp().list.selection();
         if !set.is_empty() {
             self.rename_row(set.minimum());
         }

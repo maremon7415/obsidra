@@ -80,7 +80,7 @@ impl Pane {
                 let (cell, cx, cy) = pane.cell_at(x, y)?;
                 let at = cell.position()?;
                 // The empty part of a row starts a rubber band, unless the row is already picked.
-                if !imp.selection.is_selected(at) {
+                if !imp.list.is_selected(at) {
                     if !cell.on_content(cx, cy) {
                         return None;
                     }

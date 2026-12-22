@@ -8,5 +8,6 @@
     <file>shell.css</file>
     <file>ops.css</file>
     <file>tools.css</file>
+    <file alias="icons/scalable/actions/obsidra-compact-symbolic.svg">obsidra-compact-symbolic.svg</file>
   </gresource>
 </gresources>

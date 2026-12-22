@@ -8,7 +8,7 @@ use gtk::{gdk, gio, glib};
 use obsidra_core::{Location, archive, tags};
 
 /// A group of commands. `*` in front hides a command instead of greying it out.
-fn group(menu: &gio::Menu, title: Option<&str>, names: &[&str]) {
+fn group(menu: &gio::Menu, title: Option<&str>, names: &[&str]) -> gio::Menu {
     let section = gio::Menu::new();
     for name in names {
         let (name, hide) = name.strip_prefix('*').map_or((*name, false), |n| (n, true));
@@ -22,6 +22,7 @@ fn group(menu: &gio::Menu, title: Option<&str>, names: &[&str]) {
     if section.n_items() > 0 {
         menu.append_section(title, &section);
     }
+    section
 }
 
 fn item(name: &str) -> Option<gio::MenuItem> {
@@ -37,12 +38,6 @@ fn icon_row(menu: &gio::Menu, names: &[&str]) {
     let holder = gio::MenuItem::new_section(None, &section);
     holder.set_attribute_value("display-hint", Some(&"inline-buttons".to_variant()));
     menu.append_item(&holder);
-}
-
-fn sub(menu: &gio::Menu, title: &str, inner: &gio::Menu) {
-    let section = gio::Menu::new();
-    section.append_submenu(Some(title), inner);
-    menu.append_section(None, &section);
 }
 
 fn choice(menu: &gio::Menu, label: &str, action: &str, value: &str) {
@@ -90,7 +85,7 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
 
 fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_core::Entry>]) {
     icon_row(menu, &["cut", "copy", "paste", "rename", "trash"]);
-    group(menu, None, &["open", "*open-new-tab"]);
+    let opening = group(menu, None, &["open", "*open-new-tab"]);
     let one = if let [one] = picked { Some(one) } else { None };
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
         let with = gio::Menu::new();
@@ -103,7 +98,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         }
         with.append_section(None, &apps);
         group(&with, None, &["open-with"]);
-        sub(menu, "Open with", &with);
+        opening.append_submenu(Some("Open with"), &with);
     }
     group(menu, None, &["*paste-into", "duplicate", "copy-to", "move-to", "copy-path", "create-link"]);
     let packed = one.is_some_and(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
@@ -125,6 +120,8 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
 
 fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
     icon_row(menu, &["paste", "view-details", "view-grid", "view-compact", "reload"]);
+    let places = gio::Menu::new();
+    menu.append_section(None, &places);
     let new = gio::Menu::new();
     group(&new, None, &["new-folder", "new-file"]);
     let made = gio::Menu::new();
@@ -133,7 +130,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
         new.append_section(Some("From a template"), &made);
     }
     if new.n_items() > 0 {
-        sub(menu, "New", &new);
+        places.append_submenu(Some("New"), &new);
     }
     let sort = pane.sort();
     let by = gio::Menu::new();
@@ -147,7 +144,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
     let sorting = gio::Menu::new();
     sorting.append_section(None, &by);
     sorting.append_section(None, &order);
-    sub(menu, "Sort by", &sorting);
+    places.append_submenu(Some("Sort by"), &sorting);
     group(menu, None, &["filter", "select-all", "toggle-hidden", "copy-path"]);
     group(menu, None, &["open-terminal", "disk-usage", "find-duplicates"]);
     group(menu, None, &["properties"]);

@@ -9,6 +9,8 @@
 //! wait MS                                   quit
 //! menu X Y      right-click there
 //! names A|B     select by name              filter TEXT   narrow the listing
+//! scroll N      scroll N pixels a frame, print frame times
+//! git Mname|?name   mark files as git would
 //! time PATH     navigate and print how long until the rows are in and drawn
 
 use crate::window::Window;
@@ -44,6 +46,25 @@ pub fn run(window: &Window) {
                     crate::menu::popup(&window.pane(), x.parse().unwrap(), y.parse().unwrap());
                 }
                 "names" => window.pane().select_names(&rest.split('|').map(Into::into).collect::<Vec<_>>()),
+                // How long the interface thread works for one frame while scrolling.
+                "scroll" => {
+                    let step: f64 = rest.parse().expect("pixels a frame");
+                    let (pane, clock) = (window.pane(), window.frame_clock().expect("shown"));
+                    let started = std::rc::Rc::new(std::cell::Cell::new(None));
+                    let work = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+                    let begin = clock.connect_before_paint(glib::clone!(#[strong] started, move |_| started.set(Some(std::time::Instant::now()))));
+                    let end = clock.connect_after_paint(glib::clone!(#[strong] work, move |_| work.borrow_mut().extend(started.take().map(|t| t.elapsed().as_micros()))));
+                    while work.borrow().len() < 40 {
+                        pane.scroll_by(step);
+                        glib::timeout_future(Duration::from_millis(8)).await;
+                    }
+                    clock.disconnect(begin);
+                    clock.disconnect(end);
+                    let mut all = work.take();
+                    all.sort();
+                    println!("40 frames: middle {} us, 95% {} us, slowest {} us", all[20], all[37], all[39]);
+                }
+                "git" => window.pane().set_git_status(rest.split('|').filter_map(|m| Some((m.get(1..)?.into(), m.chars().next()?))).collect()),
                 "filter" => window.pane().set_filter(rest),
                 "time" => {
                     let (done, loaded) = async_channel::bounded(1);

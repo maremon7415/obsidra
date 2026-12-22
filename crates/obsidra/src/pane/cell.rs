@@ -388,6 +388,7 @@ impl Cell {
         if !self.imp().written.replace(true) {
             let name = entry.display_name().replace(['\n', '\r'], "\u{2424}");
             let attrs = pango::AttrList::new();
+            attrs.insert(pango::AttrInt::new_insert_hyphens(false));
             // The ending is told by the icon and the type; quieter, it lets the name stand out.
             if !entry.is_dir() && !entry.is_hidden() {
                 let from = name.len() - name.rfind('.').filter(|&i| i > 0 && name.len() - i <= 6).map_or(0, |i| name.len() - i);
