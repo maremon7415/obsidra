@@ -86,7 +86,9 @@ enum Motion {
 
 /// Height of a folder's name above what is inside.
 const LABEL: f32 = 20.0;
-const DEPTH: u32 = 5;
+const DEPTH: u32 = 3;
+/// Smaller tiles inside folders are only noise, and big trees have thousands of them.
+const SPECK: f32 = 4.0;
 
 fn tiles(node: &Node, area: Area, depth: u32) -> Vec<Tile> {
     let mut items: Vec<(Option<&Node>, u64)> = node.children.iter().filter(|c| c.size > 0).map(|c| (Some(c), c.size)).collect();
@@ -96,9 +98,11 @@ fn tiles(node: &Node, area: Area, depth: u32) -> Vec<Tile> {
     }
     let sizes: Vec<u64> = items.iter().map(|(_, s)| *s).collect();
     let boxes = treemap(&sizes, (area.x.into(), area.y.into(), area.w.into(), area.h.into()));
+    #[allow(clippy::type_complexity)]
     let tile = |((child, size), rect): ((Option<&Node>, u64), (f64, f64, f64, f64))| {
         let area = Area::new(rect).inset(1.0);
-        if area.w < 1.5 || area.h < 1.5 {
+        let least = if depth == 0 { 1.5 } else { SPECK };
+        if area.w < least || area.h < least {
             return None;
         }
         let is_dir = child.is_some_and(|c| c.is_dir);
@@ -347,7 +351,7 @@ impl Treemap {
     /// Draws `tile` at `area`, which differs from its own place only while things slide.
     fn tile(&self, s: &gtk::Snapshot, paint: &Paint, tile: &Tile, area: Area, depth: u32, lit: bool) {
         let colour = if tile.is_dir { faded(&paint.ink, if lit && depth == 0 { 0.14 } else { 0.07 }) } else { faded(&paint.kinds[tile.kind], if lit { 0.8 } else { 0.58 }) };
-        let radius = if depth == 0 { 6.0 } else { 3.0 };
+        let radius = if depth == 0 { 6.0f32 } else { 3.0 }.min(area.w.min(area.h) / 5.0);
         let shape = gsk::RoundedRect::from_rect(area.rect(), radius);
         // Rounding is lost on slivers, and there can be thousands of them.
         if area.w < 10.0 || area.h < 10.0 {

@@ -249,14 +249,14 @@ mod tests {
             assert_eq!(read(&a).unwrap(), "work,Red,Blue");
         }
         assert_eq!(names("Blue"), [a.clone(), b.clone()]);
-        assert_eq!(names("Red"), [a.clone()]);
+        assert_eq!(names("Red"), std::slice::from_ref(&a));
         assert!(names("Green").is_empty() && entries("Pink").is_err() && set(&a, &[7]).is_err());
 
         // Renamed by someone else, and read back from disk.
         let c = t.path().join("c");
         fs::rename(&a, &c).unwrap();
         with(|i| *i = Index::open(i.file.clone()));
-        assert_eq!(names("Red"), [c.clone()]);
+        assert_eq!(names("Red"), std::slice::from_ref(&c));
         // Moved by us, with its folder.
         let deep = t.path().join("d/c");
         fs::rename(&c, &deep).unwrap();

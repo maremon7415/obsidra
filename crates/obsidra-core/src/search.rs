@@ -259,6 +259,7 @@ fn has_content(path: &Path, wanted: &[regex::bytes::Regex], cancel: &Cancel, buf
 
 /// Hands results on in batches: the first at once, later ones every 50 ms.
 struct Out<'a> {
+    #[allow(clippy::type_complexity)]
     waiting: Mutex<(Vec<(u32, Entry)>, Option<Instant>)>,
     any: AtomicBool,
     batch: &'a (dyn Fn(Vec<Entry>) + Sync),

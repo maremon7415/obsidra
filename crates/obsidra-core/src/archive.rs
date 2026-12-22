@@ -95,10 +95,10 @@ pub fn stem(file: &Path) -> OsString {
     if let Some(dot) = name.iter().rposition(|&b| b == b'.').filter(|&d| d > 0) {
         let rar = name[dot..].eq_ignore_ascii_case(b".rar");
         name = &name[..dot];
-        if rar && let Some(part) = name.windows(5).rposition(|w| w.eq_ignore_ascii_case(b".part")).filter(|&p| p > 0) {
-            if name[part + 5..].iter().all(u8::is_ascii_digit) {
-                name = &name[..part];
-            }
+        if rar && let Some(part) = name.windows(5).rposition(|w| w.eq_ignore_ascii_case(b".part")).filter(|&p| p > 0)
+            && name[part + 5..].iter().all(u8::is_ascii_digit)
+        {
+            name = &name[..part];
         }
     }
     cut(&mut name, ".tar");
@@ -414,7 +414,7 @@ impl Index {
             bail!("This archive lists more than {MEMBERS_MAX} files, which is not something Obsidra opens");
         }
         let parent = path.parent().expect("clean paths have a name");
-        if !parent.as_os_str().is_empty() && self.folders.get(parent).is_none() {
+        if !parent.as_os_str().is_empty() && !self.folders.contains_key(parent) {
             self.add(file, parent, Row { kind: Kind::Dir, is_link: false, size: 0, modified: row.modified, mode: None })?;
         }
         let siblings = self.folders.entry(parent.into()).or_default();

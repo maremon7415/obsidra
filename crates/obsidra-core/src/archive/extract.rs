@@ -158,6 +158,7 @@ pub(super) fn free_space(dir: &Path) -> io::Result<u64> {
     }
     // SAFETY: filled in by the successful call.
     let s = unsafe { out.assume_init() };
+    #[allow(clippy::unnecessary_cast)] // Narrower on 32-bit systems.
     Ok(s.f_bavail as u64 * s.f_frsize as u64)
 }
 

@@ -47,7 +47,7 @@ impl Node {
         let gone = if deeper.is_empty() { self.children.remove(at) } else { self.children[at].remove(deeper)? };
         self.size = self.size.saturating_sub(gone.size);
         self.files = self.files.saturating_sub(gone.files);
-        self.children.sort_by(|a, b| b.size.cmp(&a.size));
+        self.children.sort_by_key(|n| std::cmp::Reverse(n.size));
         Some(gone)
     }
 }
@@ -109,7 +109,7 @@ impl Scan<'_> {
         node.files = files + inside.iter().map(|n| n.files).sum::<u64>();
         node.size += bytes + inside.iter().map(|n| n.size).sum::<u64>();
         node.children.extend(inside);
-        node.children.sort_unstable_by(|a, b| b.size.cmp(&a.size));
+        node.children.sort_unstable_by_key(|n| std::cmp::Reverse(n.size));
         node.children.shrink_to_fit();
         node
     }
@@ -141,7 +141,7 @@ pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Re
         let size = if meta.nlink() > 1 && !scan.seen.lock().unwrap().insert(meta.ino()) { 0 } else { meta.blocks() * 512 };
         top.children.push(Node { name: item.file_name(), size, files: 1, ..Node::default() });
     }
-    top.children.sort_unstable_by(|a, b| b.size.cmp(&a.size));
+    top.children.sort_unstable_by_key(|n| std::cmp::Reverse(n.size));
     if top.children.len() > FILES_KEPT {
         for small in top.children.drain(FILES_KEPT..) {
             top.rest.files += 1;
@@ -156,7 +156,7 @@ pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Re
         all.size += inside.iter().map(|n| n.size).sum::<u64>();
         all.files += inside.iter().map(|n| n.files).sum::<u64>();
         all.children.extend(inside);
-        all.children.sort_by(|a, b| b.size.cmp(&a.size));
+        all.children.sort_by_key(|n| std::cmp::Reverse(n.size));
         all
     };
     let so_far = || with(folders.iter().map(|(name, _, sum)| Node { name: name.clone(), size: sum.size.load(Relaxed), files: sum.files.load(Relaxed), is_dir: true, ..Node::default() }).collect());
