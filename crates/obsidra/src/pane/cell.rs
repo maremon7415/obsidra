@@ -348,10 +348,16 @@ impl Cell {
         let size = area.width();
         let age = if now == 0 { FADE } else { now - self.imp().thumb_since.get() };
         let thumb = self.imp().thumb.borrow();
-        if thumb.is_none() || age < FADE {
+        // What a folder holds is laid on its icon; the picture of a file takes the icon's place.
+        let folder = entry.is_dir();
+        if thumb.is_none() || age < FADE || folder {
             snapshot.append_texture(&icons::texture(icons::of(entry), size as i32 * scale, accent, dark), area);
         }
-        if let Some(t) = &*thumb {
+        if let Some(t) = thumb.as_ref().filter(|_| folder) {
+            snapshot.push_opacity((age as f64 / FADE as f64).clamp(0.0, 1.0));
+            snapshot.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, area);
+            snapshot.pop();
+        } else if let Some(t) = &*thumb {
             let (tw, th) = (t.width() as f32, t.height() as f32);
             let k = (size / tw).min(size / th).min(if size > 64.0 { 1.0 } else { f32::MAX });
             let (w, h) = ((tw * k).round().max(1.0), (th * k).round().max(1.0));

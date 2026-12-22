@@ -32,6 +32,9 @@ pub const APP_ID: &str = "io.github.maremon7415.Obsidra";
 const RESOURCES: &str = "/io/github/maremon7415/Obsidra";
 
 fn main() -> glib::ExitCode {
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--thumbnail-worker") {
+        return if thumbs::draw::worker() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
+    }
     gio::resources_register_include!("obsidra.gresource").expect("the built-in resources are valid");
     let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
     let alone = std::env::var_os("OBSIDRA_NEW_INSTANCE").is_some();

@@ -82,7 +82,8 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         return pdf(path, cancel, send);
     }
     if mime.starts_with("font/") || mime.contains("opentype") || mime.contains("x-font") || ["ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str()) {
-        send(Shown::Font);
+        // A font made to break its reader breaks a process of its own, not the app.
+        send(if crate::thumbs::font_is_sound(path) { Shown::Font } else { Shown::Nothing("This font can't be shown") });
         return None;
     }
     if entry.size == 0 {
