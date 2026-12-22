@@ -416,6 +416,10 @@ impl Sheets {
         if g.sheets().len() != self.tab_count() {
             self.fill_tabs();
         }
+        if self.sheet().is_some_and(|s| s.body().done) {
+            // Tables and merged cells are told at the end.
+            self.painted.borrow_mut().clear();
+        }
         self.measure_axes();
         self.plane.queue_draw();
         self.told();
@@ -769,7 +773,10 @@ impl Sheets {
             painted.clear();
         }
         let out = Rc::new(out);
-        painted.insert((row, column), out.clone());
+        // A row that was not read yet is only empty for now.
+        if grid.is_none_or(|(_, b)| b.done || row < b.tall()) {
+            painted.insert((row, column), out.clone());
+        }
         out
     }
 

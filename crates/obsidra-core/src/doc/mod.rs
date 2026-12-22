@@ -522,8 +522,8 @@ impl Doc {
     /// The text between two places, for the clipboard.
     pub fn copy(&self, from: (u32, u32), to: (u32, u32)) -> String {
         let mut out = String::new();
-        for i in from.0..=to.0.min(self.paras.len().saturating_sub(1) as u32) {
-            let para = &self.paras[i as usize];
+        for i in from.0..=to.0 {
+            let Some(para) = self.paras.get(i as usize) else { break };
             let start = if i == from.0 { from.1 as usize } else { 0 }.min(para.text.len());
             let end = if i == to.0 { to.1 as usize } else { para.text.len() }.min(para.text.len());
             if i > from.0 {
