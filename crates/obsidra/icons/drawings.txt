@@ -555,8 +555,8 @@ dialog-question-symbolic
   line O 7.5 7.5 6 M5.5 6 V5 L6.5 4 H8.5 L9.5 5 V6.3 L7.5 7.8 V9
   solid M6.9 10 H8.1 V11.2 H6.9 Z
 dialog-warning-symbolic emblem-important-symbolic
-  line M7.5 1.8 L14.3 13.5 H0.7 Z M7.5 6 V9.8
-  face M7.5 3 L13.3 13 H1.7 Z
+  line M7.5 2.2 L13.8 13.2 H1.2 Z M7.5 6 V9.6
+  face M7.5 3.3 L12.9 12.7 H2.1 Z
   solid M6.9 10.8 H8.1 V12 H6.9 Z
 dialog-error-symbolic
   line M5.3 1.5 H10.7 L14.5 5.3 V10.7 L10.7 14.5 H5.3 L1.5 10.7 V5.3 Z M5.5 5.5 L10.5 10.5 M10.5 5.5 L5.5 10.5

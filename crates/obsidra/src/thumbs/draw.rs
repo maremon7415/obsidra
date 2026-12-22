@@ -4,7 +4,7 @@ use crate::icons;
 use crate::preview::text::{self, Look, Styled};
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
-use gtk::{cairo, gdk_pixbuf, pango};
+use gtk::{cairo, gdk_pixbuf, glib, pango};
 use obsidra_core::Cancel;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -18,8 +18,20 @@ pub fn worker() -> bool {
     let args: Vec<_> = std::env::args_os().skip(2).collect();
     let [kind, input, output, px] = &args[..] else { return false };
     let Some(px) = px.to_str().and_then(|p| p.parse().ok()).filter(|p| (16..=4096).contains(p)) else { return false };
-    let made = if kind == "font" { font(Path::new(input), px) } else { picture(Path::new(input), px) };
+    let input = Path::new(input);
+    let made = match kind.to_str() {
+        Some("font") => font(input, px),
+        Some("pdf" | "comic") => sheet(input, &kind.to_string_lossy(), px),
+        _ => picture(input, px),
+    };
     made.is_some_and(|p| p.savev(PathBuf::from(output), "png", &[]).is_ok())
+}
+
+/// The first page of a PDF or a comic.
+fn sheet(path: &Path, kind: &str, px: i32) -> Option<Pixbuf> {
+    let p = crate::pages::worker::first(path, kind, px)?;
+    let row = p.w as i32 * 3;
+    Some(Pixbuf::from_bytes(&glib::Bytes::from_owned(p.rgb), gdk_pixbuf::Colorspace::Rgb, false, 8, p.w as i32, p.h as i32, row))
 }
 
 /// Decodes a picture to fit `px`, the right way up.

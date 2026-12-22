@@ -25,6 +25,7 @@
 //! termsay        print where the terminal is and what runs   insert A B    drop these files on the terminal
 //! view PATH      open a file in Obsidra itself, whatever the settings say
 //! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
+//! pages WHAT     in the reader opened last: ready (waits for sharp pages), say, print FILE, extract NUMBERS FILE, or one of its actions
 //! audit          print every control and mark of all open windows that shows only an icon and does not say what it is,
 //!                and every icon that is not from our set
 //! icons FILE     draw the sheet of all icons
@@ -105,7 +106,7 @@ pub fn run(window: &Window) {
                 }
                 "size" => {
                     let (w, h) = rest.split_once(' ').expect("W H");
-                    window.set_default_size(w.parse().unwrap(), h.parse().unwrap());
+                    here.set_default_size(w.parse().unwrap(), h.parse().unwrap());
                 }
                 "menu" => {
                     let (x, y) = rest.split_once(' ').expect("X Y");
@@ -208,13 +209,15 @@ pub fn run(window: &Window) {
                 "down" => if let Some(all) = find_scroll(here.upcast_ref()) { all.vadjustment().set_value(rest.parse().unwrap_or(f64::MAX)) },
                 // Chooses an entry of the open menu that came from outside, by its name.
                 "outside" => crate::commands::choose(&window, rest),
+                "pages" => crate::viewer::pdf::drive(rest).await,
                 "view" => match obsidra_core::list::entry_for(std::path::Path::new(rest)) {
                     Some(entry) => crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), window.pane().shown()),
                     None => eprintln!("script: no file {rest}"),
                 },
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),
-                    None => window.clone().upcast(),
+                    // Any other window by its title, such as "Presentation".
+                    None => window.application().expect("has an app").windows().into_iter().find(|w| w.title().is_some_and(|t| t == rest)).unwrap_or(window.clone().upcast()),
                 },
                 "audit" => {
                     let tops = gtk::Window::list_toplevels();

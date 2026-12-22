@@ -7,6 +7,7 @@ pub mod sandbox;
 mod system;
 
 use crate::icons::{self, Icon};
+use crate::pages;
 use crate::settings;
 use gtk::{gdk, gdk_pixbuf::Pixbuf, gio, glib};
 use gtk::prelude::*;
@@ -90,7 +91,7 @@ pub fn want(entry: &Entry, px: i32, dark: bool) -> Option<Want> {
         _ if entry.is_dir() => (px >= READABLE && settings::get().folder_previews && matches!(icons::of(entry), Icon::Folder(None))).then_some(What::Folder)?,
         Icon::Image | Icon::Vector | Icon::Font => What::File,
         Icon::Video if FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some() => What::File,
-        Icon::Pdf if PDFTOPPM.is_some() && ext == "pdf" => What::File,
+        _ if pages::Kind::of(&entry.display_name(), "").is_some() => What::File,
         Icon::Program if ext == "desktop" => What::File,
         Icon::Text | Icon::Markdown | Icon::Log | Icon::Config | Icon::Code(_) | Icon::Web | Icon::Script => (px >= READABLE).then_some(What::Text { dark })?,
         _ if covers::may_have(&ext) || system::may_show(&entry.display_name(), &ext) => What::File,
@@ -229,7 +230,7 @@ fn inside(dir: &Path) -> Vec<Pixbuf> {
 fn has_picture(name: &std::ffi::OsStr) -> bool {
     let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let (kind, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
-    kind.starts_with("image/") || kind.starts_with("video/") || kind == "application/pdf" || covers::may_have(&ext)
+    kind.starts_with("image/") || kind.starts_with("video/") || matches!(pages::Kind::of(&name.to_string_lossy(), &kind), Some(pages::Kind::Pdf | pages::Kind::Comic)) || covers::may_have(&ext)
 }
 
 /// The thumbnail of one file, from the shared cache or made now and put there.
@@ -330,12 +331,12 @@ fn picture(path: &Path, px: i32) -> Made {
         return Made::NoTool;
     }
     let kind = gio::content_type_guess(Some(path), Some(&head[..])).0;
-    if kind == "application/pdf"
-        && let Some(tool) = &*PDFTOPPM
-    {
-        // pdftoppm adds ".png" to the name itself.
-        let args = ["-png".into(), "-singlefile".into(), "-f".into(), "1".into(), "-scale-to".into(), px.to_string().into(), path.into(), desk.at("pdf").into()];
-        return tool_made(&desk, tool, &args, path, "pdf.png", px).into();
+    if let Some(pages) = pages::Kind::of(&path.file_name().unwrap_or_default().to_string_lossy(), &kind) {
+        match first_page(path, pages, px, &desk) {
+            // A thumbnailer of the system, or a loader for pictures, may still know it.
+            Made::NoTool => {}
+            made => return made,
+        }
     }
     if kind.starts_with("font/") || kind.contains("opentype") || kind.contains("x-font") || ["ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str()) {
         return own("font", path, px, &desk).into();
@@ -373,6 +374,24 @@ fn picture(path: &Path, px: i32) -> Made {
         tool_made(&desk, tool, &args, path, "frame.png", px)
     };
     frame("1").or_else(|| frame("0")).into()
+}
+
+fn first_page(path: &Path, kind: pages::Kind, px: i32, desk: &Desk) -> Made {
+    let pdf = |path: &Path| own("pdf", path, px, desk).or_else(|| {
+        // What our own way can't draw. pdftoppm adds ".png" to the name itself.
+        let args = ["-png".into(), "-singlefile".into(), "-f".into(), "1".into(), "-scale-to".into(), px.to_string().into(), path.into(), desk.at("pdf").into()];
+        tool_made(desk, PDFTOPPM.as_ref()?, &args, path, "pdf.png", px)
+    });
+    match kind {
+        pages::Kind::Pdf => pdf(path).into(),
+        pages::Kind::Comic => own("comic", path, px, desk).into(),
+        _ => match pages::first_by_tool(desk, path, kind, px) {
+            Ok(Some(made)) if kind == pages::Kind::Print => pdf(&made).into(),
+            Ok(Some(made)) => own("picture", &made, px, desk).into(),
+            Ok(None) => Made::Refused,
+            Err(()) => Made::NoTool,
+        },
+    }
 }
 
 /// JPEG and PNG are read here, as they are most of all pictures and their decoders the most tested.
