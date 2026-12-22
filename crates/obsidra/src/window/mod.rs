@@ -44,6 +44,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "edit-copy-symbolic", keys: &["F7"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
     Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
     Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
+    Action { name: "compare", label: "Compare the two files", group: "View", icon: "view-dual-symbolic", keys: &["<Ctrl><Alt>b"], run: |w| w.quick().compare(), enabled: Some(|w| w.pane().on_disk() && crate::preview::compare::can(&w.pane().selected())) },
     Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
     Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
     Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },

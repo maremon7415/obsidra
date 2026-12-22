@@ -95,7 +95,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*paste-into", "duplicate", "*copy-across", "*move-across", "copy-path"]);
+    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "copy-path"]);
     let packed = one.is_some_and(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         group(menu, Some("Archive"), &["extract-here", "extract-to"]);

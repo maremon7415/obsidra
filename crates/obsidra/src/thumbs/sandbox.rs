@@ -15,6 +15,7 @@ const TIME: Duration = Duration::from_secs(15);
 const MEMORY: u64 = 2 << 30;
 /// The largest file a program may write.
 const OUTPUT: u64 = 256 << 20;
+const SAID: &str = "said";
 
 /// What every program needs to start, and nobody's own files.
 const SEEN: [&str; 15] = [
@@ -29,23 +30,36 @@ static BWRAP: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
 });
 
 /// A folder of our own for what a program writes; it goes away with this value.
-pub struct Desk(PathBuf);
+pub struct Desk {
+    dir: PathBuf,
+    /// For an office suite, which takes its time and its memory.
+    pub patient: bool,
+}
 
 impl Desk {
     pub fn new() -> Option<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let dir = glib::user_runtime_dir().join(format!("obsidra-work-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         std::fs::DirBuilder::new().mode(0o700).create(&dir).ok()?;
-        Some(Desk(dir))
+        Some(Desk { dir, patient: false })
     }
 
     pub fn at(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.dir.join(name)
     }
 
     /// A file the program wrote, unless it left a link to somebody else's.
     pub fn made(&self, name: &str) -> Option<PathBuf> {
         Some(self.at(name)).filter(|p| p.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() > 0))
+    }
+
+    /// The beginning of what the last program printed.
+    pub fn said(&self) -> String {
+        let mut said = vec![];
+        if let Some(file) = self.made(SAID) {
+            let _ = std::fs::File::open(file).and_then(|f| std::io::Read::read_to_end(&mut std::io::Read::take(f, 1 << 20), &mut said));
+        }
+        String::from_utf8_lossy(&said).into_owned()
     }
 
     /// Whether the program ended well. It sees `input` and this folder at their real paths.
@@ -61,28 +75,30 @@ impl Desk {
                 for file in [program, input].into_iter().filter(|f| !SEEN.iter().any(|d| f.starts_with(d))) {
                     c.arg("--ro-bind").arg(file).arg(file);
                 }
-                c.arg("--bind").arg(&self.0).arg(&self.0).arg("--chdir").arg(&self.0).arg("--").arg(program);
+                c.arg("--bind").arg(&self.dir).arg(&self.dir).arg("--chdir").arg(&self.dir).arg("--").arg(program);
                 c
             }
             None => {
                 let mut c = Command::new(program);
-                c.current_dir(&self.0);
+                c.current_dir(&self.dir);
                 c
             }
         };
-        command.args(args).env_clear().env("PATH", "/usr/local/bin:/usr/bin:/bin").env("HOME", &self.0).env("XDG_RUNTIME_DIR", &self.0).env("TMPDIR", &self.0);
+        command.args(args).env_clear().env("PATH", "/usr/local/bin:/usr/bin:/bin").env("HOME", &self.dir).env("XDG_RUNTIME_DIR", &self.dir).env("TMPDIR", &self.dir);
         for keep in ["LANG", "LC_ALL", "LC_CTYPE", "XDG_DATA_DIRS"] {
             if let Some(value) = std::env::var_os(keep) {
                 command.env(keep, value);
             }
         }
-        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+        let Ok(said) = std::fs::File::create(self.at(SAID)) else { return false };
+        command.stdin(Stdio::null()).stdout(said).stderr(Stdio::null()).process_group(0);
+        let (time, memory) = if self.patient { (TIME * 6, MEMORY * 2) } else { (TIME, MEMORY) };
         // SAFETY: only async-signal-safe calls between fork and exec.
         unsafe {
-            command.pre_exec(|| {
+            command.pre_exec(move || {
                 let limit = |what, most: u64| libc::setrlimit(what, &libc::rlimit { rlim_cur: most, rlim_max: most });
-                limit(libc::RLIMIT_AS, MEMORY);
-                limit(libc::RLIMIT_CPU, 2 * TIME.as_secs());
+                limit(libc::RLIMIT_AS, memory);
+                limit(libc::RLIMIT_CPU, 2 * time.as_secs());
                 limit(libc::RLIMIT_FSIZE, OUTPUT);
                 limit(libc::RLIMIT_CORE, 0);
                 libc::setpriority(libc::PRIO_PROCESS, 0, 10);
@@ -94,7 +110,7 @@ impl Desk {
         loop {
             match child.try_wait() {
                 Ok(Some(status)) => return status.success(),
-                Ok(None) if started.elapsed() < TIME && !give_up() => std::thread::sleep(Duration::from_millis(10)),
+                Ok(None) if started.elapsed() < time && !give_up() => std::thread::sleep(Duration::from_millis(10)),
                 _ => {
                     // SAFETY: the group is the child's own, and the child has not been waited for yet.
                     unsafe { libc::killpg(child.id() as i32, libc::SIGKILL) };
@@ -108,7 +124,7 @@ impl Desk {
 
 impl Drop for Desk {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -126,7 +142,8 @@ mod tests {
     fn a_program_sees_its_file_and_little_else() {
         let input = std::env::temp_dir().join(format!("obsidra-sandbox-{}", std::process::id()));
         std::fs::write(&input, "tea").unwrap();
-        let (desk, done) = sh("cat \"$1\" > out", &input);
+        let (desk, done) = sh("cat \"$1\" > out; echo hi", &input);
+        assert_eq!(desk.said(), "hi\n");
         assert!(done && std::fs::read(desk.made("out").unwrap()).unwrap() == b"tea");
         assert!(!sh("exit 3", &input).1);
         let (desk, _) = sh("ln -s \"$1\" out", &input);

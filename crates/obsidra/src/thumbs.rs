@@ -402,6 +402,19 @@ fn result(file: &Path, px: i32) -> Option<Pixbuf> {
     if &head == b"\x89PNG" { draw::picture(file, px) } else { None }
 }
 
+/// A picture in a format the interface has no loader for, by whatever program knows it.
+pub fn large(path: &Path) -> Option<Pixbuf> {
+    if let Made::Picture(p) = picture(path, 1024) { Some(p) } else { None }
+}
+
+/// A cover or first page that lies inside the file.
+pub fn cover(path: &Path) -> Option<Pixbuf> {
+    let desk = Desk::new()?;
+    let file = desk.at("cover");
+    std::fs::write(&file, covers::cover(path)?).ok()?;
+    decode(&file, 1024, &desk)
+}
+
 /// Whether this font can be read without harm, tried out in the sandbox first.
 pub fn font_is_sound(path: &Path) -> bool {
     Desk::new().is_some_and(|desk| own("font", path, 64, &desk).is_some())

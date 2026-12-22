@@ -1,9 +1,13 @@
 //! Looking at files without opening them: the quick look over the window, and the pane at its side.
 
+pub mod compare;
 pub mod font;
+pub mod pager;
 mod picture;
 mod read;
+mod table;
 pub mod text;
+mod words;
 
 use crate::places;
 use crate::settings;
@@ -12,7 +16,7 @@ use crate::window::{PaneExt, Window};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
-use obsidra_core::{Cancel, Entry, Location, format};
+use obsidra_core::{Cancel, Entry, Location, format, subtitles};
 use picture::Picture;
 use read::Shown;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -25,7 +29,14 @@ use std::time::Duration;
 pub struct Viewer {
     pub widget: gtk::Box,
     stage: gtk::Stack,
-    facts: gtk::Label,
+    pub facts: gtk::Label,
+    /// Camera and place of a photo; folded away until asked for in the quick look.
+    details: gtk::Grid,
+    fold: gtk::Revealer,
+    /// Told whether there are details.
+    on_details: RefCell<Option<Box<dyn Fn(bool)>>>,
+    /// Goes on to the next page or the next difference.
+    turn: RefCell<Option<Rc<dyn Fn(i32)>>>,
     now: RefCell<Option<Arc<Entry>>>,
     work: RefCell<Cancel>,
     playing: RefCell<Option<gtk::MediaFile>>,
@@ -34,8 +45,12 @@ pub struct Viewer {
 }
 
 impl Viewer {
-    fn new(autoplay: bool) -> Rc<Self> {
+    pub fn new(autoplay: bool) -> Rc<Self> {
         let viewer = Rc::new(Viewer {
+            details: gtk::Grid::builder().column_spacing(16).row_spacing(5).css_classes(["details"]).build(),
+            fold: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideUp).transition_duration(180).reveal_child(!autoplay).visible(false).build(),
+            on_details: RefCell::default(),
+            turn: RefCell::default(),
             widget: gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).css_classes(["viewer"]).build(),
             stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).build(),
             facts: gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).css_classes(["soft", "caption", "facts"]).build(),
@@ -45,6 +60,8 @@ impl Viewer {
             autoplay,
         });
         viewer.widget.append(&viewer.stage);
+        viewer.fold.set_child(Some(&viewer.details));
+        viewer.widget.append(&viewer.fold);
         viewer.widget.append(&viewer.facts);
         // Code colours belong to one theme.
         adw::StyleManager::default().connect_dark_notify(glib::clone!(#[weak] viewer, move |_| {
@@ -73,20 +90,63 @@ impl Viewer {
         if let Some(icon) = icon {
             column.append(&gtk::Image::builder().gicon(icon).pixel_size(64).css_classes(["soft"]).build());
         }
-        column.append(&gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).max_width_chars(36).css_classes(["soft"]).build());
+        column.append(&gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).max_width_chars(42).css_classes(["soft"]).build());
         self.put(&column);
     }
 
     fn stop(&self) {
         self.work.replace(Cancel::default()).cancel();
+        self.turn.take();
+        self.tell(&[]);
         if let Some(media) = self.playing.take() {
             media.pause();
             media.clear();
         }
     }
 
+    fn tell(&self, details: &[(&str, String)]) {
+        while let Some(old) = self.details.first_child() {
+            self.details.remove(&old);
+        }
+        for (row, (name, value)) in details.iter().enumerate() {
+            self.details.attach(&gtk::Label::builder().label(*name).xalign(0.0).yalign(0.0).css_classes(["soft"]).build(), 0, row as i32, 1, 1);
+            self.details.attach(&gtk::Label::builder().label(value).tooltip_text(value).xalign(0.0).hexpand(true).selectable(true).ellipsize(pango::EllipsizeMode::End).build(), 1, row as i32, 1, 1);
+        }
+        self.fold.set_visible(!details.is_empty());
+        if let Some(told) = &*self.on_details.borrow() {
+            told(!details.is_empty());
+        }
+    }
+
+    /// Shows how two files differ.
+    fn compare(self: &Rc<Self>, a: Arc<Entry>, b: Arc<Entry>) {
+        self.now.take();
+        self.stop();
+        self.facts.set_label("");
+        let cancel = self.work.borrow().clone();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = viewer)] self, async move {
+            let names = [a.display_name().into_owned(), b.display_name().into_owned()];
+            let stop = cancel.clone();
+            let read = gio::spawn_blocking(move || compare::compare(&a, &b, &stop)).await;
+            if cancel.is_cancelled() {
+                return;
+            }
+            let Ok((both, facts)) = read else { return viewer.message(None, "These files could not be compared") };
+            let (widget, turn) = compare::widget(both, [&names[0], &names[1]]);
+            viewer.put(&widget);
+            viewer.turn.replace(turn);
+            viewer.facts.set_label(&facts.join("  \u{b7}  "));
+        }));
+    }
+
+    /// Whether there was something to turn.
+    fn turn(&self, by: i32) -> bool {
+        let turn = self.turn.borrow().clone();
+        turn.inspect(|t| t(by)).is_some()
+    }
+
     /// Shows a file, or clears the stage. Holding an arrow key only loads where it stops.
-    fn show(self: &Rc<Self>, entry: Option<Arc<Entry>>) {
+    pub fn show(self: &Rc<Self>, entry: Option<Arc<Entry>>) {
         if *self.now.borrow() == entry {
             return;
         }
@@ -107,12 +167,11 @@ impl Viewer {
             let (send, receive) = async_channel::unbounded();
             let (work, stop) = (entry.clone(), cancel.clone());
             let facts = gio::spawn_blocking(move || read::read(&work, dark, &stop, &|shown| _ = send.send_blocking(shown)));
-            let mut pages: Option<gtk::Box> = None;
             while let Ok(shown) = receive.recv().await {
                 if cancel.is_cancelled() {
                     return;
                 }
-                viewer.draw(shown, &entry, &mut pages);
+                viewer.draw(shown, &entry);
             }
             match facts.await {
                 _ if cancel.is_cancelled() => {}
@@ -122,7 +181,7 @@ impl Viewer {
         }));
     }
 
-    fn draw(&self, shown: Shown, entry: &Arc<Entry>, pages: &mut Option<gtk::Box>) {
+    fn draw(&self, shown: Shown, entry: &Arc<Entry>) {
         let scroll = |child: &gtk::Widget| gtk::ScrolledWindow::builder().child(child).vexpand(true).hexpand(true).build();
         match shown {
             Shown::Picture(texture) => {
@@ -132,14 +191,30 @@ impl Viewer {
             }
             Shown::Frames(frames) => self.put(&Picture::new(frames)),
             Shown::Text(styled) => self.put(&scroll(text::view(&styled).upcast_ref())),
-            Shown::Page(texture) => {
-                let column = pages.get_or_insert_with(|| {
-                    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).css_classes(["pages"]).build();
-                    self.put(&scroll(adw::Clamp::builder().maximum_size(900).child(&column).build().upcast_ref()));
-                    column
-                });
-                column.append(&gtk::Picture::builder().paintable(&texture).css_classes(["page"]).build());
+            Shown::Pages(pages) => {
+                let (widget, turn) = pager::widget(pages);
+                self.put(&widget);
+                self.turn.replace(Some(turn));
             }
+            Shown::Words { cover, title, words } => {
+                let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                if cover.is_some() || title.is_some() {
+                    let head = gtk::Box::builder().spacing(20).css_classes(["book-head"]).build();
+                    if let Some(cover) = cover {
+                        let k = (170.0 / cover.height() as f64).min(200.0 / cover.width() as f64);
+                        let (w, h) = ((cover.width() as f64 * k) as i32, (cover.height() as f64 * k) as i32);
+                        head.append(&gtk::Picture::builder().paintable(&cover).width_request(w).height_request(h).halign(gtk::Align::Start).valign(gtk::Align::Center).css_classes(["page"]).build());
+                    }
+                    if let Some(title) = title {
+                        head.append(&gtk::Label::builder().label(title).wrap(true).xalign(0.0).hexpand(true).valign(gtk::Align::Center).css_classes(["title-2"]).build());
+                    }
+                    column.append(&head);
+                }
+                column.append(&text::view(&words));
+                self.put(&scroll(adw::Clamp::builder().maximum_size(760).child(&column).build().upcast_ref()));
+            }
+            Shown::Table(rows) => self.put(&table::widget(rows)),
+            Shown::Details(details) => self.tell(&details),
             Shown::Names { rows, total } => {
                 let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).css_classes(["names"]).build();
                 for (name, dir) in &rows {
@@ -154,7 +229,7 @@ impl Viewer {
                 }
                 if total == 0 { self.message(None, "Nothing in here") } else { self.put(&scroll(list.upcast_ref())) }
             }
-            Shown::Media { video } => self.media(entry, video),
+            Shown::Media { video, cover, said } => self.media(entry, video, cover, said),
             Shown::Font => match self.widget.pango_context().font_map().and_then(|map| font::family(&entry.path(), &map)) {
                 Some(family) => self.put(&scroll(font::sample(&family).upcast_ref())),
                 None => self.message(Some(&file_icon(&entry.display_name())), "This font can't be shown"),
@@ -163,13 +238,17 @@ impl Viewer {
         }
     }
 
-    fn media(&self, entry: &Entry, video: bool) {
+    fn media(&self, entry: &Entry, video: bool, cover: Option<gdk::Texture>, said: Vec<(String, Vec<subtitles::Line>)>) {
         let media = gtk::MediaFile::for_filename(entry.path());
         let show = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).build();
         if video {
-            show.append(&gtk::Video::builder().media_stream(&media).autoplay(self.autoplay).hexpand(true).vexpand(true).build());
+            let film = gtk::Video::builder().media_stream(&media).autoplay(self.autoplay).hexpand(true).vexpand(true).build();
+            show.append(&if said.is_empty() { film.upcast::<gtk::Widget>() } else { with_subtitles(&film, &media, said) });
         } else {
-            show.append(&gtk::Image::builder().icon_name("audio-x-generic-symbolic").pixel_size(96).vexpand(true).css_classes(["soft"]).build());
+            match cover {
+                Some(cover) => show.append(&adw::Clamp::builder().maximum_size(420).vexpand(true).css_classes(["album"]).child(&gtk::Picture::builder().paintable(&cover).valign(gtk::Align::Center).css_classes(["page"]).build()).build()),
+                None => show.append(&gtk::Image::builder().icon_name("audio-x-generic-symbolic").pixel_size(96).vexpand(true).css_classes(["soft"]).build()),
+            }
             show.append(&gtk::MediaControls::builder().media_stream(&media).margin_start(18).margin_end(18).margin_bottom(12).build());
             if self.autoplay {
                 media.play();
@@ -189,6 +268,32 @@ impl Viewer {
         media.connect_error_notify(failed);
         self.playing.replace(Some(media));
     }
+}
+
+/// Lays the lines from subtitle files over the film, and a way to choose between them.
+fn with_subtitles(film: &gtk::Video, media: &gtk::MediaFile, said: Vec<(String, Vec<subtitles::Line>)>) -> gtk::Widget {
+    let line = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::End).can_target(false).visible(false).css_classes(["film-line"]).build();
+    let names: Vec<String> = std::iter::once("No subtitles".to_owned()).chain(said.iter().map(|(n, _)| if n.is_empty() { "Subtitles".into() } else { n.clone() })).collect();
+    let choice = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    choice.set_selected(1);
+    choice.set_halign(gtk::Align::End);
+    choice.set_valign(gtk::Align::Start);
+    choice.add_css_class("film-lines");
+    choice.update_property(&[gtk::accessible::Property::Label("Subtitles")]);
+    let now = glib::clone!(#[weak] line, #[weak] choice, #[weak] media, move || {
+        let lines = (choice.selected() as usize).checked_sub(1).and_then(|i| said.get(i));
+        let text = lines.and_then(|(_, l)| subtitles::at(l, media.timestamp() / 1000));
+        line.set_visible(text.is_some());
+        if let Some(text) = text && line.text() != text {
+            line.set_label(text);
+        }
+    });
+    media.connect_timestamp_notify(glib::clone!(#[strong] now, move |_| now()));
+    choice.connect_selected_notify(move |_| now());
+    let over = gtk::Overlay::builder().child(film).build();
+    over.add_overlay(&line);
+    over.add_overlay(&choice);
+    over.upcast()
 }
 
 /// The icon of a file's kind, judged by its name alone.
@@ -265,6 +370,11 @@ pub struct Quick {
     viewer: Rc<Viewer>,
     name: gtk::Label,
     count: gtk::Label,
+    before: gtk::Button,
+    after: gtk::Button,
+    open_button: gtk::Button,
+    /// Two files are being compared.
+    two: Cell<bool>,
     motion: OnceCell<adw::TimedAnimation>,
     open: Cell<bool>,
 }
@@ -279,20 +389,27 @@ impl Quick {
             viewer: Viewer::new(true),
             name: gtk::Label::builder().ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).css_classes(["heading"]).build(),
             count: gtk::Label::builder().css_classes(["soft"]).build(),
+            before: ui::icon_button("go-previous-symbolic", "Previous file"),
+            after: ui::icon_button("go-next-symbolic", "Next file"),
+            open_button: ui::icon_button("document-open-symbolic", "Open"),
+            two: Cell::default(),
             motion: OnceCell::new(),
             open: Cell::default(),
         });
         let head = gtk::Box::builder().spacing(6).css_classes(["quick-head"]).build();
         head.append(&quick.name);
         head.append(&quick.count);
-        for (icon, label, by) in [("go-previous-symbolic", "Previous file", -1), ("go-next-symbolic", "Next file", 1)] {
-            let button = ui::icon_button(icon, label);
+        for (button, by) in [(&quick.before, -1), (&quick.after, 1)] {
             button.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.step(by)));
-            head.append(&button);
+            head.append(button);
         }
-        let open = ui::icon_button("document-open-symbolic", "Open");
-        open.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.launch()));
-        head.append(&open);
+        let details = gtk::ToggleButton::builder().icon_name("document-properties-symbolic").tooltip_text("Picture details (I)").css_classes(["flat"]).visible(false).build();
+        details.update_property(&[gtk::accessible::Property::Label("Picture details")]);
+        details.bind_property("active", &quick.viewer.fold, "reveal-child").sync_create().build();
+        quick.viewer.on_details.replace(Some(Box::new(glib::clone!(#[weak] details, move |any| details.set_visible(any)))));
+        head.append(&details);
+        quick.open_button.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.launch()));
+        head.append(&quick.open_button);
         let close = ui::icon_button("window-close-symbolic", "Close");
         close.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.close()));
         head.append(&close);
@@ -324,6 +441,9 @@ impl Quick {
         keys.connect_key_pressed(glib::clone!(#[weak] quick, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, _| {
             match key {
                 gdk::Key::Escape | gdk::Key::space => quick.close(),
+                gdk::Key::Page_Up if quick.viewer.turn(-1) => {}
+                gdk::Key::Page_Down if quick.viewer.turn(1) => {}
+                gdk::Key::i if details.is_visible() => details.set_active(!details.is_active()),
                 gdk::Key::Left | gdk::Key::Up => quick.step(-1),
                 gdk::Key::Right | gdk::Key::Down => quick.step(1),
                 gdk::Key::Return | gdk::Key::KP_Enter => quick.launch(),
@@ -346,12 +466,41 @@ impl Quick {
         let Some(window) = self.window.upgrade() else { return };
         let picked = window.pane().selected();
         let Some(first) = picked.first() else { return };
+        self.fly(&window);
+        self.show(first.clone());
+    }
+
+    /// Shows how the two selected files differ.
+    pub fn compare(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let picked = window.pane().selected();
+        let [a, b] = &picked[..] else { return };
+        self.head(true);
+        self.name.set_label(&format!("{} and {}", a.display_name(), b.display_name()));
+        self.count.set_label("");
+        self.viewer.compare(a.clone(), b.clone());
+        if !self.is_open() {
+            self.fly(&window);
+        }
+    }
+
+    /// The buttons mean something else for two files.
+    fn head(&self, two: bool) {
+        self.two.set(two);
+        self.open_button.set_visible(!two);
+        for (button, one, both) in [(&self.before, "Previous file", "Previous difference"), (&self.after, "Next file", "Next difference")] {
+            let name = if two { both } else { one };
+            button.set_tooltip_text(Some(name));
+            button.update_property(&[gtk::accessible::Property::Label(name)]);
+        }
+    }
+
+    fn fly(&self, window: &Window) {
         // The focused row is the one the pointer or the arrows chose.
-        let row = gtk::prelude::GtkWindowExt::focus(&window).filter(|w| w.height() < 400).and_then(|w| w.compute_bounds(&window));
+        let row = gtk::prelude::GtkWindowExt::focus(window).filter(|w| w.height() < 400).and_then(|w| w.compute_bounds(window));
         self.widget.imp().from.set(row);
         self.open.set(true);
         self.widget.set_visible(true);
-        self.show(first.clone());
         self.widget.grab_focus();
         self.run(1.0);
     }
@@ -377,6 +526,7 @@ impl Quick {
     }
 
     fn show(&self, entry: Arc<Entry>) {
+        self.head(false);
         self.name.set_label(&entry.display_name());
         self.viewer.show(Some(entry));
         if let Some((at, all)) = self.position() {
@@ -391,6 +541,10 @@ impl Quick {
     }
 
     fn step(&self, by: isize) {
+        if self.two.get() {
+            self.viewer.turn(by as i32);
+            return;
+        }
         let (Some((at, all)), Some(window)) = (self.position(), self.window.upgrade()) else { return };
         if let Some(next) = at.checked_add_signed(by).filter(|n| *n < all.len()) {
             window.pane().select_rows(&[next as u32]);
@@ -399,6 +553,9 @@ impl Quick {
     }
 
     fn launch(&self) {
+        if self.two.get() {
+            return;
+        }
         let (Some(window), Some(entry)) = (self.window.upgrade(), self.viewer.now.borrow().clone()) else { return };
         self.close();
         if entry.is_dir() { window.go(&Location::Path(entry.path())) } else { open_file(&window, &entry.path()) }
