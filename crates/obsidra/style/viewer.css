@@ -3,3 +3,24 @@
 .viewer-window .slab { margin: 0 8px; }
 .viewer-foot { padding: 4px 12px 6px 16px; min-height: 28px; }
 .viewer-foot button { min-width: 26px; min-height: 26px; padding: 0; }
+.foot-word > button { padding: 0 8px; font-weight: 500; color: @ink_soft; }
+.whole-screen .slab { margin: 0; border-radius: 0; box-shadow: none; }
+.whole-screen .viewer-foot, .whole-screen headerbar { background-color: @window_bg_color; }
+
+/* The find bar. */
+.viewer-window searchbar > revealer > box { padding: 8px 12px; border-bottom: 1px solid @hairline; background: none; box-shadow: none; }
+.find-way { min-width: 30px; padding: 2px 4px; font-weight: 600; font-size: 0.88em; }
+.find-way:checked { background-color: @picked; }
+.find-replace { padding-top: 6px; }
+
+/* News about the file, above it. */
+.notice { padding: 6px 8px 6px 16px; min-height: 34px; background-color: @hover; border-bottom: 1px solid @hairline; }
+
+/* The editor and the page for large files. */
+.sheet, .sheet > text, .paper { background-color: transparent; color: @view_fg_color; }
+.sheet > text > selection, .sheet text selection { background-color: @picked; color: inherit; }
+.numbers { color: @number; }
+@define-color number alpha(@view_fg_color, 0.38);
+@define-color found alpha(#e0b45c, 0.30);
+@define-color found_now alpha(#e08a3c, 0.62);
+@define-color cover alpha(@view_fg_color, 0.10);

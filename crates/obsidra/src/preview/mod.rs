@@ -306,6 +306,11 @@ fn with_subtitles(film: &gtk::Video, media: &gtk::MediaFile, said: Vec<(String, 
     over.upcast()
 }
 
+/// Whether there is more to see than text or bytes.
+pub fn knows(name: &str, mime: &str) -> bool {
+    read::knows(name, mime)
+}
+
 /// The icon of a file's kind, judged by its name alone.
 pub fn file_icon(name: &str) -> gio::Icon {
     let (kind, _) = gio::content_type_guess(Some(name), None::<&[u8]>);

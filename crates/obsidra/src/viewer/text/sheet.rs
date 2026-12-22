@@ -28,12 +28,14 @@ mod imp {
         /// Characters from and to, in order.
         pub matches: RefCell<Vec<(i32, i32)>>,
         pub now: Cell<Option<usize>>,
+        /// The bracket at the cursor and its other half.
+        pub pair: Cell<Option<(i32, i32)>>,
         pub eyes: RefCell<Option<[gtk::IconPaintable; 2]>>,
     }
 
     impl Default for Sheet {
         fn default() -> Self {
-            Sheet { hide: Cell::new(Hide::Nothing), show_all: Cell::default(), covers: RefCell::default(), matches: RefCell::default(), now: Cell::default(), eyes: RefCell::default() }
+            Sheet { hide: Cell::new(Hide::Nothing), show_all: Cell::default(), covers: RefCell::default(), matches: RefCell::default(), now: Cell::default(), pair: Cell::default(), eyes: RefCell::default() }
         }
     }
 
@@ -53,6 +55,7 @@ mod imp {
                 gtk::TextViewLayer::BelowText => {
                     view.draw_line(&snapshot);
                     view.draw_matches(&snapshot);
+                    view.draw_pair(&snapshot);
                 }
                 gtk::TextViewLayer::AboveText => view.draw_covers(&snapshot),
                 _ => {}
@@ -158,6 +161,18 @@ impl Sheet {
                 round(snapshot, if self.imp().now.get() == Some(i) { &now } else { &found }, &area, 3.0);
             }
         }
+    }
+
+    fn draw_pair(&self, snapshot: &gtk::Snapshot) {
+        let Some((a, b)) = self.imp().pair.get() else { return };
+        let ground = self.colour("picked");
+        for at in [a, b] {
+            round(snapshot, &ground, &self.iter_location(&self.buffer().iter_at_offset(at)), 3.0);
+        }
+    }
+
+    pub fn set_pair(&self, pair: Option<(i32, i32)>) {
+        self.imp().pair.set(pair);
     }
 
     /// The values to hide between two lines: line, and characters from and to.
