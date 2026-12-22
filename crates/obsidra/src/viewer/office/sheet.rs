@@ -208,7 +208,7 @@ impl Sheets {
         plane.update_property(&[gtk::accessible::Property::Label("Cells")]);
         let scroll = gtk::ScrolledWindow::builder().child(&plane).build();
         let over = gtk::Overlay::builder().child(&scroll).vexpand(true).build();
-        let name = gtk::Label::builder().width_chars(7).xalign(0.5).css_classes(["cell-name"]).build();
+        let name = gtk::Label::builder().width_chars(9).xalign(0.5).css_classes(["cell-name"]).build();
         let says = gtk::Entry::builder().hexpand(true).has_frame(false).editable(false).css_classes(["cell-says"]).build();
         says.update_property(&[gtk::accessible::Property::Label("Contents of the cell")]);
         let line = gtk::Box::builder().spacing(4).css_classes(["cell-line"]).build();

@@ -757,6 +757,8 @@ pub struct Flow<'a> {
     began: usize,
     /// Text that is not part of the document's own flow, like headers.
     pub quiet: bool,
+    /// Fields such as the number of a slide say what is true here.
+    pub fills: bool,
     /// White letters, on a dark ground.
     bright: bool,
     depth: usize,
@@ -766,7 +768,7 @@ struct Mark(usize, usize, usize, usize, f32, f32);
 
 impl<'a> Flow<'a> {
     pub fn free(set: &'a Setter, w: f32) -> Self {
-        Flow { set, items: vec![], under: vec![], x: 0.0, y: 0.0, w, limit: ENDLESS, sheet: None, floats: vec![], notes: vec![], notes_height: 0.0, soft: false, began: 0, quiet: false, bright: false, depth: 0 }
+        Flow { set, items: vec![], under: vec![], x: 0.0, y: 0.0, w, limit: ENDLESS, sheet: None, floats: vec![], notes: vec![], notes_height: 0.0, soft: false, began: 0, quiet: false, fills: false, bright: false, depth: 0 }
     }
 
     fn all(&mut self) -> Vec<&mut Item> {
@@ -898,7 +900,7 @@ impl<'a> Flow<'a> {
     }
 
     fn para(&mut self, id: u32, para: &Para, from: usize, around: (Option<&Para>, Option<&Para>)) -> Put {
-        let filled = if self.quiet { self.set.filled(para) } else { None };
+        let filled = if self.quiet || self.fills { self.set.filled(para) } else { None };
         let para = filled.as_ref().unwrap_or(para);
         let look = &*para.look;
         let flowing = self.set.doc.flowing;
@@ -1123,7 +1125,9 @@ impl<'a> Flow<'a> {
                 _ => {}
             }
         }
-        self.items.push(if self.quiet { Item::Mark { x, y, layout, ink } } else { Item::Text { x, y, layout, para: id, from: from as u32, ink } });
+        // Text with a field filled in is not what stands in the document.
+        let filled = self.set.doc.paras.get(id as usize).is_none_or(|p| !std::ptr::eq(p, para));
+        self.items.push(if self.quiet || filled { Item::Mark { x, y, layout, ink } } else { Item::Text { x, y, layout, para: id, from: from as u32, ink } });
     }
 
     /// Puts a shape that does not stand in the text where it says it is.
@@ -1183,7 +1187,7 @@ impl<'a> Flow<'a> {
             self.frame(frame, area, dark(&shape.fill));
         }
         if let Some(table) = &shape.table {
-            let mut flow = Flow { x: area.x, y: area.y, quiet: self.quiet, depth: self.depth, ..Flow::free(self.set, area.w) };
+            let mut flow = Flow { x: area.x, y: area.y, quiet: self.quiet, fills: self.fills, depth: self.depth, ..Flow::free(self.set, area.w) };
             flow.table(table, 0, 0.0);
             self.items.append(&mut flow.items);
         }
@@ -1215,7 +1219,7 @@ impl<'a> Flow<'a> {
             let doc = &self.set.doc;
             let need = if frame.wrap { room } else { frame.blocks.iter().map(|b| if let Block::Para(p) = b { self.set.extent(&doc.paras[*p as usize]).1 } else { 0.0 }).fold(room, f32::max) };
             let shift = match frame.blocks.first() { Some(Block::Para(p)) if need > room => match doc.paras[*p as usize].look.align { Align::Centre => (room - need) / 2.0, Align::Right => room - need, _ => 0.0 }, _ => 0.0 };
-            let mut flow = Flow { x: area.x + left + shift, bright, quiet: self.quiet, depth: self.depth, ..Flow::free(self.set, need) };
+            let mut flow = Flow { x: area.x + left + shift, bright, quiet: self.quiet, fills: self.fills, depth: self.depth, ..Flow::free(self.set, need) };
             flow.blocks(&frame.blocks);
             self.set.shrink.set(old);
             flow
@@ -1245,7 +1249,7 @@ impl<'a> Flow<'a> {
 
     fn cell(&self, cell: &TableCell, width: f32) -> (Vec<Item>, f32) {
         let bright = cell.fill.map_or(self.bright, |c| luma(c) < 0.42 && self.set.tone != Tone::Dark);
-        let mut flow = Flow { x: cell.pad[3], y: cell.pad[0], bright, quiet: self.quiet, depth: self.depth + 1, ..Flow::free(self.set, (width - cell.pad[1] - cell.pad[3]).max(4.0)) };
+        let mut flow = Flow { x: cell.pad[3], y: cell.pad[0], bright, quiet: self.quiet, fills: self.fills, depth: self.depth + 1, ..Flow::free(self.set, (width - cell.pad[1] - cell.pad[3]).max(4.0)) };
         flow.blocks(&cell.blocks);
         let mut items = std::mem::take(&mut flow.under);
         items.append(&mut flow.items);

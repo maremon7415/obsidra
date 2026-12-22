@@ -763,6 +763,7 @@ impl Pages {
             glib::idle_add_local_once(move || p.unparent());
         });
         popover.popup();
+        label.select_region(0, 0);
     }
 
     fn enlarge(&self, id: u32) {

@@ -38,7 +38,7 @@ impl Stack {
 
     fn lay(&self, set: &Setter, i: usize) -> Page {
         let mut flow = Flow::free(set, self.width);
-        flow.quiet = true;
+        flow.fills = true;
         let area = Area::new(0.0, 0.0, self.width, self.height);
         if let Some(slide) = self.slides.get(i) {
             match &slide.back {
@@ -493,7 +493,8 @@ impl Slides {
         plane.set_scene(scene);
         show.connect();
         self.show.replace(Some(show));
-        window.connect_destroy(glib::clone!(#[weak(rename_to = s)] self, move |_| {
+        // Not when it is destroyed: the show holds the window, and only this lets go of the show.
+        window.connect_close_request(glib::clone!(#[weak(rename_to = s)] self, #[upgrade_or] glib::Propagation::Proceed, move |_| {
             if let Some(show) = s.show.take() {
                 s.go(show.at.get());
                 if let Some(timer) = show.hide.take() {
@@ -503,6 +504,7 @@ impl Slides {
             if let Some(frame) = s.frame.upgrade() {
                 frame.stay_awake(false);
             }
+            glib::Propagation::Proceed
         }));
         window.fullscreen();
         window.present();
