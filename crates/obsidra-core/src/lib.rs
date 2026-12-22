@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod archive;
+pub mod covers;
 pub mod dupes;
 pub mod entry;
 pub mod format;
