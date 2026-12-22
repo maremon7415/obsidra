@@ -444,7 +444,7 @@ impl Editor {
                     editor.new_line();
                 }
                 gdk::Key::Tab if plain => editor.tab(),
-                gdk::Key::ISO_Left_Tab => editor.each_line(|l, step| lines::shallower(l, step)),
+                gdk::Key::ISO_Left_Tab => editor.each_line(lines::shallower),
                 gdk::Key::BackSpace if plain => return editor.back(),
                 gdk::Key::d if mods == ctrl => editor.duplicate(),
                 gdk::Key::K | gdk::Key::k if mods == ctrl | shift => editor.delete_lines(),
@@ -484,7 +484,7 @@ impl Editor {
 
     fn tab(&self) {
         if self.buffer.selection_bounds().is_some_and(|(a, b)| a.line() != b.line()) {
-            return self.each_line(|l, step| lines::deeper(l, step));
+            return self.each_line(lines::deeper);
         }
         match self.indent.get() {
             Indent::Tab => self.type_in("\t"),

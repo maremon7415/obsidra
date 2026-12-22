@@ -219,7 +219,7 @@ impl Text {
                 Ok(Ok(Loaded::Doc(doc))) => editor::Editor::new(&text, &frame, &name, *doc),
                 Ok(Ok(Loaded::Pages(coding, why))) => match paper::Paged::open(&text, &frame, path, name, pages::Kind::Text(coding), hide).await {
                     Ok(paged) => {
-                        let mut buttons: Vec<(&str, Box<dyn Fn(&Rc<Frame>)>)> = vec![];
+                        let mut buttons: Vec<super::Button> = vec![];
                         if is_json(&title) && size <= EDIT {
                             let text = Rc::downgrade(&text);
                             buttons.push(("Format and edit", Box::new(move |_| if let Some(text) = text.upgrade() {

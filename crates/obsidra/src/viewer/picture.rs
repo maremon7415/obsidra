@@ -359,7 +359,8 @@ impl Picture {
                 let canvas = picture.canvas.clone();
                 Box::new(move || _ = canvas.activate_action(action, None))
             };
-            let mut items: Vec<(&str, Box<dyn Fn()>)> = vec![("Copy picture", run("read.copy")), ("Turn right", run("read.right")), ("Turn left", run("read.left"))];
+            type Item = (&'static str, Box<dyn Fn()>);
+            let mut items: Vec<Item> = vec![("Copy picture", run("read.copy")), ("Turn right", run("read.right")), ("Turn left", run("read.left"))];
             if wallpaper::known() {
                 items.push(("Set as wallpaper", run("read.wallpaper")));
             }
