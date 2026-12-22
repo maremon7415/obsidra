@@ -29,6 +29,20 @@ pub fn register(app: &adw::Application) {
 }
 
 pub fn install(window: &Window) {
+    // Backspace, Delete, Ctrl+A and Ctrl+V belong to a text field while someone types in it.
+    let typing = gtk::EventControllerKey::new();
+    typing.set_propagation_phase(gtk::PropagationPhase::Capture);
+    typing.connect_key_pressed(glib::clone!(
+        #[weak]
+        window,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |keys, _, _, _| match gtk::prelude::GtkWindowExt::focus(&window) {
+            Some(field) if field.is::<gtk::Text>() || field.is::<gtk::TextView>() => keys.forward(&field).into(),
+            _ => glib::Propagation::Proceed,
+        }
+    ));
+    window.add_controller(typing);
     for action in all() {
         let simple = gio::SimpleAction::new(action.name, None);
         simple.connect_activate(glib::clone!(

@@ -1,0 +1,107 @@
+/* The listing: one slab of glass, rows with rounded ends, quiet everything else. */
+
+.listing { background-color: @view_bg_color; color: @view_fg_color; border-radius: 10px; }
+
+/* Column titles */
+columns { padding: 6px 8px 4px 8px; }
+.column-title {
+  min-height: 24px; padding: 0 8px; border-radius: 7px;
+  font-size: 0.88em; font-weight: 500; color: @ink_soft; background: none;
+  transition: color 120ms ease-out, background-color 120ms ease-out;
+}
+.column-title:hover { color: @view_fg_color; background-color: @hover; }
+.column-title.sorted { color: @view_fg_color; font-weight: 600; }
+.column-title image {
+  -gtk-icon-size: 12px; opacity: 0; -gtk-icon-transform: rotate(0deg);
+  transition: opacity 120ms ease-out, -gtk-icon-transform 220ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.column-title:hover image { opacity: 0.4; }
+.column-title.sorted image { opacity: 1; color: @accent_color; }
+.column-title.down image { -gtk-icon-transform: rotate(180deg); }
+
+/* Rows and tiles */
+.files { background: none; padding: 0 8px 36px 8px; }
+.files.tiles, .files.compact { padding-top: 8px; }
+listview.files > row, gridview.files > child {
+  padding: 0; margin: 0; min-height: 0;
+  border: 1px solid transparent; background-clip: padding-box; border-radius: 8px;
+  outline: 0 solid transparent; outline-offset: -2px;
+  transition: background-color 120ms ease-out;
+}
+gridview.files > child { border-width: 2px; border-radius: 10px; }
+listview.files > row:hover, gridview.files > child:hover { background-color: @hover; }
+listview.files > row:selected, gridview.files > child:selected { background-color: @picked; color: inherit; }
+listview.files > row:selected:hover, gridview.files > child:selected:hover { background-color: alpha(@accent_bg_color, 0.32); }
+listview.files > row:focus-visible, gridview.files > child:focus-visible { outline: 2px solid alpha(@accent_color, 0.75); }
+.files > rubberband, rubberband {
+  background-color: alpha(@accent_bg_color, 0.16); border: 1px solid alpha(@accent_color, 0.7); border-radius: 4px;
+}
+
+/* Going into a folder brings it from the right, going out from the left. */
+@keyframes in-a { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes in-b { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes out-a { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+@keyframes out-b { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+.files-scroller.in-a { animation: in-a 150ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+.files-scroller.in-b { animation: in-b 150ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+.files-scroller.out-a { animation: out-a 150ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+.files-scroller.out-b { animation: out-b 150ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+
+/* Renaming */
+entry.rename {
+  min-height: 0; padding: 2px 7px; border-radius: 6px;
+  background-color: @popover_bg_color; color: @popover_fg_color;
+  box-shadow: inset 0 0 0 2px @accent_color;
+}
+entry.rename.error { box-shadow: inset 0 0 0 2px @error_color; }
+.rename-warning > contents { padding: 8px 12px; border-radius: 9px; }
+
+/* Filter */
+.filter-bar { padding: 6px 8px 6px 14px; border-top: 1px solid @hairline; }
+.filter-bar > image { color: @accent_color; }
+.filter-bar button { min-width: 26px; min-height: 26px; padding: 0; }
+
+/* Nothing to show, or not yet */
+.pane-state { padding: 32px; }
+.pane-state > image { margin-bottom: 12px; }
+.pane-state > .title-3 { margin-bottom: 4px; }
+.pane-state-buttons { margin-top: 18px; }
+.pane-state-buttons button { padding: 6px 18px; }
+@keyframes breathe { 0% { opacity: 0.45; } 50% { opacity: 1; } 100% { opacity: 0.45; } }
+.bones { padding: 8px 30px 8px 18px; }
+.bones > box { min-height: 38px; animation: breathe 1.4s ease-in-out infinite; }
+.bone { background-color: alpha(@view_fg_color, 0.08); border-radius: 5px; min-height: 0; }
+
+/* Menus */
+.context-menu > contents { padding: 6px; border-radius: 12px; }
+.context-menu modelbutton { min-height: 28px; padding: 0 10px; border-radius: 7px; }
+.context-menu modelbutton accelerator { color: @ink_soft; margin-left: 28px; }
+.context-menu box.inline-buttons { padding: 2px 0 4px 0; }
+.context-menu box.inline-buttons modelbutton { min-width: 36px; min-height: 34px; padding: 0 2px; }
+.context-menu label.title { color: @ink_soft; font-size: 0.86em; font-weight: 600; }
+.tag-row { padding: 2px 6px 4px 6px; }
+.tag-dot { min-width: 24px; min-height: 24px; padding: 0; border-radius: 99px; }
+.tag-dot { background-image: radial-gradient(circle at center, currentColor 0, currentColor 7px, transparent 8px); }
+.tag-red { color: #e0604c; }
+.tag-orange { color: #e58e3f; }
+.tag-yellow { color: #dcb53c; }
+.tag-green { color: #6aa84f; }
+.tag-blue { color: #4a90d9; }
+.tag-purple { color: #9a6fc4; }
+.tag-gray { color: #8b959d; }
+
+/* Dragging */
+.drag-icon { background: none; padding: 4px; }
+.drag-count {
+  background-color: @accent_bg_color; color: @accent_fg_color;
+  min-width: 14px; padding: 1px 6px; border-radius: 99px; font-size: 0.86em; font-weight: 700;
+}
+.drag-name {
+  background-color: @popover_bg_color; color: @popover_fg_color;
+  padding: 3px 9px; border-radius: 7px; box-shadow: 0 2px 8px alpha(black, 0.3);
+}
+
+/* Open with */
+.app-page { padding: 6px 16px 16px 16px; }
+.app-bar { padding: 10px 16px; border-top: 1px solid @hairline; }
+.app-heading { padding: 10px 4px 6px 4px; font-size: 0.9em; font-weight: 600; }

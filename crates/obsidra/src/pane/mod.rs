@@ -1,21 +1,87 @@
 //! One listing: a place, its history, its rows and what is selected.
 
+mod cell;
+mod columns;
+mod dnd;
+mod header;
+mod look;
+mod open;
+mod rename;
+mod state;
+mod view;
+
+pub use columns::Column;
+
 use crate::actions::Action;
-use crate::model::{EntryList, FileItem};
-use crate::settings;
+use crate::clipboard;
+use crate::model::{self, Edit, EntryList};
+use crate::settings::{self, ViewMode};
+use crate::thumbs;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::{gio, glib};
-use obsidra_core::{Cancel, Entry, Location, load, sort};
+use cell::Cell as FileCell;
+use gtk::{gdk, gio, glib};
+use obsidra_core::sort::{self, Sort, SortBy};
+use obsidra_core::{Cancel, Entry, Location, load, tags};
 use std::cell::{Cell, RefCell};
-use std::sync::{Arc, OnceLock};
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+const ICON_SIZES: [i32; 7] = [48, 64, 80, 96, 128, 176, 256];
+
+const fn action(name: &'static str, label: &'static str, group: &'static str, icon: &'static str, keys: &'static [&'static str], run: fn(&crate::window::Window), enabled: Option<fn(&crate::window::Window) -> bool>) -> Action {
+    Action { name, label, group, icon, keys, run, enabled }
+}
 
 pub const ACTIONS: &[Action] = &[
-    Action { name: "back", label: "Back", group: "Go", icon: "go-previous-symbolic", keys: &["<Alt>Left"], run: |w| w.pane().back(), enabled: Some(|w| w.pane().can_back()) },
-    Action { name: "forward", label: "Forward", group: "Go", icon: "go-next-symbolic", keys: &["<Alt>Right"], run: |w| w.pane().forward(), enabled: Some(|w| w.pane().can_forward()) },
-    Action { name: "up", label: "Parent folder", group: "Go", icon: "go-up-symbolic", keys: &["<Alt>Up", "BackSpace"], run: |w| w.pane().up(), enabled: Some(|w| w.pane().location().parent().is_some()) },
-    Action { name: "reload", label: "Reload", group: "Go", icon: "view-refresh-symbolic", keys: &["F5", "<Ctrl>r"], run: |w| w.pane().reload(), enabled: None },
+    action("back", "Back", "Go", "go-previous-symbolic", &["<Alt>Left"], |w| w.pane().back(), Some(|w| w.pane().can_back())),
+    action("forward", "Forward", "Go", "go-next-symbolic", &["<Alt>Right"], |w| w.pane().forward(), Some(|w| w.pane().can_forward())),
+    action("up", "Parent folder", "Go", "go-up-symbolic", &["<Alt>Up", "BackSpace"], |w| w.pane().up(), Some(|w| w.pane().location().parent().is_some())),
+    action("reload", "Reload", "Go", "view-refresh-symbolic", &["F5", "<Ctrl>r"], |w| w.pane().reload(), None),
+    action("open", "Open", "Files", "document-open-symbolic", &["<Alt>Down"], |w| w.pane().open_selected(), Some(some)),
+    action("open-new-tab", "Open in new tab", "Files", "tab-new-symbolic", &["<Ctrl>Return"], |w| w.pane().open_in_tabs(), Some(|w| w.pane().only_folders())),
+    action("open-with", "Open with other app…", "Files", "application-x-executable-symbolic", &["<Ctrl><Shift>o"], |w| w.pane().choose_app(), Some(|w| w.pane().one_selected().is_some_and(|e| !e.is_dir()))),
+    action("cut", "Cut", "Edit", "edit-cut-symbolic", &["<Ctrl>x"], |w| w.pane().copy_selected(true), Some(changeable)),
+    action("copy", "Copy", "Edit", "edit-copy-symbolic", &["<Ctrl>c"], |w| w.pane().copy_selected(false), Some(|w| some(w) && w.pane().on_disk())),
+    action("paste", "Paste", "Edit", "edit-paste-symbolic", &["<Ctrl>v"], |w| if let Some(to) = w.pane().location().folder() { clipboard::paste(w, to) }, Some(|w| w.pane().location().folder().is_some() && clipboard::can_paste())),
+    action("paste-into", "Paste into folder", "Edit", "edit-paste-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| w.pane().on_disk() && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
+    action("copy-path", "Copy path", "Edit", "edit-copy-symbolic", &["<Ctrl><Shift>c"], |w| w.pane().copy_path(), None),
+    action("rename", "Rename", "Edit", "document-edit-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(changeable)),
+    action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| _ = w.pane().imp().selection.select_all(), None),
+    action("invert-selection", "Invert selection", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
+    action("view-details", "Details", "View", "view-list-symbolic", &["<Ctrl>1"], |w| w.pane().set_view(ViewMode::Details), None),
+    action("view-grid", "Grid", "View", "view-grid-symbolic", &["<Ctrl>2"], |w| w.pane().set_view(ViewMode::Grid), None),
+    action("view-compact", "Compact", "View", "view-columns-symbolic", &["<Ctrl>3"], |w| w.pane().set_view(ViewMode::Compact), None),
+    action("zoom-in", "Larger icons", "View", "zoom-in-symbolic", &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"], |w| w.pane().zoom(1), Some(|w| w.pane().view() == ViewMode::Grid)),
+    action("zoom-out", "Smaller icons", "View", "zoom-out-symbolic", &["<Ctrl>minus", "<Ctrl>KP_Subtract"], |w| w.pane().zoom(-1), Some(|w| w.pane().view() == ViewMode::Grid)),
+    action("zoom-reset", "Normal icon size", "View", "zoom-original-symbolic", &["<Ctrl>0"], |w| w.pane().zoom(0), Some(|w| w.pane().view() == ViewMode::Grid)),
+    action("toggle-hidden", "Show or hide hidden files", "View", "view-reveal-symbolic", &["<Ctrl>h"], |_| settings::update(|s| s.show_hidden ^= true), None),
+    action("sort-name", "Sort by name", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Name), None),
+    action("sort-modified", "Sort by date", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Modified), None),
+    action("sort-type", "Sort by type", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Type), None),
+    action("sort-size", "Sort by size", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Size), None),
+    action("sort-reverse", "Reverse the order", "View", "view-sort-descending-symbolic", &[], |w| w.pane().change_sort(|s| s.descending ^= true), None),
+    action("filter", "Filter this folder", "Edit", "edit-find-symbolic", &["<Ctrl>i"], |w| w.pane().open_filter(), None),
 ];
+
+fn some(w: &crate::window::Window) -> bool {
+    w.pane().selected_count() > 0
+}
+
+/// Cut and rename need real files outside the trash.
+fn changeable(w: &crate::window::Window) -> bool {
+    some(w) && w.pane().on_disk() && w.pane().location() != Location::Trash
+}
+
+/// Which way the content moves in.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Way {
+    In,
+    Out,
+}
 
 mod imp {
     use super::*;
@@ -24,23 +90,96 @@ mod imp {
         pub at: RefCell<Location>,
         pub back: RefCell<Vec<Location>>,
         pub forward: RefCell<Vec<Location>>,
+        /// What was selected in the places this pane has left.
+        pub left: RefCell<HashMap<Location, Vec<OsString>>>,
         pub list: EntryList,
         pub selection: gtk::MultiSelection,
+        /// Everything read from the disk; the list shows it filtered and sorted.
+        pub all: RefCell<Arc<Vec<Arc<Entry>>>>,
         pub loading: RefCell<Cancel>,
         pub busy: Cell<bool>,
+        pub generation: Cell<u64>,
+        /// Set from leaving a place until the rows of the next one are in.
+        pub arriving: Cell<Option<Way>>,
+        pub announce: Cell<bool>,
+        pub failure: RefCell<Option<state::Failure>>,
+        pub monitor: RefCell<Option<gio::FileMonitor>>,
+        pub live: RefCell<Option<glib::SourceId>>,
+        pub last_load: Cell<Duration>,
+        /// Names to select as soon as they appear.
+        pub expected: RefCell<HashSet<OsString>>,
+
+        pub view: Cell<ViewMode>,
+        pub sort: Cell<Sort>,
+        pub filter: RefCell<String>,
+        pub icon_size: Cell<i32>,
+        pub thumbnails: Cell<bool>,
+        pub line: Cell<i32>,
+        pub cells: RefCell<Vec<glib::WeakRef<FileCell>>>,
+        pub thumbs_due: Cell<bool>,
+        pub cut: RefCell<std::rc::Rc<HashSet<PathBuf>>>,
+        pub tags: RefCell<HashMap<PathBuf, Vec<u8>>>,
+        pub git: RefCell<HashMap<OsString, char>>,
+        pub board: RefCell<Option<(gdk::Clipboard, glib::SignalHandlerId)>>,
+
+        pub header: RefCell<Option<header::Header>>,
+        pub stage: gtk::Stack,
+        pub scroller: gtk::ScrolledWindow,
+        pub state: adw::Bin,
+        pub filter_bar: gtk::Revealer,
+        pub filter_text: gtk::Text,
+        pub filter_count: gtk::Label,
+        pub typed: RefCell<(String, Option<Instant>)>,
+        pub turn: Cell<bool>,
+        pub renaming: RefCell<Option<rename::Renaming>>,
+        pub drop: RefCell<dnd::Hover>,
     }
 
     impl Default for Pane {
         fn default() -> Self {
             let list = EntryList::default();
+            let prefs = settings::get();
             Pane {
                 at: RefCell::new(Location::Home),
                 back: RefCell::default(),
                 forward: RefCell::default(),
+                left: RefCell::default(),
                 selection: gtk::MultiSelection::new(Some(list.clone())),
                 list,
+                all: RefCell::default(),
                 loading: RefCell::default(),
                 busy: Cell::default(),
+                generation: Cell::default(),
+                arriving: Cell::default(),
+                announce: Cell::default(),
+                failure: RefCell::default(),
+                monitor: RefCell::default(),
+                live: RefCell::default(),
+                last_load: Cell::default(),
+                expected: RefCell::default(),
+                view: Cell::new(prefs.view),
+                sort: Cell::new(prefs.sort),
+                filter: RefCell::default(),
+                icon_size: Cell::new(prefs.icon_size),
+                thumbnails: Cell::new(prefs.thumbnails),
+                line: Cell::new(18),
+                cells: RefCell::default(),
+                thumbs_due: Cell::default(),
+                cut: RefCell::new(clipboard::cut_files()),
+                tags: RefCell::default(),
+                git: RefCell::default(),
+                board: RefCell::default(),
+                header: RefCell::default(),
+                stage: gtk::Stack::new(),
+                scroller: gtk::ScrolledWindow::new(),
+                state: adw::Bin::new(),
+                filter_bar: gtk::Revealer::new(),
+                filter_text: gtk::Text::new(),
+                filter_count: gtk::Label::new(None),
+                typed: RefCell::default(),
+                turn: Cell::default(),
+                renaming: RefCell::default(),
+                drop: RefCell::default(),
             }
         }
     }
@@ -55,12 +194,31 @@ mod imp {
     impl ObjectImpl for Pane {
         fn signals() -> &'static [glib::subclass::Signal] {
             static SIGNALS: OnceLock<Vec<glib::subclass::Signal>> = OnceLock::new();
-            SIGNALS.get_or_init(|| {
-                ["location-changed", "selection-changed", "loaded"].map(|s| glib::subclass::Signal::builder(s).build()).into()
-            })
+            SIGNALS.get_or_init(|| ["location-changed", "selection-changed", "loaded"].map(|s| glib::subclass::Signal::builder(s).build()).into())
+        }
+
+        fn dispose(&self) {
+            self.loading.borrow().cancel();
+            if let Some(timer) = self.live.take() {
+                timer.remove();
+            }
+            if let Some((board, id)) = self.board.take() {
+                board.disconnect(id);
+            }
+            thumbs::request(self.obj().owner(), vec![]);
         }
     }
-    impl WidgetImpl for Pane {}
+    impl WidgetImpl for Pane {
+        fn unmap(&self) {
+            thumbs::request(self.obj().owner(), vec![]);
+            self.parent_unmap();
+        }
+
+        fn map(&self) {
+            self.parent_map();
+            self.obj().wake_thumbnails();
+        }
+    }
     impl BinImpl for Pane {}
 }
 
@@ -68,61 +226,20 @@ glib::wrapper! {
     pub struct Pane(ObjectSubclass<imp::Pane>) @extends adw::Bin, gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
+/// Places and history.
 impl Pane {
     pub fn new(at: &Location) -> Self {
         let pane: Self = glib::Object::new();
-        pane.build();
         pane.imp().at.replace(at.clone());
-        pane.reload();
+        pane.take_look();
+        pane.build();
+        pane.imp().arriving.set(Some(Way::In));
+        pane.load();
         pane
-    }
-
-    fn build(&self) {
-        let factory = gtk::SignalListItemFactory::new();
-        factory.connect_setup(|_, li| {
-            li.downcast_ref::<gtk::ListItem>().unwrap().set_child(Some(&gtk::Label::builder().xalign(0.0).build()));
-        });
-        factory.connect_bind(|_, li| {
-            let li = li.downcast_ref::<gtk::ListItem>().unwrap();
-            let entry = li.item().and_downcast::<FileItem>().unwrap().entry().clone();
-            li.child().and_downcast::<gtk::Label>().unwrap().set_label(&entry.display_name());
-        });
-        let view = gtk::ListView::new(Some(self.imp().selection.clone()), Some(factory));
-        view.connect_activate(glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |_, at| {
-                let entry = pane.imp().list.entries()[at as usize].clone();
-                if entry.is_dir() {
-                    pane.navigate(&Location::Path(entry.path()));
-                }
-            }
-        ));
-        self.imp().selection.connect_selection_changed(glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |_, _, _| pane.emit_by_name::<()>("selection-changed", &[])
-        ));
-        self.set_child(Some(&gtk::ScrolledWindow::builder().child(&view).vexpand(true).hexpand(true).build()));
     }
 
     pub fn location(&self) -> Location {
         self.imp().at.borrow().clone()
-    }
-
-    /// What is selected, in the order it is shown.
-    pub fn selected(&self) -> Vec<Arc<Entry>> {
-        let imp = self.imp();
-        let set = imp.selection.selection();
-        let entries = imp.list.entries();
-        (0..set.size() as u32).filter_map(|i| entries.get(set.nth(i) as usize).cloned()).collect()
-    }
-
-    pub fn select_rows(&self, rows: &[u32]) {
-        let all = gtk::Bitset::new_range(0, self.imp().list.n_items());
-        let set = gtk::Bitset::new_empty();
-        rows.iter().for_each(|&r| _ = set.add(r));
-        self.imp().selection.set_selection(&set, &all);
     }
 
     pub fn navigate(&self, to: &Location) {
@@ -130,10 +247,18 @@ impl Pane {
         if *imp.at.borrow() == *to {
             return self.reload();
         }
+        self.leave();
         let from = imp.at.replace(to.clone());
-        imp.back.borrow_mut().push(from);
+        // Coming up, the folder we were in is the one to go on from.
+        if let (Some(old), Some(new)) = (from.folder(), to.folder())
+            && let Ok(rest) = old.strip_prefix(new)
+            && let Some(child) = rest.components().next()
+        {
+            imp.left.borrow_mut().insert(to.clone(), vec![child.as_os_str().to_owned()]);
+        }
+        imp.back.borrow_mut().push(from.clone());
         imp.forward.borrow_mut().clear();
-        self.arrived();
+        self.arrived(&from);
     }
 
     pub fn can_back(&self) -> bool {
@@ -154,8 +279,10 @@ impl Pane {
 
     fn step(&self, from: &RefCell<Vec<Location>>, onto: &RefCell<Vec<Location>>) {
         let Some(to) = from.borrow_mut().pop() else { return };
-        onto.borrow_mut().push(self.imp().at.replace(to));
-        self.arrived();
+        self.leave();
+        let old = self.imp().at.replace(to);
+        onto.borrow_mut().push(old.clone());
+        self.arrived(&old);
     }
 
     pub fn up(&self) {
@@ -164,39 +291,291 @@ impl Pane {
         }
     }
 
-    fn arrived(&self) {
-        self.imp().list.replace(vec![]);
-        self.emit_by_name::<()>("location-changed", &[]);
-        self.reload();
+    fn leave(&self) {
+        let imp = self.imp();
+        self.stop_renaming();
+        if imp.arriving.get().is_none() {
+            let names: Vec<_> = self.selected().iter().take(500).map(|e| e.name.clone()).collect();
+            imp.left.borrow_mut().insert(self.location(), names);
+        }
     }
 
-    /// Reads the place again on a worker thread; a newer call drops an older one's result.
+    fn arrived(&self, from: &Location) {
+        let imp = self.imp();
+        let to = self.location();
+        let out = match (from.folder(), to.folder()) {
+            (Some(old), Some(new)) => old.starts_with(new),
+            _ => from.parent().as_ref() == Some(&to),
+        };
+        imp.arriving.set(Some(if out { Way::Out } else { Way::In }));
+        // The old rows stay until the new ones are in, but nothing may act on them any more.
+        imp.selection.unselect_all();
+        imp.monitor.take();
+        imp.expected.take();
+        imp.git.take();
+        imp.tags.take();
+        imp.all.take();
+        self.close_filter_quietly();
+        let look = look::get(&to);
+        self.use_sort(look.sort.unwrap_or(settings::get().sort));
+        self.emit_by_name::<()>("location-changed", &[]);
+        self.load();
+    }
+
+    /// Reads the place again; what is selected stays selected.
     pub fn reload(&self) {
+        self.load();
+    }
+
+    /// Reads on a worker thread; a newer call drops an older one's result.
+    fn load(&self) {
         let imp = self.imp();
         let cancel = Cancel::default();
         imp.loading.replace(cancel.clone()).cancel();
+        if let Some(timer) = imp.live.take() {
+            timer.remove();
+        }
+        imp.busy.set(true);
         let at = self.location();
-        let prefs = settings::get();
+        let started = Instant::now();
+        if imp.arriving.get().is_some() {
+            // Only a slow disk ever gets to see this.
+            glib::timeout_add_local_once(
+                Duration::from_millis(150),
+                glib::clone!(
+                    #[weak(rename_to = pane)]
+                    self,
+                    #[strong]
+                    cancel,
+                    move || {
+                        if !cancel.is_cancelled() && pane.imp().busy.get() && pane.imp().arriving.get().is_some() {
+                            pane.show_waiting();
+                        }
+                    }
+                ),
+            );
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                let found = Arc::new(Mutex::new(Vec::<Arc<Entry>>::new()));
+                let mut task = gio::spawn_blocking(glib::clone!(
+                    #[strong]
+                    found,
+                    #[strong]
+                    cancel,
+                    #[strong]
+                    at,
+                    move || {
+                        let stamp = at.folder().and_then(changed_at);
+                        let done = load::load(&at, &cancel, &|b| found.lock().unwrap().extend(b.into_iter().map(Arc::new)));
+                        done.map(|()| stamp).map_err(|e| state::Failure::new(&at, &e))
+                    }
+                ));
+                let read = loop {
+                    if !matches!(at, Location::Search { .. }) {
+                        break task.await;
+                    }
+                    // A search shows what it has so far.
+                    match glib::future_with_timeout(Duration::from_millis(120), &mut task).await {
+                        Ok(read) => break read,
+                        Err(_) if cancel.is_cancelled() => return,
+                        Err(_) => {
+                            let so_far = found.lock().unwrap().clone();
+                            if so_far.len() != pane.imp().all.borrow().len() {
+                                pane.imp().all.replace(Arc::new(so_far));
+                                pane.publish();
+                            }
+                        }
+                    }
+                };
+                if cancel.is_cancelled() {
+                    return;
+                }
+                let imp = pane.imp();
+                imp.last_load.set(started.elapsed());
+                imp.busy.set(false);
+                let read = read.unwrap_or_else(|_| Err(state::Failure::crash()));
+                if let Err(state::Failure { missing: true, parent: Some(parent), .. }) = &read
+                    && imp.arriving.get().is_none()
+                {
+                    // It was here a moment ago: someone removed the folder under us.
+                    return pane.navigate(&Location::Path(parent.clone()));
+                }
+                let stamp = read.as_ref().ok().copied().flatten();
+                imp.failure.replace(read.err());
+                imp.all.replace(Arc::new(std::mem::take(&mut *found.lock().unwrap())));
+                imp.announce.set(true);
+                pane.publish();
+                pane.watch(&at, stamp);
+                pane.read_tags(cancel);
+            }
+        ));
+    }
+
+    /// Filters and sorts away from the interface thread, then moves the rows to the result.
+    fn publish(&self) {
+        let imp = self.imp();
+        if imp.busy.get() && imp.all.borrow().is_empty() {
+            return; // The load under way will do it.
+        }
+        let turn = imp.generation.get() + 1;
+        imp.generation.set(turn);
+        let all = imp.all.borrow().clone();
+        let old = imp.list.entries().clone();
+        let arriving = imp.arriving.get();
+        let sort = imp.sort.get();
+        let filter = imp.filter.borrow().to_lowercase();
+        let hidden = settings::get().show_hidden || *imp.at.borrow() == Location::Trash;
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                let made = gio::spawn_blocking(move || {
+                    let mut shown: Vec<_> = all.iter().filter(|e| (hidden || !e.is_hidden()) && (filter.is_empty() || e.display_name().to_lowercase().contains(&filter))).cloned().collect();
+                    sort::sort(&mut shown, sort);
+                    let edits = if arriving.is_some() { vec![Edit { at: 0, removed: old.len(), added: shown.len() }] } else { model::diff(&old, &shown) };
+                    (shown, edits)
+                })
+                .await;
+                // Someone newer is on the way, with everything this one knows.
+                if pane.imp().generation.get() == turn
+                    && let Ok((shown, edits)) = made
+                {
+                    pane.show(shown, &edits);
+                }
+            }
+        ));
+    }
+
+    fn show(&self, shown: Vec<Arc<Entry>>, edits: &[Edit]) {
+        let imp = self.imp();
+        let arriving = imp.arriving.take();
+        let focused = self.has_list_focus();
+        let lost = arriving.is_none() && edits.iter().any(|e| e.removed > 0);
+        let kept: HashSet<PathBuf> = if lost { self.selected().iter().map(|e| e.path()).collect() } else { HashSet::new() };
+        let cursor = if lost { self.cursor().and_then(|at| imp.list.entries().get(at as usize).map(|e| e.path())) } else { None };
+        if arriving.is_some() {
+            self.take_look();
+        }
+        imp.list.apply(shown, edits);
+        if !kept.is_empty() {
+            self.select_where(|e| kept.contains(&e.path()));
+        }
+        if arriving.is_some() {
+            let names = imp.left.borrow_mut().remove(&self.location()).unwrap_or_default();
+            let first = self.pick_names(&names.into_iter().collect());
+            self.start_at(first);
+            self.fit_grid();
+        }
+        self.cells(|c| c.refresh());
+        self.show_state();
+        if let Some(way) = arriving {
+            self.play(way);
+        }
+        self.meet_expected();
+        if focused {
+            let at = cursor.and_then(|p| imp.list.entries().iter().position(|e| e.path() == p));
+            match at {
+                Some(at) => self.scroll_to(at as u32, gtk::ListScrollFlags::FOCUS),
+                None if lost || arriving.is_some() => self.focus_list(),
+                None => {}
+            }
+        }
+        self.count_filtered();
+        self.wake_thumbnails();
+        self.emit_by_name::<()>("selection-changed", &[]);
+        if imp.announce.take() {
+            self.emit_by_name::<()>("loaded", &[]);
+        }
+    }
+
+    /// Watches the folder, and looks once more in case it changed while it was being read.
+    fn watch(&self, at: &Location, stamp: Option<std::time::SystemTime>) {
+        let imp = self.imp();
+        let dir = match at {
+            Location::Path(p) => p.clone(),
+            Location::Trash => glib::user_data_dir().join("Trash/files"),
+            _ => return,
+        };
+        if imp.monitor.borrow().is_some() || imp.failure.borrow().is_some() {
+            return;
+        }
+        let Ok(monitor) = gio::File::for_path(&dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, None::<&gio::Cancellable>) else { return };
+        monitor.connect_changed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_, _, _, event| {
+                if event != gio::FileMonitorEvent::ChangesDoneHint {
+                    pane.changed_on_disk();
+                }
+            }
+        ));
+        imp.monitor.replace(Some(monitor));
+        if stamp.is_none() {
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                let path = dir.clone();
+                let now = gio::spawn_blocking(move || changed_at(&path)).await.ok().flatten();
+                if now != stamp && pane.location().folder() == Some(&dir) {
+                    pane.changed_on_disk();
+                }
+            }
+        ));
+    }
+
+    /// Many changes in a row become one reload; a folder that is slow to read gets more rest.
+    fn changed_on_disk(&self) {
+        let imp = self.imp();
+        if imp.live.borrow().is_some() {
+            return;
+        }
+        let pause = (imp.last_load.get() * 3).max(Duration::from_millis(150));
+        let timer = glib::timeout_add_local_once(
+            pause,
+            glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move || {
+                    pane.imp().live.take();
+                    if pane.imp().busy.get() { pane.changed_on_disk() } else { pane.load() }
+                }
+            ),
+        );
+        imp.live.replace(Some(timer));
+    }
+
+    fn read_tags(&self, cancel: Cancel) {
+        let all = self.imp().all.borrow().clone();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
             self,
             async move {
                 let stop = cancel.clone();
-                let read = gio::spawn_blocking(move || {
-                    let all = std::sync::Mutex::new(vec![]);
-                    let done = load::load(&at, &stop, &|b| all.lock().unwrap().extend(b));
-                    let mut all: Vec<Arc<Entry>> = all.into_inner().unwrap().into_iter().filter(|e| prefs.show_hidden || !e.is_hidden()).map(Arc::new).collect();
-                    sort::sort(&mut all, prefs.sort);
-                    done.map(|()| all)
+                let found = gio::spawn_blocking(move || {
+                    let mut found = HashMap::new();
+                    for e in all.iter().take_while(|_| !stop.is_cancelled()) {
+                        let path = e.path();
+                        let tags = tags::of(&path);
+                        if !tags.is_empty() {
+                            found.insert(path, tags);
+                        }
+                    }
+                    found
                 })
                 .await;
-                if cancel.is_cancelled() {
-                    return;
+                if !cancel.is_cancelled()
+                    && let Ok(found) = found
+                    && *pane.imp().tags.borrow() != found
+                {
+                    pane.imp().tags.replace(found);
+                    pane.cells(|c| c.queue_draw());
                 }
-                if let Ok(Ok(all)) = read {
-                    pane.imp().list.replace(all);
-                }
-                pane.emit_by_name::<()>("loaded", &[]);
             }
         ));
     }
@@ -206,5 +585,291 @@ impl Pane {
             f(&v[0].get::<Self>().unwrap());
             None
         });
+    }
+}
+
+fn changed_at(dir: &Path) -> Option<std::time::SystemTime> {
+    dir.metadata().and_then(|m| m.modified()).ok()
+}
+
+/// What is selected.
+impl Pane {
+    /// What is selected, in the order it is shown.
+    pub fn selected(&self) -> Vec<Arc<Entry>> {
+        let imp = self.imp();
+        let set = imp.selection.selection();
+        let entries = imp.list.entries();
+        let Some((iter, first)) = gtk::BitsetIter::init_first(&set) else { return vec![] };
+        std::iter::once(first).chain(iter).filter_map(|i| entries.get(i as usize).cloned()).collect()
+    }
+
+    pub fn selected_count(&self) -> usize {
+        self.imp().selection.selection().size() as usize
+    }
+
+    pub fn one_selected(&self) -> Option<Arc<Entry>> {
+        let set = self.imp().selection.selection();
+        if set.size() == 1 { self.imp().list.entries().get(set.minimum() as usize).cloned() } else { None }
+    }
+
+    fn only_folders(&self) -> bool {
+        let n = self.selected_count();
+        // More tabs than this is never what someone meant.
+        n > 0 && n <= 20 && self.selected().iter().all(|e| e.is_dir())
+    }
+
+    /// How many entries are shown, after hiding and filtering.
+    pub fn entry_count(&self) -> usize {
+        self.imp().list.entries().len()
+    }
+
+    /// Whether the rows are files with real paths, not the inside of an archive.
+    pub fn on_disk(&self) -> bool {
+        !matches!(self.location(), Location::Archive { .. } | Location::Home)
+    }
+
+    pub fn select_rows(&self, rows: &[u32]) {
+        let set = gtk::Bitset::new_empty();
+        rows.iter().for_each(|&r| _ = set.add(r));
+        self.select_set(&set);
+    }
+
+    fn select_set(&self, set: &gtk::Bitset) {
+        let all = gtk::Bitset::new_range(0, self.imp().list.n_items());
+        self.imp().selection.set_selection(set, &all);
+    }
+
+    /// Selects what matches and tells where the first one is.
+    fn select_where(&self, wanted: impl Fn(&Entry) -> bool) -> Option<u32> {
+        let set = gtk::Bitset::new_empty();
+        for (i, _) in self.imp().list.entries().iter().enumerate().filter(|(_, e)| wanted(e)) {
+            set.add(i as u32);
+        }
+        self.select_set(&set);
+        (set.size() > 0).then(|| set.minimum())
+    }
+
+    fn pick_names(&self, names: &HashSet<OsString>) -> Option<u32> {
+        if names.is_empty() { None } else { self.select_where(|e| names.contains(&e.name)) }
+    }
+
+    /// Selects these files and brings them into view, now or as soon as they appear on the disk.
+    pub fn select_names(&self, names: &[OsString]) {
+        self.imp().expected.replace(names.iter().cloned().collect());
+        if self.imp().arriving.get().is_none() {
+            self.meet_expected();
+        }
+    }
+
+    fn meet_expected(&self) {
+        let imp = self.imp();
+        let here: HashSet<OsString> = {
+            let expected = imp.expected.borrow();
+            if expected.is_empty() {
+                return;
+            }
+            imp.list.entries().iter().filter(|e| expected.contains(&e.name)).map(|e| e.name.clone()).collect()
+        };
+        if let Some(first) = self.pick_names(&here) {
+            imp.expected.borrow_mut().retain(|n| !here.contains(n));
+            self.scroll_to(first, gtk::ListScrollFlags::NONE);
+            // The rows exist only after the next layout.
+            glib::idle_add_local_once(glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move || pane.cells(|c| if c.entry().is_some_and(|e| here.contains(&e.name)) {
+                    c.flash()
+                })
+            ));
+        }
+    }
+
+    pub fn invert_selection(&self) {
+        let set = gtk::Bitset::new_range(0, self.imp().list.n_items());
+        set.subtract(&self.imp().selection.selection());
+        self.select_set(&set);
+    }
+
+    fn copy_selected(&self, cut: bool) {
+        let paths: Vec<_> = self.selected().iter().map(|e| e.path()).collect();
+        clipboard::set_files(&paths, cut);
+    }
+
+    /// The selected paths, or the folder's own when nothing is selected.
+    fn copy_path(&self) {
+        let mut paths: Vec<_> = self.selected().iter().map(|e| e.path().to_string_lossy().into_owned()).collect();
+        if paths.is_empty() {
+            paths.extend(self.location().folder().map(|p| p.to_string_lossy().into_owned()));
+        }
+        if let (false, Some(window)) = (paths.is_empty(), self.window()) {
+            clipboard::set_text(&paths.join("\n"));
+            window.toast(if paths.len() == 1 { "Path copied" } else { "Paths copied" });
+        }
+    }
+
+    fn window(&self) -> Option<crate::window::Window> {
+        self.root().and_downcast()
+    }
+}
+
+/// What the rows look like and in which order.
+impl Pane {
+    pub fn view(&self) -> ViewMode {
+        self.imp().view.get()
+    }
+
+    pub fn sort(&self) -> Sort {
+        self.imp().sort.get()
+    }
+
+    /// Remembered for this folder.
+    pub fn set_view(&self, view: ViewMode) {
+        if self.view() != view {
+            look::update(&self.location(), |l| l.view = Some(view));
+            self.use_view(view);
+        }
+    }
+
+    /// Remembered for this folder.
+    pub fn set_sort(&self, sort: Sort) {
+        if self.sort() != sort {
+            look::update(&self.location(), |l| l.sort = Some(sort));
+            self.use_sort(sort);
+            self.publish();
+        }
+    }
+
+    pub fn change_sort(&self, change: impl FnOnce(&mut Sort)) {
+        let mut sort = self.sort();
+        change(&mut sort);
+        self.set_sort(sort);
+    }
+
+    /// The same column again turns the order around. Dates and sizes start with the newest and largest.
+    pub fn sort_by(&self, by: SortBy) {
+        self.change_sort(|s| {
+            s.descending = if s.by == by { !s.descending } else { matches!(by, SortBy::Modified | SortBy::Size) };
+            s.by = by;
+        });
+    }
+
+    fn use_sort(&self, sort: Sort) {
+        self.imp().sort.set(sort);
+        if let Some(header) = &*self.imp().header.borrow() {
+            header.show_sort();
+        }
+    }
+
+    /// The view and order this folder was last seen in.
+    fn take_look(&self) {
+        let (look, prefs) = (look::get(&self.location()), settings::get());
+        self.use_sort(look.sort.unwrap_or(prefs.sort));
+        self.use_view(look.view.unwrap_or(prefs.view));
+    }
+
+    fn preferences_changed(&self, now: &settings::Settings) {
+        let imp = self.imp();
+        if imp.icon_size.replace(now.icon_size) != now.icon_size || imp.thumbnails.replace(now.thumbnails) != now.thumbnails {
+            self.resized();
+        }
+        self.take_look();
+        self.cells(|c| c.restyle());
+        self.publish();
+    }
+
+    fn zoom(&self, by: i32) {
+        let now = self.icon_size();
+        let new = match by {
+            0 => settings::Settings::default().icon_size,
+            1 => ICON_SIZES.into_iter().find(|&s| s > now).unwrap_or(now),
+            _ => ICON_SIZES.into_iter().rev().find(|&s| s < now).unwrap_or(now),
+        };
+        settings::update(|s| s.icon_size = new);
+    }
+
+    pub fn icon_size(&self) -> i32 {
+        self.imp().icon_size.get()
+    }
+
+    fn shows_thumbnails(&self) -> bool {
+        self.imp().thumbnails.get() && self.on_disk()
+    }
+
+    /// Letters like git's own (M, A, D, R, U, ?) shown behind the names; cleared on leaving the folder.
+    #[allow(dead_code)] // Called by the git part of the app.
+    pub fn set_git_status(&self, marks: HashMap<OsString, char>) {
+        self.imp().git.replace(marks);
+        self.cells(|c| c.queue_draw());
+    }
+
+    fn git_mark(&self, entry: &Entry) -> Option<char> {
+        self.imp().git.borrow().get(&entry.name).copied()
+    }
+
+    fn tags_of(&self, entry: &Entry) -> Vec<u8> {
+        let tags = self.imp().tags.borrow();
+        if tags.is_empty() { vec![] } else { tags.get(&entry.path()).cloned().unwrap_or_default() }
+    }
+
+    fn is_cut(&self, entry: &Entry) -> bool {
+        let cut = self.imp().cut.borrow();
+        !cut.is_empty() && cut.contains(&entry.path())
+    }
+
+    /// By the permission bits alone: asking the kernel would mean disk access for every row.
+    fn is_locked(&self, entry: &Entry) -> bool {
+        thread_local! {
+            static ME: (u32, Vec<u32>) = {
+                // SAFETY: plain getters; the buffer is as long as the count passed with it.
+                unsafe {
+                    let mut groups = vec![0; libc::getgroups(0, std::ptr::null_mut()).max(0) as usize];
+                    let n = libc::getgroups(groups.len() as i32, groups.as_mut_ptr()).max(0);
+                    groups.truncate(n as usize);
+                    groups.push(libc::getegid());
+                    (libc::geteuid(), groups)
+                }
+            };
+        }
+        if !self.on_disk() {
+            return false;
+        }
+        ME.with(|(uid, groups)| {
+            let shift = if entry.uid == *uid { 6 } else if groups.contains(&entry.gid) { 3 } else { 0 };
+            let need = if entry.is_dir() { 0o5 } else { 0o4 };
+            *uid != 0 && (entry.mode >> shift) & need != need
+        })
+    }
+
+    #[allow(deprecated)] // The replacement needs a newer GTK than our floor.
+    fn accent(&self) -> gdk::RGBA {
+        self.style_context().lookup_color("accent_bg_color").unwrap_or(gdk::RGBA::WHITE)
+    }
+
+    fn date(&self, seconds: i64) -> String {
+        let (Ok(then), Ok(now)) = (glib::DateTime::from_unix_local(seconds), glib::DateTime::now_local()) else { return String::new() };
+        let day = |d: &glib::DateTime| (d.year(), d.day_of_year());
+        let format = if day(&then) == day(&now) {
+            "Today %H:%M"
+        } else if now.add_days(-1).is_ok_and(|y| day(&y) == day(&then)) {
+            "Yesterday %H:%M"
+        } else if then.year() == now.year() {
+            "%-d %b, %H:%M"
+        } else {
+            "%-d %b %Y"
+        };
+        then.format(format).map(Into::into).unwrap_or_default()
+    }
+
+    fn folder_label(&self, entry: &Entry) -> String {
+        if let Location::Search { root, .. } = &*self.imp().at.borrow()
+            && let Ok(rest) = entry.dir.strip_prefix(root)
+        {
+            return if rest.as_os_str().is_empty() { "Here".into() } else { rest.to_string_lossy().into_owned() };
+        }
+        match entry.dir.strip_prefix(glib::home_dir()) {
+            Ok(rest) if rest.as_os_str().is_empty() => "Home".into(),
+            Ok(rest) => rest.to_string_lossy().into_owned(),
+            Err(_) => entry.dir.to_string_lossy().into_owned(),
+        }
     }
 }

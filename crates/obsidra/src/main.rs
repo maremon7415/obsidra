@@ -1,9 +1,13 @@
 mod actions;
+mod clipboard;
+mod icons;
+mod menu;
 mod model;
 mod pane;
 #[cfg(debug_assertions)]
 mod script;
 mod settings;
+mod thumbs;
 mod tools;
 mod transfers;
 mod window;

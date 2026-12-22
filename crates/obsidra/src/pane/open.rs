@@ -1,0 +1,302 @@
+//! What happens when something is opened.
+
+use super::{Column, Pane};
+use crate::window::Window;
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gtk::{gio, glib};
+use obsidra_core::sort::SortBy;
+use obsidra_core::{Entry, Location, archive};
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+impl Pane {
+    pub(super) fn open_row(&self, at: u32) {
+        let imp = self.imp();
+        // Rows of the place we are leaving no longer react.
+        if imp.renaming.borrow().is_some() || imp.arriving.get().is_some() {
+            return;
+        }
+        if imp.selection.is_selected(at) && self.selected_count() > 1 {
+            return self.open_selected();
+        }
+        let entry = imp.list.entries().get(at as usize).cloned();
+        if let Some(entry) = entry {
+            self.open(vec![entry]);
+        }
+    }
+
+    pub fn open_selected(&self) {
+        self.open(self.selected());
+    }
+
+    pub(super) fn open_in_tabs(&self) {
+        self.open_tabs(&self.selected());
+    }
+
+    pub(super) fn open_tabs(&self, entries: &[Arc<Entry>]) {
+        let Some(window) = self.window() else { return };
+        entries.iter().filter_map(|e| self.place_of(e)).for_each(|to| window.open_tab(&to));
+    }
+
+    /// Where opening an entry leads inside the app; None for files other apps open.
+    fn place_of(&self, entry: &Entry) -> Option<Location> {
+        match self.location() {
+            Location::Archive { file, .. } if entry.is_dir() => Some(Location::Archive { inner: entry.path().strip_prefix(&file).ok()?.into(), file }),
+            Location::Archive { .. } => None,
+            _ if entry.is_dir() => Some(Location::Path(entry.path())),
+            Location::Trash => None,
+            _ => archive::is_archive(&entry.display_name()).then(|| Location::Archive { file: entry.path(), inner: PathBuf::new() }),
+        }
+    }
+
+    fn open(&self, entries: Vec<Arc<Entry>>) {
+        let Some(window) = self.window() else { return };
+        if let [one] = &entries[..]
+            && let Some(to) = self.place_of(one)
+        {
+            return self.navigate(&to);
+        }
+        let (places, files): (Vec<_>, Vec<_>) = entries.into_iter().partition(|e| e.is_dir());
+        self.open_tabs(&places);
+        if files.is_empty() {
+            return;
+        }
+        match self.location() {
+            Location::Trash => window.toast("Restore this file from the trash to open it"),
+            // Hook: extract to a temporary folder and open the copy.
+            Location::Archive { .. } => window.toast("Extract this file to open it"),
+            _ if files.len() > 30 => window.toast("That is too many files to open at once"),
+            _ => _ = glib::spawn_future_local(open_files(window, files)),
+        }
+    }
+
+    pub(super) fn choose_app(&self) {
+        if let (Some(entry), Some(window)) = (self.one_selected().filter(|e| !e.is_dir()), self.window()) {
+            glib::spawn_future_local(async move {
+                let mime = content_type(entry.path()).await;
+                app_dialog(&window, vec![entry.path()], &mime);
+            });
+        }
+    }
+
+    /// The choices of the right-click menus that carry a state or a value.
+    pub(super) fn install_choices(&self) {
+        let group = gio::SimpleActionGroup::new();
+        let text = Some(glib::VariantTy::STRING);
+        let add = |name: &str, run: fn(&Pane, &str)| {
+            let action = gio::SimpleAction::new(name, text);
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |_, v| run(&pane, v.and_then(|v| v.str()).unwrap_or_default())
+            ));
+            group.add_action(&action);
+        };
+        add("open-app", |pane, id| {
+            let Some(app) = gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|i| i == id)) else { return };
+            if let Some(window) = pane.window() {
+                launch(&window, &app, pane.selected().iter().map(|e| e.path()).collect());
+            }
+        });
+        add("template", |pane, path| {
+            let source = PathBuf::from(path);
+            if let (Some(window), Some(to), Some(name)) = (pane.window(), pane.location().folder(), source.file_name()) {
+                let names = [name.to_owned()];
+                crate::transfers::start(&window, obsidra_core::ops::Request::Copy { sources: vec![source], to: to.into() });
+                pane.select_names(&names);
+            }
+        });
+        add("column", |pane, title| {
+            if let Some(c) = Column::ALL.into_iter().find(|c| c.title() == title) {
+                pane.toggle_column(c);
+            }
+        });
+        add("sort", |pane, by| match by {
+            "name" => pane.change_sort(|s| s.by = SortBy::Name),
+            "modified" => pane.change_sort(|s| s.by = SortBy::Modified),
+            "type" => pane.change_sort(|s| s.by = SortBy::Type),
+            "size" => pane.change_sort(|s| s.by = SortBy::Size),
+            "descending" => pane.change_sort(|s| s.descending ^= true),
+            _ => pane.change_sort(|s| s.folders_first ^= true),
+        });
+        self.insert_action_group("listing", Some(&group));
+    }
+}
+
+async fn content_type(path: PathBuf) -> glib::GString {
+    let info = gio::File::for_path(&path).query_info_future("standard::content-type", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await;
+    info.ok().and_then(|i| i.content_type()).unwrap_or_else(|| gio::content_type_guess(Some(&path), None::<&[u8]>).0)
+}
+
+/// Scripts and programs by their first bytes: on Windows drives every file claims to be executable.
+fn first_bytes(entry: &Entry) -> [u8; 4] {
+    let mut head = [0; 4];
+    if entry.mode & 0o111 != 0
+        && let Ok(mut f) = std::fs::File::open(entry.path())
+    {
+        let _ = f.read(&mut head);
+    }
+    head
+}
+
+async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
+    if let Some(e) = files.iter().find(|e| e.kind == obsidra_core::Kind::Special) {
+        return window.toast(&format!("“{}” is a device or pipe, not a file", e.display_name()));
+    }
+    if let Some(e) = files.iter().find(|e| e.broken) {
+        return window.toast(&format!("“{}” points to a file that is gone", e.display_name()));
+    }
+    if let [one] = &files[..] {
+        let entry = one.clone();
+        let head = gio::spawn_blocking(move || first_bytes(&entry)).await.unwrap_or_default();
+        let (script, program) = (head.starts_with(b"#!"), &head == b"\x7fELF");
+        if script || program {
+            match ask_to_run(&window, one, script).await.as_str() {
+                "run" => return run(&window, one),
+                "view" => {}
+                _ => return,
+            }
+        }
+    }
+    let mut by_type = BTreeMap::<glib::GString, Vec<PathBuf>>::new();
+    for e in &files {
+        by_type.entry(content_type(e.path()).await).or_default().push(e.path());
+    }
+    for (mime, paths) in by_type {
+        match gio::AppInfo::default_for_type(&mime, false) {
+            Some(app) => launch(&window, &app, paths),
+            None => app_dialog(&window, paths, &mime),
+        }
+    }
+}
+
+async fn ask_to_run(window: &Window, entry: &Entry, readable: bool) -> glib::GString {
+    let what = if readable { "This is a script. Running it can change your files; viewing it is safe." } else { "This is a program. Only run it if you trust where it came from." };
+    let ask = adw::AlertDialog::new(Some(&format!("Run “{}”?", entry.display_name())), Some(what));
+    ask.add_response("cancel", "Cancel");
+    if readable {
+        ask.add_response("view", "View");
+    }
+    ask.add_response("run", "Run");
+    ask.set_close_response("cancel");
+    ask.set_default_response(Some(if readable { "view" } else { "cancel" }));
+    ask.choose_future(Some(window)).await
+}
+
+fn run(window: &Window, entry: &Entry) {
+    let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::STDIN_INHERIT);
+    launcher.set_cwd(&*entry.dir);
+    if let Err(e) = launcher.spawn(&[entry.path().as_os_str()]) {
+        window.toast(&format!("“{}” could not be started: {}", entry.display_name(), e.message()));
+    }
+}
+
+fn launch(window: &Window, app: &gio::AppInfo, paths: Vec<PathBuf>) {
+    let uris: Vec<glib::GString> = paths.iter().map(|p| gio::File::for_path(p).uri()).collect();
+    let context = WidgetExt::display(window).app_launch_context();
+    let (window, app) = (window.clone(), app.clone());
+    glib::spawn_future_local(async move {
+        let list: Vec<&str> = uris.iter().map(|u| u.as_str()).collect();
+        match app.launch_uris_future(&list, Some(&context)).await {
+            Ok(()) => list.iter().for_each(|u| _ = gtk::RecentManager::default().add_item(u)),
+            Err(e) => window.toast(&format!("{} did not start: {}", app.display_name(), e.message())),
+        }
+    });
+}
+
+/// Every app, the fitting ones first.
+fn app_dialog(window: &Window, paths: Vec<PathBuf>, mime: &str) {
+    let name = paths.first().and_then(|p| p.file_name()).unwrap_or(OsStr::new("")).to_string_lossy().into_owned();
+    let kind = gio::content_type_get_description(mime);
+    let mut apps = gio::AppInfo::recommended_for_type(mime);
+    let fitting = apps.len();
+    let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !apps.iter().any(|b| b.id() == a.id())).collect();
+    rest.sort_by_key(|a| a.display_name().to_lowercase());
+    apps.extend(rest);
+
+    let search = gtk::SearchEntry::builder().placeholder_text("Search apps").hexpand(true).build();
+    let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::Single).build();
+    for app in &apps {
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&app.display_name())).subtitle(glib::markup_escape_text(&app.description().unwrap_or_default())).subtitle_lines(1).title_lines(1).build();
+        let icon = gtk::Image::builder().pixel_size(32).icon_name("application-x-executable-symbolic").build();
+        if let Some(own) = app.icon() {
+            icon.set_from_gicon(&own);
+        }
+        row.add_prefix(&icon);
+        list.append(&row);
+    }
+    let headings = move |row: &gtk::ListBoxRow, _: Option<&gtk::ListBoxRow>| {
+        let title = match row.index() as usize {
+            0 if fitting > 0 => "Fits this file",
+            i if i == fitting => "All apps",
+            _ => return row.set_header(gtk::Widget::NONE),
+        };
+        row.set_header(Some(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["app-heading", "soft"]).build()));
+    };
+    list.set_header_func(headings);
+    let titles: Vec<String> = apps.iter().map(|a| a.display_name().to_lowercase()).collect();
+    list.set_filter_func(glib::clone!(
+        #[weak]
+        search,
+        #[upgrade_or]
+        true,
+        move |row| titles[row.index() as usize].contains(&search.text().to_lowercase())
+    ));
+    list.select_row(list.row_at_index(0).as_ref());
+    let empty = gtk::Label::builder().label("No app with that name").css_classes(["soft"]).margin_top(24).margin_bottom(24).build();
+    list.set_placeholder(Some(&empty));
+
+    let always = gtk::CheckButton::with_label(&format!("Always use it for this type ({kind})"));
+    let open = gtk::Button::builder().label("Open").css_classes(["suggested-action"]).sensitive(!apps.is_empty()).build();
+    let bar = gtk::Box::builder().spacing(12).css_classes(["app-bar"]).build();
+    always.set_hexpand(true);
+    bar.append(&always);
+    bar.append(&open);
+    let inside = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).css_classes(["app-page"]).build();
+    inside.append(&search);
+    inside.append(&list);
+    let page = adw::ToolbarView::new();
+    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Open with", &name)).build());
+    page.set_content(Some(&gtk::ScrolledWindow::builder().child(&inside).hscrollbar_policy(gtk::PolicyType::Never).build()));
+    page.add_bottom_bar(&bar);
+    let dialog = adw::Dialog::builder().title("Open with").content_width(440).content_height(560).child(&page).build();
+
+    search.connect_search_changed(glib::clone!(
+        #[weak]
+        list,
+        move |_| {
+            list.invalidate_filter();
+            let first = (0..).map_while(|i| list.row_at_index(i)).find(|r| r.is_child_visible());
+            list.select_row(first.as_ref());
+        }
+    ));
+    let mime = mime.to_owned();
+    let go = std::rc::Rc::new(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        list,
+        #[weak]
+        dialog,
+        move || {
+            let Some(app) = list.selected_row().and_then(|r| apps.get(r.index() as usize)) else { return };
+            if always.is_active()
+                && let Err(e) = app.set_as_default_for_type(&mime)
+            {
+                window.toast(&format!("Could not remember that choice: {}", e.message()));
+            }
+            launch(&window, app, paths.clone());
+            dialog.close();
+        }
+    ));
+    open.connect_clicked(glib::clone!(#[strong] go, move |_| go()));
+    search.connect_activate(glib::clone!(#[strong] go, move |_| go()));
+    list.connect_row_activated(move |_, _| go());
+    list.set_activate_on_single_click(false);
+    dialog.present(Some(window));
+    search.grab_focus();
+}

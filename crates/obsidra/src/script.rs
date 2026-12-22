@@ -7,6 +7,9 @@
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
 //! wait MS                                   quit
+//! menu X Y      right-click there
+//! names A|B     select by name              filter TEXT   narrow the listing
+//! time PATH     navigate and print how long until the rows are in and drawn
 
 use crate::window::Window;
 use adw::prelude::*;
@@ -36,9 +39,39 @@ pub fn run(window: &Window) {
                     let (w, h) = rest.split_once(' ').expect("W H");
                     window.set_default_size(w.parse().unwrap(), h.parse().unwrap());
                 }
+                "menu" => {
+                    let (x, y) = rest.split_once(' ').expect("X Y");
+                    crate::menu::popup(&window.pane(), x.parse().unwrap(), y.parse().unwrap());
+                }
+                "names" => window.pane().select_names(&rest.split('|').map(Into::into).collect::<Vec<_>>()),
+                "filter" => window.pane().set_filter(rest),
+                "time" => {
+                    let (done, loaded) = async_channel::bounded(1);
+                    let start = std::time::Instant::now();
+                    let pane = window.pane();
+                    let id = pane.connect_local("loaded", false, move |_| {
+                        let _ = done.try_send(start.elapsed());
+                        None
+                    });
+                    pane.navigate(&Location::Path(rest.into()));
+                    let rows = loaded.recv().await;
+                    pane.disconnect(id);
+                    glib::idle_add_local_full(glib::Priority::LOW, move || {
+                        println!("{} rows: in after {rows:?}, idle after {:?}", pane.entry_count(), start.elapsed());
+                        glib::ControlFlow::Break
+                    });
+                }
                 "dark" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark),
                 "light" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight),
-                "shot" => shot(&window, rest),
+                "shot" => {
+                    // Between two frames there is nothing to copy.
+                    for _ in 0..40 {
+                        if shot(&window, rest) {
+                            break;
+                        }
+                        glib::timeout_future(Duration::from_millis(25)).await;
+                    }
+                }
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
             }
@@ -46,12 +79,12 @@ pub fn run(window: &Window) {
     });
 }
 
-fn shot(window: &Window, file: &str) {
+fn shot(window: &Window, file: &str) -> bool {
     let paintable = gtk::WidgetPaintable::new(Some(window));
     let (w, h) = (window.width(), window.height());
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, w as f64, h as f64);
-    let Some(node) = snapshot.to_node() else { return eprintln!("script: nothing drawn yet") };
+    let Some(node) = snapshot.to_node() else { return false };
     let renderer = gsk::CairoRenderer::new();
     renderer.realize_for_display(&gdk::Display::default().unwrap()).unwrap();
     let texture = renderer.render_texture(node, Some(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
@@ -59,4 +92,5 @@ fn shot(window: &Window, file: &str) {
         eprintln!("script: {file}: {e}");
     }
     renderer.unrealize();
+    true
 }
