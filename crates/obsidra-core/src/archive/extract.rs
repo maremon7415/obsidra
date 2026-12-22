@@ -455,3 +455,68 @@ pub fn open_member(file: &Path, inner: &Path, cancel: &Cancel, tell: OnProgress)
     OPENED.lock().unwrap().push((out.clone(), from));
     Ok(out)
 }
+
+/// Hands over the files `wanted` picks, whole and in memory, in the order they lie in the archive, until `each` returns false.
+/// A file of more than `most` bytes comes empty.
+pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, each: &mut dyn FnMut(&Path, Vec<u8>) -> bool) -> Result<()> {
+    struct Collect<'a> {
+        wanted: &'a dyn Fn(&Path) -> bool,
+        most: usize,
+        each: &'a mut dyn FnMut(&Path, Vec<u8>) -> bool,
+        now: Option<(PathBuf, Vec<u8>, bool)>,
+        done: bool,
+    }
+    impl rarchive::Sink for Collect<'_> {
+        fn begin(&mut self, e: &rarchive::Entry) -> io::Result<bool> {
+            if self.done {
+                return Err(cancelled());
+            }
+            let path = clean(e.name.as_bytes()).filter(|p| !e.is_dir && !e.is_link && (self.wanted)(p));
+            self.now = path.map(|p| (p, vec![], false));
+            Ok(self.now.is_some())
+        }
+        fn data(&mut self, bytes: &[u8]) -> io::Result<()> {
+            if let Some((_, all, over)) = &mut self.now {
+                *over |= all.len() + bytes.len() > self.most;
+                if *over { *all = vec![] } else { all.extend_from_slice(bytes) }
+            }
+            Ok(())
+        }
+        fn end(&mut self, _: &rarchive::Entry) -> io::Result<()> {
+            if let Some((path, all, _)) = self.now.take() {
+                self.done = !(self.each)(&path, all);
+            }
+            Ok(())
+        }
+    }
+    match family(file)? {
+        Family::Packed => {
+            let mut sink = Collect { wanted, most, each, now: None, done: false };
+            match open_packed(file)?.extract(&mut sink) {
+                Err(_) if sink.done => Ok(()),
+                end => end.map_err(explain),
+            }
+        }
+        Family::Tar(packing) => {
+            let mut done = false;
+            let end = each_tar_member(file, packing, &Arc::default(), &Cancel::default(), |e| {
+                let Some(path) = clean(&e.path_bytes()).filter(|p| e.header().entry_type().is_file() && wanted(p)) else { return Ok(()) };
+                let mut all = vec![];
+                e.take(most as u64 + 1).read_to_end(&mut all).map_err(damaged)?;
+                if all.len() > most {
+                    all = vec![];
+                }
+                done = !each(&path, all);
+                if done { Err(cancelled().into()) } else { Ok(()) }
+            });
+            if done { Ok(()) } else { end }
+        }
+        Family::Single(_) => bail!("This is one packed file, not an archive"),
+    }
+}
+
+/// Every file in the archive with its size, in no order.
+pub fn files(file: &Path) -> Result<Vec<(PathBuf, u64)>> {
+    let index = index(file)?;
+    Ok(index.rows.keys().filter_map(|p| Some((p.clone(), index.row(p).filter(|e| !e.is_dir() && !e.is_link)?.size))).collect())
+}

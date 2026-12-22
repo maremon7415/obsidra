@@ -28,7 +28,7 @@ fn row(icon: &str, name: &str, about: &str) -> adw::ActionRow {
     row.set_title(name);
     row.set_subtitle(about);
     row.add_prefix(&gtk::Image::from_icon_name(icon));
-    row.add_suffix(&gtk::Image::builder().icon_name("document-send-symbolic").css_classes(["soft"]).build());
+    row.add_suffix(&gtk::Image::builder().icon_name("document-send-symbolic").tooltip_text("Send this way").css_classes(["soft"]).build());
     row
 }
 

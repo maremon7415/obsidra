@@ -177,8 +177,7 @@ fn themed(name: &str) -> Option<gdk::Texture> {
     if let Some(known) = NAMED.with_borrow(|n| n.get(name).cloned()) {
         return known;
     }
-    let theme = gtk::IconTheme::for_display(&gdk::Display::default()?);
-    let texture = theme.has_icon(name).then(|| theme.lookup_icon(name, &[], 256, 1, gtk::TextDirection::None, gtk::IconLookupFlags::empty())).and_then(|i| i.file()?.path()).and_then(|p| picture(&p));
+    let texture = icons::outside_file(name).and_then(|p| picture(&p));
     NAMED.with_borrow_mut(|n| n.insert(name.into(), texture.clone()));
     texture
 }

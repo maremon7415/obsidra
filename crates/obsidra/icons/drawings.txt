@@ -1,0 +1,799 @@
+# Every symbolic icon of Obsidra. `python3 build.py` turns this file into the SVGs beside it.
+#
+# A name (or several that share a picture) stands at the edge, its shapes below it, indented:
+#   line PATH    a stroke of the one weight, mitred corners, flat ends
+#   face PATH    a plane of glass: the same colour, but faint
+#   solid PATH   filled; a shape drawn inside another one is a hole
+#   use @PART    the shapes of a part
+#   mirror NAME  the picture of NAME, turned around for right-to-left
+# PATH is SVG with M L H V A Z (round arcs only, absolute) and "O cx cy r" for a ring or a disc.
+#
+# The family: a 16 by 16 grid, drawn from 1.5 to 14.5. Upright and level lines lie on halves (3.5, not 3 or 4), so they
+# are sharp at 16 px. Things made of glass have one chipped corner, two units wide. One or two faces give weight; the
+# solid parts say what is meant.
+
+# ---- parts
+
+@sheet
+  line M3.5 1.5 H9.5 L12.5 4.5 V14.5 H3.5 Z
+  solid M9.2 1.2 V4.8 H12.8 Z
+@sheet-cut
+  line M6 14.5 H2.5 V1.5 H8.5 L11.5 4.5 V6
+  solid M8.2 1.2 V4.8 H11.8 Z
+@folder
+  line M1.5 3.5 H6 L7.5 5.5 H14.5 V11.5 L12.5 13.5 H1.5 Z
+@folder-cut
+  line M7 13.5 H1.5 V3.5 H6 L7.5 5.5 H14.5 V7
+  face M2 6 H13.9 V7.5 H8 V13 H2 Z
+@tab
+  line M0.5 12.5 H2.5 V5.5 L4.5 3.5 H11.5 L13.5 5.5 V12.5 H15.5
+@tab-cut
+  line M0.5 12.5 H2.5 V5.5 L4.5 3.5 H11.5 L13.5 5.5 V7
+@bin
+  line M1.5 3.5 H13.5 M5.5 3.5 V1.5 H9.5 V3.5 M2.9 3.5 L3.7 14.5 H11.3 L12.1 3.5
+@bin-face
+  face M3.5 4 H11.5 L10.8 14 H4.2 Z
+@drive
+  line M3.5 2.5 H12.5 L14.5 8.5 V13.5 H1.5 V8.5 Z M1.5 8.5 H14.5
+  solid M11 10 H13 V12 H11 Z M8 10 H9 V12 H8 Z
+@shield
+  line M7.5 1.4 L12.5 3.5 V8.5 L10.8 11.7 L7.5 14.4 L4.2 11.7 L2.5 8.5 V3.5 Z
+@eye
+  line M1 8 L4.5 4.5 L8 3.5 L11.5 4.5 L15 8 L11.5 11.5 L8 12.5 L4.5 11.5 Z
+@selection
+  line M1.5 4 V1.5 H4 M6 1.5 H10 M12 1.5 H14.5 V4 M14.5 6 V10 M14.5 12 V14.5 H12 M10 14.5 H6 M4 14.5 H1.5 V12 M1.5 10 V6
+@selection-cut
+  line M1.5 4 V1.5 H4 M6 1.5 H9 M11 1.5 H13.5 V4 M13.5 6 V7 M7 13.5 H6 M4 13.5 H1.5 V11 M1.5 9 V6
+@screen
+  line M1.5 2.5 H14.5 V9.5 L12.5 11.5 H1.5 Z
+@head
+  line O 8 5 3
+
+# ---- going places
+
+go-previous-symbolic
+  line M10.5 2.5 L5 8 L10.5 13.5
+go-previous-symbolic-rtl
+  mirror go-previous-symbolic
+go-next-symbolic
+  line M5.5 2.5 L11 8 L5.5 13.5
+go-next-symbolic-rtl
+  mirror go-next-symbolic
+go-up-symbolic adw-expander-arrow-symbolic
+  line M2.5 10.5 L8 5 L13.5 10.5
+go-down-symbolic
+  line M2.5 5.5 L8 11 L13.5 5.5
+pan-up-symbolic
+  solid M3.5 10.2 L8 5.2 L12.5 10.2 Z
+pan-down-symbolic
+  solid M3.5 5.8 L8 10.8 L12.5 5.8 Z
+pan-end-symbolic
+  solid M5.8 3.5 L10.8 8 L5.8 12.5 Z
+pan-end-symbolic-rtl
+  mirror pan-end-symbolic
+pan-start-symbolic
+  solid M10.2 3.5 L5.2 8 L10.2 12.5 Z
+pan-start-symbolic-rtl
+  mirror pan-start-symbolic
+view-refresh-symbolic
+  line M13.2 5.5 A5.8 5.8 0 1 0 13.8 8 
+  solid M14.5 1.8 V6.5 H9.8 Z
+obsidra-path-symbolic
+  line M1.5 4.5 H14.5 V11.5 H1.5 Z M8.5 2.5 V13.5 M7 1.5 L8.5 2.9 L10 1.5 M7 14.5 L8.5 13.1 L10 14.5
+  solid M3 9.7 L4.8 6.2 H6 L4.2 9.7 Z
+network-server-symbolic
+  line M2.5 1.5 H13.5 V6.5 H2.5 Z M2.5 9.5 H13.5 V12.5 L11.5 14.5 H2.5 Z
+  face M3 10 H13 V12.3 L11.3 14 H3 Z
+  solid M4 3 H6 V5 H4 Z M7 3 H8 V5 H7 Z M4 11 H6 V13 H4 Z M7 11 H8 V13 H7 Z
+find-location-symbolic
+  line O 7.5 7.5 4
+  solid O 7.5 7.5 1.5
+  line M7.5 0.5 V3.5 M7.5 11.5 V14.5 M0.5 7.5 H3.5 M11.5 7.5 H14.5
+
+# ---- places
+
+user-home-symbolic
+  line M1 8 L8 1.6 L15 8 M3.5 6 V13.5 H12.5 V6
+  face M4 5.8 L8 2.3 L12 5.8 V13 H4 Z
+  solid M6.5 13.5 V9.5 H9.5 V13.5 Z
+document-open-recent-symbolic emoji-recent-symbolic
+  line O 7.5 7.5 6 M7.5 3.5 V7.5 H10.5
+  face O 7.5 7.5 5.5
+user-trash-symbolic
+  use @bin
+  line M6.5 6.5 V11.5 M8.5 6.5 V11.5
+user-trash-full-symbolic
+  use @bin
+  solid M3.4 6.5 L6 8 L8.5 6 L11.6 7.5 L11.1 14 H3.9 Z
+obsidra-bin-empty-symbolic
+  line M3.5 6.5 L4.2 14.5 H10.8 L11.5 6.5 Z M1.5 5 L12.5 1.8 M5.3 3.8 L4.9 2.2 L8.4 1.2 L8.8 2.8
+edit-delete-symbolic
+  use @bin
+  line M5.5 7 L9.5 11 M9.5 7 L5.5 11
+user-desktop-symbolic
+  use @screen
+  line M8 11.5 V14 M4.5 14.5 H11.5
+  solid M3 9 H8 V10.2 H3 Z
+  face M2 3 H14 V9.3 L12.3 11 H2 Z
+video-display-symbolic
+  use @screen
+  line M8 11.5 V14 M4.5 14.5 H11.5
+folder-symbolic
+  use @folder
+  face M2 8 H14 V11.3 L12.3 13 H2 Z
+folder-open-symbolic
+  line M2.5 13.5 V2.5 H6 L7.5 4.5 H12.5 V7 M2.5 13.5 L4.5 7.5 H15 L13 13.5 Z
+  face M3 13 L4.8 8 H14.3 L12.7 13 Z
+folder-documents-symbolic
+  use @folder
+  line M4.5 8.5 H11.5 M4.5 10.5 H9
+folder-download-symbolic
+  use @folder
+  line M7.5 6.5 V11 M5.2 9 L7.5 11.3 L9.8 9
+folder-music-symbolic
+  use @folder
+  solid O 6.3 11 1.4
+  line M7.5 11 V7.5 H10.5
+folder-pictures-symbolic
+  use @folder
+  solid M3.5 11.8 L6.5 7.5 L8.7 10.2 L9.8 9 L12 11.8 Z
+folder-videos-symbolic
+  use @folder
+  solid M6.3 7 L10.8 9.5 L6.3 12 Z
+folder-templates-symbolic
+  use @folder
+  line M4.5 7.5 H6 M7.5 7.5 H9 M10.5 7.5 H11.5 V8.5 M11.5 10 V11.5 H10 M8.5 11.5 H7 M5.5 11.5 H4.5 V10.5 M4.5 9.5 V8
+folder-publicshare-symbolic
+  use @folder
+  solid O 8 8.3 1.3 M5.3 12 L6.2 10.2 H9.8 L10.7 12 Z
+folder-projects-symbolic
+  use @folder
+  line M6.5 7.5 L4.5 9.5 L6.5 11.5 M9.5 7.5 L11.5 9.5 L9.5 11.5
+folder-remote-symbolic network-workgroup-symbolic
+  line M1.5 2.5 H5.5 L7 4.5 H14.5 V8.5 L12.5 10.5 H1.5 Z M8 10.5 V13 M2 14.5 H6 M10 14.5 H14
+  solid M6.5 13 H9.5 V16 H6.5 Z
+  face M2 6 H14 V8.3 L12.3 10 H2 Z
+folder-new-symbolic
+  use @folder-cut
+  line M11.5 8 V15 M8 11.5 H15
+obsidra-folder-look-symbolic
+  use @folder-cut
+  solid M12 8 L14.8 12 A2.9 2.9 0 1 1 9.2 12 Z
+obsidra-folder-sizes-symbolic
+  use @folder-cut
+  solid M9 13 H10.5 V15 H9 Z M11.5 11 H13 V15 H11.5 Z M14 9 H15.5 V15 H14 Z
+user-bookmarks-symbolic bookmark-new-symbolic
+  line M3.5 1.5 H12.5 V14 L8 10.5 L3.5 14 Z
+  face M4 2 H12 V13 L8 9.8 L4 13 Z
+drive-harddisk-symbolic
+  use @drive
+  face M2 9 H14 V13 H2 Z
+drive-harddisk-system-symbolic
+  use @drive
+  face M3.9 3 H12.1 L13.8 8 H2.2 Z
+drive-harddisk-solidstate-symbolic
+  line M2.5 1.5 H13.5 V12.5 L11.5 14.5 H2.5 Z M5 12.5 H9
+  face M3 2 H13 V12.3 L11.3 14 H3 Z
+  solid M5.5 4 H10.5 V9 H5.5 Z
+drive-removable-media-symbolic drive-harddisk-usb-symbolic
+  line M4.5 6.5 H11.5 V12.5 L9.5 14.5 H4.5 Z M5.5 6.5 V1.5 H10.5 V6.5
+  face M5 7 H11 V12.3 L9.3 14 H5 Z
+  solid M6.8 3.2 H7.7 V4.8 H6.8 Z M8.3 3.2 H9.2 V4.8 H8.3 Z
+media-flash-symbolic
+  line M3.5 1.5 H10.5 L12.5 3.5 V14.5 H3.5 Z M5.5 4 V6.5 M7.5 4 V6.5 M9.5 4 V6.5
+  face M4 8 H12 V14 H4 Z
+media-optical-symbolic drive-optical-symbolic
+  line O 8 8 6.5 O 8 8 1.9
+  face M8 1.9 A6.1 6.1 0 0 1 14.1 8 H10.3 A2.3 2.3 0 0 0 8 5.7 Z M8 14.1 A6.1 6.1 0 0 1 1.9 8 H5.7 A2.3 2.3 0 0 0 8 10.3 Z
+media-eject-symbolic
+  line M2.5 9.5 L8 2.5 L13.5 9.5 Z
+  face M3.7 9 L8 3.5 L12.3 9 Z
+  solid M2 12 H14 V13.5 H2 Z
+camera-photo-symbolic
+  line M1.5 4.5 H4.5 L6 2.5 H10 L11.5 4.5 H14.5 V11.5 L12.5 13.5 H1.5 Z O 8 8.5 2.5
+  face M2 5 H14 V11.3 L12.3 13 H2 Z
+multimedia-player-symbolic
+  line M4.5 1.5 H11.5 V12.5 L9.5 14.5 H4.5 Z M4.5 6.5 H11.5 O 8 10.5 1.8
+computer-symbolic
+  line M3.5 2.5 H12.5 V9.5 H3.5 Z M1 13.5 L3.5 9.5 M15 13.5 L12.5 9.5 M0.7 13.5 H15.3
+  face M4 3 H12 V9 H4 Z
+phone-symbolic
+  line M4.5 1.5 H11.5 V12.5 L9.5 14.5 H4.5 Z
+  face M5 2 H11 V10.5 H5 Z
+  solid M7 12 H9 V13 H7 Z
+tablet-symbolic
+  line M2.5 1.5 H13.5 V12.5 L11.5 14.5 H2.5 Z
+  face M3 2 H13 V11 H3 Z
+  solid M7 12 H9 V13 H7 Z
+tv-symbolic
+  line M1.5 4.5 H14.5 V11.5 L12.5 13.5 H1.5 Z M4.5 1 L8 4.5 L11.5 1
+  face M2 5 H14 V11.3 L12.3 13 H2 Z
+document-print-symbolic printer-symbolic
+  line M4.5 5.5 V1.5 H11.5 V5.5 M4 11.5 H1.5 V5.5 H14.5 V9.5 L12.5 11.5 H12 M4.5 9.5 H11.5 V14.5 H4.5 Z
+  face M2 6 H14 V9 H2 Z
+
+# ---- files and folders
+
+document-open-symbolic
+  line M7 2.5 H1.5 V14.5 H11.5 L13.5 12.5 V9 M9 1.5 H14.5 V7 M14 2 L7 9
+  face M2 3 H8 L6 8 L8 10 L13 9 V12.3 L11.3 14 H2 Z
+obsidra-open-with-symbolic
+  line M1.5 1.5 H6.5 V6.5 H1.5 Z M1.5 9.5 H6.5 V14.5 H1.5 Z M9.5 9.5 H14.5 V12.5 L12.5 14.5 H9.5 Z M9 1.5 H14.5 V7 M14 2 L9.5 6.5
+  face M2 2 H6 V6 H2 Z M2 10 H6 V14 H2 Z M10 10 H14 V12.3 L12.3 14 H10 Z
+document-new-symbolic
+  use @sheet-cut
+  line M11.5 8 V15 M8 11.5 H15
+document-edit-symbolic adw-entry-edit-symbolic
+  line M2.5 13.5 L3.3 10 L11 2.3 L13.7 5 L6 12.7 Z M9 4.3 L11.7 7
+  solid M2 14 L2.7 11 L5 13.3 Z
+obsidra-rename-symbolic
+  line M6 4.5 H1.5 V11.5 H6 M10 4.5 H14.5 V9.5 L12.5 11.5 H10 M8 2.5 V13.5 M6 1.5 H7 L8 2.5 L9 1.5 H10 M6 14.5 H7 L8 13.5 L9 14.5 H10
+  face M2 5 H6.5 V11 H2 Z
+obsidra-rename-many-symbolic
+  line M9 6.5 H1.5 V1.5 H9 M9 14.5 H1.5 V9.5 H9 M11.5 2.5 V13.5 M9.5 1.5 H10.5 L11.5 2.5 L12.5 1.5 H13.5 M9.5 14.5 H10.5 L11.5 13.5 L12.5 14.5 H13.5
+  face M2 2 H10 V6 H2 Z M2 10 H10 V14 H2 Z
+document-properties-symbolic
+  use @sheet
+  solid M7 6 H8 V7.3 H7 Z M7 8.3 H8 V12.3 H7 Z
+document-save-symbolic
+  line M1.5 1.5 H11.5 L14.5 4.5 V14.5 H1.5 Z M4.5 1.5 V5.5 H10.5 V1.5
+  solid M4 9 H12 V14.5 H4 Z
+document-save-as-symbolic
+  line M7 14.5 H1.5 V1.5 H11.5 L14.5 4.5 V7 M4.5 1.5 V5.5 H10.5 V1.5
+  line M9.5 14.5 L10 12.5 L13.5 9 L15 10.5 L11.5 14 Z
+document-send-symbolic mail-send-symbolic adw-mail-send-symbolic
+  line M1.5 2.5 L14.5 8 L1.5 13.5 L3.5 8 Z M3.5 8 H9
+  face M2.5 3.5 L13.3 8 H4 Z
+obsidra-copy-path-symbolic
+  line M5.5 5.5 H14.5 V12.5 L12.5 14.5 H5.5 Z M3.5 10.5 H1.5 V1.5 H10.5 V3.5
+  solid M7.3 12.5 L10.5 7.5 H12.2 L9 12.5 Z
+edit-copy-symbolic
+  line M5.5 5.5 H14.5 V12.5 L12.5 14.5 H5.5 Z M3.5 10.5 H1.5 V1.5 H10.5 V3.5
+  face M6 6 H14 V12.3 L12.3 14 H6 Z
+obsidra-duplicate-symbolic
+  line M5.5 5.5 H14.5 V12.5 L12.5 14.5 H5.5 Z M3.5 10.5 H1.5 V1.5 H10.5 V3.5 M9.5 7 V12 M7 9.5 H12
+obsidra-twins-symbolic
+  line M1.5 3.5 H6.5 V12.5 H1.5 Z M9.5 3.5 H14.5 V10.5 L12.5 12.5 H9.5 Z M3 6.5 H5 M3 8.5 H5 M11 6.5 H13 M11 8.5 H13
+  face M2 4 H6 V12 H2 Z M10 4 H14 V10.3 L12.3 12 H10 Z
+edit-cut-symbolic
+  line O 3.7 12 2.2 O 12.3 12 2.2 M5 10.2 L11.5 1.5 M11 10.2 L4.5 1.5
+edit-paste-symbolic
+  line M5 2.5 H2.5 V14.5 H11.5 L13.5 12.5 V2.5 H11 M5.5 1.5 H10.5 V4.5 H5.5 Z
+  face M3 5 H13 V12.3 L11.3 14 H3 Z
+  line M5 7.5 H11 M5 10.5 H9
+obsidra-paste-into-symbolic
+  line M4.5 3.5 H1.5 V13.5 H11.5 L13.5 11.5 V5.5 H10.5 M7.5 1 V8
+  solid M4.5 7 H10.5 L7.5 11 Z
+  face M2 9 H13 V11.3 L11.3 13 H2 Z
+edit-undo-symbolic
+  line M2.5 5.5 H10 A4 4 0 0 1 10 13.5 H5
+  solid M6 1.5 V9.5 L1.5 5.5 Z
+edit-undo-symbolic-rtl
+  mirror edit-undo-symbolic
+edit-redo-symbolic
+  mirror edit-undo-symbolic
+edit-redo-symbolic-rtl
+  mirror edit-redo-symbolic
+obsidra-restore-symbolic
+  line M1.5 7.5 H3 L3.7 14.5 H11.3 L12 7.5 H13.5 M7.5 11.5 V4
+  face M3.7 9 H11.3 L10.8 14 H4.2 Z
+  solid M4 5 L7.5 1 L11 5 Z
+obsidra-history-symbolic
+  line M2.6 4 A6 6 0 1 1 1.5 7.5 M7.5 4 V7.5 H10.5
+  solid M1 1 V5.5 H5.5 Z
+list-add-symbolic value-increase-symbolic
+  line M7.5 1.5 V13.5 M1.5 7.5 H13.5
+list-remove-symbolic value-decrease-symbolic
+  line M1.5 7.5 H13.5
+edit-clear-all-symbolic
+  line M8.5 1.5 L5.5 7 M2.5 7.5 H11.5 L13.5 13.5 H1.5 Z M5 10.5 V13.5 M8.5 10.5 V13.5
+  face M3 8 H11.2 L12.8 13 H2.2 Z
+edit-clear-symbolic
+  line M5 3.5 H14.5 V12.5 H5 L1 8 Z M7 5.8 L11.5 10.3 M11.5 5.8 L7 10.3
+edit-clear-symbolic-rtl
+  mirror edit-clear-symbolic
+insert-link-symbolic
+  line M6.5 9.5 L9.5 6.5 M7 4.5 L9 2.5 H11.5 L13.5 4.5 V7 L11.5 9 M9 11.5 L7 13.5 H4.5 L2.5 11.5 V9 L4.5 7
+obsidra-link-relative-symbolic
+  line M9.5 8.5 L11.5 6.5 M9 4.5 L10.5 3 H13 L14.5 4.5 V7 L13 8.5 M11.5 10.5 L10 12 H7.5 L6 10.5 V8 L7.5 6.5
+  solid O 1.8 12.5 1.1 O 4.8 14.5 1.1
+obsidra-link-hard-symbolic
+  line M5.5 1.5 H14.5 V8.5 L12.5 10.5 H11 M10.5 5.5 H1.5 V14.5 H8.5 L10.5 12.5 Z M5.5 1.5 V5.5
+  solid M5.5 5.5 H10.5 V10.5 H5.5 Z
+text-x-generic-symbolic emblem-documents-symbolic
+  use @sheet
+  line M5.5 7.5 H10.5 M5.5 9.5 H10.5 M5.5 11.5 H8.5
+image-x-generic-symbolic
+  line M1.5 2.5 H14.5 V11.5 L12.5 13.5 H1.5 Z
+  face M2 3 H14 V11.3 L12.3 13 H2 Z
+  solid M2.5 12.5 L6 7.5 L8.5 10.5 L10 9 L12.5 12.5 Z O 11 5.5 1.2
+video-x-generic-symbolic
+  line M1.5 2.5 H14.5 V11.5 L12.5 13.5 H1.5 Z M4.5 2.5 V13.5 M11.5 2.5 V13.5 M1.5 6.5 H4.5 M1.5 9.5 H4.5 M11.5 6.5 H14.5 M11.5 9.5 H14.5
+  solid M6.5 5.5 L10 8 L6.5 10.5 Z
+audio-x-generic-symbolic
+  solid O 4 12.5 2.2 O 11.5 10.5 2.2
+  line M5.5 12.5 V3.5 L13 1.5 V10.5 
+  face M5.5 3.5 L13 1.5 V5 L5.5 7 Z
+x-office-document-symbolic
+  use @sheet
+  solid M5 7 H8 V10 H5 Z
+  line M9 7.5 H11 M9 9.5 H11 M5 12 H11
+package-x-generic-symbolic
+  line M1.5 4.5 L3.5 1.5 H12.5 L14.5 4.5 V12.5 L12.5 14.5 H1.5 Z M1.5 4.5 H14.5
+  face M2 5 H14 V12.3 L12.3 14 H2 Z
+  solid M6.5 4.5 H9.5 V8.5 H6.5 Z
+font-x-generic-symbolic
+  line M2 13.5 L7.5 2 L13 13.5 M4 9.5 H11
+application-x-executable-symbolic
+  line M1.5 1.5 H14.5 V12.5 L12.5 14.5 H1.5 Z M4 5 L7 8 L4 11 M8.5 11.5 H12
+  face M2 2 H14 V12.3 L12.3 14 H2 Z
+image-missing
+  line M6 13.5 H1.5 V2.5 H7 L6 6 L8.5 8 L7 11 M9.5 2.5 H14.5 V11.5 L12.5 13.5 H8.5 L10 11 L11 8 L8.5 5.5 Z
+
+# ---- selecting
+
+edit-select-all-symbolic
+  use @selection
+  solid M4 4 H12 V10.5 L10.5 12 H4 Z
+obsidra-select-invert-symbolic
+  use @selection
+  face M4 4 H12 V10.5 L10.5 12 H4 Z
+  solid M4 12 V4 H12 Z
+obsidra-select-pattern-symbolic
+  use @selection-cut
+  line M11.5 8 V15 M8.5 9.8 L14.5 13.2 M14.5 9.8 L8.5 13.2
+  line M4 5.5 H11 M4 8.5 H7
+obsidra-select-kind-symbolic
+  use @selection-cut
+  solid M4.5 4.5 H7 V7 H4.5 Z M9 9 H12 V12 H9 Z M13 13 H15.5 V15.5 H13 Z M9 13 H12 V15.5 H9 Z M13 9 H15.5 V12 H13 Z
+object-select-symbolic check-symbolic hc-check-symbolic adw-entry-apply-symbolic
+  line M2 8.5 L6 12.5 L14 3.5
+dash-symbolic hc-dash-symbolic
+  solid M4 7 H12 V9 H4 Z
+bullet-symbolic hc-bullet-symbolic
+  solid O 8 8 3
+edit-find-symbolic system-search-symbolic
+  line O 6.5 6.5 5 M10 10 L14.5 14.5
+  face O 6.5 6.5 4.5
+edit-find-replace-symbolic
+  line M2.5 5.5 V2.5 H9.5 L12.5 5.5 M13.5 10.5 V13.5 H6.5 L3.5 10.5
+  solid M9.5 5 H14.5 L12 8 Z M1.5 11 H6.5 L4 8 Z
+obsidra-filter-symbolic
+  line M1.5 2.5 H14.5 L9.5 8.5 V12 L6.5 14.3 V8.5 Z
+  face M2.6 3 H13.4 L9.3 8 H6.7 Z
+
+# ---- views
+
+view-list-symbolic
+  line M1.5 2.5 H4.5 V5.5 H1.5 Z M1.5 9.5 H4.5 V12.5 H1.5 Z M7 3.5 H14.5 M7 5.5 H11 M7 10.5 H14.5 M7 12.5 H11
+  face M2 3 H4 V5 H2 Z M2 10 H4 V12 H2 Z
+view-grid-symbolic
+  line M1.5 1.5 H6.5 V6.5 H1.5 Z M9.5 1.5 H14.5 V6.5 H9.5 Z M1.5 9.5 H6.5 V14.5 H1.5 Z M9.5 9.5 H14.5 V12.5 L12.5 14.5 H9.5 Z
+  face M2 2 H6 V6 H2 Z M10 2 H14 V6 H10 Z M2 10 H6 V14 H2 Z M10 10 H14 V12.3 L12.3 14 H10 Z
+obsidra-compact-symbolic
+  solid M1 1 H4 V4 H1 Z M1 6 H4 V9 H1 Z M1 11 H4 V14 H1 Z M9 1 H12 V4 H9 Z M9 6 H12 V9 H9 Z M9 11 H12 V14 H9 Z
+  line M5 2.5 H7.5 M5 7.5 H7.5 M5 12.5 H7.5 M13 2.5 H15.5 M13 7.5 H15.5 M13 12.5 H15.5
+obsidra-columns-symbolic
+  line M1.5 2.5 H14.5 V11.5 L12.5 13.5 H1.5 Z M5.5 2.5 V13.5 M9.5 2.5 V13.5
+  solid M2.5 4 H4.5 V6 H2.5 Z M6.5 7 H8.5 V9 H6.5 Z
+  face M10 3 H14 V11.3 L12.3 13 H10 Z
+obsidra-photos-symbolic
+  line M1.5 2.5 H8.5 V7.5 H1.5 Z M10.5 2.5 H14.5 V7.5 H10.5 Z M1.5 9.5 H5.5 V13.5 H1.5 Z M7.5 9.5 H14.5 V11.5 L12.5 13.5 H7.5 Z
+  face M2 3 H8 V7 H2 Z M8 10 H14 V11.3 L12.3 13 H8 Z
+view-list-bullet-symbolic
+  solid M1 1 H4 V4 H1 Z M1 6 H4 V9 H1 Z M1 11 H4 V14 H1 Z
+  line M6 2.5 H14.5 M6 7.5 H14.5 M6 12.5 H14.5
+obsidra-tree-symbolic
+  line M1.5 1.5 H5.5 V4.5 H1.5 Z M3.5 4.5 V12.5 H8.5 M3.5 7.5 H8.5 M8.5 6 H14.5 V9 H8.5 Z M8.5 11 H14.5 V14 H8.5 Z
+  face M2 2 H5 V4 H2 Z M9 6.5 H14 V8.5 H9 Z M9 11.5 H14 V13.5 H9 Z
+obsidra-fold-symbolic
+  line M1.5 7.5 H13.5 M4.5 1.5 L7.5 4.5 L10.5 1.5 M4.5 13.5 L7.5 10.5 L10.5 13.5
+obsidra-palette-symbolic
+  line M1.5 2.5 H14.5 M1.5 6.5 H6 M1.5 10.5 H5 M1.5 14 H7 M12 11.5 L15 14.5 O 9.8 9.3 3
+view-paged-symbolic
+  use @sheet
+  line M5.5 6.5 H8 M5.5 8.5 H10.5 M5.5 10.5 H10.5 M5.5 12.5 H9
+view-dual-symbolic
+  line M1.5 2.5 H13.5 V11.5 L11.5 13.5 H1.5 Z M7.5 2.5 V13.5
+  face M8 3 H13 V11.3 L11.3 13 H8 Z
+widget-split-views-symbolic
+  line M1.5 2.5 H13.5 V11.5 L11.5 13.5 H1.5 Z M7.5 2.5 V13.5
+obsidra-switch-pane-symbolic
+  line M1.5 1.5 H13.5 V7.5 H1.5 Z M7.5 1.5 V7.5 M2 12.5 H10
+  face M8 2 H13 V7 H8 Z
+  solid M9.5 9.5 L13.5 12.5 L9.5 15.5 Z
+obsidra-copy-across-symbolic
+  line M1.5 1.5 H5.5 V13.5 H1.5 Z M10.5 1.5 H14.5 V13.5 H10.5 Z M5.5 7.5 H8.5
+  face M2 2 H5 V13 H2 Z M11 2 H14 V13 H11 Z
+  solid M7.2 4.5 L10.7 7.5 L7.2 10.5 Z
+obsidra-move-across-symbolic
+  line M1.5 3 V1.5 H5.5 V3 M1.5 5 V10 M1.5 12 V13.5 H5.5 V12 M10.5 1.5 H14.5 V13.5 H10.5 Z M3 7.5 H8.5
+  face M11 2 H14 V13 H11 Z
+  solid M7.2 4.5 L10.7 7.5 L7.2 10.5 Z
+obsidra-compare-panes-symbolic
+  line M1.5 2.5 H6.5 V13.5 H1.5 Z M9.5 2.5 H14.5 V11.5 L12.5 13.5 H9.5 Z M11 9.5 H13
+  solid M3 5 H5 V7 H3 Z M11 5 H13 V7 H11 Z M3 9 H5 V11 H3 Z
+obsidra-compare-files-symbolic
+  line M1.5 1.5 H4.5 L6.5 3.5 V14.5 H1.5 Z M9.5 1.5 H12.5 L14.5 3.5 V14.5 H9.5 Z M3 7.5 H5 M3 10.5 H5 M11 10.5 H13
+  face M10 2 H12.3 L14 3.7 V14 H10 Z
+  solid M11 6 H13 V8.5 H11 Z
+sidebar-show-symbolic adw-sidebar-symbolic view-sidebar-start-symbolic
+  line M1.5 2.5 H14.5 V11.5 L12.5 13.5 H1.5 Z M5.5 2.5 V13.5
+  face M2 3 H5 V13 H2 Z
+sidebar-show-right-symbolic view-sidebar-end-symbolic
+  line M1.5 2.5 H14.5 V11.5 L12.5 13.5 H1.5 Z M10.5 2.5 V13.5
+  face M11 3 H14 V11.3 L12.3 13 H11 Z
+view-reveal-symbolic
+  use @eye
+  solid O 8 8 2.2
+view-conceal-symbolic
+  use @eye
+  line M2.5 13.5 L13.5 2.5
+obsidra-hidden-symbolic
+  line M3.5 4 V1.5 H6 M8 1.5 H9.5 L11 3 M12.5 5 V7 M12.5 9 V11 M12.5 12.5 V14.5 H10.5 M8.5 14.5 H7 M5 14.5 H3.5 V12.5 M3.5 10.5 V9 M3.5 7.5 V5.5
+  solid O 8 8 1.7
+view-sort-ascending-symbolic
+  line M1.5 3.5 H4 M1.5 7.5 H6 M1.5 11.5 H8 M11.5 13.5 V4
+  solid M8.5 5.5 L11.5 1.5 L14.5 5.5 Z
+view-sort-descending-symbolic
+  line M1.5 3.5 H8 M1.5 7.5 H6 M1.5 11.5 H4 M11.5 2 V11.5
+  solid M8.5 10 L11.5 14 L14.5 10 Z
+obsidra-sort-name-symbolic
+  line M1.5 6.5 L4 1.5 L6.5 6.5 M2.5 5 H5.5 M1.5 9.5 H6 L1.8 14.5 H6.5 M11.5 2 V12
+  solid M8.5 10.5 L11.5 14.5 L14.5 10.5 Z
+obsidra-sort-date-symbolic
+  line O 5 5 3.5 M5 3 V5.5 H7 M11.5 2 V12
+  solid M8.5 10.5 L11.5 14.5 L14.5 10.5 Z
+obsidra-sort-type-symbolic
+  line M1.5 1.5 H5.5 V5.5 H1.5 Z M11.5 2 V12
+  solid M3.5 8 L6.2 14 H0.8 Z M8.5 10.5 L11.5 14.5 L14.5 10.5 Z
+obsidra-sort-size-symbolic
+  line M1.5 6.5 H7.5 V13.5 H1.5 Z M11.5 2 V12
+  solid M1.5 2 H4 V4.5 H1.5 Z M8.5 10.5 L11.5 14.5 L14.5 10.5 Z
+  face M2 7 H7 V13 H2 Z
+obsidra-sort-reverse-symbolic
+  line M4.5 14 V4 M11.5 2 V12
+  solid M1.5 5.5 L4.5 1.5 L7.5 5.5 Z M8.5 10.5 L11.5 14.5 L14.5 10.5 Z
+zoom-in-symbolic
+  line O 6.5 6.5 5 M10 10 L14.5 14.5 M6.5 4 V9 M4 6.5 H9
+zoom-out-symbolic
+  line O 6.5 6.5 5 M10 10 L14.5 14.5 M4 6.5 H9
+zoom-original-symbolic
+  line O 6.5 6.5 5 M10 10 L14.5 14.5 M4.8 5.3 L6.5 4.2 V9.2
+zoom-fit-best-symbolic
+  line O 6.5 6.5 5 M10 10 L14.5 14.5
+  solid M5 5 H8 V8 H5 Z
+view-fullscreen-symbolic
+  line M1.5 5.5 V1.5 H5.5 M10.5 1.5 H14.5 V5.5 M14.5 10.5 V14.5 H10.5 M5.5 14.5 H1.5 V10.5
+  face M4 4 H12 V12 H4 Z
+view-pin-symbolic
+  line M9.5 1.5 L14.5 6.5 L12.5 7.5 L10.5 11.5 L4.5 5.5 L8.5 3.5 Z M7.3 8.7 L1.8 14.2
+  face M9.3 2.6 L13.4 6.7 L12 7.2 L10.3 10.5 L5.5 5.7 L8.9 4 Z
+view-more-symbolic
+  solid M7 2 H9 V4 H7 Z M7 7 H9 V9 H7 Z M7 12 H9 V14 H7 Z
+view-more-horizontal-symbolic
+  solid M2 7 H4 V9 H2 Z M7 7 H9 V9 H7 Z M12 7 H14 V9 H12 Z
+open-menu-symbolic
+  line M1.5 3.5 H14.5 M1.5 7.5 H14.5 M1.5 11.5 H14.5
+
+# ---- windows and tabs
+
+window-close-symbolic
+  line M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5
+window-minimize-symbolic
+  line M3.5 11.5 H12.5
+window-maximize-symbolic
+  line M3.5 3.5 H12.5 V10.5 L10.5 12.5 H3.5 Z
+window-restore-symbolic
+  line M3.5 6.5 H9.5 V12.5 H3.5 Z M6.5 5 V3.5 H12.5 V9.5 H11
+window-new-symbolic
+  line M8 13.5 H1.5 V2.5 H14.5 V7 M1.5 5.5 H14.5 M11.5 8 V15 M8 11.5 H15
+tab-new-symbolic adw-tab-new-symbolic
+  use @tab
+  line M7.5 5.5 V11.5 M4.5 8.5 H10.5
+obsidra-tab-symbolic
+  use @tab
+  face M3 13 V5.7 L4.7 4 H11.3 L13 5.7 V13 Z
+obsidra-tab-close-symbolic
+  use @tab
+  line M5.8 6.3 L10.2 10.7 M10.2 6.3 L5.8 10.7
+obsidra-tab-close-others-symbolic
+  line M0.5 13.5 H1.5 V7.5 L3 6 H9 L10.5 7.5 V13.5 H11.5 M10.5 1.5 L14.5 5.5 M14.5 1.5 L10.5 5.5
+  face M2 14 V7.7 L3.2 6.5 H8.8 L10 7.7 V14 Z
+obsidra-tab-reopen-symbolic
+  use @tab
+  line M6 7.5 H9 A1.7 1.7 0 0 1 9 10.9 H6
+  solid M7 5.3 V9.7 L4.3 7.5 Z
+obsidra-tab-duplicate-symbolic
+  line M0.5 13.5 H1.5 V7.5 L3.5 5.5 H8.5 L10.5 7.5 V13.5 H11.5 M5.5 3.5 L7 2 H12.5 L14.5 4 V11.5
+  face M2 14 V7.7 L3.7 6 H8.3 L10 7.7 V14 Z
+obsidra-tab-pin-symbolic
+  use @tab
+  solid M6 5.5 H10 V8 L11 9.5 H8.6 V12.5 H7.4 V9.5 H5 L6 8 Z
+obsidra-tab-to-window-symbolic
+  line M0.5 13.5 H1.5 V9.5 L3 8 H6 M6.5 5.5 V1.5 H14.5 V8.5 H11 M6.5 3.5 H14.5 M4 13 L9 8
+  solid M10.5 6.5 V11 L6 6.5 Z
+adw-tab-counter-symbolic
+  line M2.5 2.5 H13.5 V11.5 L11.5 13.5 H2.5 Z
+adw-tab-overflow-symbolic
+  line M2.5 2.5 H13.5 V11.5 L11.5 13.5 H2.5 Z
+  solid M4.5 7 H6 V8.5 H4.5 Z M7.3 7 H8.8 V8.5 H7.3 Z M10 7 H11.5 V8.5 H10 Z
+adw-tab-unpin-symbolic
+  line M9.5 1.5 L14.5 6.5 L12.5 7.5 L10.5 11.5 L4.5 5.5 L8.5 3.5 Z M7.3 8.7 L1.8 14.2 M1.5 1.5 L14 14
+adw-tab-icon-missing-symbolic
+  line M3.5 2.5 H12.5 V11.5 L10.5 13.5 H3.5 Z
+adw-adaptive-preview-symbolic
+  line M1.5 2.5 H9.5 V13.5 H1.5 Z M11.5 5.5 H14.5 V13.5 H11.5 Z
+adw-screenshot-symbolic
+  line M1.5 5 V2.5 H4 M12 2.5 H14.5 V5 M14.5 11 V13.5 H12 M4 13.5 H1.5 V11 O 8 8 2.5
+adw-external-link-symbolic
+  line M6 3.5 H2.5 V13.5 H10.5 L12.5 11.5 V9 M8.5 2.5 H13.5 V7.5 M13 3 L7 9
+adw-rotate-acw-symbolic
+  line M4.5 6.5 A5 5 0 1 1 4.5 11.5
+  solid M2.5 3 V8 H7.5 Z
+adw-rotate-cw-symbolic
+  mirror adw-rotate-acw-symbolic
+application-exit-symbolic adw-application-exit-symbolic
+  line M4.5 3.6 A5.8 5.8 0 1 0 10.5 3.6 M7.5 1 V7.5
+
+# ---- the app
+
+emblem-system-symbolic
+  line M4.7 2.5 H11.3 L14.7 8 L11.3 13.5 H4.7 L1.3 8 Z O 8 8 2.3
+  face M5 3 H11 L14 8 L11 13 H5 L2 8 Z O 8 8 2.3
+preferences-system-symbolic
+  line M1.5 3.5 H8 M12 3.5 H14.5 M1.5 7.5 H3 M7 7.5 H14.5 M1.5 11.5 H8 M12 11.5 H14.5 M8.5 2 H11.5 V5 H8.5 Z M3.5 6 H6.5 V9 H3.5 Z M8.5 10 H11.5 V13 H8.5 Z
+preferences-desktop-appearance-symbolic
+  line O 8 8 6.5
+  solid M8 1.5 A6.5 6.5 0 0 1 8 14.5 Z
+preferences-desktop-keyboard-shortcuts-symbolic
+  line M1.5 3.5 H14.5 V10.5 L12.5 12.5 H1.5 Z M5 10 H11
+  solid M3.5 5.5 H5 V7 H3.5 Z M6 5.5 H7.5 V7 H6 Z M8.5 5.5 H10 V7 H8.5 Z M11 5.5 H12.5 V7 H11 Z
+preferences-desktop-wallpaper-symbolic
+  use @screen
+  line M4.5 14.5 H11.5
+  solid M2 11 L5.5 6 L8 9 L9.5 7.5 L12.5 11 Z O 11.5 5 1.1
+help-about-symbolic info-outline-symbolic dialog-information-symbolic
+  line O 7.5 7.5 6
+  face O 7.5 7.5 5.5
+  solid M7 4 H8 V5.3 H7 Z M7 6.5 H8 V11 H7 Z
+dialog-question-symbolic
+  line O 7.5 7.5 6 M5.5 6 V5 L6.5 4 H8.5 L9.5 5 V6.3 L7.5 7.8 V9
+  solid M6.9 10 H8.1 V11.2 H6.9 Z
+dialog-warning-symbolic emblem-important-symbolic
+  line M7.5 2.2 L13.8 13.2 H1.2 Z M7.5 6 V9.6
+  face M7.5 3.3 L12.9 12.7 H2.1 Z
+  solid M6.9 10.8 H8.1 V12 H6.9 Z
+dialog-error-symbolic
+  line M5.3 1.5 H10.7 L14.5 5.3 V10.7 L10.7 14.5 H5.3 L1.5 10.7 V5.3 Z M5.5 5.5 L10.5 10.5 M10.5 5.5 L5.5 10.5
+action-unavailable-symbolic
+  line O 8 8 6.5 M3.4 12.6 L12.6 3.4
+obsidra-tag-symbolic
+  line M1.5 1.5 H7.5 L14.3 8.3 L8.3 14.3 L1.5 7.5 Z
+  face M2 2 H7.3 L13.5 8.3 L8.3 13.5 L2 7.3 Z
+  solid O 4.7 4.7 1.2
+obsidra-tag-clear-symbolic
+  line M1.5 1.5 H7.5 L14.3 8.3 L8.3 14.3 L1.5 7.5 Z M5.8 5.8 L10 10 M10 5.8 L5.8 10
+starred-symbolic
+  line M8 1.5 L9.9 5.9 L14.7 6.3 L11.1 9.5 L12.2 14.2 L8 11.7 L3.8 14.2 L4.9 9.5 L1.3 6.3 L6.1 5.9 Z
+  face M8 3 L9.5 6.4 L13.3 6.7 L10.5 9.3 L11.4 13 L8 11 Z
+utilities-terminal-symbolic
+  line M1.5 2.5 H14.5 V11.5 L12.5 13.5 H1.5 Z M4 5.5 L6.5 8 L4 10.5 M8 10.5 H12
+  face M2 3 H14 V11.3 L12.3 13 H2 Z
+obsidra-terminal-focus-symbolic
+  line M1.5 1.5 H14.5 V6.5 H1.5 Z M1.5 9.5 H14.5 V12.5 L12.5 14.5 H1.5 Z M4 11 L5.3 12 L4 13 M7 12.5 H10
+  solid M5.5 2.7 H10.5 L8 5.5 Z
+obsidra-terminal-here-symbolic
+  use @folder-cut
+  line M9 9.5 L11.5 12 L9 14.5 M12 14.5 H15.5
+obsidra-shelf-symbolic
+  line M1 10.5 H15 M2.5 10.5 V13.5 M13.5 10.5 V13.5 M3.5 10.5 V3.5 H7.5 V10.5 M8.5 10.5 V6.5 H12.5 V10.5
+  face M4 4 H7 V10 H4 Z M9 7 H12 V10 H9 Z
+obsidra-shelf-add-symbolic
+  line M1 11.5 H14 M2.5 11.5 V14.5 M12.5 11.5 V14.5 M7.5 1 V6
+  solid M4 5.5 H11 L7.5 9.7 Z
+system-run-symbolic
+  line M9.5 1.5 L3 9 H7.5 L6.5 14.5 L13 7 H8.5 Z
+  face M9 3 L4 8.5 H8 L7.5 12.5 L12 7.5 H8 Z
+
+# ---- archives and tools
+
+obsidra-compress-symbolic
+  line M5 6.5 H1.5 V14.5 H11.5 L13.5 12.5 V6.5 H10 M7.5 1 V8
+  face M2 7 H13 V12.3 L11.3 14 H2 Z
+  solid M4 7.5 H11 L7.5 11.5 Z
+obsidra-extract-symbolic
+  line M5 6.5 H1.5 V14.5 H11.5 L13.5 12.5 V6.5 H10 M7.5 11.5 V4
+  face M2 7 H13 V12.3 L11.3 14 H2 Z
+  solid M4 5 L7.5 1 L11 5 Z
+obsidra-extract-to-symbolic
+  line M9 13.5 H1.5 V3.5 H9 M5 8.5 H11
+  face M2 4 H8.5 V13 H2 Z
+  solid M10.5 5 L15 8.5 L10.5 12 Z
+obsidra-extract-folder-symbolic
+  use @folder
+  line M7.5 12 V9
+  solid M4.5 9.3 L7.5 6.2 L10.5 9.3 Z
+obsidra-archive-test-symbolic
+  line M7 13.5 H1.5 V4.5 L3 1.5 H12 L13.5 4.5 V7 M1.5 4.5 H13.5
+  face M2 5 H13 V7.5 H8 V13 H2 Z
+  line M8.5 12 L11 14.5 L15.5 9.5
+obsidra-split-file-symbolic
+  line M3.5 5.5 V1.5 H9.5 L12.5 4.5 V5.5 M3.5 9.5 V14.5 H12.5 V9.5 M1 7.5 H3 M4.5 7.5 H6.5 M8 7.5 H10 M11.5 7.5 H13.5
+  solid M9.2 1.2 V4.8 H12.8 Z
+obsidra-join-parts-symbolic
+  line M2.5 5.5 V1.5 H13.5 V5.5 H9.5 V3.8 H6.5 V5.5 Z M2.5 14.5 V8.5 H6.5 V10.2 H9.5 V8.5 H13.5 V12.5 L11.5 14.5 Z
+  face M3 9 H6 V10.7 H10 V9 H13 V12.3 L11.3 14 H3 Z
+obsidra-convert-symbolic
+  line M1.5 5 V1.5 H7.5 V5 M8.5 11 V14.5 H12.5 L14.5 12.5 V8.5 H11 M10 3.5 H12.5 V5 M6 12.5 H3.5 V11
+  face M2 2 H7 V7.5 H2 Z M9 9 H14 V12.3 L12.3 14 H9 Z
+  line M1.5 4.5 V7.5 H7.5 V4.5 M11.5 8.5 H8.5 V11.5
+  solid M10.3 5 H14.7 L12.5 7.5 Z M1.3 11 H5.7 L3.5 8.5 Z
+obsidra-resize-symbolic
+  line M1.5 6.5 V1.5 H14.5 V14.5 H9.5 M1.5 9.5 H6.5 V14.5 H1.5 Z M8.5 7.5 L12 4
+  face M2 10 H6 V14 H2 Z
+  solid M8.8 3 H13 V7.2 Z
+object-rotate-left-symbolic
+  line M4.5 9.5 H11.5 V14.5 H4.5 Z M3 5.5 A6 6 0 0 1 14 7.5
+  face M5 10 H11 V14 H5 Z
+  solid M1.5 2 V7 H6.5 Z
+object-rotate-right-symbolic
+  mirror object-rotate-left-symbolic
+object-flip-horizontal-symbolic
+  line M4 4.5 H12 M4 11.5 H12
+  solid M5 1.5 V7.5 L1 4.5 Z M11 8.5 V14.5 L15 11.5 Z
+obsidra-strip-details-symbolic
+  line M8 13.5 H1.5 V2.5 H14.5 V7 M9.5 9.5 L14.5 14.5 M14.5 9.5 L9.5 14.5
+  solid M2.5 12.5 L6 7.5 L8.5 10.5 L7 12.5 Z O 10.5 5.5 1.2
+  face M2 3 H14 V7.5 H8 V13 H2 Z
+obsidra-checksum-symbolic
+  line M4.5 1.5 L3.5 9 M9.5 1.5 L8.5 9 M1.5 3.5 H12 M1 7 H11.5 M7.5 12 L10 14.5 L15 9
+obsidra-checksum-new-symbolic
+  use @sheet-cut
+  line M5.5 6.5 L5 11.5 M8.2 6.5 L7.7 11.5 M4 8.1 H9.5 M3.8 10.1 H8 M11.5 8 V15 M8 11.5 H15
+obsidra-usage-symbolic
+  line M1.5 1.5 H14.5 V12.5 L12.5 14.5 H1.5 Z M8.5 1.5 V14.5 M8.5 8.5 H14.5
+  solid M2 2 H8 V14 H2 Z
+  face M9 2 H14 V8 H9 Z
+emblem-synchronizing-symbolic media-playlist-repeat-symbolic
+  line M2 7 A6 6 0 0 1 12.5 4 M14 9 A6 6 0 0 1 3.5 12
+  solid M14 1 V6 H9 Z M2 15 V10 H7 Z
+process-working-symbolic
+  line M8 1.5 L13.6 4.7 V11.3 L8 14.5 L2.4 11.3 V8
+applications-graphics-symbolic
+  line M8 1.5 A6.5 6.5 0 1 0 8 14.5 L9 12.5 L8.5 10.5 L10 9.5 H14.3 A6.5 6.5 0 0 0 8 1.5 Z
+  solid O 4.5 8 1.1 O 6 4.7 1.1 O 10 4.3 1.1
+applications-multimedia-symbolic
+  line M1.5 2.5 H14.5 V11.5 L12.5 13.5 H1.5 Z
+  solid M6 5 L11 8 L6 11 Z
+  face M2 3 H14 V11.3 L12.3 13 H2 Z
+applications-engineering-symbolic
+  line M2.5 13.5 V2.5 L13.5 13.5 Z M5.5 10.5 V8.5 L7.5 10.5 Z
+  face M3 13 V3.7 L12.3 13 Z
+applications-utilities-symbolic
+  line M9.5 2 L8.5 5.5 L10.5 7.5 L14 6.5 A4 4 0 0 1 8.5 10 L4.5 14 L2 11.5 L6 7.5 A4 4 0 0 1 9.5 2 Z
+
+# ---- people, safety, sending
+
+avatar-default-symbolic adw-avatar-default-symbolic
+  use @head
+  line M2.5 14.5 V12 L4.5 10.5 H11.5 L13.5 12 V14.5 Z
+  face M3 14 V12.2 L4.7 11 H11.3 L13 12.2 V14 Z
+system-users-symbolic
+  line O 6 5 2.7 M1.5 13.5 V11.5 L3.5 9.5 H8.5 L10.5 11.5 V13.5 Z M10.5 2.5 A2.7 2.7 0 0 1 10.5 7.5 M11.5 9.5 H12.5 L14.5 11.5 V13.5 H12.5
+  face M2 13 V11.7 L3.7 10 H8.3 L10 11.7 V13 Z
+security-high-symbolic
+  use @shield
+  line M4.8 7.8 L6.9 9.8 L10.3 5.6
+  face M7.5 2 L12 4 V8.3 L10.4 11.3 L7.5 13.7 L4.6 11.3 L3 8.3 V4 Z
+security-medium-symbolic
+  use @shield
+  face M7.5 2 L12 4 V8.3 L10.4 11.3 L7.5 13.7 Z
+security-low-symbolic
+  use @shield
+  line M7.5 4.3 V8.7
+  solid M6.9 9.7 H8.1 V11 H6.9 Z
+obsidra-admin-symbolic
+  use @shield
+  solid O 7.5 5.8 1.8 M7 6 H8 V11.6 H7 Z M7.5 9 H9.6 V10 H7.5 Z
+changes-prevent-symbolic system-lock-screen-symbolic dialog-password-symbolic
+  line M2.5 7.5 H13.5 V12.5 L11.5 14.5 H2.5 Z M4.5 7.5 V5 A3.5 3.5 0 0 1 11.5 5 V7.5
+  face M3 8 H13 V12.3 L11.3 14 H3 Z
+  solid M7 9.5 H9 V12.5 H7 Z
+changes-allow-symbolic
+  line M2.5 7.5 H13.5 V12.5 L11.5 14.5 H2.5 Z M4.5 7.5 V4.5 A3.5 3.5 0 0 1 11.3 3.5
+  solid M7 9.5 H9 V12.5 H7 Z
+caps-lock-symbolic
+  line M8 1.5 L14 8 H10.5 V11.5 H5.5 V8 H2 Z M5 14.5 H11
+network-wireless-symbolic
+  line M1 6.5 A10 10 0 0 1 15 6.5 M3.5 9.3 A6.5 6.5 0 0 1 12.5 9.3
+  solid O 8 12.5 1.7
+bluetooth-symbolic
+  line M4 4.7 L11 11 L7.5 14 V2 L11 5 L4 11.3
+mail-unread-symbolic
+  line M1.5 3.5 H14.5 V10.5 L12.5 12.5 H1.5 Z M1.5 3.5 L8 8.5 L14.5 3.5
+  face M2 4.5 L8 9.2 L14 4.5 V10.3 L12.3 12 H2 Z
+
+# ---- playing
+
+media-playback-start-symbolic
+  line M4.5 2.5 L13 8 L4.5 13.5 Z
+  face M5 3.5 L12 8 L5 12.5 Z
+media-playback-pause-symbolic
+  line M2.5 2.5 H5.5 V13.5 H2.5 Z M9.5 2.5 H12.5 V13.5 H9.5 Z
+  face M3 3 H5 V13 H3 Z M10 3 H12 V13 H10 Z
+media-seek-backward-symbolic
+  line M7.5 3.5 L1.5 8 L7.5 12.5 Z M14.5 3.5 L8.5 8 L14.5 12.5 Z
+  face M7 4.5 L2.4 8 L7 11.5 Z M14 4.5 L9.4 8 L14 11.5 Z
+media-seek-forward-symbolic
+  mirror media-seek-backward-symbolic
+media-view-subtitles-symbolic
+  line M1.5 2.5 H14.5 V11.5 L12.5 13.5 H1.5 Z M4 8.5 H9 M10.5 8.5 H12 M4 10.5 H6 M7.5 10.5 H11
+  face M2 3 H14 V6.5 H2 Z
+power-profile-performance-symbolic
+  line M3.5 13 A6.5 6.5 0 1 1 12.5 13 M8 8.5 L11.5 5
+  solid O 8 8.5 1.5
+audio-volume-muted-symbolic
+  line M1.5 5.5 H4 L7.5 2.5 V13.5 L4 10.5 H1.5 Z M10 6 L14 10 M14 6 L10 10
+audio-volume-low-symbolic
+  line M1.5 5.5 H4 L7.5 2.5 V13.5 L4 10.5 H1.5 Z M9.5 6 A3 3 0 0 1 9.5 10
+audio-volume-medium-symbolic
+  line M1.5 5.5 H4 L7.5 2.5 V13.5 L4 10.5 H1.5 Z M9.5 6 A3 3 0 0 1 9.5 10 M11 4 A5.5 5.5 0 0 1 11 12
+audio-volume-high-symbolic
+  line M1.5 5.5 H4 L7.5 2.5 V13.5 L4 10.5 H1.5 Z M9.5 6 A3 3 0 0 1 9.5 10 M11 4 A5.5 5.5 0 0 1 11 12 M12.8 2.5 A8 8 0 0 1 12.8 13.5
+
+# ---- what GTK and libadwaita ask for by themselves
+
+color-select-symbolic
+  line M2 14 L3 11 L8.5 5.5 L10.5 7.5 L5 13 Z M7.5 4.5 L11.5 8.5
+  solid M9 5 L11.5 2 L14 4.5 L11 7 Z
+display-brightness-symbolic
+  line O 7.5 7.5 3 M7.5 0.5 V2.5 M7.5 12.5 V14.5 M0.5 7.5 H2.5 M12.5 7.5 H14.5 M2.5 2.5 L4 4 M11 11 L12.5 12.5 M12.5 2.5 L11 4 M4 11 L2.5 12.5
+switch-on-symbolic
+  line M7.5 3 V12
+switch-off-symbolic
+  line O 8 8 4
+orientation-portrait-symbolic orientation-portrait-inverse-symbolic
+  line M4.5 1.5 H11.5 V12.5 L9.5 14.5 H4.5 Z
+  solid O 8 5 1.3 M5.5 10 L6.5 7.5 H9.5 L10.5 10 Z
+orientation-landscape-symbolic orientation-landscape-inverse-symbolic
+  line M1.5 4.5 H14.5 V9.5 L12.5 11.5 H1.5 Z
+  solid O 8 6.5 1.2 M5.5 10 L6.5 8.2 H9.5 L10.5 10 Z
+face-smile-symbolic face-smile-big-symbolic emoji-people-symbolic
+  line O 8 8 6.5 M4.8 9.5 A3.5 3.5 0 0 0 11.2 9.5
+  solid M5 5.5 H6.3 V7.3 H5 Z M9.7 5.5 H11 V7.3 H9.7 Z
+emoji-body-symbolic
+  use @head
+  line M8 8 V11.5 M3 9.5 H13 M8 11 L4.5 15 M8 11 L11.5 15
+emoji-nature-symbolic
+  line M2.5 13.5 V8 L8 2.5 H13.5 V8 L8 13.5 Z M2.5 13.5 L10 6
+emoji-food-symbolic
+  line M2.5 5.5 H11.5 V11.5 L9.5 13.5 H4.5 L2.5 11.5 Z M11.5 6.5 H14.5 V10 H11.5 M5 1 V3.5 M9 1 V3.5
+emoji-travel-symbolic
+  line M1.5 11.5 V8.5 L4 7.5 L5.5 4.5 H10.5 L12.5 7.5 L14.5 8.5 V11.5 Z M4 7.5 H12.5
+  solid O 4.5 12 1.6 O 11.5 12 1.6
+emoji-activities-symbolic
+  line M4.5 1.5 H11.5 V6 L8 9.5 L4.5 6 Z M4.5 3 H1.5 V5 L5 7 M11.5 3 H14.5 V5 L11 7 M8 9.5 V14 M4.5 14.5 H11.5
+emoji-objects-symbolic
+  line M5.5 11.5 V9.5 L3.5 7 V4.5 L6 1.5 H10 L12.5 4.5 V7 L10.5 9.5 V11.5 Z M6 14 H10
+emoji-symbols-symbolic
+  line M8 14 L1.5 7.5 V4.5 L4 2.5 H6 L8 4.5 L10 2.5 H12 L14.5 4.5 V7.5 Z
+emoji-flags-symbolic
+  line M2.5 15 V1.5 H13.5 L11 5.5 L13.5 9.5 H2.5
+  face M3 2 H12.6 L10.5 5.5 L12.6 9 H3 Z
+gesture-pinch-symbolic
+  line M1.5 1.5 L6 6 M14.5 14.5 L10 10
+  solid M7 3 V7 H3 Z M9 13 V9 H13 Z
+gesture-stretch-symbolic
+  line M4 4 L7 7 M12 12 L9 9
+  solid M1.5 1.5 H6 L1.5 6 Z M14.5 14.5 H10 L14.5 10 Z
+gesture-rotate-clockwise-symbolic
+  mirror adw-rotate-acw-symbolic
+gesture-rotate-anticlockwise-symbolic
+  line M4.5 6.5 A5 5 0 1 1 4.5 11.5
+  solid M2.5 3 V8 H7.5 Z
+gesture-swipe-left-symbolic gesture-two-finger-swipe-left-symbolic
+  line M4 8 H14.5
+  solid M6 4 V12 L1.5 8 Z
+gesture-swipe-right-symbolic gesture-two-finger-swipe-right-symbolic
+  mirror gesture-swipe-left-symbolic

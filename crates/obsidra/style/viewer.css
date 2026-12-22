@@ -55,3 +55,9 @@
 .player-list > row { border-radius: 7px; padding: 7px 8px; }
 .said { margin: 0 32px 24px 32px; padding: 4px 12px; border-radius: 7px; font-size: 1.5em; font-weight: 500; color: #ffffff; background-color: rgba(0, 0, 0, 0.55); transition: margin 180ms ease-out; }
 .said.raised { margin-bottom: 116px; }
+.page-entry { min-height: 24px; padding: 0 6px; font-size: 0.9em; }
+.pages-side { border-right: 1px solid @hairline; }
+.side-switch { margin: 8px 8px 4px 8px; }
+.contents { padding: 4px 6px; }
+.stage, .stage sheets { background-color: #000000; }
+sheets { background-color: @window_bg_color; }

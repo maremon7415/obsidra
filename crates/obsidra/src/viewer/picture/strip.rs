@@ -76,7 +76,7 @@ impl Strip {
         let (Some(picture), Some(entry)) = (item.child().and_downcast::<gtk::Picture>(), item.item().and_downcast::<glib::BoxedAnyObject>().map(|b| b.borrow::<Arc<Entry>>().clone())) else { return };
         picture.set_alternative_text(Some(&entry.display_name()));
         picture.set_tooltip_text(Some(&entry.display_name()));
-        let want = thumbs::want(&entry, SIDE * picture.scale_factor() * 2);
+        let want = thumbs::want(&entry, SIDE * picture.scale_factor() * 2, adw::StyleManager::default().is_dark());
         picture.set_paintable(want.as_ref().and_then(thumbs::cached).as_ref());
         if let Some(want) = want {
             self.bound.borrow_mut().push((picture, want));

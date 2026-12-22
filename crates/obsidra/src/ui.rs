@@ -13,6 +13,89 @@ pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
     button
 }
 
+/// What the buttons that GTK and libadwaita put in their own widgets do, by their icon.
+pub fn meaning(icon: &str) -> Option<&'static str> {
+    Some(match icon.trim_end_matches("-symbolic") {
+        "window-close" => "Close",
+        "window-minimize" => "Minimize",
+        "window-maximize" => "Maximize",
+        "window-restore" => "Restore the size",
+        "list-add" | "value-increase" => "More",
+        "list-remove" | "value-decrease" => "Less",
+        "go-previous" => "Back",
+        "go-next" => "Next",
+        "edit-clear" => "Clear",
+        "edit-find" | "system-search" => "Search",
+        "view-reveal" => "Show the text",
+        "view-conceal" => "Hide the text",
+        "adw-entry-apply" | "object-select" => "Apply",
+        "adw-entry-edit" => "Edit",
+        "media-playback-start" | "media-playback-pause" => "Play or pause",
+        "view-more" | "open-menu" => "Menu",
+        name if name.starts_with("audio-volume-") => "Volume",
+        _ => return None,
+    })
+}
+
+pub fn icon_of(button: &gtk::Button) -> Option<glib::GString> {
+    button.icon_name().or_else(|| button.child().and_downcast::<gtk::Image>()?.icon_name())
+}
+
+/// Tells the toolkit's own icon buttons to say what they do. They come and go inside of dialogs, title bars and
+/// entries, so this listens to every widget that appears.
+pub fn name_toolkit_buttons() {
+    use glib::gobject_ffi::{GSignalInvocationHint, GValue, g_signal_add_emission_hook, g_signal_lookup};
+    use glib::translate::IntoGlib;
+    unsafe extern "C" fn appeared(_: *mut GSignalInvocationHint, _: u32, values: *const GValue, _: glib::ffi::gpointer) -> glib::ffi::gboolean {
+        // SAFETY: the first value of a signal is the widget it is sent from, and lives as long as the call.
+        let from = unsafe { &*values.cast::<glib::Value>() };
+        if let Ok(widget) = from.get::<gtk::Widget>() {
+            name(&widget);
+        }
+        true.into_glib()
+    }
+    fn name(widget: &gtk::Widget) {
+        // The icons in the top row of a menu, where the words and the key are left out.
+        if widget.type_().name() == "GtkModelButton" && widget.property::<bool>("iconic") {
+            let says: Option<String> = widget.property("text");
+            let key = actions::all().find(|a| Some(a.label) == says.as_deref()).and_then(|a| a.key_label());
+            if let Some(says) = &says {
+                widget.set_tooltip_text(Some(&key.map_or(says.clone(), |k| format!("{says} ({k})"))));
+                widget.update_property(&[gtk::accessible::Property::Label(says)]);
+            }
+            return;
+        }
+        let icon = if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+            icon_of(button)
+        } else if let Some(image) = widget.downcast_ref::<gtk::Image>() {
+            // An entry's icon is no button, but is pressed like one.
+            image.icon_name().filter(|_| widget.parent().is_some_and(|p| p.is::<gtk::SearchEntry>() || p.is::<gtk::PasswordEntry>()) && image.icon_name().is_some_and(|i| i.starts_with("edit-clear") || i.starts_with("view-")))
+        } else {
+            return;
+        };
+        // A tooltip is not a name to every version of GTK.
+        if icon.is_some() && let Some(says) = widget.tooltip_text() {
+            if !gtk::test_accessible_has_property(widget, gtk::AccessibleProperty::Label) {
+                widget.update_property(&[gtk::accessible::Property::Label(&says)]);
+                widget.connect_tooltip_text_notify(|w| if let Some(says) = w.tooltip_text() { w.update_property(&[gtk::accessible::Property::Label(&says)]) });
+            }
+            return;
+        }
+        let told = std::iter::successors(Some(widget.clone()), |w| w.parent()).take(3).any(|w| w.tooltip_text().is_some());
+        if let (Some(says), false) = (icon.as_deref().and_then(meaning), told) {
+            widget.set_tooltip_text(Some(says));
+            widget.update_property(&[gtk::accessible::Property::Label(says)]);
+        }
+    }
+    // Signals exist once the first widget does.
+    let kind = gtk::Label::new(None).type_().parent().expect("a widget");
+    // SAFETY: the signal exists on this type, and the function needs no data.
+    unsafe {
+        let map = g_signal_lookup(c"map".as_ptr(), kind.into_glib());
+        g_signal_add_emission_hook(map, 0, Some(appeared), std::ptr::null_mut(), None);
+    }
+}
+
 /// After a menu of the header the keyboard belongs to the files again, unless the menu led elsewhere.
 pub fn back_to_files(popover: &gtk::Popover) {
     popover.connect_closed(|p| {

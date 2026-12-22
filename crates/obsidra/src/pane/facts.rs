@@ -155,14 +155,14 @@ fn kind(e: &Entry) -> (i64, String) {
     let titles = ["Folders", "Pictures", "Videos", "Music and sound", "Documents", "Code and text", "Archives", "Programs", "Fonts and disk images", "Everything else"];
     let at = match icons::file_type(e).icon {
         Icon::Folder(_) => 0,
-        Icon::Image => 1,
+        Icon::Image | Icon::Vector => 1,
         Icon::Video => 2,
         Icon::Audio => 3,
-        Icon::Document | Icon::Pdf | Icon::Sheet | Icon::Slides => 4,
-        Icon::Code | Icon::Text => 5,
+        Icon::Document | Icon::Book | Icon::Pdf | Icon::Sheet | Icon::Slides => 4,
+        Icon::Code(_) | Icon::Script | Icon::Web | Icon::Notebook | Icon::Text | Icon::Markdown | Icon::Log | Icon::Config => 5,
         Icon::Archive => 6,
-        Icon::Program => 7,
-        Icon::Font | Icon::Disk => 8,
+        Icon::Program | Icon::Package => 7,
+        Icon::Font | Icon::Disk | Icon::Machine => 8,
         _ => 9,
     };
     (at as i64, titles[at].into())

@@ -2,12 +2,15 @@
 
 pub mod compare;
 pub mod font;
-pub mod pager;
+mod pages;
 mod read;
 mod table;
 pub mod text;
 mod words;
 
+use crate::icons::{self, Icon};
+use crate::pages::layout::Fit;
+use crate::pages::view::Sheets;
 use crate::places;
 use crate::settings;
 use crate::ui;
@@ -41,6 +44,7 @@ pub struct Viewer {
     on_details: RefCell<Option<Told>>,
     /// Goes on to the next page or the next difference.
     turn: RefCell<Option<Turn>>,
+    pages: RefCell<Option<Sheets>>,
     now: RefCell<Option<Arc<Entry>>>,
     work: RefCell<Cancel>,
     playing: RefCell<Option<gtk::MediaFile>>,
@@ -55,6 +59,7 @@ impl Viewer {
             fold: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideUp).transition_duration(180).reveal_child(!autoplay).visible(false).build(),
             on_details: RefCell::default(),
             turn: RefCell::default(),
+            pages: RefCell::default(),
             widget: gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).css_classes(["viewer"]).build(),
             stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).build(),
             facts: gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).css_classes(["soft", "caption", "facts"]).build(),
@@ -88,10 +93,10 @@ impl Viewer {
         all.iter().for_each(|w| self.stage.remove(w));
     }
 
-    fn message(&self, icon: Option<&gio::Icon>, text: &str) {
+    fn message(&self, icon: Option<Icon>, text: &str) {
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).valign(gtk::Align::Center).halign(gtk::Align::Center).css_classes(["nothing"]).build();
         if let Some(icon) = icon {
-            column.append(&gtk::Image::builder().gicon(icon).pixel_size(64).css_classes(["soft"]).build());
+            column.append(&icons::image(icon, 96));
         }
         column.append(&gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).max_width_chars(42).css_classes(["soft"]).build());
         self.put(&column);
@@ -100,6 +105,10 @@ impl Viewer {
     fn stop(&self) {
         self.work.replace(Cancel::default()).cancel();
         self.turn.take();
+        // Its widget stays for a moment, but the processes behind it need not.
+        if let Some(pages) = self.pages.take() {
+            pages.stop();
+        }
         self.tell(&[]);
         if let Some(media) = self.playing.take() {
             media.pause();
@@ -200,13 +209,16 @@ impl Viewer {
                 self.put(&canvas);
                 animate(&canvas, entry, || true);
             }
-            Shown::Refused(why) => self.message(Some(&file_icon(&entry.display_name())), &why),
+            Shown::Refused(why) => self.message(Some(icons::of(entry)), &why),
             Shown::Text(styled) => self.put(&scroll(text::view(&styled).upcast_ref())),
-            Shown::Pages(pages) => {
-                let (widget, turn) = pager::widget(pages);
+            Shown::Pages { book, sizes, whole } => {
+                // At the side a whole page would be too small to read.
+                let (widget, turn, view) = pages::widget(book, sizes, if whole && self.autoplay { Fit::Page } else { Fit::Auto });
                 self.put(&widget);
                 self.turn.replace(Some(turn));
+                self.pages.replace(Some(view));
             }
+            Shown::Missing(what) => self.message(Some(icons::of(entry)), &what),
             Shown::Words { cover, title, words } => {
                 let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 if cover.is_some() || title.is_some() {
@@ -230,8 +242,7 @@ impl Viewer {
                 let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).css_classes(["names"]).build();
                 for (name, dir) in &rows {
                     let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-                    let icon = if *dir { gio::ThemedIcon::new("folder-symbolic").upcast() } else { file_icon(name) };
-                    line.append(&gtk::Image::builder().gicon(&icon).css_classes(["soft"]).build());
+                    line.append(&icons::image(if *dir { Icon::Folder(None) } else { icons::named(name) }, 20));
                     line.append(&gtk::Label::builder().label(name).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).build());
                     list.append(&line);
                 }
@@ -243,9 +254,9 @@ impl Viewer {
             Shown::Media { video, cover, said } => self.media(entry, video, cover, said),
             Shown::Font => match self.widget.pango_context().font_map().and_then(|map| font::family(&entry.path(), &map)) {
                 Some(family) => self.put(&scroll(font::sample(&family).upcast_ref())),
-                None => self.message(Some(&file_icon(&entry.display_name())), "This font can't be shown"),
+                None => self.message(Some(icons::of(entry)), "This font can't be shown"),
             },
-            Shown::Nothing(why) => self.message(Some(&if entry.is_dir() { gio::ThemedIcon::new("folder-symbolic").upcast() } else { file_icon(&entry.display_name()) }), why),
+            Shown::Nothing(why) => self.message(Some(icons::of(entry)), why),
         }
     }
 
@@ -258,7 +269,11 @@ impl Viewer {
         } else {
             match cover {
                 Some(cover) => show.append(&adw::Clamp::builder().maximum_size(420).vexpand(true).css_classes(["album"]).child(&gtk::Picture::builder().paintable(&cover).valign(gtk::Align::Center).css_classes(["page"]).build()).build()),
-                None => show.append(&gtk::Image::builder().icon_name("audio-x-generic-symbolic").pixel_size(96).vexpand(true).css_classes(["soft"]).build()),
+                None => {
+                    let icon = icons::image(Icon::Audio, 128);
+                    icon.set_vexpand(true);
+                    show.append(&icon);
+                },
             }
             show.append(&gtk::MediaControls::builder().media_stream(&media).margin_start(18).margin_end(18).margin_bottom(12).build());
             if self.autoplay {
@@ -310,12 +325,6 @@ fn with_subtitles(film: &gtk::Video, media: &gtk::MediaFile, said: Vec<(String, 
 /// Whether there is more to see than text or bytes.
 pub fn knows(name: &str, mime: &str) -> bool {
     read::knows(name, mime)
-}
-
-/// The icon of a file's kind, judged by its name alone.
-pub fn file_icon(name: &str) -> gio::Icon {
-    let (kind, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
-    gio::content_type_get_symbolic_icon(&kind)
 }
 
 // ---- quick look
@@ -454,8 +463,12 @@ impl Quick {
         }));
         quick.widget.add_controller(click);
         let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(glib::clone!(#[weak] quick, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, _| {
+        keys.connect_key_pressed(glib::clone!(#[weak] quick, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
             match key {
+                gdk::Key::c if mods.contains(gdk::ModifierType::CONTROL_MASK) => match &*quick.viewer.pages.borrow() {
+                    Some(pages) if pages.has_picked() => pages.copy(&pages.clipboard()),
+                    _ => return glib::Propagation::Proceed,
+                },
                 gdk::Key::Escape | gdk::Key::space => quick.close(),
                 gdk::Key::Page_Up if quick.viewer.turn(-1) => {}
                 gdk::Key::Page_Down if quick.viewer.turn(1) => {}

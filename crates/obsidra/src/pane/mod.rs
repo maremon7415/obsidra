@@ -50,18 +50,18 @@ pub const ACTIONS: &[Action] = &[
     action("up", "Parent folder", "Go", "go-up-symbolic", &["<Alt>Up", "BackSpace"], |w| w.pane().up(), Some(|w| w.pane().location().parent().is_some())),
     action("reload", "Reload", "Go", "view-refresh-symbolic", &["F5", "<Ctrl>r"], |w| w.pane().reload(), None),
     action("open", "Open", "Files", "document-open-symbolic", &["<Alt>Down"], |w| w.pane().open_selected(), Some(some)),
-    action("open-new-tab", "Open in new tab", "Files", "tab-new-symbolic", &["<Ctrl>Return"], |w| w.pane().open_in_tabs(), Some(|w| w.pane().only_folders())),
-    action("open-with", "Open with other app…", "Files", "application-x-executable-symbolic", &["<Ctrl><Shift>o"], |w| w.pane().choose_app(), Some(|w| w.pane().one_selected().is_some_and(|e| !e.is_dir()))),
+    action("open-new-tab", "Open in new tab", "Files", "obsidra-tab-symbolic", &["<Ctrl>Return"], |w| w.pane().open_in_tabs(), Some(|w| w.pane().only_folders())),
+    action("open-with", "Open with other app…", "Files", "obsidra-open-with-symbolic", &["<Ctrl><Shift>o"], |w| w.pane().choose_app(), Some(|w| w.pane().one_selected().is_some_and(|e| !e.is_dir()))),
     action("cut", "Cut", "Edit", "edit-cut-symbolic", &["<Ctrl>x"], |w| w.pane().copy_selected(true), Some(changeable)),
     action("copy", "Copy", "Edit", "edit-copy-symbolic", &["<Ctrl>c"], |w| if w.pane().on_disk() { w.pane().copy_selected(false) } else { crate::tools::copy_packed(w) }, Some(|w| some(w) && w.pane().location() != Location::Home)),
     action("paste", "Paste", "Edit", "edit-paste-symbolic", &["<Ctrl>v"], |w| if let Some(to) = paste_target(w) { clipboard::paste(w, &to) }, Some(|w| paste_target(w).is_some() && clipboard::can_paste())),
-    action("paste-into", "Paste into folder", "Edit", "edit-paste-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| (w.pane().on_disk() || paste_target(w).is_some()) && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
-    action("copy-path", "Copy path", "Edit", "edit-copy-symbolic", &["<Ctrl><Shift>c"], |w| w.pane().copy_path(), None),
-    action("rename", "Rename", "Edit", "document-edit-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(|w| changeable(w) || some(w) && crate::tools::packed_folder(w).is_some())),
+    action("paste-into", "Paste into folder", "Edit", "obsidra-paste-into-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| (w.pane().on_disk() || paste_target(w).is_some()) && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
+    action("copy-path", "Copy path", "Edit", "obsidra-copy-path-symbolic", &["<Ctrl><Shift>c"], |w| w.pane().copy_path(), None),
+    action("rename", "Rename", "Edit", "obsidra-rename-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(|w| changeable(w) || some(w) && crate::tools::packed_folder(w).is_some())),
     action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| w.pane().imp().list.select_all(), None),
-    action("invert-selection", "Invert selection", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
-    action("select-pattern", "Select by name…", "Edit", "edit-select-all-symbolic", &["<Ctrl>s"], |w| w.pane().ask_pattern(), Some(|w| w.pane().entry_count() > 0)),
-    action("select-same-kind", "Select all of this type", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>a"], |w| w.pane().select_same_kind(), Some(some)),
+    action("invert-selection", "Invert selection", "Edit", "obsidra-select-invert-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
+    action("select-pattern", "Select by name…", "Edit", "obsidra-select-pattern-symbolic", &["<Ctrl>s"], |w| w.pane().ask_pattern(), Some(|w| w.pane().entry_count() > 0)),
+    action("select-same-kind", "Select all of this type", "Edit", "obsidra-select-kind-symbolic", &["<Ctrl><Shift>a"], |w| w.pane().select_same_kind(), Some(some)),
     action("view-details", "Details", "View", "view-list-symbolic", &["<Ctrl>1"], |w| w.pane().set_view(ViewMode::Details), None),
     action("view-grid", "Grid", "View", "view-grid-symbolic", &["<Ctrl>2"], |w| w.pane().set_view(ViewMode::Grid), None),
     action("view-compact", "Compact", "View", "obsidra-compact-symbolic", &["<Ctrl>3"], |w| w.pane().set_view(ViewMode::Compact), None),
@@ -70,15 +70,15 @@ pub const ACTIONS: &[Action] = &[
     action("zoom-in", "Larger icons", "View", "zoom-in-symbolic", &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"], |w| w.pane().zoom(1), Some(|w| w.pane().can_zoom())),
     action("zoom-out", "Smaller icons", "View", "zoom-out-symbolic", &["<Ctrl>minus", "<Ctrl>KP_Subtract"], |w| w.pane().zoom(-1), Some(|w| w.pane().can_zoom())),
     action("zoom-reset", "Normal icon size", "View", "zoom-original-symbolic", &["<Ctrl>0"], |w| w.pane().zoom(0), Some(|w| w.pane().can_zoom())),
-    action("toggle-hidden", "Show or hide hidden files", "View", "view-reveal-symbolic", &["<Ctrl>h"], |_| settings::update(|s| s.show_hidden ^= true), None),
-    action("sort-name", "Sort by name", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Name), None),
-    action("sort-modified", "Sort by date", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Modified), None),
-    action("sort-type", "Sort by type", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Type), None),
-    action("sort-size", "Sort by size", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Size), None),
-    action("sort-reverse", "Reverse the order", "View", "view-sort-descending-symbolic", &[], |w| w.pane().change_sort(|s| s.descending ^= true), None),
-    action("fold-groups", "Fold or unfold all groups", "View", "view-list-bullet-symbolic", &[], |w| w.pane().board().fold_all(!w.pane().board().is_folded()), Some(|w| w.pane().board().groups() > 0)),
-    action("folder-sizes", "Measure folder sizes", "View", "drive-harddisk-symbolic", &[], |w| w.pane().toggle_folder_sizes(), Some(|w| w.pane().location().folder().is_some())),
-    action("filter", "Filter this folder", "Edit", "edit-find-symbolic", &["<Ctrl>i"], |w| w.pane().open_filter(), None),
+    action("toggle-hidden", "Show or hide hidden files", "View", "obsidra-hidden-symbolic", &["<Ctrl>h"], |_| settings::update(|s| s.show_hidden ^= true), None),
+    action("sort-name", "Sort by name", "View", "obsidra-sort-name-symbolic", &[], |w| w.pane().sort_by(SortBy::Name), None),
+    action("sort-modified", "Sort by date", "View", "obsidra-sort-date-symbolic", &[], |w| w.pane().sort_by(SortBy::Modified), None),
+    action("sort-type", "Sort by type", "View", "obsidra-sort-type-symbolic", &[], |w| w.pane().sort_by(SortBy::Type), None),
+    action("sort-size", "Sort by size", "View", "obsidra-sort-size-symbolic", &[], |w| w.pane().sort_by(SortBy::Size), None),
+    action("sort-reverse", "Reverse the order", "View", "obsidra-sort-reverse-symbolic", &[], |w| w.pane().change_sort(|s| s.descending ^= true), None),
+    action("fold-groups", "Fold or unfold all groups", "View", "obsidra-fold-symbolic", &[], |w| w.pane().board().fold_all(!w.pane().board().is_folded()), Some(|w| w.pane().board().groups() > 0)),
+    action("folder-sizes", "Measure folder sizes", "View", "obsidra-folder-sizes-symbolic", &[], |w| w.pane().toggle_folder_sizes(), Some(|w| w.pane().location().folder().is_some())),
+    action("filter", "Filter this folder", "Edit", "obsidra-filter-symbolic", &["<Ctrl>i"], |w| w.pane().open_filter(), None),
 ];
 
 fn some(w: &crate::window::Window) -> bool {
@@ -1226,6 +1226,25 @@ impl Pane {
             Status::Modified => 'M',
             Status::Conflict => 'U',
         })
+    }
+
+    /// In words, what the small marks at a file's icon and name mean.
+    fn marks_say(&self, entry: &Entry) -> Vec<String> {
+        let mut all: Vec<String> = vec![];
+        let state = if entry.broken { Some("The file this link leads to is gone") } else if entry.is_link { Some("Link") } else { self.is_locked(entry).then_some("You are not allowed to read this") };
+        all.extend(state.map(Into::into));
+        all.extend(self.mark_of(entry).map(|m| m.says().into()));
+        let tags: Vec<&str> = self.tags_of(entry).iter().filter_map(|t| tags::TAGS.get(*t as usize).copied()).collect();
+        if !tags.is_empty() {
+            all.push(format!("Tags: {}", tags.join(", ")));
+        }
+        all.extend(self.git_mark(entry).map(|m| match m {
+            '?' => "Git: new, not added yet",
+            'A' => "Git: added for the next commit",
+            'M' => "Git: changed since the last commit",
+            _ => "Git: in conflict",
+        }.into()));
+        all
     }
 
     fn tags_of(&self, entry: &Entry) -> Vec<u8> {
