@@ -113,7 +113,7 @@ fn default_app() -> adw::ActionRow {
     const FOLDER: &str = "inode/directory";
     let id = format!("{}.desktop", crate::APP_ID);
     let row = adw::ActionRow::builder().title("Default file manager").build();
-    let button = gtk::Button::builder().label("Make default").valign(gtk::Align::Center).build();
+    let button = gtk::Button::builder().label("Make default").css_classes(["pill-small"]).valign(gtk::Align::Center).build();
     row.add_suffix(&button);
     let show = glib::clone!(#[weak] row, #[weak] button, #[strong] id, move || {
         let now = gio::AppInfo::default_for_type(FOLDER, false);

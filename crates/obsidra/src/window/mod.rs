@@ -410,6 +410,10 @@ impl Window {
         self.imp().tabs.selected_page().and_then(|p| p.child().downcast().ok()).expect("a window always has a tab")
     }
 
+    pub fn focus_files(&self) {
+        self.tab().focus_content();
+    }
+
     /// The pane that commands act on.
     pub fn pane(&self) -> Pane {
         self.tab().pane()

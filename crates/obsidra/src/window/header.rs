@@ -40,10 +40,13 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
     row.append(&ui::action_button("search"));
     let views = views();
     row.append(&views);
-    row.append(&view_menu());
-    row.append(&new_menu());
-    row.append(&crate::transfers::indicator(window));
-    row.append(&main_menu());
+    let menus = [view_menu(), new_menu(), main_menu()];
+    menus.iter().filter_map(|m| m.popover()).for_each(|p| ui::back_to_files(&p));
+    row.append(&menus[0]);
+    row.append(&menus[1]);
+    let transfers = crate::transfers::indicator(window);
+    row.append(&transfers);
+    row.append(&menus[2]);
     row.append(&controls(gtk::PackType::End));
     let second = gtk::Box::builder().css_classes(["header", "second"]).visible(false).build();
     let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -54,7 +57,15 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
             return;
         }
         path.unparent();
-        if small { second.append(&path) } else { row.insert_child_after(&path, Some(&steps)) }
+        transfers.unparent();
+        if small {
+            second.append(&path);
+            second.append(&transfers);
+        } else {
+            row.insert_child_after(&path, Some(&steps));
+            row.insert_child_after(&transfers, Some(&menus[1]));
+        }
+        row.set_spacing(if small { 1 } else { 4 });
         second.set_visible(small);
         gap.set_visible(small);
         views.set_visible(!small);
@@ -76,7 +87,7 @@ fn views() -> gtk::Box {
     let quiet = Rc::new(Cell::new(false));
     let mut buttons: Vec<gtk::ToggleButton> = vec![];
     for (view, label, icon) in VIEWS {
-        let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(label).active(settings::get().view == view).css_classes(["flat"]).build();
+        let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(label).active(settings::get().view == view).focus_on_click(false).css_classes(["flat"]).build();
         button.update_property(&[gtk::accessible::Property::Label(label)]);
         button.set_group(buttons.first());
         button.connect_toggled(glib::clone!(#[strong] quiet, move |b| if b.is_active() && !quiet.get() { set_view(b.upcast_ref(), view) }));

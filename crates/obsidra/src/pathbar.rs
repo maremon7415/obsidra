@@ -298,6 +298,7 @@ impl PathBar {
         }
         let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).propagate_natural_width(true).max_content_height(380).min_content_width(200).build();
         let popover = gtk::Popover::builder().child(&scroll).has_arrow(false).css_classes(["complete"]).build();
+        ui::back_to_files(&popover);
         popover.set_parent(under);
         popover.connect_closed(|p| {
             let p = p.clone();

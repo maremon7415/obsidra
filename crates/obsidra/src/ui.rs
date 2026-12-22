@@ -8,9 +8,22 @@ use std::cell::Cell;
 
 /// A flat button that is only an icon, so it always carries its name.
 pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
-    let button = gtk::Button::builder().icon_name(icon).tooltip_text(name).css_classes(["flat"]).valign(gtk::Align::Center).build();
+    let button = gtk::Button::builder().icon_name(icon).tooltip_text(name).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     button
+}
+
+/// After a menu of the header the keyboard belongs to the files again, unless the menu led elsewhere.
+pub fn back_to_files(popover: &gtk::Popover) {
+    popover.connect_closed(|p| {
+        let Some(window) = p.root().and_downcast::<crate::window::Window>() else { return };
+        glib::idle_add_local_once(move || {
+            let focus = gtk::prelude::GtkWindowExt::focus(&window);
+            if window.visible_dialog().is_none() && !focus.is_some_and(|f| f.is::<gtk::Text>()) {
+                window.focus_files();
+            }
+        });
+    });
 }
 
 /// An icon button for a command, with its key in the tooltip.
