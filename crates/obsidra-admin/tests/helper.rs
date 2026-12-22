@@ -341,3 +341,83 @@ fn a_clean_start() {
     std::io::copy(&mut out, &mut std::io::sink()).unwrap();
     assert!(child.wait().unwrap().success());
 }
+
+/// The helper as real root with a real user: runs again in a namespace with ids of its own, where root is
+/// only root over the scratch folder. Skipped where the system does not allow that.
+#[test]
+fn as_root_for_a_user() {
+    const ME: &str = "as_root_for_a_user";
+    if std::env::var_os("OBSIDRA_AS_ROOT").is_none() {
+        let out = Command::new("unshare").args(["--map-auto", "--map-root-user"]).arg(std::env::current_exe().unwrap()).args(["--exact", ME, "--nocapture"]).env("OBSIDRA_AS_ROOT", "1").output();
+        let Ok(out) = out else { return };
+        let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+        assert!(!text.contains("running 1 test") || out.status.success(), "{text}");
+        return;
+    }
+    // Someone who exists here, because the helper looks up the group.
+    let passwd = read("/etc/passwd");
+    let Some((uid, gid)) = passwd.lines().filter_map(|l| { let mut p = l.split(':').skip(2); Some((p.next()?.parse::<u32>().ok()?, p.next()?.parse::<u32>().ok()?)) }).find(|(u, _)| (1000..60000).contains(u)) else { return };
+    // SAFETY: the helper reads it from its environment; this test runs alone in its process.
+    unsafe { std::env::set_var("PKEXEC_UID", uid.to_string()) };
+    let t = dir();
+    let p = |n: &str| t.path().join(n);
+    fs::set_permissions(t.path(), PermissionsExt::from_mode(0o755)).unwrap();
+    let give = |n: &str| std::os::unix::fs::lchown(p(n), Some(uid), Some(gid)).unwrap();
+    let who = |n: &str| { let m = fs::symlink_metadata(p(n)).unwrap(); (m.uid(), m.gid()) };
+    fs::create_dir(p("sys")).unwrap();
+    fs::create_dir(p("home")).unwrap();
+    for d in ["sys", "home"] {
+        fs::set_permissions(p(d), PermissionsExt::from_mode(0o755)).unwrap();
+    }
+    give("home");
+    put(&p("sys/conf"), "root's");
+    fs::set_permissions(p("sys/conf"), PermissionsExt::from_mode(0o600)).unwrap();
+
+    // Reading and writing back happens with the rights of the user on their side.
+    let ask = |job: &Job| talk(job, Answer::Cancel);
+    let seen = ask(&Job::Read { file: p("sys/conf"), copy: p("home/copy") }).into_iter().find_map(|e| if let Event::Stamp(s) = e { Some(s) } else { None }).unwrap();
+    assert_eq!((who("home/copy"), read(p("home/copy"))), ((uid, gid), "root's".into()));
+    refused(Job::Read { file: p("sys/conf"), copy: p("sys/copy") });
+    assert!(!p("sys/copy").exists(), "the user can not write there");
+    put(&p("sys/private"), "secret");
+    fs::set_permissions(p("sys/private"), PermissionsExt::from_mode(0o600)).unwrap();
+    refused(Job::Write { copy: p("sys/private"), file: p("sys/conf"), seen });
+    assert_eq!(read(p("sys/conf")), "root's", "the user can not read that copy");
+    fs::write(p("home/copy"), "edited").unwrap();
+    good(Job::Write { copy: p("home/copy"), file: p("sys/conf"), seen });
+    assert_eq!((who("sys/conf"), mode(p("sys/conf")), read(p("sys/conf"))), ((0, 0), 0o600, "edited".into()));
+
+    // What lands in a folder belongs to its owner, and nobody else can write to what is root's.
+    good(copy(&p("sys/conf"), &p("home")));
+    assert_eq!(who("home/conf"), (uid, gid));
+    put(&p("home/tool"), "x");
+    give("home/tool");
+    fs::set_permissions(p("home/tool"), PermissionsExt::from_mode(0o4777)).unwrap();
+    let r = good(moved(&p("home/tool"), &p("sys")));
+    assert_eq!((who("sys/tool"), mode(p("sys/tool"))), ((0, 0), 0o755));
+    good(Job::Undo(r.undo.unwrap()));
+    assert_eq!((who("home/tool"), mode(p("home/tool"))), ((uid, gid), 0o777), "back with its owner, without set-user-id");
+    good(Job::Do(Request::NewFolder(p("home/new"))));
+    assert_eq!(who("home/new"), (uid, gid));
+
+    // A second name for root's file must not get it a new owner.
+    fs::hard_link(p("sys/private"), p("home/mine")).unwrap();
+    let take = Change { uid: Some(uid), ..Change::default() };
+    assert!(refused(Job::Change { paths: vec![p("home/mine")], what: take }).contains("hard link"));
+    assert_eq!(who("sys/private"), (0, 0));
+    let r = good(Job::Change { paths: vec![p("sys/conf")], what: take });
+    assert_eq!(who("sys/conf").0, uid);
+    good(Job::Undo(r.undo.unwrap()));
+    assert_eq!(who("sys/conf").0, 0);
+
+    // Links only count where nobody but root can make them.
+    symlink("conf", p("sys/link")).unwrap();
+    symlink(p("sys/conf"), p("home/link")).unwrap();
+    good(Job::Read { file: p("sys/link"), copy: p("home/copy2") });
+    assert!(refused(Job::Read { file: p("home/link"), copy: p("home/copy3") }).contains("link"));
+
+    // Without pkexec's word on who asked, root's helper does nothing.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_obsidra-admin")).env_remove("PKEXEC_UID").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(2));
+    println!("really ran");
+}

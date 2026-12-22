@@ -46,8 +46,8 @@ pub fn page(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::Prefe
 
     let owners = adw::PreferencesGroup::new();
     let same = |of: fn(&Details) -> u32| items.iter().all(|i| of(i) == of(&items[0])).then(|| of(&items[0]));
-    let owner = Account::new("Owner", false, same(|i| i.entry.uid));
-    let group = Account::new("Group", true, same(|i| i.entry.gid));
+    let owner = Account::new("Owner", false, same(|i| i.entry.uid), "Different");
+    let group = Account::new("Group", true, same(|i| i.entry.gid), "Different");
     owners.add(&owner.row);
     owners.add(&group.row);
     page.add(&owners);
@@ -310,11 +310,11 @@ struct Account {
 }
 
 impl Account {
-    fn new(title: &str, group: bool, was: Option<u32>) -> Self {
+    fn new(title: &str, group: bool, was: Option<u32>, none: &str) -> Self {
         let row = adw::ComboRow::builder().title(title).enable_search(true).build();
         row.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
         let ids = Rc::new(RefCell::new(vec![was]));
-        let first = was.map_or("Different".into(), |id| info::owner_name(id, group));
+        let first = was.map_or(none.into(), |id| info::owner_name(id, group));
         row.set_model(Some(&gtk::StringList::new(&[&first])));
         let account = Account { row, ids, was };
         // Names can come from a server.
@@ -377,7 +377,7 @@ fn people(window: &Window, path: &Path, is_dir: bool, mine: bool) -> adw::Prefer
             let Ok(found) = gio::spawn_blocking(move || info::acl(&path)).await else { return };
             ui::clear(&list);
             match found {
-                Ok(text) => info::grants(&text).into_iter().for_each(|g| list.append(&grant_row(g, mine, &act))),
+                Ok(text) => info::grants(&text).into_iter().for_each(|g| list.append(&grant_row(g, is_dir, mine, &act))),
                 Err(e) => group.set_description(Some(&obsidra_core::ops::explain(&e))),
             }
         }));
@@ -394,7 +394,7 @@ fn people(window: &Window, path: &Path, is_dir: bool, mine: bool) -> adw::Prefer
     group
 }
 
-fn grant_row(grant: Grant, mine: bool, act: &Rc<dyn Fn(Vec<Grant>, bool)>) -> adw::ActionRow {
+fn grant_row(grant: Grant, is_dir: bool, mine: bool, act: &Rc<dyn Fn(Vec<Grant>, bool)>) -> adw::ActionRow {
     let subtitle = match (grant.group, grant.later) {
         (false, false) => "Person",
         (true, false) => "Group",
@@ -403,8 +403,8 @@ fn grant_row(grant: Grant, mine: bool, act: &Rc<dyn Fn(Vec<Grant>, bool)>) -> ad
     };
     let row = adw::ActionRow::builder().title(glib::markup_escape_text(&grant.who)).subtitle(subtitle).build();
     row.add_prefix(&gtk::Image::from_icon_name(if grant.group { "system-users-symbolic" } else { "avatar-default-symbolic" }));
-    for (bit, name) in [(4, "Read"), (2, "Write"), (1, "Run or enter")] {
-        let check = gtk::CheckButton::builder().label(name.split(' ').next().unwrap_or(name)).tooltip_text(name).active(grant.may & bit != 0).sensitive(mine).valign(gtk::Align::Center).build();
+    for (bit, name) in [(4, "Read"), (2, "Write"), (1, if is_dir { "Enter" } else { "Run" })] {
+        let check = gtk::CheckButton::builder().label(name).active(grant.may & bit != 0).sensitive(mine).valign(gtk::Align::Center).build();
         check.connect_toggled(glib::clone!(#[strong] grant, #[strong] act, move |c| {
             let mut grant = grant.clone();
             grant.may = if c.is_active() { grant.may | bit } else { grant.may & !bit };
@@ -423,7 +423,7 @@ fn grant_row(grant: Grant, mine: bool, act: &Rc<dyn Fn(Vec<Grant>, bool)>) -> ad
 fn ask_grant(window: &Window, is_dir: bool, act: Rc<dyn Fn(Vec<Grant>, bool)>) {
     let form = adw::PreferencesGroup::new();
     let kind = adw::ComboRow::builder().title("Who").model(&gtk::StringList::new(&["A person", "A group"])).build();
-    let (person, group) = (Account::new("Name", false, None), Account::new("Name", true, None));
+    let (person, group) = (Account::new("Name", false, None, "Choose"), Account::new("Name", true, None, "Choose"));
     group.row.set_visible(false);
     let may = adw::ComboRow::builder().title("May").model(&gtk::StringList::new(&["Read", "Read and write"])).build();
     let later = adw::SwitchRow::builder().title("Also what is made in here later").visible(is_dir).build();

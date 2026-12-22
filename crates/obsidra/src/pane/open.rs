@@ -65,6 +65,9 @@ impl Pane {
         if files.is_empty() {
             return;
         }
+        if let ([one], true) = (&files[..], self.is_admin()) {
+            return crate::transfers::offer_to_edit(&window, one.path());
+        }
         if let Some(e) = files.iter().find(|e| self.is_locked(e)) {
             if files.len() == 1 && self.location() != Location::Trash {
                 return crate::transfers::offer_to_edit(&window, e.path());

@@ -439,7 +439,7 @@ pub fn offer_to_edit(window: &Window, file: PathBuf) {
     if window.pane().is_admin() {
         return admin::edit(window, file);
     }
-    let dialog = adw::AlertDialog::new(Some(&format!("You may not read {}", what(std::slice::from_ref(&file)))), Some("It belongs to someone else. An administrator can open a private copy of it, and you decide whether changes are saved back."));
+    let dialog = adw::AlertDialog::new(Some(&format!("You may not read {}", what(std::slice::from_ref(&file)))), Some("Its permissions keep you out. An administrator can open a private copy of it, and you decide whether changes are saved back."));
     dialog.add_responses(&[("cancel", "Cancel"), ("open", "Open as administrator")]);
     dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
     dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| if answer == "open" {

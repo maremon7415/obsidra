@@ -16,6 +16,7 @@
 //! menu X Y      right-click there
 //! names A|B     select by name              filter TEXT   narrow the listing
 //! scroll N      scroll N pixels a frame, print frame times
+//! down N         scroll the open dialog N pixels
 //! say            print the place and the selection  sh COMMAND  run a command
 //! time PATH     navigate and print how long until the rows are in and drawn
 
@@ -145,6 +146,10 @@ pub fn run(window: &Window) {
                     Some(popover) => shot(&popover, rest).await,
                     None => eprintln!("script: no popover is open"),
                 },
+                "down" => {
+                    let to = rest.parse().expect("pixels");
+                    find_scroller(window.upcast_ref()).iter().for_each(|s| s.vadjustment().set_value(to));
+                }
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
             }
@@ -171,6 +176,12 @@ fn find_button(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>();
     let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_button(&c, name));
     below.or_else(|| (is_button && w.is_mapped() && (w.tooltip_text().as_deref() == Some(name) || says(w, name))).then(|| w.clone()))
+}
+
+/// The last one that is on the screen and longer than it shows.
+fn find_scroller(w: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
+    let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_scroller(&c));
+    below.or_else(|| w.clone().downcast::<gtk::ScrolledWindow>().ok().filter(|s| s.is_mapped() && s.vadjustment().upper() > s.vadjustment().page_size()))
 }
 
 fn find_popover(w: &gtk::Widget) -> Option<gtk::Widget> {
