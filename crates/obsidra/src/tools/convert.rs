@@ -108,6 +108,8 @@ fn dialog(window: &Window, files: Vec<PathBuf>, kinds: &[Kind], targets: Vec<Tar
     let pictures = kinds.iter().all(|k| *k == Kind::Picture);
     let media = kinds.iter().all(|k| matches!(k, Kind::Picture | Kind::Sound | Kind::Video));
 
+    let pages = kinds.contains(&Kind::Pdf);
+
     let chosen = Rc::new(Cell::new(first));
     let quality = Rc::new(Cell::new(QUALITIES.iter().position(|q| q.0 == last.convert_quality).unwrap_or(1)));
     let levels = gtk::Box::builder().homogeneous(true).css_classes(["linked", "levels"]).build();
@@ -155,7 +157,7 @@ fn dialog(window: &Window, files: Vec<PathBuf>, kinds: &[Kind], targets: Vec<Tar
                 dir.join(archive::free_name(dir, &convert::result_name(&first, target.ending)))
             }).await else { return };
             if chosen.get() == at {
-                result.set_label(&if count == 1 { format!("Saves to {}", short(&path)) } else { format!("Makes {count} files, starting with {}", name(&path)) });
+                result.set_label(&if pages { "Saves the pages next to the PDF, in a folder when there are several".into() } else if count == 1 { format!("Saves to {}", short(&path)) } else { format!("Makes {count} files, starting with {}", name(&path)) });
             }
         }));
     }));

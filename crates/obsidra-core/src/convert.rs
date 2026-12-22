@@ -333,8 +333,11 @@ impl Job<'_> {
         let coder = if to == "jpg" { "jpeg" } else { to };
         let Some(magick) = self.tools.magick.as_ref().filter(|_| self.tools.pictures.contains(coder)) else {
             // ffmpeg would lose the turn of a photo or the transparency of a drawing where the app itself does not.
-            if matches!(to, "jpg" | "png") && (self.how.painter)(self.input, self.output, to, self.picture_quality(), self.how.longest).is_ok() {
-                return Ok(());
+            if matches!(to, "jpg" | "png") {
+                let done = (self.how.painter)(self.input, self.output, to, self.picture_quality(), self.how.longest);
+                if done.is_ok() || self.tools.ffmpeg.is_none() {
+                    return done;
+                }
             }
             return self.picture_by_ffmpeg();
         };
@@ -481,6 +484,14 @@ impl Job<'_> {
 
     /// Runs to the end or until cancelled, with every process it starts. `line` gets what it prints.
     fn run(&self, mut command: Command, program: &str, line: &mut dyn FnMut(&str)) -> Result<()> {
+        // SAFETY: prctl is a plain system call, which is allowed between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                // A long conversion must not go on by itself when Obsidra is closed.
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                Ok(())
+            })
+        };
         let mut child = command.process_group(0).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().with_context(|| format!("{program} did not start"))?;
         let (tx, rx) = std::sync::mpsc::channel();
         let pipe = |from: Box<dyn Read + Send>, tx: std::sync::mpsc::Sender<String>| {

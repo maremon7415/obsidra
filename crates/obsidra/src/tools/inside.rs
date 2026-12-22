@@ -145,7 +145,9 @@ fn add(window: &Window, file: PathBuf, sources: Vec<PathBuf>, into: PathBuf, mov
 
 fn put(window: &Window, file: PathBuf, sources: Vec<PathBuf>, into: PathBuf, clash: Clash, originals: Vec<PathBuf>) {
     let what = what(&sources);
-    let made = sources.iter().map(|s| file.join(&into).join(s.file_name().unwrap_or_default())).collect();
+    // A copy beside the old one gets its number while it is written, and the old one is not what was made.
+    let named = if matches!(clash, Clash::KeepBoth) { &[][..] } else { &sources[..] };
+    let made = named.iter().map(|s| file.join(&into).join(s.file_name().unwrap_or_default())).collect();
     let done = format!("Added {what} to {}", name(&file));
     Work { change: Change::Add { sources, into, clash }, doing: format!("Adding {what}"), done, undo: format!("Add {what}"), made, originals, file }.start(window);
 }

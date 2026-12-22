@@ -129,8 +129,11 @@ fn tiff_orientation(tiff: &[u8]) -> Option<(usize, bool, u16)> {
     None
 }
 
-/// The marker segments of a JPEG up to the picture data: marker, start and end, the marker included.
-fn segments(bytes: &[u8]) -> Option<(Vec<(u8, usize, usize)>, usize)> {
+/// Marker, start and end, the marker included.
+type Segment = (u8, usize, usize);
+
+/// The segments of a JPEG up to the picture data, and where that starts.
+fn segments(bytes: &[u8]) -> Option<(Vec<Segment>, usize)> {
     let (mut at, mut out) = (2, vec![]);
     loop {
         // Any number of FF may stand in front of a marker.
