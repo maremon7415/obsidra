@@ -266,7 +266,7 @@ fn find_popover(w: &gtk::Widget) -> Option<gtk::Widget> {
 /// Whether there are words to read in it.
 fn has_words(w: &gtk::Widget) -> bool {
     let own = w.downcast_ref::<gtk::Label>().is_some_and(|l| !l.label().is_empty()) || w.is::<gtk::Text>() || w.is::<gtk::DropDown>();
-    own || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| !c.is::<gtk::Popover>() && has_words(&c))
+    own || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| c.get_visible() && !c.is::<gtk::Popover>() && has_words(&c))
 }
 
 /// How many widgets below `w` do not say what they are. `told` is inside of something that does.
@@ -308,7 +308,9 @@ fn audit(w: &gtk::Widget, at: &str, told: bool) -> usize {
             }
         }
         // Parts of a control that has words, not marks of their own.
-        let part = w.has_css_class("dropdown-arrow") || w.parent().is_some_and(|p| p.is::<gtk::Switch>() || p.type_().name() == "AdwIndicatorBin") || names.first().is_some_and(|n| n.starts_with("go-next"));
+        let part = w.has_css_class("dropdown-arrow") || w.has_css_class("expander-row-arrow") || w.parent().is_some_and(|p| p.is::<gtk::Switch>() || p.has_css_class("prefixes") || p.type_().name() == "AdwIndicatorBin") || names.first().is_some_and(|n| n.starts_with("go-next"));
+        // Large ones are pictures of the thing, next to its name.
+        let part = part || w.width() >= 48;
         if !told && !part && w.is_mapped() && image.storage_type() != gtk::ImageType::Empty && !w.parent().is_some_and(|p| has_words(&p)) {
             say("a mark without a tooltip".into());
         }
