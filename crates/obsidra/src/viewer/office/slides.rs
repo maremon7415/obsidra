@@ -13,6 +13,7 @@ use obsidra_core::doc::{self, Deck, Doc, Fill, LINE, Slide};
 use obsidra_core::{Cancel, Entry};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,7 +59,9 @@ impl Stack {
 /// Which slide each of the two views is on, shared with the show.
 pub struct Slides {
     me: OnceCell<Weak<Self>>,
+    /// None in a quick look, where the file is only shown.
     frame: Weak<Frame>,
+    file: RefCell<PathBuf>,
     outer: gtk::Box,
     banner: adw::Banner,
     stage: gtk::Stack,
@@ -86,16 +89,14 @@ pub struct Slides {
 }
 
 pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
-    let slides = Slides::new(frame);
-    slides.load();
-    slides
+    Slides::new(Rc::downgrade(frame), frame.path())
 }
 
 /// The side column, as a scene of its own.
 struct Strip(Weak<Slides>);
 
 impl Slides {
-    fn new(frame: &Rc<Frame>) -> Rc<Self> {
+    pub fn new(frame: Weak<Frame>, path: PathBuf) -> Rc<Self> {
         let (small, large) = (Plane::new(), Plane::new());
         small.add_css_class("slide-strip");
         small.update_property(&[gtk::accessible::Property::Label("All slides")]);
@@ -126,14 +127,15 @@ impl Slides {
         play.update_property(&[gtk::accessible::Property::Label("Show the slides")]);
         let slides = Rc::new(Slides {
             me: OnceCell::new(),
-            frame: Rc::downgrade(frame),
+            frame,
+            file: path.into(),
             outer,
             banner,
             stage,
             split,
             small,
             large,
-            aside: toggle("view-list-symbolic", "All slides"),
+            aside: toggle("sidebar-show-symbolic", "All slides (F9)"),
             play,
             notes,
             noted,
@@ -155,6 +157,7 @@ impl Slides {
         let scene: Weak<dyn Scene> = Rc::downgrade(&slides) as _;
         slides.large.set_scene(scene);
         slides.connect();
+        slides.load();
         slides
     }
 
@@ -163,14 +166,17 @@ impl Slides {
     }
 
     fn load(self: &Rc<Self>) {
-        let Some(frame) = self.frame.upgrade() else { return };
-        let path = frame.path();
+        match self.frame.upgrade() {
+            Some(frame) => _ = self.file.replace(frame.path()),
+            None => self.split.set_show_sidebar(false),
+        }
+        let path = self.file.borrow().clone();
         glib::timeout_add_local_once(Duration::from_millis(250), glib::clone!(#[weak(rename_to = s)] self, move || if s.deck.borrow().is_none() {
             s.stage.set_visible_child_name("wait");
         }));
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = s)] self, async move {
             let read = gio::spawn_blocking(move || doc::read_deck(&path).map(Stack::new)).await.unwrap_or(Err(doc::Trouble::Damaged));
-            let Some(frame) = s.frame.upgrade() else { return };
+            let frame = s.frame.upgrade();
             match read {
                 Ok(deck) => {
                     let first = s.deck.borrow().is_none();
@@ -187,12 +193,12 @@ impl Slides {
                     s.deck.replace(Some(Rc::new(deck)));
                     s.stage.set_visible_child_name("slides");
                     s.go(now);
-                    if first {
+                    if first && frame.is_some() {
                         s.large.grab_focus();
                     }
                 }
                 Err(_) if s.deck.borrow().is_some() => {}
-                Err(why) => frame.fail("These slides can’t be shown", &why.to_string()),
+                Err(why) => super::fail(frame, &s.stage, "These slides can’t be shown", why),
             }
         }));
     }
@@ -279,7 +285,7 @@ impl Slides {
         }
     }
 
-    fn by(&self, by: i64) {
+    pub fn by(&self, by: i64) {
         self.go((self.now.get() as i64 + by).max(0) as usize);
     }
 
@@ -383,6 +389,7 @@ impl Slides {
                     _ if ctrl || state.contains(gdk::ModifierType::ALT_MASK) => return glib::Propagation::Proceed,
                     gdk::Key::Down | gdk::Key::Right | gdk::Key::Page_Down | gdk::Key::space => s.by(1),
                     gdk::Key::Up | gdk::Key::Left | gdk::Key::Page_Up | gdk::Key::BackSpace => s.by(-1),
+                    gdk::Key::F9 => s.aside.set_active(!s.aside.is_active()),
                     gdk::Key::Home => s.go(0),
                     gdk::Key::End => s.go(usize::MAX),
                     gdk::Key::Return => s.start(s.now.get()),

@@ -5,6 +5,7 @@ mod commands;
 mod glance;
 mod media;
 pub mod office;
+pub mod pdf;
 mod picture;
 pub mod syntax;
 pub mod text;
@@ -77,7 +78,7 @@ pub struct Kind {
 
 /// Every reader adds its table here. Text comes last: by type it takes everything that is plain text underneath.
 fn kinds() -> impl Iterator<Item = &'static Kind> {
-    let all: [&'static [Kind]; 4] = [picture::KINDS, media::KINDS, office::KINDS, text::KINDS];
+    let all: [&'static [Kind]; 5] = [picture::KINDS, media::KINDS, office::KINDS, pdf::KINDS, text::KINDS];
     all.into_iter().flatten()
 }
 
@@ -160,6 +161,10 @@ pub trait Reader {
     fn facts(&self) -> String {
         String::new()
     }
+    /// Its own part of the line at the bottom, such as a field for the page.
+    fn foot(&self) -> Vec<gtk::Widget> {
+        vec![]
+    }
     fn zoom(&self, _: Zoom) {}
     /// Goes to the first match for new words, and `step` matches on for the same ones. Answers through `Frame::found`.
     fn find(&self, _words: &str, _step: i32) {}
@@ -174,10 +179,6 @@ pub trait Reader {
     /// What is selected, to look for it.
     fn picked(&self) -> Option<String> {
         None
-    }
-    /// Buttons in the line at the bottom.
-    fn foot(&self) -> Vec<gtk::Widget> {
-        vec![]
     }
     /// Entries for the window's menu, and the actions behind them, which are called "read.…".
     fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
@@ -377,12 +378,12 @@ impl Frame {
             stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).build(),
             notices: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
             tools: gtk::Box::builder().spacing(2).build(),
-            foot: gtk::Box::builder().spacing(2).build(),
+            foot: gtk::Box::builder().spacing(8).build(),
             before: button("go-previous-symbolic", "Previous file (Alt+Left)", "view.before"),
             after: button("go-next-symbolic", "Next file (Alt+Right)", "view.after"),
             find,
             save: button("document-save-symbolic", "Save (Ctrl+S)", "view.save"),
-            print: button("printer-symbolic", "Print (Ctrl+P)", "view.print"),
+            print: button("document-print-symbolic", "Print (Ctrl+P)", "view.print"),
             menu,
             zooms: gtk::Box::builder().spacing(2).build(),
             bar: gtk::SearchBar::builder().build(),

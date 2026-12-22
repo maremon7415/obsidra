@@ -215,6 +215,7 @@ impl Sheets {
         let tabs = gtk::Box::builder().spacing(2).css_classes(["sheet-tabs"]).build();
         let tab_scroll = gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&tabs).visible(false).build();
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        line.set_visible(frame.upgrade().is_some());
         page.append(&line);
         page.append(&over);
         page.append(&tab_scroll);
@@ -285,6 +286,19 @@ impl Sheets {
         self.me.get().cloned().unwrap_or_default()
     }
 
+    /// The next sheet, or the one before.
+    pub fn turn(self: &Rc<Self>, by: i32) {
+        let Some(Table::Grid(g)) = self.table.borrow().clone() else { return };
+        let sheets = g.sheets();
+        let mut i = self.now.get() as i64 + by as i64;
+        while i >= 0 && sheets.get(i as usize).is_some_and(|s| s.hidden) {
+            i += by as i64;
+        }
+        if (0..sheets.len() as i64).contains(&i) {
+            self.show_sheet(i as usize);
+        }
+    }
+
     // ---- reading
 
     fn load(self: &Rc<Self>) {
@@ -336,8 +350,8 @@ impl Sheets {
     }
 
     fn fail(&self, why: doc::Trouble) {
-        if self.table.borrow().is_none() && let Some(frame) = self.frame.upgrade() {
-            frame.fail("This table can’t be shown", &why.to_string());
+        if self.table.borrow().is_none() {
+            super::fail(self.frame.upgrade(), &self.stage, "This table can’t be shown", why);
         }
     }
 
@@ -1707,17 +1721,7 @@ impl Sheets {
             gdk::Key::Page_Down | gdk::Key::KP_Page_Down if !ctrl => self.step(page, 0, more),
             gdk::Key::Page_Up | gdk::Key::KP_Page_Up if !ctrl => self.step(-page, 0, more),
             gdk::Key::Page_Down | gdk::Key::Page_Up => {
-                if let Some(Table::Grid(g)) = self.table.borrow().clone() {
-                    let sheets = g.sheets();
-                    let by = if key == gdk::Key::Page_Down { 1 } else { -1 };
-                    let mut i = self.now.get() as i64 + by;
-                    while sheets.get(i.max(0) as usize).is_some_and(|s| s.hidden) && i >= 0 {
-                        i += by;
-                    }
-                    if (0..sheets.len() as i64).contains(&i) {
-                        self.show_sheet(i as usize);
-                    }
-                }
+                self.turn(if key == gdk::Key::Page_Down { 1 } else { -1 });
             }
             gdk::Key::Home | gdk::Key::KP_Home => {
                 let to = (if ctrl { 0 } else { self.cursor.get().0 }, 0);
@@ -2141,4 +2145,76 @@ impl Reader for Sheets {
         self.reset();
         self.table.take();
     }
+}
+
+/// The first cells of a table as a small sheet, for its thumbnail.
+pub fn first_cells(path: &std::path::Path, px: i32) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+    // The beginning is enough, however long the table is.
+    let (stop, made) = (Cancel::default(), RefCell::new(None));
+    let _ = grid::read(path, &stop, &Tell { ready: &|g| _ = made.replace(Some(g)), grown: &|| stop.cancel() });
+    let grid: Arc<Grid> = made.into_inner()?;
+    let sheets = grid.sheets();
+    let sheet = sheets.iter().find(|s| !s.hidden && s.body().tall() > 0)?;
+    let body = sheet.body();
+    let (w, h) = (px as f64, (px as f64 * 0.75).round());
+    let scale = px as f64 / 420.0;
+    crate::thumbs::draw::paint(w as i32, h as i32, |cr| {
+        cr.set_source_rgb(1.0, 1.0, 1.0);
+        let _ = cr.paint();
+        cr.scale(scale, scale);
+        let (wide, high) = (w / scale, h / scale);
+        let layout = pangocairo::functions::create_layout(cr);
+        let set = |c: doc::Rgb| cr.set_source_rgb(c[0] as f64 / 255.0, c[1] as f64 / 255.0, c[2] as f64 / 255.0);
+        let mut y = 0.0;
+        for row in (0..200).filter(|r| body.find_row(*r).is_none_or(|i| !body.rows[i].hidden)) {
+            if y > high {
+                break;
+            }
+            let tall = body.find_row(row).map(|i| body.rows[i].height as f64).filter(|h| *h > 0.0).unwrap_or(body.height as f64).clamp(6.0, 120.0);
+            let mut x = 0.0;
+            for column in 0..60 {
+                let about = body.column(column);
+                if about.is_some_and(|c| c.hidden) {
+                    continue;
+                }
+                let width = about.and_then(|c| c.width).unwrap_or(body.width) as f64;
+                let cell = body.get(row, column);
+                let style = cell.map(|c| grid.style(c.style));
+                cr.rectangle(x, y, width, tall);
+                if let Some(fill) = style.and_then(|s| s.fill) {
+                    set(fill);
+                    let _ = cr.fill_preserve();
+                }
+                set([222, 226, 228]);
+                cr.set_line_width(0.6);
+                let _ = cr.stroke();
+                if let Some(cell) = cell {
+                    let (written, style) = (grid.write(&cell), grid.style(cell.style));
+                    let mut look = pango::FontDescription::from_string(&style.look.font);
+                    look.set_absolute_size(style.look.size.min(tall as f32) as f64 * pango::SCALE as f64);
+                    if style.look.bold {
+                        look.set_weight(pango::Weight::Bold);
+                    }
+                    layout.set_font_description(Some(&look));
+                    layout.set_text(&written.text.chars().take(80).collect::<String>());
+                    let (tw, th) = (layout.size().0 as f64 / pango::SCALE as f64, layout.size().1 as f64 / pango::SCALE as f64);
+                    let right = matches!(cell.value(), Value::Number(_)) && tw < width;
+                    let _ = cr.save();
+                    // Words run on over empty cells, as in the table itself.
+                    let free = if body.get(row, column + 1).is_some_and(|c| !matches!(c.value(), Value::Empty)) { width } else { wide - x };
+                    cr.rectangle(x, y, free, tall);
+                    cr.clip();
+                    set(style.look.colour.unwrap_or([24, 28, 30]));
+                    cr.move_to(if right { x + width - tw - 2.0 } else { x + 2.0 }, y + (tall - th) / 2.0);
+                    pangocairo::functions::show_layout(cr, &layout);
+                    let _ = cr.restore();
+                }
+                x += width;
+                if x > wide {
+                    break;
+                }
+            }
+            y += tall;
+        }
+    })
 }

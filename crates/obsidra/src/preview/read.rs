@@ -1,10 +1,10 @@
 //! Reads a file into something that can be shown. Runs on a worker thread, and expects the worst:
 //! huge files, broken files, files made to hurt a decoder.
 
-use super::pager::Pages;
 use super::text::{self, Styled};
-use super::{table, words};
+use crate::pages::{self, Book, Opened};
 use crate::thumbs::{self, sandbox::Desk};
+use crate::viewer::office;
 use gtk::{gdk, gdk_pixbuf, gio, glib, prelude::*};
 use obsidra_core::{Cancel, Entry, Kind, archive, format, list, shot, sort, subtitles};
 use std::io::Read;
@@ -21,10 +21,12 @@ pub enum Shown {
     /// An animation: each frame and how long it stays.
     Frames(Vec<(gdk::Texture, Duration)>),
     Text(Styled),
-    Pages(Pages),
-    /// A book or a letter: its cover, its name and its words.
-    Words { cover: Option<gdk::Texture>, title: Option<String>, words: Styled },
-    Table(Vec<Vec<String>>),
+    /// `whole` when a page is looked at as one, as in a comic.
+    Pages { book: Book, sizes: Vec<[f32; 2]>, whole: bool },
+    /// What to install to see this.
+    Missing(String),
+    /// Read by the viewer's own reader for documents, sheets and slides.
+    Office,
     /// `cover` for sound, `said` for films: the subtitle files beside it.
     Media { video: bool, cover: Option<gdk::Texture>, said: Vec<(String, Vec<subtitles::Line>)> },
     /// What a camera wrote into the picture.
@@ -75,13 +77,13 @@ pub fn knows(name: &str, mime: &str) -> bool {
         || mime.contains("opentype")
         || mime.contains("x-font")
         || OFFICE.contains(&ext.as_str())
-        || ["epub", "cbz", "csv", "tsv", "md", "markdown", "desktop", "appimage", "ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str())
+        || office::knows(Path::new(name))
+        || ["cbz", "desktop", "appimage", "ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str())
 }
 
 fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
     let ext = entry.extension();
-    // Comics and books are archives as well, but nobody wants to see them as such.
-    if archive::is_archive(&entry.display_name()) && !matches!(ext.as_str(), "epub" | "cbz") {
+    if archive::is_archive(&entry.display_name()) {
         return match archive::entries(path, Path::new("")) {
             Ok(all) => Some(names(all, send)),
             Err(_) => {
@@ -89,6 +91,9 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
                 None
             }
         };
+    }
+    if let Some(kind) = pages::Kind::of(&entry.display_name(), mime) {
+        return paged(path, kind, None, cancel, send);
     }
     if mime.starts_with("image/") {
         let facts = picture(path, mime, entry.size, cancel, send);
@@ -111,23 +116,12 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         });
         return None;
     }
-    if mime == "application/pdf" {
-        return Desk::new().and_then(|desk| pdf(path, desk, cancel, send));
-    }
-    if ext == "epub"
-        && let Some((title, words)) = words::book(path)
-    {
-        send(Shown::Words { cover: thumbs::cover(path).as_ref().map(texture), title, words });
+    if entry.size > 0 && office::knows(path) {
+        send(Shown::Office);
         return None;
     }
-    if ext == "cbz"
-        && let Some(cover) = thumbs::cover(path)
-    {
-        send(Shown::Picture(texture(&cover)));
-        return archive::entries(path, Path::new("")).ok().map(|all| format::count(all.len(), "page", "pages"));
-    }
     if OFFICE.contains(&ext.as_str()) {
-        return office(path, &ext, cancel, send);
+        return by_suite(path, cancel, send);
     }
     if ext == "desktop" || ext == "appimage" {
         // The icon says more than the first lines of either.
@@ -156,26 +150,15 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
     let bytes = self::head(path, TEXT_BYTES);
     let cut = entry.size > TEXT_BYTES;
     let text = String::from_utf8_lossy(&bytes);
-    if matches!(ext.as_str(), "csv" | "tsv") {
-        let mut rows = obsidra_core::table::read(&text, table::ROWS + 1, table::COLUMNS);
-        let cut = cut || rows.len() > table::ROWS;
-        if cut {
-            // The last one may have been cut in half.
-            rows.pop();
-        }
-        send(Shown::Table(rows));
-        return cut.then(|| "only the beginning is shown".into());
-    }
-    send(Shown::Text(if ["md", "markdown"].contains(&ext.as_str()) { text::markdown(&text) } else { text::code(&text, &entry.display_name(), dark, cancel) }));
+    send(Shown::Text(text::code(&text, &entry.display_name(), dark, cancel)));
     cut.then(|| "only the beginning is shown".into())
 }
 
-const OFFICE: [&str; 23] = [
-    "odt", "ods", "odp", "odg", "ott", "ots", "otp", "doc", "docx", "docm", "xls", "xlsx", "xlsm", "ppt", "pptx", "pptm", "rtf", "wps", "wpd", "vsd", "vsdx", "pub", "odf",
-];
+/// Kinds that only LibreOffice can draw.
+const OFFICE: [&str; 7] = ["odg", "wps", "wpd", "vsd", "vsdx", "pub", "odf"];
 
-/// Through LibreOffice when it is here; else the picture and the words that lie in the file.
-fn office(path: &Path, ext: &str, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
+/// Through LibreOffice when it is here; else the picture that lies in the file.
+fn by_suite(path: &Path, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
     let suite = ["soffice", "libreoffice"].iter().find_map(glib::find_program_in_path);
     if let Some(suite) = &suite
         && let Some(mut desk) = Desk::new()
@@ -189,23 +172,17 @@ fn office(path: &Path, ext: &str, cancel: &Cancel, send: &dyn Fn(Shown)) -> Opti
             && let Some(pdf) = made.and_then(|name| desk.made(&name))
         {
             desk.patient = false;
-            return self::pdf(&pdf, desk, cancel, send);
+            return paged(&pdf, pages::Kind::Pdf, Some(desk), cancel, send);
         }
         if cancel.is_cancelled() {
             return None;
         }
     }
-    let cover = thumbs::cover(path).as_ref().map(texture);
-    let shown = match (words::office(path, ext), cover) {
-        (Some(words), cover) => Shown::Words { cover, title: None, words },
-        (None, Some(cover)) => Shown::Picture(cover),
-        (None, None) => {
-            send(Shown::Nothing(if suite.is_some() { "LibreOffice could not open this document. It may be damaged or need a password." } else { "Install LibreOffice to see this kind of document here" }));
-            return None;
-        }
-    };
-    send(shown);
-    suite.is_none().then(|| "simplified, as LibreOffice is not installed".into())
+    match thumbs::cover(path) {
+        Some(cover) => send(Shown::Picture(texture(&cover))),
+        None => send(Shown::Nothing(if suite.is_some() { "LibreOffice could not open this document. It may be damaged or need a password." } else { "Install LibreOffice to see this kind of document here" })),
+    }
+    None
 }
 
 fn head(path: &Path, most: u64) -> Vec<u8> {
@@ -284,20 +261,23 @@ fn frames(path: &Path, pixels: i64, cancel: &Cancel) -> Option<Vec<(gdk::Texture
     Some(out)
 }
 
-fn pdf(path: &Path, desk: Desk, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
-    match Pages::open(path, desk, cancel) {
-        Ok(pages) => {
-            let count = format::count(pages.count as usize, "page", "pages");
-            send(Shown::Pages(pages));
-            Some(count)
-        }
-        Err(why) => {
-            if !cancel.is_cancelled() {
-                send(Shown::Nothing(why));
-            }
-            None
-        }
+fn paged(path: &Path, kind: pages::Kind, desk: Option<Desk>, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
+    let book = Book::new(path, kind, desk);
+    let opened = book.open_now(&|| cancel.is_cancelled());
+    if cancel.is_cancelled() {
+        return None;
     }
+    match opened {
+        Opened::Ready(sizes) => {
+            let count = format::count(sizes.len(), "page", "pages");
+            send(Shown::Pages { book, sizes, whole: kind == pages::Kind::Comic });
+            return Some(count);
+        }
+        Opened::Locked { .. } => send(Shown::Nothing("This file needs a password. Open it to type the password.")),
+        Opened::Broken => send(Shown::Nothing("This file can’t be opened. It may be damaged or incomplete.")),
+        Opened::Missing(what) => send(Shown::Missing(what)),
+    }
+    None
 }
 
 /// One picture at a sensible size, for comparing. None when it is not a picture.

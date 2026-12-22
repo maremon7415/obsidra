@@ -28,36 +28,36 @@ use std::rc::Rc;
 
 pub const ACTIONS: &[Action] = &[
     Action { name: "home", label: "Home", group: "Go", icon: "user-home-symbolic", keys: &["<Alt>Home"], run: |w| w.go(&Location::Home), enabled: None },
-    Action { name: "edit-path", label: "Type a path", group: "Go", icon: "document-edit-symbolic", keys: &["<Ctrl>l"], run: |w| w.pathbar().edit(), enabled: None },
+    Action { name: "edit-path", label: "Type a path", group: "Go", icon: "obsidra-path-symbolic", keys: &["<Ctrl>l"], run: |w| w.pathbar().edit(), enabled: None },
     Action { name: "search", label: "Search", group: "Go", icon: "system-search-symbolic", keys: &["<Ctrl>f"], run: |w| w.pathbar().toggle_search(), enabled: None },
-    Action { name: "palette", label: "Find a command or place", group: "Go", icon: "view-list-bullet-symbolic", keys: &["<Ctrl>k", "<Ctrl><Shift>p"], run: crate::palette::present, enabled: None },
+    Action { name: "palette", label: "Find a command or place", group: "Go", icon: "obsidra-palette-symbolic", keys: &["<Ctrl>k", "<Ctrl><Shift>p"], run: crate::palette::present, enabled: None },
     Action { name: "connect", label: "Connect to server", group: "Go", icon: "network-server-symbolic", keys: &[], run: crate::connect::present, enabled: None },
     Action { name: "new-window", label: "New window", group: "Tabs and windows", icon: "window-new-symbolic", keys: &["<Ctrl>n"], run: |w| w.new_window(), enabled: None },
     Action { name: "new-tab", label: "New tab", group: "Tabs and windows", icon: "tab-new-symbolic", keys: &["<Ctrl>t"], run: |w| w.open_tab(&w.pane().location()), enabled: None },
-    Action { name: "close-tab", label: "Close tab", group: "Tabs and windows", icon: "window-close-symbolic", keys: &["<Ctrl>w"], run: |w| w.with_page(|tabs, page| tabs.close_page(page)), enabled: None },
-    Action { name: "close-other-tabs", label: "Close other tabs", group: "Tabs and windows", icon: "window-close-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.close_other_pages(page)), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
-    Action { name: "reopen-tab", label: "Reopen closed tab", group: "Tabs and windows", icon: "edit-undo-symbolic", keys: &["<Ctrl><Shift>t"], run: |w| w.reopen_tab(), enabled: Some(|w| !w.imp().closed.borrow().is_empty()) },
-    Action { name: "duplicate-tab", label: "Duplicate tab", group: "Tabs and windows", icon: "edit-copy-symbolic", keys: &[], run: |w| w.duplicate_tab(), enabled: None },
-    Action { name: "pin-tab", label: "Pin or unpin tab", group: "Tabs and windows", icon: "view-pin-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.set_page_pinned(page, !page.is_pinned())), enabled: None },
-    Action { name: "tab-to-window", label: "Move tab to a new window", group: "Tabs and windows", icon: "window-new-symbolic", keys: &[], run: |w| w.tab_to_window(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
+    Action { name: "close-tab", label: "Close tab", group: "Tabs and windows", icon: "obsidra-tab-close-symbolic", keys: &["<Ctrl>w"], run: |w| w.with_page(|tabs, page| tabs.close_page(page)), enabled: None },
+    Action { name: "close-other-tabs", label: "Close other tabs", group: "Tabs and windows", icon: "obsidra-tab-close-others-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.close_other_pages(page)), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
+    Action { name: "reopen-tab", label: "Reopen closed tab", group: "Tabs and windows", icon: "obsidra-tab-reopen-symbolic", keys: &["<Ctrl><Shift>t"], run: |w| w.reopen_tab(), enabled: Some(|w| !w.imp().closed.borrow().is_empty()) },
+    Action { name: "duplicate-tab", label: "Duplicate tab", group: "Tabs and windows", icon: "obsidra-tab-duplicate-symbolic", keys: &[], run: |w| w.duplicate_tab(), enabled: None },
+    Action { name: "pin-tab", label: "Pin or unpin tab", group: "Tabs and windows", icon: "obsidra-tab-pin-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.set_page_pinned(page, !page.is_pinned())), enabled: None },
+    Action { name: "tab-to-window", label: "Move tab to a new window", group: "Tabs and windows", icon: "obsidra-tab-to-window-symbolic", keys: &[], run: |w| w.tab_to_window(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
     Action { name: "split", label: "Split view", group: "Two panes", icon: "view-dual-symbolic", keys: &["F3"], run: |w| w.split(), enabled: None },
-    Action { name: "switch-pane", label: "Switch to the other pane", group: "Two panes", icon: "go-next-symbolic", keys: &["F6"], run: |w| { w.tab().switch(); w.arrived() }, enabled: Some(|w| w.other_folder().is_some() || w.tab().other().is_some()) },
-    Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "edit-copy-symbolic", keys: &["<Shift>F5"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
-    Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["<Shift>F6", "F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
-    Action { name: "compare-panes", label: "Compare panes", group: "Two panes", icon: "view-dual-symbolic", keys: &["<Ctrl><Alt>m"], run: |w| w.tab().toggle_compare(), enabled: Some(crate::compare::possible) },
+    Action { name: "switch-pane", label: "Switch to the other pane", group: "Two panes", icon: "obsidra-switch-pane-symbolic", keys: &["F6"], run: |w| { w.tab().switch(); w.arrived() }, enabled: Some(|w| w.other_folder().is_some() || w.tab().other().is_some()) },
+    Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "obsidra-copy-across-symbolic", keys: &["<Shift>F5"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "obsidra-move-across-symbolic", keys: &["<Shift>F6", "F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "compare-panes", label: "Compare panes", group: "Two panes", icon: "obsidra-compare-panes-symbolic", keys: &["<Ctrl><Alt>m"], run: |w| w.tab().toggle_compare(), enabled: Some(crate::compare::possible) },
     Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
-    Action { name: "compare", label: "Compare the two files", group: "View", icon: "view-dual-symbolic", keys: &["<Ctrl><Alt>b"], run: |w| w.quick().compare(), enabled: Some(|w| w.pane().on_disk() && crate::preview::compare::can(&w.pane().selected())) },
+    Action { name: "compare", label: "Compare the two files", group: "View", icon: "obsidra-compare-files-symbolic", keys: &["<Ctrl><Alt>b"], run: |w| w.quick().compare(), enabled: Some(|w| w.pane().on_disk() && crate::preview::compare::can(&w.pane().selected())) },
     Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
     Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
     Action { name: "terminal", label: "Terminal panel", group: "View", icon: "utilities-terminal-symbolic", keys: &["F4"], run: |w| w.tab().toggle_console(), enabled: None },
-    Action { name: "focus-terminal", label: "Switch between files and terminal", group: "View", icon: "utilities-terminal-symbolic", keys: &["<Ctrl><Shift>F4"], run: |w| w.focus_terminal(), enabled: Some(|w| w.tab().console().is_some_and(|c| c.is_open())) },
-    Action { name: "folder-tree", label: "Folder tree", group: "View", icon: "view-list-bullet-symbolic", keys: &["F7"], run: |w| w.toggle_tree(), enabled: None },
-    Action { name: "shelf", label: "Shelf", group: "View", icon: "folder-drag-accept-symbolic", keys: &[], run: |w| w.toggle_shelf(), enabled: None },
-    Action { name: "add-to-shelf", label: "Put on the shelf", group: "Files", icon: "folder-drag-accept-symbolic", keys: &["<Ctrl><Shift>s"], run: |w| {
+    Action { name: "focus-terminal", label: "Switch between files and terminal", group: "View", icon: "obsidra-terminal-focus-symbolic", keys: &["<Ctrl><Shift>F4"], run: |w| w.focus_terminal(), enabled: Some(|w| w.tab().console().is_some_and(|c| c.is_open())) },
+    Action { name: "folder-tree", label: "Folder tree", group: "View", icon: "obsidra-tree-symbolic", keys: &["F7"], run: |w| w.toggle_tree(), enabled: None },
+    Action { name: "shelf", label: "Shelf", group: "View", icon: "obsidra-shelf-symbolic", keys: &[], run: |w| w.toggle_shelf(), enabled: None },
+    Action { name: "add-to-shelf", label: "Put on the shelf", group: "Files", icon: "obsidra-shelf-add-symbolic", keys: &["<Ctrl><Shift>s"], run: |w| {
         shelf::add(w.pane().selected().iter().map(|e| e.path()).collect());
         w.uncover_sidebar();
     }, enabled: Some(|w| w.pane().on_disk() && w.pane().location() != Location::Trash && !w.pane().selected().is_empty()) },
-    Action { name: "folder-icon", label: "Folder icon and colour…", group: "Folders", icon: "folder-symbolic", keys: &[], run: crate::folder_look::choose, enabled: Some(crate::folder_look::possible) },
+    Action { name: "folder-icon", label: "Folder icon and colour…", group: "Folders", icon: "obsidra-folder-look-symbolic", keys: &[], run: crate::folder_look::choose, enabled: Some(crate::folder_look::possible) },
     Action { name: "wallpaper", label: "Set as wallpaper", group: "Files", icon: "preferences-desktop-wallpaper-symbolic", keys: &[], run: crate::wallpaper::set, enabled: Some(crate::wallpaper::possible) },
     Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
     Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
@@ -179,6 +179,12 @@ impl Window {
         let _ = imp.status.meter.set(Meter::new(64));
 
         let bar = adw::TabBar::builder().view(&imp.tabs).autohide(true).expand_tabs(false).build();
+        // Files can be dropped on a tab. Holding them there brings it to the front.
+        bar.setup_extra_drop_target(gdk::DragAction::COPY | gdk::DragAction::MOVE, &[gdk::FileList::static_type()]);
+        bar.connect_extra_drag_drop(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] false, move |_, page, value| {
+            let keys = page.child().display().default_seat().and_then(|s| s.keyboard()).map_or(gdk::ModifierType::empty(), |k| k.modifier_state());
+            page.child().downcast_ref::<Tab>().is_some_and(|tab| places::drop_files(&window, value, tab.pane().location(), keys))
+        }));
         self.build_tabs();
         let listing = gtk::Box::builder().hexpand(true).vexpand(true).build();
         imp.tabs.set_hexpand(true);

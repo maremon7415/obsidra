@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -62,8 +62,8 @@ impl Desk {
         String::from_utf8_lossy(&said).into_owned()
     }
 
-    /// Whether the program ended well. It sees `input` and this folder at their real paths.
-    pub fn run(&self, program: &Path, args: &[OsString], input: &Path, give_up: &dyn Fn() -> bool) -> bool {
+    /// The program set up to see `input` and this folder at their real paths, and little else.
+    fn command(&self, program: &Path, args: &[OsString], input: &Path) -> Command {
         let mut command = match &*BWRAP {
             Some(bwrap) => {
                 let mut c = Command::new(bwrap);
@@ -71,11 +71,12 @@ impl Desk {
                 for dir in SEEN {
                     c.args(["--ro-bind-try", dir, dir]);
                 }
+                c.arg("--bind").arg(&self.dir).arg(&self.dir);
                 // A file that is there already may be a link, which nothing can be laid over.
-                for file in [program, input].into_iter().filter(|f| !SEEN.iter().any(|d| f.starts_with(d))) {
+                for file in [program, input].into_iter().filter(|f| !SEEN.iter().any(|d| f.starts_with(d)) && !f.starts_with(&self.dir)) {
                     c.arg("--ro-bind").arg(file).arg(file);
                 }
-                c.arg("--bind").arg(&self.dir).arg(&self.dir).arg("--chdir").arg(&self.dir).arg("--").arg(program);
+                c.arg("--chdir").arg(&self.dir).arg("--").arg(program);
                 c
             }
             None => {
@@ -90,21 +91,26 @@ impl Desk {
                 command.env(keep, value);
             }
         }
+        command.stderr(Stdio::null()).process_group(0);
+        command
+    }
+
+    /// Starts a program that stays and answers through pipes. The thread that calls this has to outlive it.
+    pub fn stay(&self, program: &Path, args: &[OsString], input: &Path) -> std::io::Result<Child> {
+        let mut command = self.command(program, args, input);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        // The file is mapped, so it counts as memory too.
+        bound(&mut command, MEMORY + input.metadata().map_or(0, |m| m.len()), None, 0);
+        command.spawn()
+    }
+
+    /// Whether the program ended well. It sees `input` and this folder at their real paths.
+    pub fn run(&self, program: &Path, args: &[OsString], input: &Path, give_up: &dyn Fn() -> bool) -> bool {
+        let mut command = self.command(program, args, input);
         let Ok(said) = std::fs::File::create(self.at(SAID)) else { return false };
-        command.stdin(Stdio::null()).stdout(said).stderr(Stdio::null()).process_group(0);
+        command.stdin(Stdio::null()).stdout(said);
         let (time, memory) = if self.patient { (TIME * 6, MEMORY * 2) } else { (TIME, MEMORY) };
-        // SAFETY: only async-signal-safe calls between fork and exec.
-        unsafe {
-            command.pre_exec(move || {
-                let limit = |what, most: u64| libc::setrlimit(what, &libc::rlimit { rlim_cur: most, rlim_max: most });
-                limit(libc::RLIMIT_AS, memory);
-                limit(libc::RLIMIT_CPU, 2 * time.as_secs());
-                limit(libc::RLIMIT_FSIZE, OUTPUT);
-                limit(libc::RLIMIT_CORE, 0);
-                libc::setpriority(libc::PRIO_PROCESS, 0, 10);
-                Ok(())
-            });
-        }
+        bound(&mut command, memory, Some(time), 10);
         let Ok(mut child) = command.spawn() else { return false };
         let started = Instant::now();
         loop {
@@ -112,13 +118,36 @@ impl Desk {
                 Ok(Some(status)) => return status.success(),
                 Ok(None) if started.elapsed() < time && !give_up() => std::thread::sleep(Duration::from_millis(10)),
                 _ => {
-                    // SAFETY: the group is the child's own, and the child has not been waited for yet.
-                    unsafe { libc::killpg(child.id() as i32, libc::SIGKILL) };
-                    let _ = child.wait();
+                    end(&mut child);
                     return false;
                 }
             }
         }
+    }
+}
+
+/// Stops a program from here and everything it started.
+pub fn end(child: &mut Child) {
+    // SAFETY: the group is the child's own, and the child has not been waited for yet.
+    unsafe { libc::killpg(child.id() as i32, libc::SIGKILL) };
+    let _ = child.wait();
+}
+
+fn bound(command: &mut Command, memory: u64, time: Option<Duration>, nice: i32) {
+    // SAFETY: only async-signal-safe calls between fork and exec.
+    unsafe {
+        command.pre_exec(move || {
+            let limit = |what, most: u64| libc::setrlimit(what, &libc::rlimit { rlim_cur: most, rlim_max: most });
+            limit(libc::RLIMIT_AS, memory);
+            match time {
+                Some(time) => _ = limit(libc::RLIMIT_CPU, 2 * time.as_secs()),
+                None => _ = libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL),
+            }
+            limit(libc::RLIMIT_FSIZE, OUTPUT);
+            limit(libc::RLIMIT_CORE, 0);
+            libc::setpriority(libc::PRIO_PROCESS, 0, nice);
+            Ok(())
+        });
     }
 }
 

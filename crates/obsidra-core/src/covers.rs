@@ -1,8 +1,7 @@
-//! Pictures that files carry inside: album art, book covers, the first page of a comic, the small
+//! Pictures that files carry inside: album art, book covers, the small
 //! picture office programs save, the icon of an AppImage. Files come from anywhere, so every length
 //! in them is a claim to be checked, and nothing is read past `MOST`.
 
-use crate::sort::natural;
 use regex::bytes::Regex;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -24,7 +23,6 @@ pub fn cover(path: &Path) -> Option<Vec<u8>> {
         "ogg" | "oga" | "opus" | "spx" => ogg(&mut File::open(path).ok()?),
         "m4a" | "m4b" | "mp4a" | "alac" => mp4(&mut File::open(path).ok()?),
         "epub" => epub(path),
-        "cbz" => comic(path),
         "odt" | "ods" | "odp" | "odg" | "ott" | "ots" | "otp" => member(&mut open_zip(path)?, "Thumbnails/thumbnail.png"),
         "docx" | "xlsx" | "pptx" | "docm" | "xlsm" | "pptm" => {
             let mut zip = open_zip(path)?;
@@ -38,7 +36,7 @@ pub fn cover(path: &Path) -> Option<Vec<u8>> {
 
 /// Whether `cover` knows this kind of file at all.
 pub fn may_have(ext: &str) -> bool {
-    matches!(ext, "mp3" | "aac" | "aiff" | "aif" | "wav" | "flac" | "ogg" | "oga" | "opus" | "spx" | "m4a" | "m4b" | "mp4a" | "alac" | "epub" | "cbz" | "odt" | "ods" | "odp" | "odg" | "ott" | "ots" | "otp" | "docx" | "xlsx" | "pptx" | "docm" | "xlsm" | "pptm" | "appimage")
+    matches!(ext, "mp3" | "aac" | "aiff" | "aif" | "wav" | "flac" | "ogg" | "oga" | "opus" | "spx" | "m4a" | "m4b" | "mp4a" | "alac" | "epub" | "odt" | "ods" | "odp" | "odg" | "ott" | "ots" | "otp" | "docx" | "xlsx" | "pptx" | "docm" | "xlsm" | "pptm" | "appimage")
 }
 
 fn exactly(from: &mut impl Read, n: u64) -> Option<Vec<u8>> {
@@ -267,13 +265,6 @@ pub fn member(zip: &mut Zip, name: &str) -> Option<Vec<u8>> {
     (out.len() as u64 <= MOST).then_some(out)
 }
 
-fn comic(path: &Path) -> Option<Vec<u8>> {
-    let mut zip = open_zip(path)?;
-    let mut names: Vec<String> = zip.file_names().take(20_000).filter_map(|n| Some(n.ok()?.into_owned())).filter(|n| !n.starts_with("__MACOSX") && is_picture(n)).collect();
-    names.sort_by(|a, b| natural(a.as_bytes(), b.as_bytes()));
-    member(&mut zip, names.first()?)
-}
-
 fn is_picture(name: &str) -> bool {
     name.rsplit_once('.').is_some_and(|(_, e)| PICTURES.contains(&e.to_lowercase().as_str()))
 }
@@ -495,8 +486,6 @@ mod tests {
         assert_eq!(epub(file.path()).unwrap(), PNG);
         let book = book(&mut open_zip(file.path()).unwrap()).unwrap();
         assert_eq!((book.title.as_deref(), book.items[0].1.as_str()), (Some("Tea & Time"), "OEBPS/one page.xhtml"));
-        let file = pack(&[("p10.jpg", b"no"), ("p2.jpg", PNG), ("readme.txt", b"")]);
-        assert_eq!(comic(file.path()).unwrap(), PNG, "2 comes before 10");
         assert_eq!(unescape("a &lt; b &#x41;&unknown; &"), "a < b A&unknown; &");
     }
 

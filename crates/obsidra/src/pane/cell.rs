@@ -38,6 +38,8 @@ mod imp {
         pub fresh_since: Slot<i64>,
         pub ticking: Slot<bool>,
         pub editor: RefCell<Option<gtk::Widget>>,
+        /// From where to where tags and git state were drawn.
+        pub marks: Slot<(f32, f32)>,
     }
 
     #[glib::object_subclass]
@@ -92,13 +94,17 @@ mod imp {
             }
         }
 
-        fn query_tooltip(&self, _: i32, _: i32, _: bool, tooltip: &gtk::Tooltip) -> bool {
-            let hidden = self.pane.upgrade().is_some_and(|p| p.view() == ViewMode::Photos);
-            let cut = hidden || self.name.get().is_some_and(|l| self.written.get() && l.is_ellipsized());
-            if let (true, Some(e)) = (cut, &*self.entry.borrow()) {
-                tooltip.set_text(Some(&e.display_name()));
+        fn query_tooltip(&self, x: i32, y: i32, _: bool, tooltip: &gtk::Tooltip) -> bool {
+            let (Some(pane), Some(entry)) = (self.pane.upgrade(), &*self.entry.borrow()) else { return false };
+            let cut = pane.view() == ViewMode::Photos || self.name.get().is_some_and(|l| self.written.get() && l.is_ellipsized());
+            let mut lines = if cut { vec![entry.display_name().into_owned()] } else { vec![] };
+            let (from, to) = self.marks.get();
+            let at = graphene::Point::new(x as f32, y as f32);
+            if (from..to).contains(&at.x()) || self.obj().places(&pane).icon.contains_point(&at) {
+                lines.extend(pane.marks_say(entry));
             }
-            cut
+            tooltip.set_text(Some(&lines.join("\n")));
+            !lines.is_empty()
         }
     }
 }
@@ -179,7 +185,7 @@ impl Cell {
         if !pane.shows_thumbnails() {
             return None;
         }
-        thumbs::want(self.imp().entry.borrow().as_ref()?, self.icon_size(&pane) * self.scale_factor())
+        thumbs::want(self.imp().entry.borrow().as_ref()?, self.icon_size(&pane) * self.scale_factor(), adw::StyleManager::default().is_dark())
     }
 
     pub fn arrived(&self, want: &thumbs::Want, picture: &gdk::Texture) {
@@ -348,6 +354,7 @@ impl Cell {
             } else {
                 (area.x() + tw as f32 + 10.0, height / 2.0)
             };
+            let start = x;
             for tag in &tags {
                 dot(snapshot, x + 4.0, mid, 4.0, &pane.tag_color(*tag));
                 x += 11.0;
@@ -357,7 +364,9 @@ impl Cell {
                 let side = self.side_layout(&mark.to_string());
                 let (w, h) = side.pixel_size();
                 draw_text(snapshot, side, x + 1.0 + (12.0 - w as f32) / 2.0, mid - h as f32 / 2.0, &color);
+                x += 14.0;
             }
+            imp.marks.set((start, x));
         }
 
         if view == ViewMode::Details {

@@ -1,6 +1,7 @@
 //! The shelf: files collected from several folders, to be copied, moved, packed or dragged together. All windows
 //! share it, and it is empty again when Obsidra ends.
 
+use crate::icons;
 use crate::settings;
 use crate::ui;
 use crate::window::Window;
@@ -8,7 +9,7 @@ use crate::{clipboard, places, tools, transfers};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::ops::Request;
-use obsidra_core::{Entry, Location, format, list};
+use obsidra_core::{Entry, format, list};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -87,7 +88,7 @@ impl Shelf {
         let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(168).build();
         let button = |label: &str| gtk::Button::builder().label(label).can_shrink(true).hexpand(true).css_classes(["shelf-button"]).build();
         let (copy, take) = (button("Copy here"), button("Move here"));
-        let pack = ui::icon_button("package-x-generic-symbolic", "Compress the files on the shelf");
+        let pack = ui::icon_button("obsidra-compress-symbolic", "Compress the files on the shelf");
         pack.remove_css_class("flat");
         pack.add_css_class("shelf-button");
         let buttons = gtk::Box::builder().spacing(4).css_classes(["shelf-buttons"]).build();
@@ -156,8 +157,7 @@ impl Shelf {
         for entry in items {
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             let path = entry.path();
-            let icon = if entry.is_dir() { gio::ThemedIcon::new(places::icon(&Location::Path(path.clone()))).upcast() } else { gio::content_type_get_symbolic_icon(&gio::content_type_guess(Some(&entry.name), None::<&[u8]>).0) };
-            line.append(&gtk::Image::from_gicon(&icon));
+            line.append(&icons::image(icons::of(&entry), 18));
             line.append(&gtk::Label::builder().label(entry.display_name()).single_line_mode(true).ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).build());
             let off = ui::icon_button("list-remove-symbolic", &format!("Take {} off the shelf", entry.display_name()));
             off.connect_clicked(glib::clone!(#[strong] path, move |_| {

@@ -47,7 +47,7 @@ fn items(window: &Window) -> Vec<Item> {
     if tabs.tabs.len() > 1 {
         for (i, tab) in tabs.tabs.iter().enumerate().filter(|(i, _)| *i != tabs.selected) {
             let at = &tab.panes[tab.active.min(tab.panes.len() - 1)];
-            all.push(Item { what: Do::Tab(i), icon: themed("tab-new-symbolic"), title: at.title(), note: "Open tab".into(), keys: None, rank: 6 });
+            all.push(Item { what: Do::Tab(i), icon: themed("obsidra-tab-symbolic"), title: at.title(), note: "Open tab".into(), keys: None, rank: 6 });
         }
     }
     for folder in session::folders() {
@@ -60,7 +60,8 @@ fn items(window: &Window) -> Vec<Item> {
         all.retain(|i| !matches!(&i.what, Do::Go(Location::Path(p)) if *p == path));
         all.push(go(Location::Path(path.clone()), label, places::short(&path), 5));
     }
-    for at in [Location::Home, Location::Recent, Location::Trash] {
+    // The home page is among the actions below, with its shortcut.
+    for at in [Location::Recent, Location::Trash] {
         let title = at.title();
         all.push(go(at, title, "Place".into(), 3));
     }
@@ -120,7 +121,13 @@ fn marked(text: &str, hits: &[usize]) -> String {
 
 fn row(item: &Item, hits: &[usize]) -> gtk::ListBoxRow {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    line.append(&gtk::Image::builder().gicon(&item.icon).css_classes(["soft"]).build());
+    // The seven tags share a picture; their colour tells them apart.
+    let class = match &item.what {
+        Do::Go(Location::Tag(tag)) => format!("tag-{}", tag.to_lowercase()),
+        Do::Action(name) if name.starts_with("tag-") => (*name).into(),
+        _ => "soft".into(),
+    };
+    line.append(&gtk::Image::builder().gicon(&item.icon).css_classes([class.as_str()]).build());
     line.append(&gtk::Label::builder().label(marked(&item.title, hits)).use_markup(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["found"]).build());
     line.append(&gtk::Label::builder().label(&item.note).ellipsize(pango::EllipsizeMode::Middle).hexpand(true).xalign(0.0).css_classes(["soft", "caption"]).build());
     if let Some(keys) = &item.keys {

@@ -39,6 +39,22 @@ fn device(path: &Path) -> Option<u64> {
     None
 }
 
+/// What may be done with the files above `target`. On Wayland GTK names only the action agreed on last, so the first answer would
+/// stay for the whole drag; until the files are dropped the compositor itself keeps to what their owner allows. Wayland has no links
+/// either, but whoever lets its files be copied can't mind one.
+fn offered(target: &gtk::DropTarget, dropped: bool) -> gdk::DragAction {
+    let Some(files) = target.current_drop() else { return target.actions() };
+    if !files.display().backend().is_wayland() {
+        files.actions()
+    } else if !dropped {
+        target.actions()
+    } else if files.actions().contains(gdk::DragAction::COPY) {
+        files.actions() | gdk::DragAction::LINK
+    } else {
+        files.actions()
+    }
+}
+
 /// Ctrl copies, Shift moves, Alt links; without a key, files stay on their file system by moving.
 fn choose(offered: gdk::DragAction, keys: gdk::ModifierType, same_disk: bool) -> gdk::DragAction {
     let wanted = if keys.contains(gdk::ModifierType::CONTROL_MASK) {
@@ -117,7 +133,7 @@ impl Pane {
         let shown = files.len().min(3);
         for (i, e) in files.iter().take(3).enumerate().rev() {
             let step = 7.0 * (shown - 1 - i) as f64;
-            let picture = thumbs::want(e, 48 * self.scale_factor()).and_then(|w| thumbs::cached(&w));
+            let picture = thumbs::want(e, 48 * self.scale_factor(), adw::StyleManager::default().is_dark()).and_then(|w| thumbs::cached(&w));
             let art = picture.unwrap_or_else(|| icons::texture(icons::of(e), 48 * self.scale_factor(), &self.accent(), adw::StyleManager::default().is_dark()));
             let image = gtk::Image::builder().paintable(&art).pixel_size(48).build();
             pile.put(&image, 14.0 - step + 7.0 * (shown - 1) as f64 / 2.0, step / 2.0 + 4.0);
@@ -202,7 +218,7 @@ impl Pane {
                 pane.board().near_edge(y);
                 let place = pane.drop_folder(x, y);
                 let files = files_in(target.value());
-                let offered = target.current_drop().map_or(target.actions(), |d| d.actions());
+                let offered = offered(target, false);
                 let action = place.as_ref().map_or(gdk::DragAction::empty(), |(to, _)| {
                     let same = pane.within(&files).unwrap_or_else(|| files.first().is_some_and(|f| device(f).is_some_and(|d| device(to) == Some(d))));
                     let action = choose(offered, target.current_event_state(), same);
@@ -240,7 +256,7 @@ impl Pane {
                 pane.board().drift(0.0);
                 pane.hover(None);
                 let (Some((to, _)), Some(window), false) = (place, pane.window(), files.is_empty()) else { return false };
-                let offered = target.current_drop().map_or(target.actions(), |d| d.actions());
+                let offered = offered(target, true);
                 let keys = target.current_event_state();
                 let packed = pane.within(&files);
                 glib::spawn_future_local(async move {

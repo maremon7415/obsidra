@@ -168,7 +168,7 @@ fn repack(bytes: &[u8], dice: &mut Dice) -> Vec<u8> {
         if i == hit {
             dice.harm(&mut body);
         }
-        to.start_file(file.name(), zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).unwrap();
+        to.start_file(file.name().unwrap().into_owned(), zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).unwrap();
         to.write_all(&body).unwrap();
     }
     to.finish().unwrap().into_inner()

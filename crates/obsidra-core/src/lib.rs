@@ -26,7 +26,6 @@ pub mod search;
 pub mod shot;
 pub mod sort;
 pub mod subtitles;
-pub mod table;
 pub mod tags;
 pub mod text;
 pub mod trash;

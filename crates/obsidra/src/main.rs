@@ -10,6 +10,7 @@ mod dbus;
 mod folder_look;
 mod home;
 mod model;
+mod pages;
 mod palette;
 mod pane;
 mod pathbar;
@@ -42,6 +43,9 @@ const RESOURCES: &str = "/io/github/maremon7415/Obsidra";
 fn main() -> glib::ExitCode {
     if std::env::args_os().nth(1).is_some_and(|a| a == "--thumbnail-worker") {
         return if thumbs::draw::worker() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
+    }
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--page-worker") {
+        return if pages::worker::run() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
     gio::resources_register_include!("obsidra.gresource").expect("the built-in resources are valid");
     let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
@@ -203,8 +207,8 @@ pub const ACCENTS: [(&str, [&str; 3]); 7] = [
 
 fn load_style() {
     let display = gdk::Display::default().expect("a display");
-    // One icon set everywhere: the desktop's own theme may lack half of the symbolic icons.
-    gtk::Settings::for_display(&display).set_gtk_icon_theme_name(Some("Adwaita"));
+    icons::only_ours(&display);
+    ui::name_toolkit_buttons();
     let add = |css: &gtk::CssProvider| gtk::style_context_add_provider_for_display(&display, css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     let (scheme, accent) = (gtk::CssProvider::new(), gtk::CssProvider::new());
     add(&scheme);

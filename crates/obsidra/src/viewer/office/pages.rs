@@ -17,6 +17,7 @@ use obsidra_core::doc::{self, Doc, LINE, Look};
 use obsidra_core::{Cancel, Entry, format};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,7 +37,9 @@ pub type Spots = (u32, u32, u32);
 
 pub struct Pages {
     me: OnceCell<Weak<Self>>,
+    /// None in a quick look, where the file is only shown.
     frame: Weak<Frame>,
+    file: RefCell<PathBuf>,
     outer: gtk::Box,
     banner: adw::Banner,
     stage: gtk::Stack,
@@ -70,9 +73,7 @@ pub struct Pages {
 }
 
 pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
-    let pages = Pages::new(frame);
-    pages.load();
-    pages
+    Pages::new(Rc::downgrade(frame), frame.path())
 }
 
 fn toggle(icon: &str, name: &str) -> gtk::ToggleButton {
@@ -119,7 +120,7 @@ fn colour_code(doc: &mut Doc) {
 }
 
 impl Pages {
-    fn new(frame: &Rc<Frame>) -> Rc<Self> {
+    pub fn new(frame: Weak<Frame>, path: PathBuf) -> Rc<Self> {
         let shown = settings::get().documents;
         let plane = Plane::new();
         plane.add_css_class("paper-ground");
@@ -145,14 +146,15 @@ impl Pages {
         paper.update_property(&[gtk::accessible::Property::Label("Paper colour")]);
         let pages = Rc::new(Pages {
             me: OnceCell::new(),
-            frame: Rc::downgrade(frame),
+            frame,
+            file: path.into(),
             outer,
             banner,
             stage,
             split,
             plane,
             headings,
-            aside: toggle("view-list-symbolic", "Headings"),
+            aside: toggle("sidebar-show-symbolic", "Headings (F9)"),
             as_pages,
             as_column,
             paper,
@@ -180,12 +182,13 @@ impl Pages {
         pages.aside.set_visible(false);
         pages.paper_menu();
         pages.connect();
+        pages.load();
         pages
     }
 
     /// Markdown and web pages, which are written as text.
     fn source(&self) -> bool {
-        self.frame.upgrade().is_some_and(|f| f.path().extension().is_some_and(|e| ["md", "markdown", "mkd", "html", "htm", "xhtml"].iter().any(|k| e.eq_ignore_ascii_case(k))))
+        self.file.borrow().extension().is_some_and(|e| ["md", "markdown", "mkd", "html", "htm", "xhtml"].iter().any(|k| e.eq_ignore_ascii_case(k)))
     }
 
     fn me(&self) -> Weak<Self> {
@@ -193,8 +196,10 @@ impl Pages {
     }
 
     fn load(self: &Rc<Self>) {
-        let Some(frame) = self.frame.upgrade() else { return };
-        let path = frame.path();
+        if let Some(frame) = self.frame.upgrade() {
+            self.file.replace(frame.path());
+        }
+        let path = self.file.borrow().clone();
         glib::timeout_add_local_once(Duration::from_millis(250), glib::clone!(#[weak(rename_to = p)] self, move || if p.doc.borrow().is_none() {
             p.stage.set_visible_child_name("wait");
         }));
@@ -206,7 +211,7 @@ impl Pages {
                 })
             });
             let read = read.await.unwrap_or(Err(doc::Trouble::Damaged));
-            let Some(frame) = p.frame.upgrade() else { return };
+            let frame = p.frame.upgrade();
             match read {
                 Ok((outline, weights, words, doc)) => {
                     let first = p.doc.borrow().is_none();
@@ -226,14 +231,16 @@ impl Pages {
                     p.sync();
                     p.stage.set_visible_child_name("text");
                     p.lay_out();
-                    frame.refresh();
-                    if first {
-                        p.plane.grab_focus();
+                    if let Some(frame) = frame {
+                        frame.refresh();
+                        if first {
+                            p.plane.grab_focus();
+                        }
                     }
                 }
                 // A file that is being written right now is no reason to take the old text away.
                 Err(_) if p.doc.borrow().is_some() => {}
-                Err(why) => frame.fail("This document can’t be shown", &why.to_string()),
+                Err(why) => super::fail(frame, &p.stage, "This document can’t be shown", why),
             }
         }));
     }
@@ -242,7 +249,7 @@ impl Pages {
         let names = gtk::StringList::new(&outline.iter().map(|o| o.1.as_str()).collect::<Vec<_>>());
         self.aside.set_visible(outline.len() > 1);
         if first || outline.len() < 2 {
-            self.split.set_show_sidebar(outline.len() > 1 && settings::get().documents.contents);
+            self.split.set_show_sidebar(outline.len() > 1 && settings::get().documents.contents && self.frame.upgrade().is_some());
         }
         self.outline.replace(outline);
         self.headings.set_model(Some(&gtk::NoSelection::new(Some(names))));
@@ -254,6 +261,16 @@ impl Pages {
         self.as_column.set_active(column);
         self.paper.set_visible(column);
         self.plane.set_cursor_from_name(Some("text"));
+    }
+
+    /// The next page, or the one before; in a column, as much as there is to see.
+    pub fn turn(&self, by: i32) {
+        let Some((book, i)) = self.current() else { return };
+        let to = if book.set.reading.is_some() { None } else { self.top(&book, (i as i64 + by as i64).max(0) as usize) };
+        match to {
+            Some(y) => self.plane.go(self.plane.at().0, y - PAD),
+            None => self.plane.by(0.0, by as f64 * self.plane.view().1 * 0.9),
+        }
     }
 
     // ---- laying out
@@ -521,6 +538,7 @@ impl Pages {
             match key.to_lower() {
                 gdk::Key::c | gdk::Key::Insert if ctrl => p.copy(),
                 gdk::Key::a if ctrl => p.select_all(),
+                gdk::Key::F9 if p.aside.is_visible() => p.aside.set_active(!p.aside.is_active()),
                 gdk::Key::Home | gdk::Key::KP_Home => p.plane.go(p.plane.at().0, 0.0),
                 gdk::Key::End | gdk::Key::KP_End => p.plane.go(p.plane.at().0, f64::MAX),
                 gdk::Key::space if state.contains(gdk::ModifierType::SHIFT_MASK) => p.plane.by(0.0, -page),

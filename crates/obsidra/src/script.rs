@@ -29,6 +29,10 @@
 //! cursor L C [L C]  put the cursor there in the text, or select          clip   print the clipboard
 //! memory         print how much memory the app holds
 //! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
+//! pages WHAT     in the reader opened last: ready (waits for sharp pages), say, print FILE, extract NUMBERS FILE, or one of its actions
+//! audit          print every control and mark of all open windows that shows only an icon and does not say what it is,
+//!                and every icon that is not from our set
+//! icons FILE     draw the sheet of all icons
 //! time PATH     navigate and print how long until the rows are in and drawn
 
 use crate::window::{PaneExt, Window};
@@ -106,7 +110,7 @@ pub fn run(window: &Window) {
                 }
                 "size" => {
                     let (w, h) = rest.split_once(' ').expect("W H");
-                    window.set_default_size(w.parse().unwrap(), h.parse().unwrap());
+                    here.set_default_size(w.parse().unwrap(), h.parse().unwrap());
                 }
                 "menu" => {
                     let (x, y) = rest.split_once(' ').expect("X Y");
@@ -232,6 +236,7 @@ pub fn run(window: &Window) {
                 "down" => if let Some(all) = find_scroll(here.upcast_ref()) { all.vadjustment().set_value(rest.parse().unwrap_or(f64::MAX)) },
                 // Chooses an entry of the open menu that came from outside, by its name.
                 "outside" => crate::commands::choose(&window, rest),
+                "pages" => crate::viewer::pdf::drive(rest).await,
                 "view" => match obsidra_core::list::entry_for(std::path::Path::new(rest)) {
                     Some(entry) => crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), window.pane().shown()),
                     None => eprintln!("script: no file {rest}"),
@@ -260,8 +265,15 @@ pub fn run(window: &Window) {
                 "memory" => println!("memory: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("RssAnon")).collect::<Vec<_>>().join(", ").replace(['\t', ' '], "")),
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),
-                    None => window.clone().upcast(),
+                    // Any other window by its title, such as "Presentation".
+                    None => window.application().expect("has an app").windows().into_iter().find(|w| w.title().is_some_and(|t| t == rest)).unwrap_or(window.clone().upcast()),
                 },
+                "audit" => {
+                    let tops = gtk::Window::list_toplevels();
+                    let found: usize = tops.iter().filter(|w| w.is_mapped()).map(|w| audit(w, &w.widget_name(), false)).sum();
+                    println!("audit: {found} to fix");
+                }
+                "icons" => icon_sheet(rest),
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
             }
@@ -303,6 +315,103 @@ fn find_popover(w: &gtk::Widget) -> Option<gtk::Widget> {
     std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| find_popover(&c))
 }
 
+/// Whether there are words to read in it.
+fn has_words(w: &gtk::Widget) -> bool {
+    let own = w.downcast_ref::<gtk::Label>().is_some_and(|l| !l.label().is_empty()) || w.is::<gtk::Text>() || w.is::<gtk::DropDown>();
+    own || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| c.get_visible() && !c.is::<gtk::Popover>() && has_words(&c))
+}
+
+/// How many widgets below `w` do not say what they are. `told` is inside of something that does.
+fn audit(w: &gtk::Widget, at: &str, told: bool) -> usize {
+    let at = format!("{at} > {}{}", w.type_().name().trim_start_matches("Gtk"), w.css_classes().iter().map(|c| format!(".{c}")).collect::<String>());
+    let mut found = 0;
+    let mut say = |what: String| {
+        found += 1;
+        println!("audit: {what}: {}", at.chars().rev().take(260).collect::<Vec<_>>().into_iter().rev().collect::<String>());
+    };
+    let control = w.is::<gtk::Button>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>() || w.is::<gtk::FlowBoxChild>() || w.type_().name() == "GtkModelButton";
+    let tip = w.tooltip_text().is_some_and(|t| !t.is_empty());
+    let mut told = told || tip;
+    // What is not on the screen now gets its words from `ui::name_toolkit_buttons` when it appears.
+    let later = !w.is_mapped() && w.downcast_ref::<gtk::Button>().and_then(crate::ui::icon_of).is_some_and(|i| crate::ui::meaning(&i).is_some());
+    if control && !later && !has_words(w) {
+        // A cell around a control leaves the talking to it.
+        let holder = (w.is::<gtk::FlowBoxChild>() || w.is::<gtk::ListBoxRow>()) && !w.is_focusable();
+        if !told && !holder {
+            say("no tooltip".into());
+        }
+        if tip && !gtk::test_accessible_has_property(w, gtk::AccessibleProperty::Label) && !gtk::test_accessible_has_relation(w, gtk::AccessibleRelation::LabelledBy) {
+            say("no accessible name".into());
+        }
+        told |= !holder;
+    }
+    if let Some(image) = w.downcast_ref::<gtk::Image>() {
+        let names = match (image.icon_name(), image.gicon().and_downcast::<gtk::gio::ThemedIcon>()) {
+            (Some(name), _) => vec![name],
+            (None, Some(themed)) => themed.names(),
+            _ => vec![],
+        };
+        if !names.is_empty() && names[0] != "image-missing" {
+            let names: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+            let found = gtk::IconTheme::for_display(&gdk::Display::default().unwrap()).lookup_icon(names[0], &names[1..], 16, 1, w.direction(), gtk::IconLookupFlags::empty());
+            let uri = found.file().map(|f| f.uri().to_string()).unwrap_or_default();
+            if !uri.starts_with("resource:///io/github/maremon7415/") {
+                say(format!("{} is from {uri}", names[0]));
+            }
+        }
+        // Parts of a control that has words, not marks of their own.
+        let part = w.has_css_class("dropdown-arrow") || w.has_css_class("expander-row-arrow") || w.parent().is_some_and(|p| p.is::<gtk::Switch>() || p.has_css_class("prefixes") || p.type_().name() == "AdwIndicatorBin") || names.first().is_some_and(|n| n.starts_with("go-next"));
+        // Large ones are pictures of the thing, next to its name.
+        let part = part || w.width() >= 48;
+        if !told && !part && w.is_mapped() && image.storage_type() != gtk::ImageType::Empty && !w.parent().is_some_and(|p| has_words(&p)) {
+            say("a mark without a tooltip".into());
+        }
+    }
+    let below: Vec<_> = std::iter::successors(w.first_child(), |c| c.next_sibling()).collect();
+    found + below.iter().map(|c| audit(c, &at, told)).sum::<usize>()
+}
+
+/// All icons of the app on dark and on light: symbolic ones at 16 and 32, files and folders at 16, 24 and 64.
+fn icon_sheet(file: &str) {
+    const WIDTH: f32 = 1360.0;
+    let theme = gtk::IconTheme::for_display(&gdk::Display::default().unwrap());
+    let mut names: Vec<String> = theme.icon_names().into_iter().map(Into::into).filter(|n: &String| n.ends_with("-symbolic")).collect();
+    names.retain(|n| theme.lookup_icon(n, &[], 16, 1, gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty()).file().is_some_and(|f| f.uri().contains("maremon7415")));
+    names.sort();
+    let kinds = crate::icons::every();
+    let snapshot = gtk::Snapshot::new();
+    let move_to = |x: f32, y: f32| {
+        snapshot.save();
+        snapshot.translate(&graphene::Point::new(x, y));
+    };
+    let (across, wide) = ((WIDTH as usize - 32) / 64, (WIDTH as usize - 32) / 120);
+    let half = 48.0 + names.len().div_ceil(across) as f32 * 48.0 + kinds.len().div_ceil(wide) as f32 * 84.0;
+    for (dark, top) in [(true, 0.0), (false, half)] {
+        let of = |c: &str| gdk::RGBA::parse(c).unwrap();
+        let (ground, ink) = if dark { (of("#171a1e"), of("#e8ebe9")) } else { (of("#fdfdfd"), of("#1b1f22")) };
+        snapshot.append_color(&ground, &graphene::Rect::new(0.0, top, WIDTH, half));
+        for (i, name) in names.iter().enumerate() {
+            let (x, y) = (16.0 + (i % across) as f32 * 64.0, top + 16.0 + (i / across) as f32 * 48.0);
+            for (size, dx, dy) in [(16, 0.0, 8.0), (32, 22.0, 0.0)] {
+                move_to(x + dx, y + dy);
+                let icon = theme.lookup_icon(name, &[], size, 1, gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty());
+                gtk::prelude::SymbolicPaintableExt::snapshot_symbolic(&icon, &snapshot, size as f64, size as f64, &[ink, of("#d9534a"), of("#d29b2e"), of("#4a9d5b")]);
+                snapshot.restore();
+            }
+        }
+        let below = top + 32.0 + names.len().div_ceil(across) as f32 * 48.0;
+        for (i, kind) in kinds.iter().enumerate() {
+            let (x, y) = (16.0 + (i % wide) as f32 * 120.0, below + (i / wide) as f32 * 84.0);
+            for (size, dx, dy) in [(64, 0.0, 0.0), (24, 68.0, 0.0), (16, 68.0, 36.0)] {
+                let texture = crate::icons::texture(*kind, size, &of("#2f9c86"), dark);
+                snapshot.append_texture(&texture, &graphene::Rect::new(x + dx, y + dy, size as f32, size as f32));
+            }
+        }
+    }
+    let node = snapshot.to_node().expect("icons");
+    save(node, WIDTH, half * 2.0, file);
+}
+
 async fn shot(window: &gtk::Widget, file: &str) {
     let paintable = gtk::WidgetPaintable::new(Some(window));
     let (w, h) = (window.width(), window.height());
@@ -318,9 +427,13 @@ async fn shot(window: &gtk::Widget, file: &str) {
         glib::timeout_future(Duration::from_millis(10)).await;
     }
     let Some(node) = node else { return eprintln!("script: nothing drawn yet") };
+    save(node, w as f32, h as f32, file);
+}
+
+fn save(node: gsk::RenderNode, w: f32, h: f32, file: &str) {
     let renderer = gsk::CairoRenderer::new();
     renderer.realize_for_display(&gdk::Display::default().unwrap()).unwrap();
-    let texture = renderer.render_texture(node, Some(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
+    let texture = renderer.render_texture(node, Some(&graphene::Rect::new(0.0, 0.0, w, h)));
     if let Err(e) = texture.save_to_png(file) {
         eprintln!("script: {file}: {e}");
     }

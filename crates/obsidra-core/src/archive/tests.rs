@@ -72,6 +72,24 @@ fn browses_and_picks() {
         assert_eq!((big.size, big.path()), (3_200_000, file.join("My stuff/sub/big.txt")));
         assert!(entries(&file, Path::new("nope")).is_err());
 
+        assert!(files(&file).unwrap().contains(&("My stuff/sub/big.txt".into(), 3_200_000)));
+        let mut got = vec![];
+        let wanted = |p: &Path| p.starts_with("My stuff/sub");
+        read_members(&file, &wanted, 1000, &mut |p, bytes| {
+            got.push((p.file_name().unwrap().to_owned(), bytes));
+            true
+        })
+        .unwrap();
+        got.sort();
+        assert_eq!(got, [("big.txt".into(), vec![]), ("größe.txt".into(), b"hello".to_vec())], "{format:?}: one is too large");
+        let mut calls = 0;
+        read_members(&file, &wanted, 1000, &mut |_, _| {
+            calls += 1;
+            false
+        })
+        .unwrap();
+        assert_eq!(calls, 1);
+
         let out = tempfile::tempdir().unwrap();
         let members = ["My stuff/sub".into(), "My stuff/run.sh".into()];
         for _ in 0..2 {

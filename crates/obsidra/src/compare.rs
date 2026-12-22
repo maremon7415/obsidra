@@ -26,6 +26,15 @@ pub enum Mark {
 }
 
 impl Mark {
+    pub fn says(self) -> &'static str {
+        match self {
+            Mark::Only => "Only on this side",
+            Mark::Newer => "Newer than on the other side",
+            Mark::Older => "Older than on the other side",
+            Mark::Different => "Different on the other side",
+        }
+    }
+
     fn color(self) -> &'static str {
         match self {
             Mark::Only => "mark_only",
@@ -474,13 +483,16 @@ fn preview(window: &Window, (left, right): (PathBuf, PathBuf), result: Rc<Compar
         check.set_active(ticked);
         check.set_opacity(if plan.act == Act::Leave { 0.0 } else { 1.0 });
         check.set_sensitive(plan.act != Act::Leave);
+        check.set_tooltip_text(Some("Do this one"));
         check.update_property(&[gtk::accessible::Property::Label(&path)]);
-        icon.set_icon_name(Some(match (plan.act, plan.right) {
-            (Act::Copy | Act::Replace, true) => "go-next-symbolic",
-            (Act::Copy | Act::Replace, false) => "go-previous-symbolic",
-            (Act::Remove, _) => "user-trash-symbolic",
-            (Act::Leave, _) => "dialog-question-symbolic",
-        }));
+        let (name, says) = match (plan.act, plan.right) {
+            (Act::Copy | Act::Replace, true) => ("go-next-symbolic", "From left to right"),
+            (Act::Copy | Act::Replace, false) => ("go-previous-symbolic", "From right to left"),
+            (Act::Remove, _) => ("user-trash-symbolic", "Moved to the trash"),
+            (Act::Leave, _) => ("dialog-question-symbolic", "Left as it is"),
+        };
+        icon.set_icon_name(Some(name));
+        icon.set_tooltip_text(Some(says));
         let (what, warn) = words(d, plan);
         text.first_child().and_downcast::<gtk::Label>().expect("the name").set_label(&path);
         let about = text.last_child().and_downcast::<gtk::Label>().expect("the words");

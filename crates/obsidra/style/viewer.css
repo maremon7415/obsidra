@@ -81,3 +81,11 @@ revealer > scrolledwindow > .slide-notes { border-top: 1px solid @hairline; }
 window.slide-show { background: #000000; }
 
 popover.note > contents { padding: 10px 14px; }
+
+/* Pages of PDFs and comics. */
+.page-entry { min-height: 24px; padding: 0 6px; font-size: 0.9em; }
+.pages-side { border-right: 1px solid @hairline; }
+.side-switch { margin: 8px 8px 4px 8px; }
+.contents { padding: 4px 6px; }
+.stage, .stage sheets { background-color: #000000; }
+sheets { background-color: @window_bg_color; }

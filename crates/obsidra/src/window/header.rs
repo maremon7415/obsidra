@@ -104,7 +104,8 @@ fn views(window: &Window) -> gtk::Box {
     let quiet = Rc::new(Cell::new(false));
     let mut buttons: Vec<gtk::ToggleButton> = vec![];
     for (view, label, icon) in VIEWS {
-        let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(label).active(settings::get().view == view).focus_on_click(false).css_classes(["flat"]).build();
+        let key = actions::all().find(|a| a.name == format!("view-{}", label.to_lowercase())).and_then(|a| a.key_label());
+        let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(key.map_or(label.into(), |k| format!("{label} ({k})"))).active(settings::get().view == view).focus_on_click(false).css_classes(["flat"]).build();
         button.update_property(&[gtk::accessible::Property::Label(label)]);
         button.set_group(buttons.first());
         button.connect_toggled(glib::clone!(#[strong] quiet, move |b| if b.is_active() && !quiet.get() { set_view(b.upcast_ref(), view) }));
@@ -235,5 +236,6 @@ fn main_menu() -> gtk::MenuButton {
         &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates"], &["preferences", "shortcuts", "about", "quit"]],
     );
     button.set_primary(true);
+    button.set_tooltip_text(Some("Main menu (F10)"));
     button
 }
