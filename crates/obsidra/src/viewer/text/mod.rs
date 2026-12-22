@@ -260,7 +260,7 @@ impl Text {
         frame.refresh();
         frame.make_menu();
         if !frame.bar.is_search_mode() {
-            widget.grab_focus();
+            super::focus_in(&widget);
         }
     }
 

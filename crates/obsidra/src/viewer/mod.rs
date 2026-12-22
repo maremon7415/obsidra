@@ -58,6 +58,12 @@ impl Here {
     }
 }
 
+/// Keys go to the reader, whatever boxes it is wrapped in. A scrolled window would keep the focus for itself.
+pub fn focus_in(widget: &gtk::Widget) -> bool {
+    let own = widget.is_focusable() && !widget.is::<gtk::ScrolledWindow>() && widget.grab_focus();
+    own || std::iter::successors(widget.first_child(), |w| w.next_sibling()).any(|w| w.is_visible() && focus_in(&w))
+}
+
 /// One kind of file and what shows it. The first that fits wins.
 pub struct Kind {
     pub group: Group,
@@ -526,7 +532,7 @@ impl Frame {
             frame.replace.set_active(false);
             if let Some(reader) = frame.reader() {
                 reader.find_as(&How::default(), 0);
-                reader.widget().grab_focus();
+                focus_in(&reader.widget());
             }
         }));
         self.window.connect_close_request(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |window| {
@@ -635,7 +641,7 @@ impl Frame {
         self.refresh();
         self.make_menu();
         self.watch(&entry);
-        widget.grab_focus();
+        focus_in(&widget);
     }
 
     /// The page before stays below until the new one has faded in.
@@ -673,6 +679,7 @@ impl Frame {
                     reader.changed();
                 } else {
                     reader.gone();
+                    frame.unnotice("changed");
                     frame.notice("gone", "This file was deleted or moved away.", vec![("Save as…", Box::new(|f: &Rc<Frame>| f.save_as()))]);
                 }
             });
