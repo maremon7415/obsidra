@@ -12,6 +12,7 @@ pub mod entry;
 pub mod format;
 pub mod git;
 pub mod group;
+pub mod index;
 pub mod list;
 pub mod load;
 pub mod localsend;
@@ -30,6 +31,7 @@ pub mod tags;
 pub mod trash;
 pub mod usage;
 pub mod wire;
+pub mod words;
 
 pub use entry::{Entry, Kind};
 pub use location::Location;
