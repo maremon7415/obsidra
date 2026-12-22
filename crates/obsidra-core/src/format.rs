@@ -26,6 +26,16 @@ pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{out} {}", if n == 1 { one } else { many })
 }
 
+/// A moment in the time zone of the computer.
+pub fn local_time(seconds: i64) -> libc::tm {
+    // SAFETY: an all-zero tm is valid, and localtime_r fills in the one it is given.
+    unsafe {
+        let mut out: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&seconds, &mut out);
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
