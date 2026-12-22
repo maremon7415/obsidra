@@ -23,6 +23,7 @@ enum Do {
     Path(PathBuf),
     /// A command of the user's, by its place in the settings.
     Own(usize),
+    Workspace(String),
 }
 
 struct Item {
@@ -49,6 +50,9 @@ fn items(window: &Window) -> Vec<Item> {
             let at = &tab.panes[tab.active.min(tab.panes.len() - 1)];
             all.push(Item { what: Do::Tab(i), icon: themed("obsidra-tab-symbolic"), title: at.title(), note: "Open tab".into(), keys: None, rank: 6 });
         }
+    }
+    for name in crate::workspaces::names() {
+        all.push(Item { what: Do::Workspace(name.clone()), icon: themed("obsidra-workspace-symbolic"), title: name, note: "Workspace".into(), keys: None, rank: 5 });
     }
     for folder in session::folders() {
         if window.pane().location().folder() != Some(&folder) {
@@ -194,6 +198,7 @@ pub fn present(window: &Window) {
                 Do::Go(at) if new_tab => window.open_tab(&at),
                 Do::Go(at) => window.go(&at),
                 Do::Own(index) => crate::commands::run_own(&window, index),
+                Do::Workspace(name) => crate::workspaces::open(&window, &name),
                 Do::Tab(index) => window.select_tab(index),
                 Do::Path(path) => {
                     glib::spawn_future_local(async move {

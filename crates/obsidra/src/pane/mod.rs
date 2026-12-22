@@ -17,6 +17,7 @@ mod view;
 
 pub use columns::{Column, Columns, standard as standard_columns};
 pub use facts::kind;
+pub use look::Look;
 pub use open::{GROUPS, app_dialog, column_action, content_type, open_copy, open_files, sort_name, start_app};
 
 use crate::actions::Action;
@@ -1198,6 +1199,13 @@ impl Pane {
     }
 
     /// The view and order this folder was last seen in.
+    /// How it looks now, whether that was chosen here or is what every folder looks like.
+    pub fn look(&self) -> Look {
+        let pane = self.root_pane();
+        let imp = pane.imp();
+        Look { view: Some(pane.view()), sort: Some(pane.sort()), group: Some(imp.group.get()), columns: Some(imp.columns.borrow().clone()) }
+    }
+
     fn take_look(&self) {
         let (look, prefs) = (look::get(&self.location()), settings::get());
         self.imp().group.set(look.group.unwrap_or(prefs.group));

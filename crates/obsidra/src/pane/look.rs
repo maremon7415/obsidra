@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 const FILE: &str = "folders.json";
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
     pub view: Option<ViewMode>,
@@ -34,6 +34,13 @@ fn key(at: &Location) -> Option<String> {
         // Turning "everything below" on and off keeps the look.
         Location::Below(p) => key(&Location::Path(p.clone())),
         _ => serde_json::to_string(at).ok(),
+    }
+}
+
+impl Look {
+    /// This place looks like this from now on.
+    pub fn keep(&self, at: &Location) {
+        update(at, |l| *l = self.clone());
     }
 }
 

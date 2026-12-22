@@ -31,6 +31,7 @@ mod ui;
 mod viewer;
 mod wallpaper;
 mod window;
+mod workspaces;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};

@@ -368,10 +368,10 @@ impl Window {
     }
 
     pub fn open_tab(&self, at: &Location) {
-        self.open_saved(&session::Tab::from(at), true);
+        _ = self.open_saved(&session::Tab::from(at), true);
     }
 
-    fn open_saved(&self, saved: &session::Tab, select: bool) {
+    fn open_saved(&self, saved: &session::Tab, select: bool) -> adw::TabPage {
         let tabs = &self.imp().tabs;
         let tab = Tab::new(saved);
         tab.stack_halves(self.has_css_class("small"));
@@ -383,6 +383,27 @@ impl Window {
             glib::idle_add_local_once(glib::clone!(#[weak] tab, move || tab.focus_content()));
         }
         session::save_soon();
+        page
+    }
+
+    /// These instead of the ones that are open. A tab with a running program stays.
+    pub fn replace_tabs(&self, new: &session::Tabs) {
+        let tabs = &self.imp().tabs;
+        let old: Vec<_> = (0..tabs.n_pages()).map(|i| tabs.nth_page(i)).collect();
+        let opened: Vec<_> = new.tabs.iter().map(|t| self.open_saved(t, false)).collect();
+        let Some(front) = opened.get(new.selected).or(opened.first()) else { return };
+        tabs.set_selected_page(front);
+        for page in old.iter().filter(|p| p.child().downcast_ref::<Tab>().is_none_or(|t| t.console().and_then(|c| c.program()).is_none())) {
+            tabs.set_page_pinned(page, false);
+            tabs.close_page(page);
+        }
+        if let Some(tab) = front.child().downcast_ref::<Tab>() {
+            tab.focus_content();
+        }
+    }
+
+    pub fn all_panes(&self) -> Vec<Pane> {
+        self.all_tabs().iter().flat_map(|t| t.panes()).collect()
     }
 
     pub fn tabs(&self) -> session::Tabs {
@@ -393,7 +414,7 @@ impl Window {
 
     pub fn restore(&self, saved: &session::Tabs) {
         for tab in &saved.tabs {
-            self.open_saved(tab, false);
+            _ = self.open_saved(tab, false);
         }
         let tabs = &self.imp().tabs;
         if saved.selected < tabs.n_pages() as usize {
@@ -417,14 +438,14 @@ impl Window {
 
     fn duplicate_tab(&self) {
         self.with_page(|_, page| if let Some(tab) = page.child().downcast_ref::<Tab>() {
-            self.open_saved(&tab.save(false), true);
+            _ = self.open_saved(&tab.save(false), true);
         });
     }
 
     fn reopen_tab(&self) {
         let last = self.imp().closed.borrow_mut().pop();
         if let Some(tab) = last {
-            self.open_saved(&tab, true);
+            _ = self.open_saved(&tab, true);
         }
     }
 

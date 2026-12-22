@@ -240,6 +240,15 @@ fn main_menu() -> gtk::MenuButton {
         "Main menu",
         &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates", "clean-up", "sort-into-folders"], &["preferences", "shortcuts", "about", "quit"]],
     );
+    let spaces = gio::Menu::new();
+    if let Some(all) = button.menu_model().and_downcast::<gio::Menu>() {
+        let part = gio::Menu::new();
+        part.append_submenu(Some("Workspaces"), &spaces);
+        all.insert_section(2, None, &part);
+    }
+    button.connect_active_notify(move |b| if let (true, Some(window)) = (b.is_active(), b.root().and_downcast::<Window>()) {
+        crate::workspaces::menu(&window, &spaces);
+    });
     button.set_primary(true);
     button.set_tooltip_text(Some("Main menu (F10)"));
     button
