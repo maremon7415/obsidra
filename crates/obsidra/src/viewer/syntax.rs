@@ -88,7 +88,8 @@ impl State {
         if let Ok(ops) = self.0.parse_line(line, &SET) {
             let mut at = 0;
             for (style, part) in HighlightIterator::new(&mut self.1, &ops, line, &HIGHLIGHTER) {
-                let end = at + part.chars().count() as u32;
+                // The line end is not on the screen.
+                let end = at + part.trim_end_matches('\n').chars().count() as u32;
                 let kind = style.foreground.r;
                 if kind > 0 && !part.trim().is_empty() {
                     match out.last_mut() {
