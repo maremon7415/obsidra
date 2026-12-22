@@ -3,12 +3,16 @@
 //! some compression goes through `tar`. Nothing in an archive is trusted.
 
 mod create;
+mod edit;
 mod extract;
+mod parts;
 #[cfg(test)]
 mod tests;
 
-pub use create::{Format, Level, Options, add, create, remove};
-pub use extract::{Extracted, extract, open_member};
+pub use create::{Format, Level, Options, create};
+pub use edit::{Change, Clash, Tested, change, clashes, holds, may_change, test};
+pub use extract::{Extracted, convert, extract, extract_to_own_folder, open_member, origin, take_out};
+pub use parts::{is_part, join, parts, split};
 
 use crate::{Cancel, Entry, Kind};
 use anyhow::{Context, Result, bail};
@@ -63,8 +67,8 @@ enum Family {
     Single(Packing),
 }
 
-const NAMES: [&str; 18] =
-    ["zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "zip.001", "7z.001", "tar.gz", "tar.xz", "tar.zst"];
+const NAMES: [&str; 19] =
+    ["zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "zip.001", "7z.001", "tar.gz", "tar.bz2", "tar.xz", "tar.zst"];
 const BSDTAR_NAMES: [&str; 5] = ["iso", "tar.lz4", "cab", "rpm", "cpio"];
 
 fn has_bsdtar() -> bool {
@@ -448,12 +452,16 @@ impl Index {
         Ok(())
     }
 
-    fn read(file: &Path) -> Result<Index> {
+    fn row(&self, path: &Path) -> Option<&Entry> {
+        self.folders.get(path.parent()?)?.get(*self.rows.get(path)?)
+    }
+
+    fn read(file: &Path, password: Option<&str>) -> Result<Index> {
         let mut index = Index::default();
         index.folders.insert(PathBuf::new(), vec![]);
         match family(file)? {
             Family::Packed => {
-                let archive = open_packed(file)?;
+                let archive = rarchive::Archive::open_with_password(file, password).map_err(explain)?;
                 let rar = is_rar(file);
                 for e in archive.entries() {
                     let Some(path) = clean(e.name.as_bytes()) else { continue };
@@ -510,7 +518,7 @@ fn index(file: &Path) -> Result<Arc<Index>> {
     if let Some((_, found)) = RECENT.lock().unwrap().iter().find(|(s, _)| *s == stamp) {
         return Ok(found.clone());
     }
-    let index = Arc::new(Index::read(file)?);
+    let index = Arc::new(Index::read(file, password(file).as_deref())?);
     let mut recent = RECENT.lock().unwrap();
     recent.retain(|(s, _)| s.0 != stamp.0);
     recent.truncate(3);
@@ -564,10 +572,10 @@ impl<'a> Meter<'a> {
 }
 
 /// A folder of our own next to the result, gone again unless the work succeeds.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub(crate) PathBuf);
 
 impl Scratch {
-    fn new(dir: &Path) -> Result<Self> {
+    pub(crate) fn new(dir: &Path) -> Result<Self> {
         use std::os::unix::fs::DirBuilderExt;
         static COUNT: AtomicU64 = AtomicU64::new(0);
         loop {
@@ -587,7 +595,7 @@ impl Drop for Scratch {
 }
 
 /// Moves `from` into `dir` as `name`, or "name (2)" and so on when that is taken. Never replaces.
-fn place(from: &Path, dir: &Path, name: &OsStr) -> Result<PathBuf> {
+pub(crate) fn place(from: &Path, dir: &Path, name: &OsStr) -> Result<PathBuf> {
     use std::ffi::CString;
     let is_dir = from.symlink_metadata()?.is_dir();
     let old = CString::new(from.as_os_str().as_bytes())?;
