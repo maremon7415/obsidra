@@ -9,7 +9,7 @@ pub mod sys;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use crate::{Cancel, Entry, trash, wire};
+use crate::{Cancel, Entry, songs, trash, wire};
 use copy::{Cx, Tree};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,10 @@ pub enum Request {
     /// For good. The interface asks first.
     Delete(#[serde(with = "wire::list")] Vec<PathBuf>),
     EmptyTrash,
+    /// When they were modified and last opened. None: as it is.
+    Dates { #[serde(with = "wire::list")] paths: Vec<PathBuf>, modified: Option<info::When>, opened: Option<info::When> },
+    /// What music files say about themselves.
+    Songs { #[serde(with = "wire::list")] files: Vec<PathBuf>, change: songs::Change },
     /// Several requests as one job with one undo. With an answer, conflicts in that part are settled by it
     /// instead of asked about: the user has already seen and ticked them.
     Batch(Vec<(Request, Option<Answer>)>),
@@ -318,12 +322,14 @@ pub enum Step {
     Access { #[serde(with = "wire")] path: PathBuf, mode: u32, uid: u32, gid: u32 },
     /// The access list something had before, as `getfacl` writes it.
     Acl { #[serde(with = "wire")] path: PathBuf, list: String },
+    /// When something was modified and last opened before, with the nanoseconds.
+    Dates { #[serde(with = "wire")] path: PathBuf, modified: (i64, i64), opened: (i64, i64) },
 }
 
 impl Step {
     pub fn path(&self) -> &Path {
         match self {
-            Step::Moved { to: p, .. } | Step::Made(p) | Step::MadeDir(p) | Step::Trashed { original: p, .. } | Step::RemovedDir { path: p, .. } | Step::Access { path: p, .. } | Step::Acl { path: p, .. } => p,
+            Step::Moved { to: p, .. } | Step::Made(p) | Step::MadeDir(p) | Step::Trashed { original: p, .. } | Step::RemovedDir { path: p, .. } | Step::Access { path: p, .. } | Step::Acl { path: p, .. } | Step::Dates { path: p, .. } => p,
         }
     }
 }
@@ -452,6 +458,21 @@ pub fn run(request: &Request, ctl: &Control, ask: &dyn Fn(&Conflict) -> Choice) 
             Ok(())
         }, Request::Trash),
         Request::Delete(paths) => job.delete(paths),
+        Request::Dates { paths, modified, opened } => {
+            // A file and a link to it would be shifted twice.
+            let mut seen = HashSet::new();
+            job.each(paths, |job, path| {
+                let path = path.canonicalize()?;
+                if seen.insert(path.clone()) {
+                    job.steps.push(info::set_dates(&path, *modified, *opened)?);
+                }
+                Ok(())
+            }, |paths| Request::Dates { paths, modified: *modified, opened: *opened });
+        }
+        Request::Songs { files, change } => job.each(files, |job, path| {
+            job.steps.extend(songs::write(path, change, job.cx.ctl)?);
+            Ok(())
+        }, |files| Request::Songs { files, change: change.clone() }),
         Request::EmptyTrash => {
             let all: Vec<_> = trash::entries().unwrap_or_default().iter().map(Entry::path).collect();
             job.delete(&all);
@@ -501,6 +522,7 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
                 Ok(std::fs::remove_dir(path).is_ok().then(|| Step::RemovedDir { path: path.clone(), mode }))
             }
             Step::Access { path, mode, uid, gid } => info::restore(path, *mode, *uid, *gid).map(Some),
+            Step::Dates { path, modified, opened } => info::redate(path, *modified, *opened).map(Some),
             Step::Acl { path, list } => Ok(Some(Step::Acl { path: path.clone(), list: info::set_acl(path, list)? })),
         });
         match done {
@@ -550,6 +572,8 @@ pub fn label(request: &Request) -> String {
         Request::Trash(paths) => format!("Move {} to trash", what(paths)),
         Request::Restore(paths) => format!("Restore {}", what(paths)),
         Request::Delete(paths) => format!("Delete {}", what(paths)),
+        Request::Dates { paths, .. } => format!("Change dates of {}", what(paths)),
+        Request::Songs { files, .. } => format!("Change music details of {}", what(files)),
         Request::EmptyTrash => "Empty trash".into(),
         Request::Batch(_) => "Synchronise folders".into(),
     }

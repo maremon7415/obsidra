@@ -128,7 +128,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     }
     let more = gio::Menu::new();
     group(&more, None, &["*rotate-left", "*rotate-right", "*resize-picture", "*strip-details"]);
-    group(&more, None, &["*split-file", "*verify-checksums", "*create-checksums"]);
+    group(&more, None, &["*change-dates", "*split-file", "*verify-checksums", "*create-checksums"]);
     let tools = group(menu, None, &["*mount-image", "*open-terminal-here", "*disk-usage", "*wallpaper"]);
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
         tools.append_submenu(Some("Tools"), &more);

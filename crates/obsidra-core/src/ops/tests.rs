@@ -702,3 +702,27 @@ fn a_full_drive_loses_nothing() {
     let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() || text.contains("not permitted") || text.contains("unshare"), "{text}");
 }
+
+#[test]
+fn dates_there_and_back() {
+    use super::info::When;
+    let t = dir();
+    let p = t.path();
+    let (a, b) = (put(&p.join("a"), "a"), put(&p.join("b"), "b"));
+    std::os::unix::fs::symlink("a", p.join("link")).unwrap();
+    sys::put_times(&a, (1_000_000, 5), (2_000_000, 7)).unwrap();
+    sys::put_times(&b, (3_000_000, 0), (4_000_000, 0)).unwrap();
+    let times = |f: &Path| fs::metadata(f).map(|m| (m.mtime(), m.mtime_nsec(), m.atime())).unwrap();
+    let never = |_: &Conflict| -> Choice { panic!("nothing to ask") };
+    // The link and its file are one, and are shifted once.
+    let shift = Request::Dates { paths: vec![a.clone(), p.join("link"), b.clone(), p.join("gone")], modified: Some(When::Shift(-3600)), opened: None };
+    let r = run(&shift, &Control::default(), &never);
+    assert_eq!((times(&a), times(&b)), ((996_400, 5, 2_000_000), (2_996_400, 0, 4_000_000)));
+    assert_eq!((r.failed.len(), r.retry.len()), (1, 1));
+    let back = undo(&r.undo.unwrap(), &Control::default());
+    assert_eq!((times(&a), times(&b)), ((1_000_000, 5, 2_000_000), (3_000_000, 0, 4_000_000)));
+    undo(&back.undo.unwrap(), &Control::default());
+    assert_eq!(times(&a).0, 996_400);
+    run(&Request::Dates { paths: vec![a.clone()], modified: Some(When::At(77)), opened: Some(When::At(88)) }, &Control::default(), &never);
+    assert_eq!(times(&a), (77, 0, 88));
+}

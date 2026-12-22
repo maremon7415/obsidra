@@ -4,6 +4,7 @@ mod access;
 mod admin;
 mod bulk;
 mod conflict;
+mod dates;
 mod history;
 mod panel;
 mod parts;
@@ -39,6 +40,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "new-file", label: "New file", group: "Files", icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(|w| new_in(w).is_some()) },
     Action { name: "duplicate", label: "Duplicate", group: "Files", icon: "obsidra-duplicate-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
     Action { name: "bulk-rename", label: "Rename many", group: "Files", icon: "obsidra-rename-many-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(removable) },
+    Action { name: "change-dates", label: "Change dates…", group: "Files", icon: "obsidra-dates-symbolic", keys: &["<Ctrl><Alt>j"], run: |w| dates::show(w, w.upcast_ref(), selected(w)), enabled: Some(|w| on_disk(w) && !w.pane().is_admin()) },
     Action { name: "trash", label: "Move to trash", group: "Files", icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
     Action { name: "delete-permanently", label: "Delete permanently", group: "Files", icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
     Action { name: "restore", label: "Restore", group: "Trash", icon: "obsidra-restore-symbolic", keys: &[], run: |w| start(w, Request::Restore(selected(w))), enabled: Some(|w| in_trash(w) && picked(w)) },
@@ -124,6 +126,7 @@ pub fn start(window: &Window, request: Request) {
     let empty = match &request {
         Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Link { sources, .. } | Request::RelativeLink { sources, .. } | Request::HardLink { sources, .. } => sources.is_empty(),
         Request::Duplicate(p) | Request::Trash(p) | Request::Restore(p) | Request::Delete(p) => p.is_empty(),
+        Request::Dates { paths: p, .. } | Request::Songs { files: p, .. } => p.is_empty(),
         Request::Rename(p) | Request::Sort(p) => p.is_empty(),
         Request::Batch(parts) => parts.is_empty(),
         _ => false,
@@ -242,6 +245,8 @@ impl Words {
             Request::Trash(p) => ("Move to trash", "Trashing", "Moved", what(p), " to the trash".into(), way(p, "Trash")),
             Request::Restore(p) => ("Restore", "Restoring", "Restored", what(p), String::new(), "From the trash".into()),
             Request::Delete(p) => ("Delete", "Deleting", "Deleted", what(p), String::new(), parent(p)),
+            Request::Dates { paths: p, .. } => ("Change dates", "Changing dates of", "Changed dates of", what(p), String::new(), parent(p)),
+            Request::Songs { files: p, .. } => ("Change music details", "Changing details of", "Changed details of", what(p), String::new(), parent(p)),
             Request::EmptyTrash => ("Empty trash", "Emptying", "Emptied", "the trash".into(), String::new(), String::new()),
             Request::Batch(_) => ("Synchronise", "Synchronising", "Synchronised", "the folders".into(), String::new(), String::new()),
         };
