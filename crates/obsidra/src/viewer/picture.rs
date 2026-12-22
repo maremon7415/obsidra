@@ -315,8 +315,8 @@ impl Picture {
     // ---- what the user can do
 
     fn connect(self: &Rc<Self>) {
+        // Local: at the window GTK's own arrow keys, which move the focus, would come first.
         let keys = gtk::ShortcutController::new();
-        keys.set_scope(gtk::ShortcutScope::Managed);
         let add = |name: &str, key: &str, run: fn(&Rc<Self>)| {
             let action = gio::SimpleAction::new(name, None);
             action.connect_activate(glib::clone!(#[weak(rename_to = picture)] self, move |_, _| run(&picture)));
