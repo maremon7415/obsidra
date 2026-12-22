@@ -2,7 +2,7 @@
 //!
 //! OBSIDRA_SCRIPT="wait 500; shot /tmp/a.png; act palette; wait 300; shot /tmp/b.png; quit"
 //!
-//! act NAME      activate win.NAME          go PATH        navigate the active pane
+//! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
@@ -13,6 +13,11 @@
 //! pop FILE       save the open popover, which is a surface of its own and not part of "shot"
 //! demo           a transfer that takes twelve seconds and touches nothing
 //! wait MS                                   quit
+//! menu X Y      right-click there
+//! names A|B     select by name              filter TEXT   narrow the listing
+//! scroll N      scroll N pixels a frame, print frame times
+//! say            print the place and the selection  sh COMMAND  run a command
+//! time PATH     navigate and print how long until the rows are in and drawn
 
 use crate::window::Window;
 use adw::prelude::*;
@@ -34,7 +39,7 @@ pub fn run(window: &Window) {
             match verb {
                 "wait" => glib::timeout_future(Duration::from_millis(rest.parse().expect("milliseconds"))).await,
                 "act" => WidgetExt::activate_action(&window, &format!("win.{rest}"), None).unwrap_or_else(|e| eprintln!("script: {rest}: {e}")),
-                "go" => window.pane().navigate(&Location::Path(rest.into())),
+                "go" => window.pane().navigate(&place(rest)),
                 "select" => {
                     let rows: Vec<u32> = rest.split_whitespace().map(|n| n.parse().expect("row")).collect();
                     window.pane().select_rows(&rows);
@@ -73,6 +78,58 @@ pub fn run(window: &Window) {
                     let (w, h) = rest.split_once(' ').expect("W H");
                     window.set_default_size(w.parse().unwrap(), h.parse().unwrap());
                 }
+                "menu" => {
+                    let (x, y) = rest.split_once(' ').expect("X Y");
+                    crate::menu::popup(&window.pane(), x.parse().unwrap(), y.parse().unwrap());
+                }
+                "names" => window.pane().select_names(&rest.split('|').map(Into::into).collect::<Vec<_>>()),
+                // How long the interface thread works for one frame while scrolling.
+                "scroll" => {
+                    let step: f64 = rest.parse().expect("pixels a frame");
+                    let (pane, clock) = (window.pane(), window.frame_clock().expect("shown"));
+                    let started = std::rc::Rc::new(std::cell::Cell::new(None));
+                    let work = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+                    let begin = clock.connect_before_paint(glib::clone!(#[strong] started, move |_| started.set(Some(std::time::Instant::now()))));
+                    let end = clock.connect_after_paint(glib::clone!(#[strong] work, move |_| work.borrow_mut().extend(started.take().map(|t| t.elapsed().as_micros()))));
+                    for frame in 0..20 {
+                        let t = std::time::Instant::now();
+                        pane.scroll_by(step);
+                        let bound = t.elapsed().as_micros();
+                        while work.borrow().len() <= frame {
+                            glib::timeout_future(Duration::from_millis(4)).await;
+                        }
+                        work.borrow_mut()[frame] += bound;
+                        work.borrow_mut().truncate(frame + 1);
+                    }
+                    clock.disconnect(begin);
+                    clock.disconnect(end);
+                    let mut all = work.take();
+                    all.sort();
+                    println!("20 frames: middle {} us, slowest {} us", all[10], all[19]);
+                }
+                "say" => {
+                    let pane = window.pane();
+                    let picked: Vec<_> = pane.selected().iter().map(|e| e.display_name().into_owned()).collect();
+                    println!("{:?}, {} rows, selected {picked:?}", pane.location(), pane.entry_count());
+                }
+                "sh" => _ = std::process::Command::new("sh").args(["-c", rest]).status(),
+                "filter" => window.pane().set_filter(rest),
+                "time" => {
+                    let (done, loaded) = async_channel::bounded(1);
+                    let start = std::time::Instant::now();
+                    let pane = window.pane();
+                    let id = pane.connect_local("loaded", false, move |_| {
+                        let _ = done.try_send(start.elapsed());
+                        None
+                    });
+                    pane.navigate(&Location::Path(rest.into()));
+                    let rows = loaded.recv().await;
+                    pane.disconnect(id);
+                    glib::idle_add_local_full(glib::Priority::LOW, move || {
+                        println!("{} rows: in after {rows:?}, idle after {:?}", pane.entry_count(), start.elapsed());
+                        glib::ControlFlow::Break
+                    });
+                }
                 "dark" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark),
                 "light" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight),
                 "shot" => shot(window.upcast_ref(), rest).await,
@@ -93,6 +150,17 @@ pub fn run(window: &Window) {
             }
         }
     });
+}
+
+fn place(name: &str) -> Location {
+    let here = std::env::args_os().nth(1).unwrap_or_default().into();
+    match name.split_once(' ').unwrap_or((name, "")) {
+        ("home", _) => Location::Home,
+        ("trash", _) => Location::Trash,
+        ("zip", file) => Location::Archive { file: file.into(), inner: "".into() },
+        ("find", words) => Location::Search { root: here, query: words.into(), contents: false },
+        _ => Location::Path(name.into()),
+    }
 }
 
 /// The last match wins: dialogs come after the window below them.

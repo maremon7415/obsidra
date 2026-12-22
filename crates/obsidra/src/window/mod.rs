@@ -61,6 +61,8 @@ struct Status {
     meter: OnceCell<Meter>,
 }
 
+type Follow = Box<dyn Fn(&Pane)>;
+
 mod imp {
     use super::*;
 
@@ -83,6 +85,8 @@ mod imp {
         pub status_due: Cell<bool>,
         pub narrow: Cell<bool>,
         pub arrange: OnceCell<Box<dyn Fn(bool)>>,
+        /// Header controls that show how the active pane looks.
+        pub looks: RefCell<Vec<Follow>>,
     }
 
     #[glib::object_subclass]
@@ -424,6 +428,11 @@ impl Window {
         self.imp().tabs.selected_page().and_then(|p| p.child().downcast::<Tab>().ok()).map(|t| t.pane())
     }
 
+    /// Every pane on screen: two when the tab is split.
+    pub fn panes(&self) -> Vec<Pane> {
+        self.imp().tabs.selected_page().and_then(|p| p.child().downcast::<Tab>().ok()).map_or(vec![], |t| t.panes())
+    }
+
     // ---- two panes
 
     fn split(&self) {
@@ -580,6 +589,7 @@ impl Window {
         imp.status.left.set_label(&text);
         imp.side_preview.get().unwrap().follow(&picked);
         self.quick().follow(&picked);
+        imp.looks.borrow().iter().for_each(|show| show(&pane));
         actions::refresh(self);
     }
 

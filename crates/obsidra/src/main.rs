@@ -1,4 +1,7 @@
 mod actions;
+mod clipboard;
+mod icons;
+mod menu;
 mod connect;
 mod dbus;
 mod home;
@@ -13,6 +16,7 @@ mod preview;
 mod script;
 mod session;
 mod settings;
+mod thumbs;
 mod sidebar;
 mod tools;
 mod transfers;

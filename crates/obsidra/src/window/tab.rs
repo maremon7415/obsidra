@@ -1,6 +1,6 @@
 //! What one tab holds: a pane, or two side by side.
 
-use super::{PaneExt, Window};
+use super::Window;
 use crate::home::Home;
 use crate::pane::Pane;
 use crate::session;
@@ -105,6 +105,10 @@ impl Tab {
     pub fn pane(&self) -> Pane {
         let panes = self.imp().panes.borrow();
         panes[self.imp().active.get().min(panes.len() - 1)].0.clone()
+    }
+
+    pub fn panes(&self) -> Vec<Pane> {
+        self.imp().panes.borrow().iter().map(|(p, _)| p.clone()).collect()
     }
 
     /// Gives the keyboard to what the active half shows: the files, or the start page.

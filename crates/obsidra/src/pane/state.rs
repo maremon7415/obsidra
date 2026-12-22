@@ -1,0 +1,177 @@
+//! What a pane shows when it has no rows to show.
+
+use super::Pane;
+use crate::icons::{self, Icon};
+use crate::window::Window;
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gtk::glib;
+use obsidra_core::{Location, tags};
+use std::path::{Path, PathBuf};
+
+/// Why a place could not be read.
+#[derive(Debug)]
+pub struct Failure {
+    icon: Icon,
+    title: String,
+    text: String,
+    pub missing: bool,
+    /// An archive that needs its password first.
+    pub locked: bool,
+    /// The nearest folder above that still exists.
+    pub parent: Option<PathBuf>,
+}
+
+impl Failure {
+    /// Runs on the worker: it looks at the disk.
+    pub fn new(at: &Location, error: &anyhow::Error) -> Self {
+        let kind = error.downcast_ref::<std::io::Error>().map(|e| e.kind());
+        let parent = at.folder().and_then(|p| p.ancestors().skip(1).find(|a| a.is_dir())).map(Path::to_owned);
+        let locked = error.is::<obsidra_core::archive::Locked>();
+        let (icon, title, text) = match kind {
+            _ if locked => (Icon::Locked, format!("“{}” is locked", at.title()), "Its password shows what is inside.".into()),
+            Some(std::io::ErrorKind::PermissionDenied) => {
+                (Icon::Locked, "You can’t look inside this folder".into(), "It belongs to someone else, or its permissions keep you out. Its owner can give you access.".into())
+            }
+            Some(std::io::ErrorKind::NotFound) => (Icon::Broken, "This folder is gone".into(), "It was moved, renamed or deleted, or the drive it is on is not connected.".into()),
+            Some(std::io::ErrorKind::NotADirectory) => (Icon::Unknown, "This is not a folder".into(), "Open the folder it is in to get to it.".into()),
+            _ => (Icon::Broken, format!("“{}” can’t be opened", at.title()), format!("{error:#}")),
+        };
+        Failure { icon, title, text, missing: kind == Some(std::io::ErrorKind::NotFound), locked, parent }
+    }
+
+    pub fn crash() -> Self {
+        Failure { icon: Icon::Broken, title: "This place can’t be shown".into(), text: "Reading it failed unexpectedly. Try again.".into(), missing: false, locked: false, parent: None }
+    }
+}
+
+type Press = Box<dyn Fn(&Pane)>;
+
+impl Pane {
+    pub(super) fn show_waiting(&self) {
+        self.imp().stage.set_visible_child_name("waiting");
+    }
+
+    /// Picks between the rows and a message.
+    pub(super) fn show_state(&self) {
+        let imp = self.imp();
+        let empty = imp.list.n_items() == 0;
+        if imp.failure.borrow().is_none() && !empty {
+            return imp.stage.set_visible_child_name("list");
+        }
+        if imp.busy.get() {
+            return;
+        }
+        imp.state.set_child(self.message().as_ref());
+        imp.stage.set_visible_child_name("state");
+    }
+
+    fn message(&self) -> Option<gtk::Widget> {
+        let imp = self.imp();
+        let mut buttons: Vec<(&str, bool, Press)> = vec![];
+        let at = self.location();
+        let (icon, title, text) = if let Some(f) = &*imp.failure.borrow() {
+            if f.locked {
+                buttons.push(("Enter password", true, Box::new(|p| p.unlock())));
+            } else {
+                buttons.push(("Try again", true, Box::new(|p| p.reload())));
+            }
+            if let Some(parent) = f.parent.clone() {
+                buttons.push(("Go to the folder above", false, Box::new(move |p| p.navigate(&Location::Path(parent.clone())))));
+            }
+            (f.icon, f.title.clone(), f.text.clone())
+        } else if !imp.filter.borrow().is_empty() {
+            buttons.push(("Clear the filter", true, Box::new(|p| p.set_filter(""))));
+            (Icon::Hollow, format!("No name here contains “{}”", imp.filter.borrow()), "The filter only looks at this folder.".into())
+        } else {
+            match &at {
+                Location::Home => return None,
+                Location::Search { query, contents, root } => {
+                    if !contents {
+                        let deeper = Location::Search { root: root.clone(), query: query.clone(), contents: true };
+                        buttons.push(("Look inside files too", true, Box::new(move |p| p.navigate(&deeper))));
+                    }
+                    let text = if *contents { "Not in the names, and not inside the files." } else { "Try fewer letters, or search inside the files." };
+                    (Icon::Hollow, format!("Nothing found for “{query}”"), text.into())
+                }
+                Location::Trash => (Icon::Hollow, "The trash is empty".into(), "Files you delete wait here until you empty it.".into()),
+                Location::Tag(tag) => {
+                    let name = if tags::TAGS.contains(&tag.as_str()) { tag.to_lowercase() } else { format!("“{tag}”") };
+                    (Icon::Hollow, format!("Nothing is tagged {name}"), "Right-click a file and pick a colour to find it here.".into())
+                }
+                Location::Recent => (Icon::Hollow, "Nothing opened lately".into(), "Files you open show up here.".into()),
+                Location::Archive { .. } => (Icon::Hollow, "Nothing in here".into(), "This part of the archive has no files.".into()),
+                Location::Path(_) => {
+                    let hidden = imp.all.borrow().len();
+                    if hidden > 0 {
+                        buttons.push(("Show hidden files", true, Box::new(|p| p.act("toggle-hidden"))));
+                        let what = obsidra_core::format::count(hidden, "hidden file", "hidden files");
+                        (Icon::Hollow, "Only hidden files here".into(), format!("This folder holds {what}."))
+                    } else {
+                        if self.knows("new-folder") {
+                            buttons.push(("New folder", false, Box::new(|p| p.act("new-folder"))));
+                        }
+                        if crate::clipboard::can_paste() {
+                            buttons.push(("Paste here", false, Box::new(|p| p.act("paste"))));
+                        }
+                        (Icon::Hollow, "Nothing here yet".into(), "Drop files in, or start something new.".into())
+                    }
+                }
+            }
+        };
+        let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).halign(gtk::Align::Center).css_classes(["pane-state"]).build();
+        let big = if matches!(icon, Icon::Hollow | Icon::Unknown) { 128 } else { 64 };
+        let art = icons::texture(icon, big * self.scale_factor(), &self.accent(), adw::StyleManager::default().is_dark());
+        let art = gtk::Image::builder().paintable(&art).pixel_size(big).accessible_role(gtk::AccessibleRole::Presentation).build();
+        page.append(&art);
+        page.append(&gtk::Label::builder().label(title).css_classes(["title-3"]).wrap(true).justify(gtk::Justification::Center).build());
+        page.append(&gtk::Label::builder().label(text).css_classes(["soft"]).wrap(true).max_width_chars(46).justify(gtk::Justification::Center).build());
+        if !buttons.is_empty() {
+            let row = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).css_classes(["pane-state-buttons"]).build();
+            for (label, main, press) in buttons {
+                let button = gtk::Button::with_label(label);
+                button.add_css_class("pill");
+                if main {
+                    button.add_css_class("suggested-action");
+                }
+                button.connect_clicked(glib::clone!(
+                    #[weak(rename_to = pane)]
+                    self,
+                    move |_| press(&pane)
+                ));
+                row.append(&button);
+            }
+            page.append(&row);
+        }
+        Some(page.upcast())
+    }
+
+    pub(super) fn act(&self, name: &str) {
+        let _ = self.activate_action(&format!("win.{name}"), None);
+    }
+
+    pub(super) fn knows(&self, name: &str) -> bool {
+        self.root().and_downcast::<Window>().is_some_and(|w| w.lookup_action(name).is_some())
+    }
+}
+
+/// Rows to come, for places that take a while.
+pub fn skeleton() -> gtk::Widget {
+    let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["bones"]).build();
+    page.update_property(&[gtk::accessible::Property::Label("Loading")]);
+    for width in [180, 260, 140, 220, 300, 170, 240, 130, 200, 280] {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.append(&gtk::Box::builder().width_request(24).height_request(22).css_classes(["bone"]).build());
+        for (w, end) in [(width, false), (90, true), (54, false)] {
+            let bar = gtk::Box::builder().width_request(w).height_request(10).valign(gtk::Align::Center).css_classes(["bone"]).build();
+            if end {
+                bar.set_hexpand(true);
+                bar.set_halign(gtk::Align::End);
+            }
+            row.append(&bar);
+        }
+        page.append(&row);
+    }
+    // Cut off at the edges: it must not keep a pane from getting narrow.
+    gtk::ScrolledWindow::builder().child(&page).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::External).can_target(false).build().upcast()
+}

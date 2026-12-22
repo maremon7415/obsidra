@@ -4,8 +4,9 @@ use super::Window;
 use crate::actions;
 use crate::settings::{self, ViewMode};
 use crate::ui;
-use crate::window::PaneExt;
+use crate::pane::Pane;
 use adw::prelude::*;
+use adw::subclass::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::sort::SortBy;
 use std::cell::Cell;
@@ -14,7 +15,7 @@ use std::rc::Rc;
 const VIEWS: [(ViewMode, &str, &str); 3] = [
     (ViewMode::Details, "Details", "view-list-symbolic"),
     (ViewMode::Grid, "Grid", "view-grid-symbolic"),
-    (ViewMode::Compact, "Compact", "view-continuous-symbolic"),
+    (ViewMode::Compact, "Compact", "obsidra-compact-symbolic"),
 ];
 const SORTS: [(SortBy, &str); 4] = [(SortBy::Name, "Name"), (SortBy::Modified, "Date modified"), (SortBy::Size, "Size"), (SortBy::Type, "Type")];
 
@@ -38,9 +39,9 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
     let gap = gtk::Box::builder().hexpand(true).visible(false).build();
     row.append(&gap);
     row.append(&ui::action_button("search"));
-    let views = views();
+    let views = views(window);
     row.append(&views);
-    let menus = [view_menu(), new_menu(), main_menu()];
+    let menus = [view_menu(window), new_menu(), main_menu()];
     menus.iter().filter_map(|m| m.popover()).for_each(|p| ui::back_to_files(&p));
     row.append(&menus[0]);
     row.append(&menus[1]);
@@ -74,15 +75,21 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
     (gtk::WindowHandle::builder().child(&rows).build(), arrange)
 }
 
+/// The choice counts for the panes on screen, and for every folder that has none of its own.
 fn set_view(from: &gtk::Widget, view: ViewMode) {
     settings::update(|s| s.view = view);
     if let Some(window) = from.root().and_downcast::<Window>() {
-        window.pane().set_view(view);
+        window.panes().iter().for_each(|p| p.set_view(view));
     }
 }
 
+/// Calls `show` whenever the active pane may look different, until `widget` is gone.
+fn follow(window: &Window, show: impl Fn(&Pane) + 'static) {
+    window.imp().looks.borrow_mut().push(Box::new(show));
+}
+
 /// The three looks as joined buttons, always showing the one in use.
-fn views() -> gtk::Box {
+fn views(window: &Window) -> gtk::Box {
     let group = gtk::Box::builder().css_classes(["linked", "views"]).valign(gtk::Align::Center).build();
     let quiet = Rc::new(Cell::new(false));
     let mut buttons: Vec<gtk::ToggleButton> = vec![];
@@ -94,22 +101,20 @@ fn views() -> gtk::Box {
         group.append(&button);
         buttons.push(button);
     }
-    settings::on_change(glib::clone!(#[weak] group, #[upgrade_or] false, move |s| {
-        let _ = &group;
+    follow(window, move |pane| {
         quiet.set(true);
         for (button, (view, ..)) in buttons.iter().zip(VIEWS) {
-            button.set_active(s.view == view);
+            button.set_active(pane.view() == view);
         }
         quiet.set(false);
-        true
-    }));
+    });
     group
 }
 
-fn view_menu() -> gtk::MenuButton {
+fn view_menu(window: &Window) -> gtk::MenuButton {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["view-menu"]).build();
     let heading = |text: &str| gtk::Label::builder().label(text).xalign(0.0).css_classes(["soft", "caption-heading"]).build();
-    column.append(&views());
+    column.append(&views(window));
     column.append(&heading("Sort by"));
     let mut first: Option<gtk::CheckButton> = None;
     let mut sorts = vec![];
@@ -131,20 +136,23 @@ fn view_menu() -> gtk::MenuButton {
     column.append(&size);
 
     let quiet = Rc::new(Cell::new(true));
-    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] size, move |s: &settings::Settings| {
+    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] size, move |pane: &Pane| {
+        let (s, order) = (settings::get(), pane.sort());
         quiet.set(true);
-        sorts.iter().for_each(|(radio, by)| radio.set_active(s.sort.by == *by));
-        down.set_active(s.sort.descending);
-        folders.set_active(s.sort.folders_first);
+        sorts.iter().for_each(|(radio, by)| radio.set_active(order.by == *by));
+        down.set_active(order.descending);
+        folders.set_active(order.folders_first);
         hidden.set_active(s.show_hidden);
         size.set_value(s.icon_size as f64);
         quiet.set(false);
     });
-    show(&settings::get());
+    follow(window, show);
     let sort = move |from: &gtk::CheckButton, change: &dyn Fn(&mut obsidra_core::sort::Sort)| {
-        settings::update(|s| change(&mut s.sort));
         if let Some(window) = from.root().and_downcast::<Window>() {
-            window.pane().set_sort(settings::get().sort);
+            let mut new = window.pane().sort();
+            change(&mut new);
+            settings::update(|s| s.sort = new);
+            window.panes().iter().for_each(|p| p.set_sort(new));
         }
     };
     for (radio, by) in sorts {
@@ -154,19 +162,11 @@ fn view_menu() -> gtk::MenuButton {
     folders.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() { sort(b, &|s| s.folders_first = b.is_active()) }));
     hidden.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() {
         settings::update(|s| s.show_hidden = b.is_active());
-        if let Some(window) = b.root().and_downcast::<Window>() {
-            window.pane().reload();
-        }
     }));
     size.connect_value_changed(move |s| if !quiet.get() { settings::update(|p| p.icon_size = s.value() as i32) });
 
     let button = gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").tooltip_text("Sort and view").css_classes(["flat"]).valign(gtk::Align::Center).popover(&gtk::Popover::builder().child(&column).build()).build();
     button.update_property(&[gtk::accessible::Property::Label("Sort and view")]);
-    settings::on_change(glib::clone!(#[weak] button, #[upgrade_or] false, move |s| {
-        let _ = &button;
-        show(s);
-        true
-    }));
     button
 }
 

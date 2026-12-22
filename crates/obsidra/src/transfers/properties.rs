@@ -320,7 +320,7 @@ fn permissions(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::Pr
         button.set_sensitive(false);
         let work = move |control: &Control, _: &Ask| info::set_mode(&work_on, on, off, inside, control);
         run_job(&window, format!("Changing permissions of {}", what(&paths)), String::new(), false, work, move |window, report| {
-            super::settle(window);
+            super::settle(window, &[]);
             if report.failed.is_empty() { toast(window, &text, None) } else { show_failures(window, &words, report) }
         });
     }));
