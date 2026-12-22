@@ -205,18 +205,22 @@ fn renew() {
     }
 }
 
-/// Whether the desktop saves the battery now.
+/// Whether the battery is in use and the desktop saves it. A computer that is plugged in has time for this.
 async fn saver() -> bool {
     if cfg!(debug_assertions) && let Some(said) = std::env::var_os("OBSIDRA_POWER_SAVER") {
         return said == "1";
     }
     let Ok(bus) = gio::bus_get_future(gio::BusType::System).await else { return false };
+    let get = async |name: &str, path: &str, of: &str, what: &str| {
+        let answer = bus.call_future(Some(name), path, "org.freedesktop.DBus.Properties", "Get", Some(&(of, what).to_variant()), None, gio::DBusCallFlags::NONE, 2000).await;
+        answer.ok()?.child_value(0).as_variant()
+    };
+    if get("org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower", "OnBattery").await.and_then(|v| v.get()) != Some(true) {
+        return false;
+    }
     for name in ["org.freedesktop.UPower.PowerProfiles", "net.hadess.PowerProfiles"] {
-        let path = format!("/{}", name.replace('.', "/"));
-        let ask = (name, "ActiveProfile").to_variant();
-        let answer = bus.call_future(Some(name), &path, "org.freedesktop.DBus.Properties", "Get", Some(&ask), None, gio::DBusCallFlags::NONE, 2000).await;
-        if let Ok(answer) = answer {
-            return answer.child_value(0).as_variant().is_some_and(|v| v.str() == Some("power-saver"));
+        if let Some(profile) = get(name, &format!("/{}", name.replace('.', "/")), name, "ActiveProfile").await {
+            return profile.str() == Some("power-saver");
         }
     }
     false
