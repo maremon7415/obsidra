@@ -144,7 +144,7 @@ fn terminal_font() -> adw::ActionRow {
         Some(face) => face.family().is_monospace(),
         None => o.downcast_ref::<pango::FontFamily>().is_some_and(|f| f.is_monospace()),
     });
-    let button = gtk::FontDialogButton::builder().dialog(&gtk::FontDialog::builder().title("Font of the terminal").filter(&even).build()).valign(gtk::Align::Center).build();
+    let button = gtk::FontDialogButton::builder().css_classes(["font-choice"]).dialog(&gtk::FontDialog::builder().title("Font of the terminal").filter(&even).build()).valign(gtk::Align::Center).build();
     let reset = ui::icon_button("edit-undo-symbolic", "Back to the desktop's font");
     row.add_suffix(&button);
     row.add_suffix(&reset);

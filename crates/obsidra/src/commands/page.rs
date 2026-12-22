@@ -109,7 +109,7 @@ fn foreign() -> adw::PreferencesGroup {
         if bad.is_empty() {
             return;
         }
-        let row = adw::ExpanderRow::builder().title("Left out").subtitle("These menu files are not marked as executable, so nobody has said they may run programs. Tick \u{201c}Executable\u{201d} in a file\u{2019}s properties to use it.").build();
+        let row = adw::ExpanderRow::builder().title("Left out").subtitle("These menu files are not marked as executable, so nobody has said they may run programs. To use one, tick \u{201c}Run\u{201d} under Permissions in its properties.").build();
         row.add_prefix(&gtk::Image::from_icon_name("changes-prevent-symbolic"));
         for path in bad {
             row.add_row(&adw::ActionRow::builder().title(glib::markup_escape_text(&path.file_name().unwrap_or_default().to_string_lossy())).subtitle(glib::markup_escape_text(&places::short(&path))).build());

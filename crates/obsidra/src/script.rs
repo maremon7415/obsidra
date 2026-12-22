@@ -55,6 +55,17 @@ pub fn run(window: &Window) {
                     Some(button) if button.is_sensitive() => _ = button.activate(),
                     _ => eprintln!("script: no button {rest}"),
                 },
+                // Opens the menu of a row or button as the Menu key does.
+                "context" => match find_button(window.upcast_ref(), rest) {
+                    Some(on) => for keys in on.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::ShortcutController>().ok()) {
+                        for shortcut in keys.iter::<glib::Object>().flatten().filter_map(|s| s.downcast::<gtk::Shortcut>().ok()) {
+                            if shortcut.trigger().is_some_and(|t| t.to_str().contains("Menu")) {
+                                _ = shortcut.action().map(|a| a.activate(gtk::ShortcutActionFlags::empty(), &on, None));
+                            }
+                        }
+                    },
+                    None => eprintln!("script: nothing called {rest}"),
+                },
                 "op" => {
                     let (kind, paths) = rest.split_once(' ').expect("a kind and paths");
                     let mut paths: Vec<std::path::PathBuf> = paths.split_whitespace().map(Into::into).collect();
@@ -155,6 +166,7 @@ pub fn run(window: &Window) {
                     None => eprintln!("script: no popover is open"),
                 },
                 "prefs" => crate::prefs::present_at(&window, rest),
+                "down" => if let Some(all) = find_scroll(window.upcast_ref()) { all.vadjustment().set_value(f64::MAX) },
                 // Chooses an entry of the open menu that came from outside, by its name.
                 "outside" => crate::commands::choose(&window, rest),
                 "quit" => window.application().expect("has an app").quit(),
@@ -183,6 +195,12 @@ fn find_button(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>();
     let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_button(&c, name));
     below.or_else(|| (is_button && w.is_mapped() && (w.tooltip_text().as_deref() == Some(name) || says(w, name))).then(|| w.clone()))
+}
+
+/// The scrolled page of the dialog on top.
+fn find_scroll(w: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
+    let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_scroll(&c));
+    below.or_else(|| w.downcast_ref::<gtk::ScrolledWindow>().filter(|s| s.is_mapped() && s.vadjustment().upper() > s.vadjustment().page_size()).cloned())
 }
 
 fn find_popover(w: &gtk::Widget) -> Option<gtk::Widget> {

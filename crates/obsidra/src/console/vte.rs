@@ -63,6 +63,7 @@ fn load() -> Option<Library> {
         let at = unsafe { libc::dlsym(lib, name.as_ptr()) };
         (!at.is_null()).then_some(at)
     };
+    #[allow(clippy::missing_transmute_annotations)] // The fields above spell the types out.
     // SAFETY: each symbol has the type of its field, as declared in VTE's headers.
     unsafe {
         use std::mem::transmute as typed;

@@ -304,10 +304,8 @@ fn start(window: &Window, name: String, run: Run) {
                         let done = process.wait_future().await.is_ok();
                         let code = if done && process.has_exited() { process.exit_status() } else { 0 };
                         // Other programs end with 1 when someone presses Cancel in them. 126 and 127 mean it never ran.
-                        if (own && code != 0) || code == 126 || code == 127 {
-                            if let Some(window) = window.upgrade() {
-                                window.toast(&format!("\u{201c}{name}\u{201d} ended with error {code}"));
-                            }
+                        if ((own && code != 0) || code == 126 || code == 127) && let Some(window) = window.upgrade() {
+                            window.toast(&format!("\u{201c}{name}\u{201d} ended with error {code}"));
                         }
                     });
                 }

@@ -109,7 +109,7 @@ impl Values {
             'n' | 'N' => file.map(|f| plain_name(f)),
             'c' => Some(self.name.clone().into()),
             'k' => self.desktop.as_ref().map(|d| d.into()),
-            'i' => Some(self.icon.clone().into()).filter(|_| !self.icon.is_empty()),
+            'i' => (!self.icon.is_empty()).then(|| self.icon.clone().into()),
             _ => None,
         }
     }
