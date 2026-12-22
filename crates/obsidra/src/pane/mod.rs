@@ -714,6 +714,7 @@ impl Pane {
         if imp.announce.take() {
             self.measure_if_wanted();
             self.emit_by_name::<()>("loaded", &[]);
+            give_memory_back();
         }
     }
 
@@ -1249,5 +1250,20 @@ impl Pane {
             Ok(rest) => rest.to_string_lossy().into_owned(),
             Err(_) => dir.to_string_lossy().into_owned(),
         }
+    }
+}
+
+/// Graphics drivers leave a hundred megabytes of freed memory behind when they start, and so does a huge
+/// folder that was left. The system gets it back once things are quiet.
+fn give_memory_back() {
+    thread_local!(static DUE: RefCell<Option<glib::SourceId>> = RefCell::default());
+    let timer = glib::timeout_add_local_once(Duration::from_secs(3), || {
+        DUE.take();
+        // SAFETY: takes no pointers, and may be called from any thread.
+        #[cfg(target_env = "gnu")]
+        gio::spawn_blocking(|| unsafe { libc::malloc_trim(0) });
+    });
+    if let Some(old) = DUE.replace(Some(timer)) {
+        old.remove();
     }
 }
