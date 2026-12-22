@@ -280,7 +280,9 @@ fn audit(w: &gtk::Widget, at: &str, told: bool) -> usize {
     let control = w.is::<gtk::Button>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>() || w.is::<gtk::FlowBoxChild>() || w.css_name() == "modelbutton";
     let tip = w.tooltip_text().is_some_and(|t| !t.is_empty());
     let mut told = told || tip;
-    if control && !has_words(w) {
+    // What is not on the screen now gets its words from `ui::name_toolkit_buttons` when it appears.
+    let later = !w.is_mapped() && w.downcast_ref::<gtk::Button>().and_then(crate::ui::icon_of).is_some_and(|i| crate::ui::meaning(&i).is_some());
+    if control && !later && !has_words(w) {
         // A cell around a control leaves the talking to it.
         let holder = (w.is::<gtk::FlowBoxChild>() || w.is::<gtk::ListBoxRow>()) && !w.is_focusable();
         if !told && !holder {
@@ -297,7 +299,7 @@ fn audit(w: &gtk::Widget, at: &str, told: bool) -> usize {
             (None, Some(themed)) => themed.names(),
             _ => vec![],
         };
-        if !names.is_empty() {
+        if !names.is_empty() && names[0] != "image-missing" {
             let names: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
             let found = gtk::IconTheme::for_display(&gdk::Display::default().unwrap()).lookup_icon(names[0], &names[1..], 16, 1, w.direction(), gtk::IconLookupFlags::empty());
             let uri = found.file().map(|f| f.uri().to_string()).unwrap_or_default();
@@ -305,7 +307,9 @@ fn audit(w: &gtk::Widget, at: &str, told: bool) -> usize {
                 say(format!("{} is from {uri}", names[0]));
             }
         }
-        if !told && w.is_mapped() && image.storage_type() != gtk::ImageType::Empty && !w.parent().is_some_and(|p| has_words(&p)) {
+        // Parts of a control that has words, not marks of their own.
+        let part = w.has_css_class("dropdown-arrow") || w.parent().is_some_and(|p| p.is::<gtk::Switch>() || p.type_().name() == "AdwIndicatorBin") || names.first().is_some_and(|n| n.starts_with("go-next"));
+        if !told && !part && w.is_mapped() && image.storage_type() != gtk::ImageType::Empty && !w.parent().is_some_and(|p| has_words(&p)) {
             say("a mark without a tooltip".into());
         }
     }

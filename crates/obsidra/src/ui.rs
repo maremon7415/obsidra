@@ -14,7 +14,7 @@ pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
 }
 
 /// What the buttons that GTK and libadwaita put in their own widgets do, by their icon.
-fn meaning(icon: &str) -> Option<&'static str> {
+pub fn meaning(icon: &str) -> Option<&'static str> {
     Some(match icon.trim_end_matches("-symbolic") {
         "window-close" => "Close",
         "window-minimize" => "Minimize",
@@ -37,6 +37,10 @@ fn meaning(icon: &str) -> Option<&'static str> {
     })
 }
 
+pub fn icon_of(button: &gtk::Button) -> Option<glib::GString> {
+    button.icon_name().or_else(|| button.child().and_downcast::<gtk::Image>()?.icon_name())
+}
+
 /// Tells the toolkit's own icon buttons to say what they do. They come and go inside of dialogs, title bars and
 /// entries, so this listens to every widget that appears.
 pub fn name_toolkit_buttons() {
@@ -52,16 +56,20 @@ pub fn name_toolkit_buttons() {
     }
     fn name(widget: &gtk::Widget) {
         let icon = if let Some(button) = widget.downcast_ref::<gtk::Button>() {
-            button.icon_name().or_else(|| button.child().and_downcast::<gtk::Image>()?.icon_name())
+            icon_of(button)
         } else if let Some(image) = widget.downcast_ref::<gtk::Image>() {
             // An entry's icon is no button, but is pressed like one.
             image.icon_name().filter(|_| widget.parent().is_some_and(|p| p.is::<gtk::SearchEntry>() || p.is::<gtk::PasswordEntry>()) && image.icon_name().is_some_and(|i| i.starts_with("edit-clear") || i.starts_with("view-")))
         } else {
             return;
         };
-        // The close button of a tab has a tooltip but no name.
-        if let Some(says) = widget.tooltip_text().filter(|_| widget.has_css_class("tab-close-button")) {
-            return widget.update_property(&[gtk::accessible::Property::Label(&says)]);
+        // A tooltip is not a name to every version of GTK.
+        if icon.is_some() && let Some(says) = widget.tooltip_text() {
+            if !gtk::test_accessible_has_property(widget, gtk::AccessibleProperty::Label) {
+                widget.update_property(&[gtk::accessible::Property::Label(&says)]);
+                widget.connect_tooltip_text_notify(|w| if let Some(says) = w.tooltip_text() { w.update_property(&[gtk::accessible::Property::Label(&says)]) });
+            }
+            return;
         }
         let told = std::iter::successors(Some(widget.clone()), |w| w.parent()).take(3).any(|w| w.tooltip_text().is_some());
         if let (Some(says), false) = (icon.as_deref().and_then(meaning), told) {

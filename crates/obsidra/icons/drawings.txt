@@ -55,11 +55,11 @@ go-previous-symbolic
   line M10.5 2.5 L5 8 L10.5 13.5
 go-previous-symbolic-rtl
   mirror go-previous-symbolic
-go-next-symbolic adw-expander-arrow-symbolic
+go-next-symbolic
   line M5.5 2.5 L11 8 L5.5 13.5
 go-next-symbolic-rtl
   mirror go-next-symbolic
-go-up-symbolic
+go-up-symbolic adw-expander-arrow-symbolic
   line M2.5 10.5 L8 5 L13.5 10.5
 go-down-symbolic
   line M2.5 5.5 L8 11 L13.5 5.5
