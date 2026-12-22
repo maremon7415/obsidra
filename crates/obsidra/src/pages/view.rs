@@ -317,6 +317,17 @@ impl Sheets {
         self.imp().sizes.borrow().len()
     }
 
+    /// As the file has them.
+    pub fn sizes(&self) -> Vec<[f32; 2]> {
+        self.imp().sizes.borrow().clone()
+    }
+
+    /// The size of a page as it is turned, in points.
+    pub fn paper(&self, page: usize) -> Option<[f32; 2]> {
+        let [w, h] = *self.imp().sizes.borrow().get(page)?;
+        Some(if self.turn() % 2 == 1 { [h, w] } else { [w, h] })
+    }
+
     /// The sizes are known better now.
     pub fn resize(&self, sizes: Vec<[f32; 2]>) {
         if sizes.len() == self.count() && *self.imp().sizes.borrow() != sizes {

@@ -4,6 +4,7 @@
 #![allow(dead_code)] // Until the readers of every kind are here.
 
 mod glance;
+mod pdf;
 
 use crate::pane::{content_type, start_app};
 use crate::settings;
@@ -64,7 +65,7 @@ pub struct Kind {
 
 /// Every reader adds its table here.
 fn kinds() -> impl Iterator<Item = &'static Kind> {
-    let all: [&'static [Kind]; 0] = [];
+    let all: [&'static [Kind]; 1] = [pdf::KINDS];
     all.into_iter().flatten()
 }
 
@@ -115,6 +116,10 @@ pub trait Reader {
     fn facts(&self) -> String {
         String::new()
     }
+    /// Its own part of the line at the bottom, such as a field for the page.
+    fn foot(&self) -> Vec<gtk::Widget> {
+        vec![]
+    }
     fn zoom(&self, _: Zoom) {}
     /// Goes to the first match for new words, and `step` matches on for the same ones. Answers through `Frame::found`.
     fn find(&self, _words: &str, _step: i32) {}
@@ -140,6 +145,7 @@ pub struct Frame {
     title: adw::WindowTitle,
     stage: gtk::Stack,
     tools: gtk::Box,
+    foot: gtk::Box,
     before: gtk::Button,
     after: gtk::Button,
     find: gtk::ToggleButton,
@@ -196,6 +202,7 @@ impl Frame {
             title: adw::WindowTitle::new("", ""),
             stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).build(),
             tools: gtk::Box::builder().spacing(2).build(),
+            foot: gtk::Box::builder().spacing(8).build(),
             before: button("go-previous-symbolic", "Previous file (Alt+Left)", "view.before"),
             after: button("go-next-symbolic", "Next file (Alt+Right)", "view.after"),
             find,
@@ -241,6 +248,7 @@ impl Frame {
         self.zooms.append(&button("zoom-in-symbolic", "Larger (Ctrl++)", "view.zoom-in"));
         let foot = gtk::Box::builder().spacing(8).css_classes(["viewer-foot"]).build();
         foot.append(&self.facts);
+        foot.append(&self.foot);
         foot.append(&self.zooms);
 
         let slab = gtk::Box::builder().orientation(gtk::Orientation::Vertical).overflow(gtk::Overflow::Hidden).css_classes(["slab"]).build();
@@ -325,8 +333,10 @@ impl Frame {
         if let Some(old) = self.reader.take() {
             old.leave();
         }
-        while let Some(tool) = self.tools.first_child() {
-            self.tools.remove(&tool);
+        for part in [&self.tools, &self.foot] {
+            while let Some(tool) = part.first_child() {
+                part.remove(&tool);
+            }
         }
         while let Some(page) = self.stage.first_child() {
             self.stage.remove(&page);
@@ -355,6 +365,7 @@ impl Frame {
             frame.stage.add_child(&widget);
             frame.stage.set_visible_child(&widget);
             reader.tools().iter().for_each(|t| frame.tools.append(t));
+            reader.foot().iter().for_each(|t| frame.foot.append(t));
             frame.reader.replace(Some(reader));
             frame.refresh();
             frame.watch(&entry);

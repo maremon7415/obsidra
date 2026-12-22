@@ -1,0 +1,619 @@
+//! Reads files made of pages: PDF, comics, DjVu, PostScript and XPS.
+
+mod print;
+mod save;
+mod seen;
+mod side;
+mod stage;
+
+use super::{Can, Frame, Group, Kind, Reader, Zoom};
+use crate::pages::layout::{FULL, Fit, Look};
+use crate::pages::view::{Sheets, Told};
+use crate::pages::{self, Answer, Ask, Book, More, Opened, Target};
+use crate::ui;
+use adw::prelude::*;
+use gtk::{gio, glib};
+use obsidra_core::Entry;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::VecDeque;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const KINDS: &[Kind] = &[
+    Kind { group: Group::Documents, ends: &["pdf"], mimes: &["application/pdf"], make },
+    Kind { group: Group::Documents, ends: &["cbz", "cbr", "cb7", "cbt"], mimes: &["application/vnd.comicbook+zip", "application/vnd.comicbook-rar", "application/x-cbz", "application/x-cbr", "application/x-cb7", "application/x-cbt"], make },
+    Kind { group: Group::Documents, ends: &["djvu", "djv", "ps", "eps", "xps", "oxps"], mimes: &["image/vnd.djvu", "application/postscript", "application/oxps", "application/vnd.ms-xpsdocument"], make },
+];
+
+/// Pages searched at a time.
+const STRETCH: usize = 12;
+
+struct Paged {
+    frame: Weak<Frame>,
+    me: OnceCell<Weak<Paged>>,
+    kind: pages::Kind,
+    all: gtk::Stack,
+    split: adw::OverlaySplitView,
+    view: Sheets,
+    side: side::Side,
+    /// In the foot: the page in front, and how many there are.
+    page: gtk::Entry,
+    count: gtk::Label,
+    foot: gtk::Box,
+    side_button: gtk::ToggleButton,
+    menu: gtk::MenuButton,
+    actions: gio::SimpleActionGroup,
+    book: RefCell<Option<Rc<Book>>>,
+    more: RefCell<More>,
+    words: RefCell<String>,
+    /// Counts searches and openings, so that an old one stops.
+    search: Cell<u64>,
+    opening: Cell<u64>,
+    /// Pages searched so far, while that goes on.
+    searched: Cell<Option<usize>>,
+    /// Something else that takes time, in words.
+    busy: RefCell<Option<String>>,
+    locked: Cell<bool>,
+}
+
+fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
+    let kind = pages::Kind::of(&entry.display_name(), "application/pdf").unwrap_or(pages::Kind::Pdf);
+    let (view, small) = (Sheets::new(Look::default(), Fit::Auto), Sheets::new(Look { caption: 20.0, ..Look::default() }, Fit::Width));
+    let side_button = gtk::ToggleButton::builder().icon_name("sidebar-show-symbolic").tooltip_text("Pages and contents (F9)").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
+    side_button.update_property(&[gtk::accessible::Property::Label("Pages and contents")]);
+    let menu = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("Page options").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
+    menu.update_property(&[gtk::accessible::Property::Label("Page options")]);
+    let page = gtk::Entry::builder().width_chars(4).max_width_chars(6).xalign(1.0).tooltip_text("Go to a page (Ctrl+G)").css_classes(["page-entry"]).build();
+    page.update_property(&[gtk::accessible::Property::Label("Go to a page")]);
+    let count = gtk::Label::builder().css_classes(["soft", "caption", "numeric"]).build();
+    let foot = gtk::Box::builder().spacing(6).visible(false).valign(gtk::Align::Center).build();
+    foot.append(&page);
+    foot.append(&count);
+    let reader = Rc::new(Paged {
+        frame: Rc::downgrade(frame),
+        me: OnceCell::new(),
+        kind,
+        all: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).focusable(true).build(),
+        split: adw::OverlaySplitView::builder().show_sidebar(false).min_sidebar_width(170.0).max_sidebar_width(240.0).sidebar_width_fraction(0.22).build(),
+        view,
+        side: side::Side::new(small),
+        page,
+        count,
+        foot,
+        side_button,
+        menu,
+        actions: gio::SimpleActionGroup::new(),
+        book: RefCell::default(),
+        more: RefCell::default(),
+        words: RefCell::default(),
+        search: Cell::default(),
+        opening: Cell::default(),
+        searched: Cell::default(),
+        busy: RefCell::default(),
+        locked: Cell::default(),
+    });
+    let _ = reader.me.set(Rc::downgrade(&reader));
+    reader.build();
+    reader.open(String::new(), true);
+    reader
+}
+
+impl Paged {
+    fn build(self: &Rc<Self>) {
+        // Narrow windows lay the side over the pages.
+        let hold = adw::BreakpointBin::builder().width_request(240).height_request(160).child(&self.split).build();
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 620px").expect("a valid condition"));
+        narrow.add_setter(&self.split, "collapsed", Some(&true.to_value()));
+        hold.add_breakpoint(narrow);
+        self.split.set_content(Some(&gtk::ScrolledWindow::builder().child(&self.view).build()));
+        self.split.set_sidebar(Some(&self.side.widget));
+        self.split.bind_property("show-sidebar", &self.side_button, "active").bidirectional().build();
+        self.split.connect_show_sidebar_notify(glib::clone!(#[weak(rename_to = me)] self, move |s| if s.shows_sidebar() { me.side.follow(me.view.now()) }));
+        self.all.add_named(&adw::Bin::new(), Some("empty"));
+        self.all.add_named(&hold, Some("pages"));
+
+        self.view.on_told(glib::clone!(#[weak(rename_to = me)] self, move |told| match told {
+            Told::Moved => me.moved(),
+            Told::Follow(to) => me.follow(to),
+            Told::Picked(_) => {}
+        }));
+        self.side.on_pick(glib::clone!(#[weak(rename_to = me)] self, move |page, y| {
+            me.view.go(page, y as f64, true);
+            if me.split.is_collapsed() {
+                me.split.set_show_sidebar(false);
+            }
+            me.view.grab_focus();
+        }));
+        self.page.connect_activate(glib::clone!(#[weak(rename_to = me)] self, move |e| me.go_to(&e.text())));
+        let leave = gtk::EventControllerKey::new();
+        leave.connect_key_pressed(glib::clone!(#[weak(rename_to = me)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, _| {
+            if key != gtk::gdk::Key::Escape {
+                return glib::Propagation::Proceed;
+            }
+            me.view.grab_focus();
+            me.moved();
+            glib::Propagation::Stop
+        }));
+        self.page.add_controller(leave);
+        self.add_actions();
+        self.menu.set_menu_model(Some(&self.menu_model()));
+        // The buttons are in the header, away from the pages.
+        for widget in [self.all.upcast_ref::<gtk::Widget>(), self.menu.upcast_ref()] {
+            widget.insert_action_group("pages", Some(&self.actions));
+        }
+    }
+
+    fn add_actions(self: &Rc<Self>) {
+        let keys = gtk::ShortcutController::new();
+        keys.set_scope(gtk::ShortcutScope::Global);
+        let add = |name: &str, key: &str, run: fn(&Rc<Paged>)| {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(glib::clone!(#[weak(rename_to = me)] self, move |_, _| run(&me)));
+            self.actions.add_action(&action);
+            if !key.is_empty() {
+                keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(key), Some(gtk::NamedAction::new(&format!("pages.{name}")))));
+            }
+        };
+        add("fit-width", "<Ctrl>2", |r| r.view.set_fit(Fit::Width));
+        add("fit-page", "<Ctrl>1", |r| r.view.set_fit(Fit::Page));
+        add("turn-right", "<Ctrl>r", |r| r.turn(1));
+        add("turn-left", "<Ctrl><Shift>r", |r| r.turn(3));
+        add("present", "F5", |r| stage::open(r));
+        add("side", "F9", |r| if r.side_button.is_sensitive() { r.split.set_show_sidebar(!r.split.shows_sidebar()) });
+        add("go", "<Ctrl>g", |r| _ = r.page.grab_focus());
+        add("before", "<Ctrl>Page_Up", |r| r.view.step(-1));
+        add("after", "<Ctrl>Page_Down", |r| r.view.step(1));
+        add("pictures", "", |r| save::pictures(r));
+        add("extract", "", |r| save::extract(r));
+        add("about", "<Alt>Return", |r| r.about());
+        self.all.add_controller(keys);
+        for (name, get, set) in [
+            ("two", (|l| l.two) as fn(Look) -> bool, (|l, v| l.two = v) as fn(&mut Look, bool)),
+            ("cover", |l| l.cover, |l, v| l.cover = v),
+            ("backwards", |l| l.backwards, |l, v| l.backwards = v),
+        ] {
+            let action = gio::SimpleAction::new_stateful(name, None, &get(self.view.look()).to_variant());
+            action.connect_activate(glib::clone!(#[weak(rename_to = me)] self, move |action, _| {
+                let mut look = me.view.look();
+                set(&mut look, !get(look));
+                me.view.set_look(look);
+                action.set_state(&get(look).to_variant());
+                me.enable();
+            }));
+            self.actions.add_action(&action);
+        }
+        let dark = gio::SimpleAction::new_stateful("dark", None, &false.to_variant());
+        dark.connect_activate(glib::clone!(#[weak(rename_to = me)] self, move |action, _| {
+            let on = action.state().and_then(|s| s.get::<bool>()) != Some(true);
+            action.set_state(&on.to_variant());
+            me.view.set_dark(on);
+            me.side.small.set_dark(on);
+        }));
+        self.actions.add_action(&dark);
+        self.enable();
+    }
+
+    fn enable(&self) {
+        let set = |name: &str, on: bool| if let Some(a) = self.actions.lookup_action(name).and_downcast::<gio::SimpleAction>() { a.set_enabled(on) };
+        set("cover", self.view.look().two);
+        set("extract", self.kind == pages::Kind::Pdf && !self.locked.get());
+    }
+
+    fn is_dark(&self) -> bool {
+        self.actions.action_state("dark").and_then(|s| s.get()) == Some(true)
+    }
+
+    fn menu_model(&self) -> gio::Menu {
+        let comic = self.kind == pages::Kind::Comic;
+        let menu = gio::Menu::new();
+        let mut section = |items: &[(&str, &str)]| {
+            let part = gio::Menu::new();
+            items.iter().for_each(|(label, action)| part.append(Some(label), Some(&format!("pages.{action}"))));
+            menu.append_section(None, &part);
+        };
+        section(&[("Two pages side by side", "two"), ("First page alone, as a cover", "cover"), ("Read right to left", "backwards")]);
+        section(&[("Fit the width", "fit-width"), ("Fit the page", "fit-page")]);
+        section(&[("Turn right", "turn-right"), ("Turn left", "turn-left"), ("Dark paper", "dark")]);
+        section(&[("Present in full screen", "present")]);
+        let saves: &[(&str, &str)] = if self.kind == pages::Kind::Pdf { &[("Save pages as pictures…", "pictures"), ("Save some pages as a new PDF…", "extract")] } else { &[("Save pages as pictures…", "pictures")] };
+        section(saves);
+        section(&[(if comic { "About this comic" } else { "About this document" }, "about")]);
+        menu
+    }
+
+    // ---- opening
+
+    /// `fresh` when the file was not on the screen before.
+    fn open(self: &Rc<Self>, password: String, fresh: bool) {
+        let Some(frame) = self.frame.upgrade() else { return };
+        let path = frame.path();
+        let round = self.opening.get() + 1;
+        self.opening.set(round);
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = me)] self, async move {
+            let book = Rc::new(Book::new(&path, me.kind, None));
+            let opened = {
+                let open = std::pin::pin!(book.open(&password));
+                // A sign that something happens, only when it takes long enough to wonder.
+                let wait = std::pin::pin!(glib::timeout_future(Duration::from_millis(400)));
+                match gtk::glib::future_select(open, wait).await {
+                    Ok(opened) => opened,
+                    Err(open) => {
+                        if me.opening.get() == round && fresh {
+                            me.wait_sign();
+                        }
+                        open.await
+                    }
+                }
+            };
+            let Some(frame) = me.frame.upgrade().filter(|_| me.opening.get() == round) else { return };
+            match opened {
+                Opened::Ready(sizes) => {
+                    me.locked.set(!password.is_empty());
+                    me.ready(book, sizes, fresh, &path);
+                }
+                Opened::Locked { wrong } => me.ask_password(wrong),
+                // What is on the screen stays while another program is still writing the file.
+                _ if !fresh => {}
+                Opened::Missing(what) => frame.fail("A program is missing", &what),
+                Opened::Broken => frame.fail("This file can’t be opened", "It may be damaged or incomplete, or not be what its name says."),
+            }
+        }));
+    }
+
+    fn wait_sign(&self) {
+        let sign = gtk::Spinner::builder().spinning(true).width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+        self.put("wait", &sign);
+    }
+
+    fn put(&self, name: &str, page: &impl IsA<gtk::Widget>) {
+        if let Some(old) = self.all.child_by_name(name) {
+            self.all.remove(&old);
+        }
+        self.all.add_named(page, Some(name));
+        self.all.set_visible_child_name(name);
+    }
+
+    fn ask_password(self: &Rc<Self>, wrong: bool) {
+        let field = gtk::PasswordEntry::builder().show_peek_icon(true).placeholder_text("Password").width_request(260).build();
+        let go = gtk::Button::builder().label("Open").css_classes(["suggested-action"]).build();
+        let line = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build();
+        line.append(&field);
+        line.append(&go);
+        let text = if wrong { "That password does not open this file. Try again." } else { "Its owner has locked this file. The password is not kept." };
+        let page = adw::StatusPage::builder().icon_name("dialog-password-symbolic").title("This file needs a password").description(text).child(&line).build();
+        let open = glib::clone!(#[weak(rename_to = me)] self, #[weak] field, #[weak] line, move || {
+            if !field.text().is_empty() {
+                line.set_sensitive(false);
+                me.open(field.text().into(), true);
+            }
+        });
+        field.connect_activate(glib::clone!(#[strong] open, move |_| open()));
+        go.connect_clicked(move |_| open());
+        self.put("password", &page);
+        field.grab_focus();
+    }
+
+    fn ready(self: &Rc<Self>, book: Rc<Book>, sizes: Vec<[f32; 2]>, fresh: bool, path: &std::path::Path) {
+        let place = if fresh { seen::find(path) } else { Some(self.place()) };
+        self.search.set(self.search.get() + 1);
+        self.searched.set(None);
+        self.words.take();
+        let count = sizes.len();
+        self.view.show(&book, sizes.clone());
+        self.side.small.show(&book, sizes);
+        self.book.replace(Some(book.clone()));
+        match place {
+            Some(place) => self.go_back(&place),
+            None if self.kind == pages::Kind::Comic => self.view.set_fit(Fit::Page),
+            None => {}
+        }
+        let focused = self.all.visible_child_name().is_some_and(|n| n != "pages");
+        self.all.set_visible_child_name("pages");
+        if focused {
+            self.view.grab_focus();
+        }
+        self.side_button.set_sensitive(count > 1);
+        self.menu.set_sensitive(true);
+        self.foot.set_visible(true);
+        self.enable();
+        self.moved();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = me)] self, async move {
+            // The first page goes first.
+            let more = book.more(8).await;
+            if !me.book.borrow().as_ref().is_some_and(|b| Rc::ptr_eq(b, &book)) {
+                return;
+            }
+            if !more.sizes.is_empty() {
+                me.view.resize(more.sizes.clone());
+                me.side.small.resize(more.sizes.clone());
+            }
+            me.view.set_labels(more.labels.clone());
+            me.side.set(&more);
+            me.more.replace(more);
+            me.moved();
+        }));
+    }
+
+    fn place(&self) -> seen::Place {
+        let look = self.view.look();
+        let fit = match self.view.fit() {
+            Fit::Auto => "auto".to_owned(),
+            Fit::Width => "width".into(),
+            Fit::Page => "page".into(),
+            Fit::Is(scale) => scale.to_string(),
+        };
+        seen::Place { path: Default::default(), page: self.view.now(), y: self.view.depth(), fit, two: look.two, cover: look.cover, backwards: look.backwards, dark: self.is_dark(), turn: self.view.turn() }
+    }
+
+    fn go_back(&self, to: &seen::Place) {
+        let look = Look { two: to.two, cover: to.cover, backwards: to.backwards, ..Look::default() };
+        for (name, on) in [("two", look.two), ("cover", look.cover), ("backwards", look.backwards), ("dark", to.dark)] {
+            self.actions.change_action_state(name, &on.to_variant());
+            if let Some(a) = self.actions.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+                a.set_state(&on.to_variant());
+            }
+        }
+        for view in [&self.view, &self.side.small] {
+            view.set_dark(to.dark);
+            view.set_turn(to.turn);
+        }
+        self.view.set_look(look);
+        self.view.set_fit(match to.fit.as_str() {
+            "auto" => Fit::Auto,
+            "width" => Fit::Width,
+            "page" => Fit::Page,
+            number => number.parse().ok().filter(|n: &f64| n.is_finite()).map_or(Fit::Auto, Fit::Is),
+        });
+        self.view.go(to.page, if to.y > 4.0 { to.y } else { 0.0 }, false);
+    }
+
+    // ---- moving about
+
+    fn label(&self, page: usize) -> String {
+        self.more.borrow().labels.get(page).cloned().unwrap_or_else(|| (page + 1).to_string())
+    }
+
+    fn moved(&self) {
+        let now = self.view.now();
+        let all = self.view.count();
+        if !self.page.has_focus() && !self.page.first_child().is_some_and(|t| t.has_focus()) {
+            self.page.set_text(&self.label(now));
+        }
+        let plain = self.more.borrow().labels.is_empty();
+        self.count.set_label(&if plain { format!("of {all}") } else { format!("({} of {all})", now + 1) });
+        if self.split.shows_sidebar() {
+            self.side.follow(now);
+        }
+        self.refresh();
+    }
+
+    fn refresh(&self) {
+        if let Some(frame) = self.frame.upgrade() {
+            frame.refresh();
+        }
+    }
+
+    fn go_to(&self, what: &str) {
+        let what = what.trim();
+        let named = self.more.borrow().labels.iter().position(|l| l.eq_ignore_ascii_case(what));
+        match named.or_else(|| what.parse::<usize>().ok().filter(|n| (1..=self.view.count()).contains(n)).map(|n| n - 1)) {
+            Some(page) => {
+                self.view.grab_focus();
+                self.view.go(page, 0.0, true);
+                self.moved();
+            }
+            None => {
+                if let Some(frame) = self.frame.upgrade() {
+                    frame.toast(&format!("There is no page “{what}”"));
+                }
+                self.page.select_region(0, -1);
+            }
+        }
+    }
+
+    fn follow(&self, to: Target) {
+        match to {
+            Target::Page { page, y } => self.view.go(page, y as f64, true),
+            Target::Web(uri) => {
+                let Some(frame) = self.frame.upgrade() else { return };
+                if !["http://", "https://", "mailto:"].iter().any(|s| uri.to_lowercase().starts_with(s)) {
+                    return frame.toast("This link leads to something Obsidra does not open");
+                }
+                let dialog = adw::AlertDialog::new(Some("Open this link?"), Some(&uri));
+                dialog.add_responses(&[("no", "Cancel"), ("yes", "Open")]);
+                dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
+                dialog.set_default_response(Some("yes"));
+                dialog.set_close_response("no");
+                let window = frame.window.clone();
+                dialog.choose(Some(&frame.window), gio::Cancellable::NONE, move |answer| if answer == "yes" {
+                    gtk::UriLauncher::new(&uri).launch(Some(&window), gio::Cancellable::NONE, |_| {});
+                });
+            }
+        }
+    }
+
+    fn turn(&self, by: u8) {
+        let turn = self.view.turn() + by;
+        self.view.set_turn(turn);
+        self.side.small.set_turn(turn);
+        // Matches lie elsewhere now.
+        let words = self.words.take();
+        if !words.is_empty() {
+            self.look_for(&words);
+        }
+    }
+
+    // ---- finding
+
+    fn look_for(&self, words: &str) {
+        let round = self.search.get() + 1;
+        self.search.set(round);
+        self.words.replace(words.into());
+        self.view.clear_marks();
+        self.searched.set(None);
+        self.refresh();
+        let (Some(me), Some(book)) = (self.me.get().and_then(Weak::upgrade), self.book.borrow().clone()) else { return };
+        if words.trim().is_empty() {
+            return;
+        }
+        let (words, turn, all, now) = (words.to_owned(), self.view.turn(), self.view.count(), self.view.now());
+        let me = Rc::downgrade(&me);
+        glib::spawn_future_local(async move {
+            // From the page in front to the end, then what is before it.
+            let mut left: VecDeque<_> = (now..all).step_by(STRETCH).map(|a| (a, (a + STRETCH).min(all))).chain((0..now).step_by(STRETCH).map(|a| (a, (a + STRETCH).min(now)))).collect();
+            let mut asked = VecDeque::new();
+            let mut done = 0;
+            loop {
+                while asked.len() < 3 && let Some((from, to)) = left.pop_front() {
+                    asked.push_back((from, to, book.ask(40, Ask::Find { from, to, turn, words: words.clone() })));
+                }
+                let Some((from, to, job)) = asked.pop_front() else { break };
+                let answer = job.answer().await.0;
+                let Some(me) = me.upgrade().filter(|me| me.search.get() == round) else { return };
+                done += to - from;
+                if let Answer::Found(found) = answer {
+                    let first = me.view.marked().1 == 0;
+                    found.into_iter().enumerate().for_each(|(i, m)| me.view.set_marks(from + i, m));
+                    if first {
+                        me.view.next_mark(0);
+                    }
+                }
+                me.searched.set(Some(done).filter(|_| done < all));
+                me.tell_found(done == all);
+            }
+        });
+    }
+
+    fn tell_found(&self, sure: bool) {
+        let (now, all) = self.view.marked();
+        if let Some(frame) = self.frame.upgrade() {
+            if all > 0 || sure {
+                frame.found(now, all);
+            }
+            frame.refresh();
+        }
+    }
+
+    // ---- about
+
+    fn about(&self) {
+        let Some(frame) = self.frame.upgrade() else { return };
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        let row = |name: &str, value: &str| {
+            let row = adw::ActionRow::builder().title(name).subtitle(value).use_markup(false).subtitle_selectable(true).css_classes(["property"]).build();
+            list.append(&row);
+        };
+        for (name, value) in &self.more.borrow().facts {
+            row(name, value);
+        }
+        row("Pages", &self.view.count().to_string());
+        if self.kind != pages::Kind::Comic && let Some(size) = self.view.paper(self.view.now()) {
+            row("Paper size", &paper(size));
+        }
+        let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(520)
+            .child(&adw::Clamp::builder().child(&list).margin_top(6).margin_bottom(24).margin_start(18).margin_end(18).build()).build();
+        let page = adw::ToolbarView::builder().content(&scroll).build();
+        page.add_top_bar(&adw::HeaderBar::new());
+        let title = if self.kind == pages::Kind::Comic { "About this comic" } else { "About this document" };
+        adw::Dialog::builder().title(title).content_width(440).child(&page).build().present(Some(&frame.window));
+    }
+}
+
+/// "A4, 210 × 297 mm".
+fn paper([w, h]: [f32; 2]) -> String {
+    const KNOWN: [(&str, f32, f32); 7] = [("A3", 842.0, 1191.0), ("A4", 595.0, 842.0), ("A5", 420.0, 595.0), ("A6", 298.0, 420.0), ("Letter", 612.0, 792.0), ("Legal", 612.0, 1008.0), ("Tabloid", 792.0, 1224.0)];
+    let mm = |n: f32| (n * 25.4 / 72.0).round();
+    let size = format!("{} × {} mm", mm(w), mm(h));
+    match KNOWN.iter().find(|(_, a, b)| (a - w.min(h)).abs() < 3.0 && (b - w.max(h)).abs() < 3.0) {
+        Some((name, ..)) if w > h => format!("{name}, turned, {size}"),
+        Some((name, ..)) => format!("{name}, {size}"),
+        None => size,
+    }
+}
+
+impl Reader for Paged {
+    fn widget(&self) -> gtk::Widget {
+        self.all.clone().upcast()
+    }
+
+    fn can(&self) -> Can {
+        let open = self.book.borrow().is_some();
+        Can { find: open && self.more.borrow().text, zoom: open, print: open, ..Can::default() }
+    }
+
+    fn tools(&self) -> Vec<gtk::Widget> {
+        vec![self.side_button.clone().upcast(), self.menu.clone().upcast()]
+    }
+
+    fn foot(&self) -> Vec<gtk::Widget> {
+        vec![self.foot.clone().upcast()]
+    }
+
+    fn facts(&self) -> String {
+        if let Some(busy) = &*self.busy.borrow() {
+            return busy.clone();
+        }
+        match self.searched.get() {
+            Some(done) => format!("Searching: {done} of {} pages", self.view.count()),
+            None if self.book.borrow().is_none() || self.kind == pages::Kind::Comic => String::new(),
+            None => format!("{} %", (self.view.scale() / FULL * 100.0).round()),
+        }
+    }
+
+    fn zoom(&self, how: Zoom) {
+        match how {
+            Zoom::In => self.view.zoom_by(1.2),
+            Zoom::Out => self.view.zoom_by(1.0 / 1.2),
+            Zoom::Reset => self.view.set_fit(if self.kind == pages::Kind::Comic { Fit::Page } else { Fit::Auto }),
+        }
+        self.refresh();
+    }
+
+    fn find(&self, words: &str, step: i32) {
+        if *self.words.borrow() == words {
+            self.view.next_mark(step);
+            return self.tell_found(self.searched.get().is_none() && !words.is_empty());
+        }
+        self.look_for(words);
+    }
+
+    fn print(&self) {
+        if let Some(me) = self.me.get().and_then(Weak::upgrade) {
+            print::run(&me);
+        }
+    }
+
+    fn changed(&self) {
+        let Some(me) = self.me.get().and_then(Weak::upgrade) else { return };
+        // A file that is written in steps says so many times.
+        let round = self.opening.get() + 1;
+        self.opening.set(round);
+        let password = self.locked.get();
+        glib::timeout_add_local_once(Duration::from_millis(350), move || if me.opening.get() == round {
+            // The password is gone, so a locked file asks again.
+            me.open(String::new(), password || me.book.borrow().is_none());
+        });
+    }
+
+    fn leave(&self) {
+        self.opening.set(self.opening.get() + 1);
+        self.search.set(self.search.get() + 1);
+        if self.book.borrow().is_some() && let Some(frame) = self.frame.upgrade() {
+            seen::keep(seen::Place { path: frame.path(), ..self.place() });
+        }
+        self.view.stop();
+        self.side.small.stop();
+        self.book.take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names_of_paper() {
+        assert_eq!(super::paper([595.3, 841.9]), "A4, 210 × 297 mm");
+        assert_eq!(super::paper([792.0, 612.0]), "Letter, turned, 279 × 216 mm");
+        assert_eq!(super::paper([100.0, 100.0]), "35 × 35 mm");
+    }
+}

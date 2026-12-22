@@ -3,3 +3,8 @@
 .viewer-window .slab { margin: 0 8px; }
 .viewer-foot { padding: 4px 12px 6px 16px; min-height: 28px; }
 .viewer-foot button { min-width: 26px; min-height: 26px; padding: 0; }
+.page-entry { min-height: 24px; padding: 0 6px; font-size: 0.9em; }
+.pages-side { border-right: 1px solid @hairline; }
+.side-switch { margin: 8px 8px 4px 8px; }
+.contents { padding: 4px 6px; }
+.stage { background: #000000; }
