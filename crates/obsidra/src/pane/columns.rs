@@ -1,87 +1,133 @@
-//! Which columns the details view has, how wide they are, and where they fall at a given width.
+//! Which columns the details view has, in which order and how wide, and where they fall at a given width.
 
-use super::Pane;
-use super::cell::TEXT_X;
-use crate::settings;
+use super::{Pane, look};
+use crate::settings::{self, ViewMode};
+use adw::subclass::prelude::*;
 use obsidra_core::Location;
+use obsidra_core::meta::Need;
 use obsidra_core::sort::SortBy;
 use serde::{Deserialize, Serialize};
-use std::cell::Cell;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Column {
     /// Where the file is; only in listings that mix folders.
     Folder,
     Modified,
     Kind,
     Size,
+    Created,
+    Opened,
+    Permissions,
+    Owner,
+    Group,
+    Extension,
+    Tags,
+    Items,
+    Target,
+    Dimensions,
+    Taken,
+    Camera,
+    Duration,
+    Title,
+    Artist,
+    Album,
 }
 
+/// Column, title, order, first width, whether it is a number, and what has to be read for it.
+type Facts = (Column, &'static str, Option<SortBy>, i32, bool, Need);
+
+const FACTS: [Facts; 20] = [
+    (Column::Folder, "Folder", None, 220, false, Need::NOTHING),
+    (Column::Modified, "Modified", Some(SortBy::Modified), 132, false, Need::NOTHING),
+    (Column::Kind, "Type", Some(SortBy::Type), 168, false, Need::NOTHING),
+    (Column::Size, "Size", Some(SortBy::Size), 84, true, Need::NOTHING),
+    (Column::Created, "Created", Some(SortBy::Created), 132, false, Need::NOTHING),
+    (Column::Opened, "Last opened", Some(SortBy::Opened), 132, false, Need::STAT),
+    (Column::Permissions, "Permissions", Some(SortBy::Permissions), 104, false, Need::NOTHING),
+    (Column::Owner, "Owner", Some(SortBy::Owner), 92, false, Need::NOTHING),
+    (Column::Group, "Group", Some(SortBy::Group), 92, false, Need::NOTHING),
+    (Column::Extension, "Extension", Some(SortBy::Extension), 84, false, Need::NOTHING),
+    (Column::Tags, "Tags", Some(SortBy::Tags), 120, false, Need::NOTHING),
+    (Column::Items, "Items", Some(SortBy::Items), 72, true, Need::ITEMS),
+    (Column::Target, "Link target", Some(SortBy::Target), 200, false, Need::STAT),
+    (Column::Dimensions, "Dimensions", Some(SortBy::Dimensions), 108, true, Need::MEDIA),
+    (Column::Taken, "Date taken", Some(SortBy::Taken), 132, false, Need::MEDIA),
+    (Column::Camera, "Camera", Some(SortBy::Camera), 150, false, Need::MEDIA),
+    (Column::Duration, "Duration", Some(SortBy::Duration), 80, true, Need::MEDIA),
+    (Column::Title, "Title", Some(SortBy::Title), 180, false, Need::MEDIA),
+    (Column::Artist, "Artist", Some(SortBy::Artist), 150, false, Need::MEDIA),
+    (Column::Album, "Album", Some(SortBy::Album), 150, false, Need::MEDIA),
+];
+
 impl Column {
-    pub const ALL: [Column; 4] = [Column::Folder, Column::Modified, Column::Kind, Column::Size];
+    pub fn all() -> impl Iterator<Item = Column> {
+        FACTS.iter().map(|f| f.0)
+    }
+
+    fn facts(self) -> &'static Facts {
+        &FACTS[self as usize]
+    }
 
     pub fn title(self, trash: bool) -> &'static str {
         match self {
             Column::Folder if trash => "Original place",
             Column::Modified if trash => "Deleted",
-            _ => ["Folder", "Modified", "Type", "Size"][self as usize],
+            _ => self.facts().1,
         }
     }
 
     pub fn sort(self) -> Option<SortBy> {
-        [None, Some(SortBy::Modified), Some(SortBy::Type), Some(SortBy::Size)][self as usize]
+        self.facts().2
+    }
+
+    /// Numbers stand on the right, so that they can be compared.
+    pub fn is_number(self) -> bool {
+        self.facts().4
+    }
+
+    pub fn need(self) -> Need {
+        self.facts().5
     }
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(default)]
-struct Columns {
-    widths: [i32; 4],
-    hidden: [bool; 4],
+/// What has to be read to sort by this.
+pub fn need_for(by: SortBy) -> Need {
+    FACTS.iter().find(|f| f.2 == Some(by)).map_or(Need::NOTHING, |f| f.5)
 }
 
-impl Default for Columns {
-    fn default() -> Self {
-        Columns { widths: [220, 132, 168, 84], hidden: [false; 4] }
-    }
+/// The shown columns with their widths, from left to right.
+pub type Columns = Vec<(Column, i32)>;
+
+pub fn standard() -> Columns {
+    FACTS[..4].iter().map(|f| (f.0, f.3)).collect()
 }
 
-const FILE: &str = "columns.json";
 const GAP: i32 = 24;
 const RIGHT: i32 = 14;
 const NAME_MIN: i32 = 190;
 
-thread_local! {
-    static NOW: Cell<Columns> = Cell::new(std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
-}
-
-fn save() {
-    if let Err(e) = settings::write_atomic(FILE, &serde_json::to_vec(&NOW.get()).expect("plain data")) {
-        eprintln!("obsidra: columns not saved: {e}");
-    }
-}
-
-fn place(width: i32, now: &Columns, usable: impl Fn(Column) -> bool) -> Vec<(Column, i32, i32)> {
-    let mut room = width - TEXT_X - NAME_MIN - RIGHT;
-    let mut fits = [false; 4];
-    // In a narrow pane the least useful columns go first.
-    for c in [Column::Folder, Column::Size, Column::Modified, Column::Kind] {
-        let need = now.widths[c as usize] + GAP;
-        if usable(c) && !now.hidden[c as usize] {
-            if room < need {
+/// Left edge and width of each column in a row `width` wide. The four usual columns give way in a narrow
+/// pane; ones that were chosen stay, and the pane scrolls sideways.
+fn place(width: i32, text_x: i32, columns: &[(Column, i32)], chosen: bool) -> Vec<(Column, i32, i32)> {
+    let mut room = width - text_x - NAME_MIN - RIGHT;
+    let mut fits: Vec<Column> = columns.iter().map(|c| c.0).filter(|_| chosen).collect();
+    if !chosen {
+        // The least useful columns go first.
+        for c in [Column::Folder, Column::Size, Column::Modified, Column::Kind] {
+            let Some((_, w)) = columns.iter().find(|s| s.0 == c) else { continue };
+            if room < w + GAP {
                 break;
             }
-            room -= need;
-            fits[c as usize] = true;
+            room -= w + GAP;
+            fits.push(c);
         }
     }
     let mut x = width - RIGHT;
-    let mut out: Vec<_> = Column::ALL
-        .into_iter()
+    let mut out: Vec<_> = columns
+        .iter()
         .rev()
-        .filter(|c| fits[*c as usize])
-        .map(|c| {
-            let w = now.widths[c as usize];
+        .filter(|c| fits.contains(&c.0))
+        .map(|&(c, w)| {
             x -= w;
             let at = (c, x, w);
             x -= GAP;
@@ -93,35 +139,87 @@ fn place(width: i32, now: &Columns, usable: impl Fn(Column) -> bool) -> Vec<(Col
 }
 
 impl Pane {
-    fn has_column(&self, c: Column) -> bool {
-        c != Column::Folder || matches!(self.location(), Location::Search { .. } | Location::Tag(_) | Location::Recent | Location::Trash)
+    /// The columns of this folder; Folder only counts where files from many folders are listed.
+    pub fn columns(&self) -> Columns {
+        let mixed = self.lists_many_folders();
+        self.imp().columns.borrow().iter().copied().filter(|c| mixed || c.0 != Column::Folder).collect()
+    }
+
+    pub fn lists_many_folders(&self) -> bool {
+        matches!(self.location(), Location::Search { .. } | Location::Tag(_) | Location::Recent | Location::Trash)
     }
 
     /// Column, left edge and width, from left to right, in a row `width` wide.
     pub fn columns_at(&self, width: i32) -> Vec<(Column, i32, i32)> {
-        place(width, &NOW.get(), |c| self.has_column(c))
+        place(width, self.text_x(), &self.columns(), self.chose_columns())
     }
 
-    pub fn set_column_width(&self, c: Column, width: i32, keep: bool) {
-        let mut now = NOW.get();
-        now.widths[c as usize] = width.clamp(56, 480);
-        NOW.set(now);
+    fn chose_columns(&self) -> bool {
+        let standard = standard();
+        self.imp().columns.borrow().iter().any(|(c, _)| !standard.iter().any(|s| s.0 == *c))
+    }
+
+    /// Narrower than this the details view scrolls sideways.
+    pub(super) fn least_width(&self) -> i32 {
+        if self.view() != ViewMode::Details || !self.chose_columns() {
+            return 0;
+        }
+        // 18 is the edge and the margin of a row.
+        self.text_x() + NAME_MIN + RIGHT + 18 + self.columns().iter().map(|c| c.1 + GAP).sum::<i32>()
+    }
+
+    /// Shows these columns. `keep` remembers them for this folder.
+    pub fn set_columns(&self, columns: Columns, keep: bool) {
+        self.imp().columns.replace(columns.clone());
         if keep {
-            save();
+            look::update(&self.location(), |l| l.columns = Some(columns));
         }
         self.columns_changed();
     }
 
-    pub fn column_hidden(&self, c: Column) -> bool {
-        NOW.get().hidden[c as usize]
+    pub fn set_column_width(&self, c: Column, width: i32, keep: bool) {
+        let mut columns = self.imp().columns.borrow().clone();
+        if let Some(found) = columns.iter_mut().find(|s| s.0 == c) {
+            found.1 = width.clamp(56, 480);
+        }
+        self.set_columns(columns, keep);
+    }
+
+    pub fn has_column(&self, c: Column) -> bool {
+        self.imp().columns.borrow().iter().any(|s| s.0 == c)
     }
 
     pub fn toggle_column(&self, c: Column) {
-        let mut now = NOW.get();
-        now.hidden[c as usize] ^= true;
-        NOW.set(now);
-        save();
-        self.columns_changed();
+        let mut columns = self.imp().columns.borrow().clone();
+        if self.has_column(c) {
+            columns.retain(|s| s.0 != c);
+        } else {
+            columns.push((c, c.facts().3));
+        }
+        self.set_columns(columns, true);
+        self.wake_thumbnails();
+    }
+
+    /// Puts a column before another one, or at the end.
+    pub fn move_column(&self, c: Column, before: Option<Column>) {
+        let mut columns = self.imp().columns.borrow().clone();
+        let Some(from) = columns.iter().position(|s| s.0 == c).filter(|_| before != Some(c)) else { return };
+        let moved = columns.remove(from);
+        let to = before.and_then(|b| columns.iter().position(|s| s.0 == b)).unwrap_or(columns.len());
+        columns.insert(to, moved);
+        self.set_columns(columns, true);
+    }
+
+    /// What is chosen here becomes what every folder shows.
+    pub fn columns_everywhere(&self) {
+        let columns = self.imp().columns.borrow().clone();
+        look::forget_columns();
+        settings::update(|s| s.columns = columns);
+    }
+
+    pub fn standard_columns(&self) {
+        look::update(&self.location(), |l| l.columns = None);
+        self.set_columns(settings::get().columns, false);
     }
 }
 
@@ -131,11 +229,18 @@ mod tests {
 
     #[test]
     fn narrow_panes_drop_columns() {
-        let at = |w| place(w, &Columns::default(), |c| c != Column::Folder).iter().map(|c| c.0).collect::<Vec<_>>();
+        let plain: Columns = standard().into_iter().filter(|c| c.0 != Column::Folder).collect();
+        let at = |w| place(w, 46, &plain, false).iter().map(|c| c.0).collect::<Vec<_>>();
         assert_eq!(at(1000), [Column::Modified, Column::Kind, Column::Size]);
         assert_eq!(at(520), [Column::Modified, Column::Size]);
         assert_eq!(at(300), []);
-        let last = *place(1000, &Columns::default(), |_| true).last().unwrap();
+        let last = *place(1000, 46, &standard(), false).last().unwrap();
         assert_eq!(last.1 + last.2, 1000 - RIGHT);
+        assert_eq!(place(300, 46, &plain, true).len(), 3);
+    }
+
+    #[test]
+    fn every_column_is_in_its_place() {
+        assert!(FACTS.iter().enumerate().all(|(i, f)| f.0 as usize == i));
     }
 }

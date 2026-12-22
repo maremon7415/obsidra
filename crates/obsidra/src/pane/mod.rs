@@ -1,17 +1,22 @@
 //! One listing: a place, its history, its rows and what is selected.
 
+mod board;
 mod cell;
 mod columns;
 mod dnd;
+mod facts;
 mod header;
+mod layout;
 mod look;
+mod miller;
 mod open;
+mod pick;
 mod rename;
 mod state;
 mod view;
 
-pub use columns::Column;
-pub use open::SORTS;
+pub use columns::{Column, Columns, standard as standard_columns};
+pub use open::{GROUPS, column_action, sort_name};
 
 use crate::actions::Action;
 use crate::clipboard;
@@ -20,12 +25,13 @@ use crate::settings::{self, ViewMode};
 use crate::thumbs;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use cell::Cell as FileCell;
 use gtk::{gdk, gio, glib};
-use obsidra_core::sort::{self, Sort, SortBy};
 use obsidra_core::git::{self, Status};
+use obsidra_core::group::{Group, GroupBy};
+use obsidra_core::meta::{self, Need};
+use obsidra_core::sort::{Sort, SortBy};
 use obsidra_core::{Cancel, Entry, Location, load, ops, tags, trash};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -54,18 +60,24 @@ pub const ACTIONS: &[Action] = &[
     action("rename", "Rename", "Edit", "document-edit-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(changeable)),
     action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| _ = w.pane().imp().list.select_all(), None),
     action("invert-selection", "Invert selection", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
+    action("select-pattern", "Select by name…", "Edit", "edit-select-all-symbolic", &["<Ctrl>s"], |w| w.pane().ask_pattern(), Some(|w| w.pane().entry_count() > 0)),
+    action("select-same-kind", "Select all of this type", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>a"], |w| w.pane().select_same_kind(), Some(some)),
     action("view-details", "Details", "View", "view-list-symbolic", &["<Ctrl>1"], |w| w.pane().set_view(ViewMode::Details), None),
     action("view-grid", "Grid", "View", "view-grid-symbolic", &["<Ctrl>2"], |w| w.pane().set_view(ViewMode::Grid), None),
     action("view-compact", "Compact", "View", "obsidra-compact-symbolic", &["<Ctrl>3"], |w| w.pane().set_view(ViewMode::Compact), None),
-    action("zoom-in", "Larger icons", "View", "zoom-in-symbolic", &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"], |w| w.pane().zoom(1), Some(|w| w.pane().view() == ViewMode::Grid)),
-    action("zoom-out", "Smaller icons", "View", "zoom-out-symbolic", &["<Ctrl>minus", "<Ctrl>KP_Subtract"], |w| w.pane().zoom(-1), Some(|w| w.pane().view() == ViewMode::Grid)),
-    action("zoom-reset", "Normal icon size", "View", "zoom-original-symbolic", &["<Ctrl>0"], |w| w.pane().zoom(0), Some(|w| w.pane().view() == ViewMode::Grid)),
+    action("view-columns", "Columns", "View", "obsidra-columns-symbolic", &["<Ctrl><Shift>4"], |w| w.pane().set_view(ViewMode::Columns), None),
+    action("view-photos", "Photos", "View", "obsidra-photos-symbolic", &["<Ctrl><Shift>5"], |w| w.pane().set_view(ViewMode::Photos), None),
+    action("zoom-in", "Larger icons", "View", "zoom-in-symbolic", &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"], |w| w.pane().zoom(1), Some(|w| w.pane().can_zoom())),
+    action("zoom-out", "Smaller icons", "View", "zoom-out-symbolic", &["<Ctrl>minus", "<Ctrl>KP_Subtract"], |w| w.pane().zoom(-1), Some(|w| w.pane().can_zoom())),
+    action("zoom-reset", "Normal icon size", "View", "zoom-original-symbolic", &["<Ctrl>0"], |w| w.pane().zoom(0), Some(|w| w.pane().can_zoom())),
     action("toggle-hidden", "Show or hide hidden files", "View", "view-reveal-symbolic", &["<Ctrl>h"], |_| settings::update(|s| s.show_hidden ^= true), None),
     action("sort-name", "Sort by name", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Name), None),
     action("sort-modified", "Sort by date", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Modified), None),
     action("sort-type", "Sort by type", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Type), None),
     action("sort-size", "Sort by size", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Size), None),
     action("sort-reverse", "Reverse the order", "View", "view-sort-descending-symbolic", &[], |w| w.pane().change_sort(|s| s.descending ^= true), None),
+    action("fold-groups", "Fold or unfold all groups", "View", "view-list-bullet-symbolic", &[], |w| w.pane().board().fold_all(!w.pane().board().is_folded()), Some(|w| w.pane().board().groups() > 0)),
+    action("folder-sizes", "Measure folder sizes, or stop", "View", "drive-harddisk-symbolic", &[], |w| w.pane().toggle_folder_sizes(), Some(|w| w.pane().location().folder().is_some())),
     action("filter", "Filter this folder", "Edit", "edit-find-symbolic", &["<Ctrl>i"], |w| w.pane().open_filter(), None),
 ];
 
@@ -112,14 +124,17 @@ mod imp {
 
         pub view: Cell<ViewMode>,
         pub sort: Cell<Sort>,
+        pub group: Cell<GroupBy>,
+        pub columns: RefCell<Columns>,
         pub filter: RefCell<String>,
         pub icon_size: Cell<i32>,
         pub thumbnails: Cell<bool>,
         pub shows_hidden: Cell<bool>,
         /// The view and order from the preferences, to notice when they change.
-        pub defaults: Cell<(ViewMode, Sort)>,
+        pub defaults: Cell<(ViewMode, Sort, GroupBy)>,
+        pub check_boxes: Cell<bool>,
         pub line: Cell<i32>,
-        pub cells: RefCell<Vec<glib::WeakRef<FileCell>>>,
+        pub board: OnceCell<board::Board>,
         pub thumbs_due: Cell<bool>,
         pub cut: RefCell<std::rc::Rc<HashSet<PathBuf>>>,
         pub tags: RefCell<HashMap<PathBuf, Vec<u8>>>,
@@ -129,7 +144,18 @@ mod imp {
         pub origins: RefCell<HashMap<PathBuf, PathBuf>>,
         pub git: RefCell<HashMap<OsString, Status>>,
         pub git_busy: Cell<bool>,
-        pub board: RefCell<Option<(gdk::Clipboard, glib::SignalHandlerId)>>,
+        /// Files on screen are being looked into.
+        pub learning: Cell<bool>,
+        /// Reads all files to put them in order; folder sizes on their way.
+        pub sorting: RefCell<Cancel>,
+        pub measuring: RefCell<Option<Cancel>>,
+        pub work_bar: OnceCell<std::rc::Rc<facts::WorkBar>>,
+        /// The columns view: what holds the columns, and for a column the pane it is in.
+        pub strip: RefCell<Option<std::rc::Rc<miller::Strip>>>,
+        pub host: glib::WeakRef<super::Pane>,
+        /// Select the first row when the rows come in.
+        pub first: Cell<bool>,
+        pub paste: RefCell<Option<(gdk::Clipboard, glib::SignalHandlerId)>>,
 
         pub header: RefCell<Option<header::Header>>,
         pub stage: gtk::Stack,
@@ -168,13 +194,16 @@ mod imp {
                 expected: RefCell::default(),
                 view: Cell::new(prefs.view),
                 sort: Cell::new(prefs.sort),
+                group: Cell::new(prefs.group),
+                columns: RefCell::new(prefs.columns),
                 filter: RefCell::default(),
                 icon_size: Cell::new(prefs.icon_size),
                 thumbnails: Cell::new(prefs.thumbnails),
                 shows_hidden: Cell::new(prefs.show_hidden),
-                defaults: Cell::new((prefs.view, prefs.sort)),
+                defaults: Cell::new((prefs.view, prefs.sort, prefs.group)),
+                check_boxes: Cell::new(prefs.check_boxes),
                 line: Cell::new(18),
-                cells: RefCell::default(),
+                board: OnceCell::new(),
                 thumbs_due: Cell::default(),
                 cut: RefCell::new(clipboard::cut_files()),
                 tags: RefCell::default(),
@@ -182,7 +211,14 @@ mod imp {
                 origins: RefCell::default(),
                 git: RefCell::default(),
                 git_busy: Cell::default(),
-                board: RefCell::default(),
+                learning: Cell::default(),
+                sorting: RefCell::default(),
+                measuring: RefCell::default(),
+                work_bar: OnceCell::new(),
+                strip: RefCell::default(),
+                host: glib::WeakRef::default(),
+                first: Cell::default(),
+                paste: RefCell::default(),
                 header: RefCell::default(),
                 stage: gtk::Stack::new(),
                 scroller: gtk::ScrolledWindow::new(),
@@ -214,10 +250,14 @@ mod imp {
 
         fn dispose(&self) {
             self.loading.borrow().cancel();
+            self.sorting.borrow().cancel();
+            if let Some(work) = self.measuring.take() {
+                work.cancel();
+            }
             if let Some(timer) = self.live.take() {
                 timer.remove();
             }
-            if let Some((board, id)) = self.board.take() {
+            if let Some((board, id)) = self.paste.take() {
                 board.disconnect(id);
             }
             thumbs::request(self.obj().owner(), vec![]);
@@ -249,8 +289,97 @@ impl Pane {
         pane.take_look();
         pane.build();
         pane.imp().arriving.set(Some(Way::In));
+        if !pane.open_strip(vec![]) {
+            pane.load();
+        }
+        pane
+    }
+
+    /// One column of the columns view: it stays with its folder, and going elsewhere is up to `host`.
+    fn column_of(host: &Pane, at: &Location) -> Self {
+        let pane: Self = glib::Object::new();
+        let imp = pane.imp();
+        imp.at.replace(at.clone());
+        imp.host.set(Some(host));
+        imp.view.set(ViewMode::Columns);
+        if let Some(names) = host.imp().left.borrow().get(at) {
+            imp.left.borrow_mut().insert(at.clone(), names.clone());
+        }
+        pane.take_look();
+        pane.build();
+        imp.arriving.set(Some(Way::In));
         pane.load();
         pane
+    }
+
+    /// The pane with the history: this one, or the one that holds this column.
+    pub fn root_pane(&self) -> Pane {
+        self.imp().host.upgrade().unwrap_or_else(|| self.clone())
+    }
+
+    /// The pane commands act on: this one, or its column in use.
+    pub fn acting(&self) -> Pane {
+        self.imp().strip.borrow().as_ref().and_then(|s| s.pane()).unwrap_or_else(|| self.clone())
+    }
+
+    /// Puts the columns in place of the rows, when that is how this place is looked at.
+    fn open_strip(&self, picked: Vec<OsString>) -> bool {
+        let imp = self.imp();
+        if self.view() != ViewMode::Columns || imp.host.upgrade().is_some() || self.location() == Location::Home {
+            return false;
+        }
+        // Nothing of the plain listing runs on behind the columns.
+        imp.loading.borrow().cancel();
+        imp.monitor.take();
+        imp.all.take();
+        imp.failure.take();
+        imp.busy.set(false);
+        imp.arriving.set(None);
+        imp.generation.set(imp.generation.get() + 1);
+        let removed = imp.list.n_items() as usize;
+        self.apply(vec![], &[Edit { at: 0, removed, added: 0 }], vec![]);
+        let strip = miller::Strip::new(self);
+        imp.stage.add_named(&strip.scroller, Some("columns"));
+        imp.stage.set_visible_child_name("columns");
+        imp.strip.replace(Some(strip.clone()));
+        strip.go(&self.location(), picked);
+        true
+    }
+
+    fn close_strip(&self) {
+        if let Some(strip) = self.imp().strip.take() {
+            strip.close();
+            self.imp().stage.set_visible_child_name("waiting");
+            self.imp().stage.remove(&strip.scroller);
+        }
+    }
+
+    /// Another column is in use: one step in the history, with nothing to load.
+    fn moved_to(&self, to: Location) {
+        let imp = self.imp();
+        let from = imp.at.replace(to);
+        if from != *imp.at.borrow() {
+            imp.back.borrow_mut().push(from);
+            imp.forward.borrow_mut().clear();
+            self.emit_by_name::<()>("location-changed", &[]);
+        }
+        self.emit_by_name::<()>("selection-changed", &[]);
+    }
+
+    fn across(&self, right: bool) -> bool {
+        let strip = self.root_pane().imp().strip.borrow().clone();
+        strip.is_some_and(|s| s.across(right))
+    }
+
+    /// Goes somewhere without adding a step to the history.
+    pub fn replace(&self, to: &Location) {
+        let root = self.root_pane();
+        let from = root.imp().at.replace(to.clone());
+        if root.imp().strip.borrow().is_some() {
+            return root.arrived(&from);
+        }
+        root.emit_by_name::<()>("location-changed", &[]);
+        root.load();
     }
 
     pub fn location(&self) -> Location {
@@ -258,9 +387,12 @@ impl Pane {
     }
 
     pub fn navigate(&self, to: &Location) {
+        if let Some(host) = self.imp().host.upgrade() {
+            return host.navigate(to);
+        }
         let imp = self.imp();
         if *imp.at.borrow() == *to {
-            return self.reload();
+            return self.acting().reload();
         }
         self.leave();
         let from = imp.at.replace(to.clone());
@@ -277,19 +409,21 @@ impl Pane {
     }
 
     pub fn can_back(&self) -> bool {
-        !self.imp().back.borrow().is_empty()
+        !self.root_pane().imp().back.borrow().is_empty()
     }
 
     pub fn can_forward(&self) -> bool {
-        !self.imp().forward.borrow().is_empty()
+        !self.root_pane().imp().forward.borrow().is_empty()
     }
 
     pub fn back(&self) {
-        self.step(&self.imp().back, &self.imp().forward);
+        let root = self.root_pane();
+        root.step(&root.imp().back, &root.imp().forward);
     }
 
     pub fn forward(&self) {
-        self.step(&self.imp().forward, &self.imp().back);
+        let root = self.root_pane();
+        root.step(&root.imp().forward, &root.imp().back);
     }
 
     fn step(&self, from: &RefCell<Vec<Location>>, onto: &RefCell<Vec<Location>>) {
@@ -308,9 +442,10 @@ impl Pane {
 
     fn leave(&self) {
         let imp = self.imp();
-        self.stop_renaming();
-        if imp.arriving.get().is_none() {
-            let names: Vec<_> = self.selected().iter().take(500).map(|e| e.name.clone()).collect();
+        let from = self.acting();
+        from.stop_renaming();
+        if from.imp().arriving.get().is_none() {
+            let names: Vec<_> = from.selected().iter().take(500).map(|e| e.name.clone()).collect();
             imp.left.borrow_mut().insert(self.location(), names);
         }
     }
@@ -318,6 +453,25 @@ impl Pane {
     fn arrived(&self, from: &Location) {
         let imp = self.imp();
         let to = self.location();
+        let look = look::get(&to);
+        let view = look.view.unwrap_or(settings::get().view);
+        let strip = imp.strip.borrow().clone();
+        if let Some(strip) = strip {
+            if to != Location::Home && (view == ViewMode::Columns || strip.holds(&to)) {
+                let picked = imp.left.borrow_mut().remove(&to).unwrap_or_default();
+                strip.go(&to, picked);
+                return self.emit_by_name::<()>("location-changed", &[]);
+            }
+            self.close_strip();
+            imp.view.set(view);
+            self.dress();
+        } else if view == ViewMode::Columns && to != Location::Home {
+            imp.view.set(view);
+            self.dress();
+            let picked = imp.left.borrow_mut().remove(&to).unwrap_or_default();
+            _ = self.open_strip(picked);
+            return self.emit_by_name::<()>("location-changed", &[]);
+        }
         let out = match (from.folder(), to.folder()) {
             (Some(old), Some(new)) => old.starts_with(new),
             _ => from.parent().as_ref() == Some(&to),
@@ -325,6 +479,7 @@ impl Pane {
         imp.arriving.set(Some(if out { Way::Out } else { Way::In }));
         // The old rows stay until the new ones are in, but nothing may act on them any more.
         imp.list.unselect_all();
+        self.stop_measuring();
         imp.monitor.take();
         imp.expected.take();
         imp.git.take();
@@ -332,7 +487,6 @@ impl Pane {
         imp.origins.take();
         imp.all.take();
         self.close_filter_quietly();
-        let look = look::get(&to);
         self.use_sort(look.sort.unwrap_or(settings::get().sort));
         self.emit_by_name::<()>("location-changed", &[]);
         self.load();
@@ -340,6 +494,10 @@ impl Pane {
 
     /// Reads the place again; what is selected stays selected.
     pub fn reload(&self) {
+        if let Some(dir) = self.location().folder() {
+            meta::forget(dir);
+            facts::forget_sizes(dir);
+        }
         self.load();
     }
 
@@ -456,6 +614,15 @@ impl Pane {
 
     /// Filters and sorts away from the interface thread, then moves the rows to the result.
     fn publish(&self) {
+        self.sort_out(false);
+    }
+
+    /// The same once every file was looked into.
+    fn publish_known(&self) {
+        self.sort_out(true);
+    }
+
+    fn sort_out(&self, known: bool) {
         let imp = self.imp();
         if imp.busy.get() && imp.all.borrow().is_empty() {
             return; // The load under way will do it.
@@ -465,7 +632,9 @@ impl Pane {
         let all = imp.all.borrow().clone();
         let old = imp.list.entries().clone();
         let arriving = imp.arriving.get();
-        let sort = imp.sort.get();
+        let order = self.order();
+        let on_disk = self.on_disk();
+        let cancel = imp.loading.borrow().clone();
         let filter = imp.filter.borrow().to_lowercase();
         let hidden = settings::get().show_hidden || *imp.at.borrow() == Location::Trash || matches!(&*imp.at.borrow(), Location::Search { query, .. } if query.split_whitespace().any(|w| w == "hidden:yes" || w.starts_with('.')));
         glib::spawn_future_local(glib::clone!(
@@ -473,23 +642,35 @@ impl Pane {
             self,
             async move {
                 let made = gio::spawn_blocking(move || {
-                    let mut shown: Vec<_> = all.iter().filter(|e| (hidden || !e.is_hidden()) && (filter.is_empty() || e.display_name().to_lowercase().contains(&filter))).cloned().collect();
-                    sort::sort(&mut shown, sort);
+                    let mut shown: Vec<_> = all.iter().filter(|e| (hidden || !e.is_hidden()) && (filter.is_empty() || e.display_name().to_lowercase().contains(&filter)) && order.wants(e)).cloned().collect();
+                    // Most folders are known in a blink, and then the rows come up in their final order.
+                    let blink = Instant::now() + Duration::from_millis(160);
+                    let whole = known || !on_disk || order.need() == Need::NOTHING || meta::learn(&shown, order.need(), Some(blink), &cancel);
+                    let groups = order.arrange(&mut shown);
                     let edits = if arriving.is_some() { vec![Edit { at: 0, removed: old.len(), added: shown.len() }] } else { model::diff(&old, &shown) };
-                    (shown, edits)
+                    (shown, edits, groups, whole)
                 })
                 .await;
                 // Someone newer is on the way, with everything this one knows.
                 if pane.imp().generation.get() == turn
-                    && let Ok((shown, edits)) = made
+                    && let Ok((shown, edits, groups, whole)) = made
                 {
-                    pane.show(shown, &edits);
+                    pane.show(shown, &edits, groups);
+                    if !whole {
+                        pane.learn_all();
+                    }
                 }
             }
         ));
     }
 
-    fn show(&self, shown: Vec<Arc<Entry>>, edits: &[Edit]) {
+    /// The rows themselves, for the list and the board that draws it.
+    fn apply(&self, shown: Vec<Arc<Entry>>, edits: &[Edit], groups: Vec<Group>) {
+        self.imp().list.apply(shown, edits);
+        self.board().replaced(edits, groups);
+    }
+
+    fn show(&self, shown: Vec<Arc<Entry>>, edits: &[Edit], groups: Vec<Group>) {
         let imp = self.imp();
         let arriving = imp.arriving.take();
         let focused = self.has_list_focus();
@@ -498,10 +679,11 @@ impl Pane {
         let cursor = if lost { self.cursor().and_then(|at| imp.list.entries().get(at as usize).map(|e| e.path())) } else { None };
         if arriving.is_some() {
             self.take_look();
+            self.board().unfold_quietly();
             // A search has a column more than a folder.
             self.columns_changed();
         }
-        imp.list.apply(shown, edits);
+        self.apply(shown, edits, groups);
         if !kept.is_empty() {
             self.select_where(|e| kept.contains(&e.path()));
         }
@@ -509,9 +691,10 @@ impl Pane {
             let names = imp.left.borrow_mut().remove(&self.location()).unwrap_or_default();
             let first = self.pick_names(&names.into_iter().collect());
             self.start_at(first);
-            self.fit_grid();
         }
-        self.cells(|c| c.refresh());
+        if imp.first.take() && self.selected_count() == 0 {
+            self.select_rows(&[0]);
+        }
         self.show_state();
         if let Some(way) = arriving {
             self.play(way);
@@ -520,7 +703,7 @@ impl Pane {
         if focused {
             let at = cursor.and_then(|p| imp.list.entries().iter().position(|e| e.path() == p));
             match at {
-                Some(at) => self.scroll_to(at as u32, gtk::ListScrollFlags::FOCUS),
+                Some(at) => self.scroll_to(at as u32, true),
                 None if lost || arriving.is_some() => self.focus_list(),
                 None => {}
             }
@@ -529,6 +712,7 @@ impl Pane {
         self.wake_thumbnails();
         self.emit_by_name::<()>("selection-changed", &[]);
         if imp.announce.take() {
+            self.measure_if_wanted();
             self.emit_by_name::<()>("loaded", &[]);
         }
     }
@@ -715,8 +899,25 @@ impl Pane {
     }
 
     fn select_set(&self, set: &gtk::Bitset) {
-        let all = gtk::Bitset::new_range(0, self.imp().list.n_items());
-        self.imp().list.set_selection(set, &all);
+        self.imp().list.set_selection(set);
+    }
+
+    /// Selects these files, now or when the rows come in, without the glow new files get.
+    fn point_at(&self, names: Vec<OsString>) {
+        if self.imp().arriving.get().is_some() {
+            self.imp().left.borrow_mut().insert(self.location(), names);
+        } else if let Some(row) = self.pick_names(&names.into_iter().collect()) {
+            self.board().show_item(row, false, true);
+        }
+    }
+
+    /// Someone came in with the arrow keys: they need a row to be on.
+    fn pick_first(&self) {
+        if self.imp().arriving.get().is_some() {
+            self.imp().first.set(true);
+        } else if self.selected_count() == 0 && self.entry_count() > 0 {
+            self.select_rows(&[0]);
+        }
     }
 
     /// Selects what matches and tells where the first one is.
@@ -762,7 +963,7 @@ impl Pane {
         };
         if let Some(first) = self.pick_names(&here) {
             imp.expected.borrow_mut().retain(|n| !here.contains(n));
-            self.scroll_to(first, gtk::ListScrollFlags::NONE);
+            self.scroll_to(first, false);
             // The rows exist only after the next layout.
             glib::idle_add_local_once(glib::clone!(
                 #[weak(rename_to = pane)]
@@ -775,7 +976,7 @@ impl Pane {
     }
 
     pub fn invert_selection(&self) {
-        let set = gtk::Bitset::new_range(0, self.imp().list.n_items());
+        let set = self.imp().list.all();
         set.subtract(&self.imp().list.selection());
         self.select_set(&set);
     }
@@ -814,10 +1015,53 @@ impl Pane {
 
     /// Remembered for this folder.
     pub fn set_view(&self, view: ViewMode) {
-        if self.view() != view {
-            look::update(&self.location(), |l| l.view = Some(view));
-            self.use_view(view);
+        if let Some(host) = self.imp().host.upgrade() {
+            return host.set_view(view);
         }
+        let old = self.view();
+        if old == view {
+            return;
+        }
+        look::update(&self.location(), |l| l.view = Some(view));
+        // Rows are read again on the way out of the columns, and photos leave out most files.
+        let from = self.acting();
+        let picked: Vec<OsString> = from.selected().iter().take(500).map(|e| e.name.clone()).collect();
+        let focused = self.has_list_focus();
+        self.close_strip();
+        self.use_view(view);
+        if old == ViewMode::Columns {
+            self.imp().left.borrow_mut().insert(self.location(), picked);
+            self.imp().arriving.set(Some(Way::In));
+            self.load();
+        } else if !self.open_strip(picked) && (old == ViewMode::Photos || view == ViewMode::Photos) {
+            self.publish();
+        }
+        if focused {
+            self.acting().focus_list();
+        }
+        self.emit_by_name::<()>("selection-changed", &[]);
+    }
+
+    pub fn group(&self) -> GroupBy {
+        self.imp().group.get()
+    }
+
+    /// Remembered for this folder.
+    pub fn set_group(&self, group: GroupBy) {
+        if self.group() != group {
+            look::update(&self.location(), |l| l.group = Some(group));
+            self.imp().group.set(group);
+            self.board().unfold_quietly();
+            self.publish();
+        }
+    }
+
+    pub fn can_zoom(&self) -> bool {
+        matches!(self.view(), ViewMode::Grid | ViewMode::Photos)
+    }
+
+    pub fn check_boxes(&self) -> bool {
+        self.imp().check_boxes.get()
     }
 
     /// Remembered for this folder.
@@ -838,7 +1082,7 @@ impl Pane {
     /// The same column again turns the order around. Dates and sizes start with the newest and largest.
     pub fn sort_by(&self, by: SortBy) {
         self.change_sort(|s| {
-            s.descending = if s.by == by { !s.descending } else { matches!(by, SortBy::Modified | SortBy::Size) };
+            s.descending = if s.by == by { !s.descending } else { by.starts_high() };
             s.by = by;
         });
     }
@@ -853,24 +1097,41 @@ impl Pane {
     /// The view and order this folder was last seen in.
     fn take_look(&self) {
         let (look, prefs) = (look::get(&self.location()), settings::get());
+        self.imp().group.set(look.group.unwrap_or(prefs.group));
+        self.imp().columns.replace(look.columns.unwrap_or(prefs.columns));
         self.use_sort(look.sort.unwrap_or(prefs.sort));
-        self.use_view(look.view.unwrap_or(prefs.view));
+        // The columns view is moved in and out of as a whole.
+        if self.imp().host.upgrade().is_none() && self.imp().strip.borrow().is_none() {
+            self.use_view(look.view.unwrap_or(prefs.view));
+        }
     }
 
     fn preferences_changed(&self, now: &settings::Settings) {
         let imp = self.imp();
-        if imp.icon_size.replace(now.icon_size) != now.icon_size || imp.thumbnails.replace(now.thumbnails) != now.thumbnails {
+        if imp.icon_size.replace(now.icon_size) != now.icon_size || imp.thumbnails.replace(now.thumbnails) != now.thumbnails || imp.check_boxes.replace(now.check_boxes) != now.check_boxes {
             self.resized();
+            self.columns_changed();
         }
         // A new choice counts for what is on screen, even in a folder that had a look of its own.
-        let (view, sort) = imp.defaults.replace((now.view, now.sort));
-        if self.is_mapped() && view != now.view {
+        let (view, sort, group) = imp.defaults.replace((now.view, now.sort, now.group));
+        if self.is_mapped() && view != now.view && imp.host.upgrade().is_none() {
             self.set_view(now.view);
         }
         if self.is_mapped() && sort != now.sort {
             self.set_sort(now.sort);
         }
+        if self.is_mapped() && group != now.group {
+            self.set_group(now.group);
+        }
+        if imp.strip.borrow().is_some() {
+            return; // Each column hears of the change itself.
+        }
+        let view = self.view();
         self.take_look();
+        if view != ViewMode::Columns && self.open_strip(vec![]) {
+            return;
+        }
+        self.columns_changed();
         self.cells(|c| c.restyle());
         // A search only looks into hidden folders when told to.
         if imp.shows_hidden.replace(now.show_hidden) != now.show_hidden && matches!(self.location(), Location::Search { .. }) {
@@ -943,7 +1204,7 @@ impl Pane {
     }
 
     #[allow(deprecated)] // The replacement needs a newer GTK than our floor.
-    fn accent(&self) -> gdk::RGBA {
+    pub fn accent(&self) -> gdk::RGBA {
         self.style_context().lookup_color("accent_bg_color").unwrap_or(gdk::RGBA::WHITE)
     }
 

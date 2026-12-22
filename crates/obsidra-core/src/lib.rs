@@ -32,6 +32,11 @@ impl Cancel {
         self.0.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// Whether both stop the same work.
+    pub fn is(&self, other: &Cancel) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+
     pub fn is_cancelled(&self) -> bool {
         self.0.load(std::sync::atomic::Ordering::Relaxed)
     }

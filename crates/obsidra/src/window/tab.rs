@@ -101,19 +101,19 @@ impl Tab {
         self.mark();
     }
 
-    /// The pane commands act on.
+    /// The pane commands act on; in the columns view the column in use.
     pub fn pane(&self) -> Pane {
         let panes = self.imp().panes.borrow();
-        panes[self.imp().active.get().min(panes.len() - 1)].0.clone()
+        panes[self.imp().active.get().min(panes.len() - 1)].0.acting()
     }
 
     pub fn panes(&self) -> Vec<Pane> {
-        self.imp().panes.borrow().iter().map(|(p, _)| p.clone()).collect()
+        self.imp().panes.borrow().iter().map(|(p, _)| p.acting()).collect()
     }
 
     /// Gives the keyboard to what the active half shows: the files, or the start page.
     pub fn focus_content(&self) {
-        let slab = self.imp().panes.borrow().iter().find(|(p, _)| *p == self.pane()).map(|(_, s)| s.clone());
+        let slab = self.imp().panes.borrow().get(self.imp().active.get()).map(|(_, s)| s.clone());
         if slab.as_ref().is_some_and(|s| s.visible_child_name().as_deref() == Some("home")) {
             slab.unwrap().child_focus(gtk::DirectionType::TabForward);
         } else {
@@ -123,7 +123,7 @@ impl Tab {
 
     pub fn other(&self) -> Option<Pane> {
         let panes = self.imp().panes.borrow();
-        (panes.len() == 2).then(|| panes[1 - self.imp().active.get()].0.clone())
+        (panes.len() == 2).then(|| panes[1 - self.imp().active.get()].0.acting())
     }
 
     fn activate_half(&self, index: usize) {

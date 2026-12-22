@@ -12,10 +12,12 @@ use obsidra_core::sort::SortBy;
 use std::cell::Cell;
 use std::rc::Rc;
 
-const VIEWS: [(ViewMode, &str, &str); 3] = [
+const VIEWS: [(ViewMode, &str, &str); 5] = [
     (ViewMode::Details, "Details", "view-list-symbolic"),
     (ViewMode::Grid, "Grid", "view-grid-symbolic"),
     (ViewMode::Compact, "Compact", "obsidra-compact-symbolic"),
+    (ViewMode::Columns, "Columns", "obsidra-columns-symbolic"),
+    (ViewMode::Photos, "Photos", "obsidra-photos-symbolic"),
 ];
 const SORTS: [(SortBy, &str); 4] = [(SortBy::Name, "Name"), (SortBy::Modified, "Date modified"), (SortBy::Size, "Size"), (SortBy::Type, "Type")];
 
@@ -88,7 +90,7 @@ fn follow(window: &Window, show: impl Fn(&Pane) + 'static) {
     window.imp().looks.borrow_mut().push(Box::new(show));
 }
 
-/// The three looks as joined buttons, always showing the one in use.
+/// The looks as joined buttons, always showing the one in use.
 fn views(window: &Window) -> gtk::Box {
     let group = gtk::Box::builder().css_classes(["linked", "views"]).valign(gtk::Align::Center).build();
     let quiet = Rc::new(Cell::new(false));
@@ -125,10 +127,22 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
         column.append(&radio);
         sorts.push((radio, by));
     }
+    // Orders by other columns are picked in the listing itself.
+    let other = gtk::CheckButton::builder().visible(false).build();
+    other.set_group(first.as_ref());
+    column.append(&other);
+    let groups = gtk::DropDown::from_strings(&crate::pane::GROUPS.map(|g| g.1));
+    groups.update_property(&[gtk::accessible::Property::Label("Group by")]);
+    let group_line = gtk::Box::builder().spacing(12).css_classes(["group-choice"]).build();
+    let group_label = heading("Group by");
+    group_label.set_hexpand(true);
+    group_line.append(&group_label);
+    group_line.append(&groups);
     let down = gtk::CheckButton::with_label("Largest, newest, Z first");
     let folders = gtk::CheckButton::with_label("Folders before files");
     let hidden = gtk::CheckButton::with_label("Hidden files");
     column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    column.append(&group_line);
     [&down, &folders, &hidden].into_iter().for_each(|b| column.append(b));
     column.append(&heading("Icon size"));
     let size = gtk::Scale::builder().adjustment(&gtk::Adjustment::new(96.0, 48.0, 256.0, 16.0, 32.0, 0.0)).round_digits(0).width_request(200).build();
@@ -136,10 +150,15 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     column.append(&size);
 
     let quiet = Rc::new(Cell::new(true));
-    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] size, move |pane: &Pane| {
+    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] groups, #[strong] other, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] size, move |pane: &Pane| {
         let (s, order) = (settings::get(), pane.sort());
         quiet.set(true);
+        let known = sorts.iter().any(|(_, by)| order.by == *by);
         sorts.iter().for_each(|(radio, by)| radio.set_active(order.by == *by));
+        other.set_label(Some(crate::pane::sort_name(order.by)));
+        other.set_visible(!known);
+        other.set_active(!known);
+        groups.set_selected(crate::pane::GROUPS.iter().position(|g| g.0 == pane.group()).unwrap_or(0) as u32);
         down.set_active(order.descending);
         folders.set_active(order.folders_first);
         hidden.set_active(s.show_hidden);
@@ -162,6 +181,11 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     folders.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() { sort(b, &|s| s.folders_first = b.is_active()) }));
     hidden.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() {
         settings::update(|s| s.show_hidden = b.is_active());
+    }));
+    groups.connect_selected_notify(glib::clone!(#[strong] quiet, move |g| if !quiet.get() && let Some(window) = g.root().and_downcast::<Window>() {
+        let by = crate::pane::GROUPS[g.selected() as usize].0;
+        settings::update(|s| s.group = by);
+        window.panes().iter().for_each(|p| p.set_group(by));
     }));
     size.connect_value_changed(move |s| if !quiet.get() { settings::update(|p| p.icon_size = s.value() as i32) });
 

@@ -2,6 +2,7 @@
 
 use super::Pane;
 use crate::icons::{self, Icon};
+use crate::settings::ViewMode;
 use crate::window::Window;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -55,6 +56,9 @@ impl Pane {
     /// Picks between the rows and a message.
     pub(super) fn show_state(&self) {
         let imp = self.imp();
+        if imp.strip.borrow().is_some() {
+            return;
+        }
         let empty = imp.list.n_items() == 0;
         if imp.failure.borrow().is_none() && !empty {
             return imp.stage.set_visible_child_name("list");
@@ -101,6 +105,10 @@ impl Pane {
                 }
                 Location::Recent => (Icon::Hollow, "Nothing opened lately".into(), "Files you open show up here.".into()),
                 Location::Archive { .. } => (Icon::Hollow, "Nothing in here".into(), "This part of the archive has no files.".into()),
+                Location::Path(_) if self.view() == ViewMode::Photos => {
+                    buttons.push(("Show all files", true, Box::new(|p| p.set_view(ViewMode::Details))));
+                    (Icon::Image, "No photos or videos here".into(), "This view shows pictures and films by the day they were taken.".into())
+                }
                 Location::Path(_) => {
                     let hidden = imp.all.borrow().len();
                     if hidden > 0 {
@@ -120,11 +128,16 @@ impl Pane {
             }
         };
         let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).halign(gtk::Align::Center).css_classes(["pane-state"]).build();
-        let big = if matches!(icon, Icon::Hollow | Icon::Unknown) { 128 } else { 64 };
+        // A column has room for the words, not for the rest.
+        let column = imp.host.upgrade().is_some();
+        if column {
+            buttons.clear();
+        }
+        let big = if column { 48 } else if matches!(icon, Icon::Hollow | Icon::Unknown | Icon::Image) { 128 } else { 64 };
         let art = icons::texture(icon, big * self.scale_factor(), &self.accent(), adw::StyleManager::default().is_dark());
         let art = gtk::Image::builder().paintable(&art).pixel_size(big).accessible_role(gtk::AccessibleRole::Presentation).build();
         page.append(&art);
-        page.append(&gtk::Label::builder().label(title).css_classes(["title-3"]).wrap(true).justify(gtk::Justification::Center).build());
+        page.append(&gtk::Label::builder().label(title).css_classes([if column { "heading" } else { "title-3" }]).wrap(true).justify(gtk::Justification::Center).build());
         page.append(&gtk::Label::builder().label(text).css_classes(["soft"]).wrap(true).max_width_chars(46).justify(gtk::Justification::Center).build());
         if !buttons.is_empty() {
             let row = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).css_classes(["pane-state-buttons"]).build();

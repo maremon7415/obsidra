@@ -24,7 +24,8 @@ use std::time::Duration;
 pub struct Viewer {
     pub widget: gtk::Box,
     stage: gtk::Stack,
-    facts: gtk::Label,
+    /// Hidden where the facts are told another way.
+    pub facts: gtk::Label,
     now: RefCell<Option<Arc<Entry>>>,
     work: RefCell<Cancel>,
     playing: RefCell<Option<gtk::MediaFile>>,
@@ -33,7 +34,7 @@ pub struct Viewer {
 }
 
 impl Viewer {
-    fn new(autoplay: bool) -> Rc<Self> {
+    pub fn new(autoplay: bool) -> Rc<Self> {
         let viewer = Rc::new(Viewer {
             widget: gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).css_classes(["viewer"]).build(),
             stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).build(),
@@ -85,7 +86,7 @@ impl Viewer {
     }
 
     /// Shows a file, or clears the stage. Holding an arrow key only loads where it stops.
-    fn show(self: &Rc<Self>, entry: Option<Arc<Entry>>) {
+    pub fn show(self: &Rc<Self>, entry: Option<Arc<Entry>>) {
         if *self.now.borrow() == entry {
             return;
         }

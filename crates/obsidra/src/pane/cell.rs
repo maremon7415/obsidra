@@ -1,22 +1,22 @@
-//! One file on screen, in any of the three views. A cell draws itself: no child widgets, no work
+//! One file on screen, in any of the views. A cell draws itself: no child widgets, no work
 //! on bind beyond taking a reference, and text is only laid out when the row is really painted.
 
 use super::{Column, Pane};
 use crate::icons::{self, Icon};
-use crate::model::FileItem;
 use crate::settings::ViewMode;
 use crate::thumbs;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, pango};
-use obsidra_core::{Entry, format};
+use obsidra_core::meta::{self, Medium, Need};
+use obsidra_core::Entry;
 use std::cell::{Cell as Slot, OnceCell, RefCell};
 use std::sync::Arc;
 
 pub const ROW_ICON: i32 = 24;
 const COMPACT_ICON: i32 = 20;
-/// Left edge of the text in a details row; the header lines up with it.
-pub const TEXT_X: i32 = 10 + ROW_ICON + 12;
+/// Room at the left for the check box, when the preferences ask for one.
+const CHECK: i32 = 28;
 const FADE: i64 = 120_000;
 const FRESH: i64 = 1_600_000;
 
@@ -26,7 +26,7 @@ mod imp {
     #[derive(Default)]
     pub struct Cell {
         pub pane: glib::WeakRef<Pane>,
-        pub item: glib::WeakRef<gtk::ListItem>,
+        pub at: Slot<Option<u32>>,
         pub entry: RefCell<Option<Arc<Entry>>>,
         pub name: OnceCell<pango::Layout>,
         pub side: OnceCell<pango::Layout>,
@@ -48,6 +48,7 @@ mod imp {
 
         fn class_init(class: &mut Self::Class) {
             class.set_css_name("filecell");
+            class.set_accessible_role(gtk::AccessibleRole::ListItem);
         }
     }
 
@@ -63,8 +64,16 @@ mod imp {
         fn measure(&self, orientation: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
             let Some(pane) = self.pane.upgrade() else { return (0, 0, -1, -1) };
             let (w, h) = pane.cell_size();
-            let size = if orientation == gtk::Orientation::Horizontal { w } else { h };
-            (size, size, -1, -1)
+            // The board decides the size; asking for a minimum would only make it wrong.
+            (0, if orientation == gtk::Orientation::Horizontal { w } else { h }, -1, -1)
+        }
+
+        fn state_flags_changed(&self, before: &gtk::StateFlags) {
+            self.parent_state_flags_changed(before);
+            // Check boxes and the names on photos come and go with the pointer.
+            if self.obj().state_flags().symmetric_difference(*before).intersects(gtk::StateFlags::PRELIGHT | gtk::StateFlags::SELECTED) {
+                self.obj().queue_draw();
+            }
         }
 
         fn size_allocate(&self, _: i32, _: i32, _: i32) {
@@ -84,7 +93,8 @@ mod imp {
         }
 
         fn query_tooltip(&self, _: i32, _: i32, _: bool, tooltip: &gtk::Tooltip) -> bool {
-            let cut = self.name.get().is_some_and(|l| self.written.get() && l.is_ellipsized());
+            let hidden = self.pane.upgrade().is_some_and(|p| p.view() == ViewMode::Photos);
+            let cut = hidden || self.name.get().is_some_and(|l| self.written.get() && l.is_ellipsized());
             if let (true, Some(e)) = (cut, &*self.entry.borrow()) {
                 tooltip.set_text(Some(&e.display_name()));
             }
@@ -105,21 +115,33 @@ struct Places {
 
 impl Cell {
     pub fn new(pane: &Pane) -> Self {
-        let cell: Self = glib::Object::builder().property("has-tooltip", true).build();
+        let cell: Self = glib::Object::builder().property("has-tooltip", true).property("focusable", true).build();
         cell.imp().pane.set(Some(pane));
         cell
     }
 
-    pub fn bind(&self, item: &gtk::ListItem) {
-        self.imp().item.set(Some(item));
-        self.show(&item.item().and_downcast::<FileItem>().expect("our model").entry());
+    /// Shows the file at a place of the listing. Costs nothing when it already does.
+    pub fn bind(&self, at: u32, entry: &Arc<Entry>, picked: bool) {
+        self.imp().at.set(Some(at));
+        self.set_picked(picked);
+        if !self.imp().entry.borrow().as_ref().is_some_and(|e| Arc::ptr_eq(e, entry)) {
+            self.show(entry);
+        }
     }
 
     pub fn unbind(&self) {
         let imp = self.imp();
+        imp.at.set(None);
         imp.entry.take();
         imp.thumb.take();
         imp.fresh_since.set(0);
+    }
+
+    pub fn set_picked(&self, picked: bool) {
+        if picked != self.state_flags().contains(gtk::StateFlags::SELECTED) {
+            if picked { self.set_state_flags(gtk::StateFlags::SELECTED, false) } else { self.unset_state_flags(gtk::StateFlags::SELECTED) }
+            self.update_state(&[gtk::accessible::State::Selected(Some(picked))]);
+        }
     }
 
     pub fn entry(&self) -> Option<Arc<Entry>> {
@@ -127,14 +149,16 @@ impl Cell {
     }
 
     pub fn position(&self) -> Option<u32> {
-        self.imp().item.upgrade().map(|i| i.position()).filter(|&p| p != gtk::INVALID_LIST_POSITION)
+        self.imp().at.get()
+    }
+
+    pub fn is_renaming(&self) -> bool {
+        self.imp().editor.borrow().is_some()
     }
 
     pub fn show(&self, entry: &Arc<Entry>) {
         let imp = self.imp();
-        if let Some(item) = imp.item.upgrade() {
-            item.set_accessible_label(&format!("{}, {}", entry.display_name(), icons::file_type(entry).label));
-        }
+        self.update_property(&[gtk::accessible::Property::Label(&format!("{}, {}", entry.display_name(), icons::file_type(entry).label))]);
         imp.entry.replace(Some(entry.clone()));
         imp.written.set(false);
         imp.thumb.take();
@@ -143,16 +167,6 @@ impl Cell {
             imp.thumb_since.set(0);
         }
         self.queue_draw();
-    }
-
-    /// The same entry with a changed file behind it, only when it did change.
-    pub fn refresh(&self) {
-        let now = self.imp().item.upgrade().and_then(|i| i.item()).and_downcast::<FileItem>().map(|i| i.entry());
-        if let Some(now) = now
-            && !self.imp().entry.borrow().as_ref().is_some_and(|e| Arc::ptr_eq(e, &now))
-        {
-            self.show(&now);
-        }
     }
 
     /// The picture this cell could show and does not have yet.
@@ -206,8 +220,25 @@ impl Cell {
     fn icon_size(&self, pane: &Pane) -> i32 {
         match pane.view() {
             ViewMode::Details => ROW_ICON,
-            ViewMode::Compact => COMPACT_ICON,
+            ViewMode::Compact | ViewMode::Columns => COMPACT_ICON,
             ViewMode::Grid => pane.icon_size(),
+            // Most pictures are half as wide again as they are high.
+            ViewMode::Photos => pane.cell_size().1 * 3 / 2,
+        }
+    }
+
+    /// Whether a point is on the check box, which takes a click for itself.
+    pub fn on_check(&self, x: f64, y: f64) -> bool {
+        let Some(pane) = self.imp().pane.upgrade().filter(|p| p.check_boxes()) else { return false };
+        let area = self.check_area(&pane);
+        // Fingers and hasty hands get more than what is drawn.
+        (x as f32) < area.x() + area.width() + 8.0 && (matches!(pane.view(), ViewMode::Details | ViewMode::Compact | ViewMode::Columns) || (y as f32) < area.y() + area.height() + 8.0)
+    }
+
+    fn check_area(&self, pane: &Pane) -> graphene::Rect {
+        match pane.view() {
+            ViewMode::Grid | ViewMode::Photos => graphene::Rect::new(8.0, 8.0, 20.0, 20.0),
+            _ => graphene::Rect::new(10.0, ((self.height() as f32 - 18.0) / 2.0).round(), 18.0, 18.0),
         }
     }
 
@@ -215,12 +246,16 @@ impl Cell {
         let (w, h) = (self.width() as f32, self.height() as f32);
         let size = self.icon_size(pane) as f32;
         let rect = graphene::Rect::new;
+        let left = pane.check_room() as f32;
         match pane.view() {
+            ViewMode::Photos => Places { icon: rect(0.0, 0.0, w, h), name: rect(10.0, h - 30.0, w - 20.0, 26.0) },
+            ViewMode::Columns => Places { icon: rect(8.0 + left, ((h - size) / 2.0).round(), size, size), name: rect(left + size + 17.0, 0.0, w - left - size - 25.0 - if self.entry().is_some_and(|e| e.is_dir()) { 16.0 } else { 0.0 }, h) },
             ViewMode::Grid => Places { icon: rect(((w - size) / 2.0).round(), 10.0, size, size), name: rect(8.0, size + 16.0, w - 16.0, h - size - 22.0) },
-            ViewMode::Compact => Places { icon: rect(8.0, ((h - size) / 2.0).round(), size, size), name: rect(size + 17.0, 0.0, w - size - 25.0, h) },
+            ViewMode::Compact => Places { icon: rect(8.0 + left, ((h - size) / 2.0).round(), size, size), name: rect(left + size + 17.0, 0.0, w - left - size - 25.0, h) },
             ViewMode::Details => {
                 let end = pane.columns_at(self.width()).first().map_or(self.width() - 10, |c| c.1 - 16);
-                Places { icon: rect(10.0, ((h - size) / 2.0).round(), size, size), name: rect(TEXT_X as f32, 0.0, (end - TEXT_X) as f32, h) }
+                let text = pane.text_x();
+                Places { icon: rect(10.0 + left, ((h - size) / 2.0).round(), size, size), name: rect(text as f32, 0.0, (end - text) as f32, h) }
             }
         }
     }
@@ -230,7 +265,7 @@ impl Cell {
         let Some(pane) = self.imp().pane.upgrade() else { return false };
         let at = graphene::Point::new(x as f32, y as f32);
         let mut p = self.places(&pane);
-        if pane.view() != ViewMode::Grid
+        if !matches!(pane.view(), ViewMode::Grid | ViewMode::Photos)
             && let Some(l) = self.imp().name.get()
         {
             p.name = graphene::Rect::new(p.name.x(), 0.0, (l.pixel_size().0 as f32 + 8.0).min(p.name.width()), p.name.height());
@@ -259,6 +294,9 @@ impl Cell {
         let imp = self.imp();
         let (Some(pane), Some(entry)) = (imp.pane.upgrade(), imp.entry.borrow().clone()) else { return };
         let view = pane.view();
+        if view == ViewMode::Photos {
+            return self.paint_photo(snapshot, &pane, &entry);
+        }
         let places = self.places(&pane);
         let (width, height) = (self.width() as f32, self.height() as f32);
         let accent = pane.accent();
@@ -322,23 +360,136 @@ impl Cell {
 
         if view == ViewMode::Details {
             for (column, x, w) in pane.columns_at(self.width()) {
-                let label = match column {
-                    Column::Modified => pane.date(entry.modified),
-                    Column::Kind => icons::file_type(&entry).label.to_string(),
-                    Column::Size if entry.is_dir() => continue,
-                    Column::Size => format::size(entry.size),
-                    Column::Folder => pane.folder_label(&entry),
-                };
+                let label = pane.column_text(column, &entry);
+                if label.is_empty() {
+                    continue;
+                }
                 let side = self.side_layout(&label);
                 side.set_width(w * pango::SCALE);
-                side.set_ellipsize(if column == Column::Folder { pango::EllipsizeMode::Start } else { pango::EllipsizeMode::End });
-                side.set_alignment(if column == Column::Size { pango::Alignment::Right } else { pango::Alignment::Left });
+                side.set_ellipsize(if matches!(column, Column::Folder | Column::Target) { pango::EllipsizeMode::Start } else { pango::EllipsizeMode::End });
+                side.set_alignment(if column.is_number() { pango::Alignment::Right } else { pango::Alignment::Left });
                 let y = ((height - side.pixel_size().1 as f32) / 2.0).floor();
                 draw_text(snapshot, side, x as f32, y, &soft);
             }
         }
+        if view == ViewMode::Columns && entry.is_dir() {
+            let (x, mid) = (width - 13.0, height / 2.0);
+            let b = gsk::PathBuilder::new();
+            b.move_to(x - 2.0, mid - 4.0);
+            b.line_to(x + 2.0, mid);
+            b.line_to(x - 2.0, mid + 4.0);
+            snapshot.append_stroke(&b.to_path(), &gsk::Stroke::builder(1.5).line_cap(gsk::LineCap::Round).line_join(gsk::LineJoin::Round).build(), &soft);
+        }
         if faint {
             snapshot.pop();
+        }
+        self.paint_check(snapshot, &pane, &accent, false);
+    }
+
+    /// The picture is the cell: no frame, no name until someone points at it.
+    fn paint_photo(&self, snapshot: &gtk::Snapshot, pane: &Pane, entry: &Entry) {
+        let (w, h) = (self.width() as f32, self.height() as f32);
+        let whole = graphene::Rect::new(0.0, 0.0, w, h);
+        let round = gsk::RoundedRect::from_rect(whole, 6.0);
+        let (text, accent, now) = (self.color(), pane.accent(), self.frame_time());
+        let picked = self.state_flags().contains(gtk::StateFlags::SELECTED);
+        let cut = pane.is_cut(entry);
+        if cut {
+            snapshot.push_opacity(0.42);
+        }
+        snapshot.push_rounded_clip(&round);
+        let thumb = self.imp().thumb.borrow();
+        let age = if now == 0 { FADE } else { now - self.imp().thumb_since.get() };
+        if thumb.is_none() || age < FADE {
+            snapshot.append_color(&text.with_alpha(0.06), &whole);
+            let size = 48.0f32.min(h - 16.0);
+            let at = graphene::Rect::new(((w - size) / 2.0).round(), ((h - size) / 2.0).round(), size, size);
+            snapshot.push_opacity(0.6);
+            snapshot.append_texture(&icons::texture(icons::of(entry), size as i32 * self.scale_factor(), &accent, adw::StyleManager::default().is_dark()), &at);
+            snapshot.pop();
+        }
+        if let Some(t) = &*thumb {
+            let k = (w / t.width() as f32).max(h / t.height() as f32);
+            let (tw, th) = (t.width() as f32 * k, t.height() as f32 * k);
+            snapshot.push_opacity((age as f64 / FADE as f64).clamp(0.0, 1.0));
+            snapshot.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &graphene::Rect::new((w - tw) / 2.0, (h - th) / 2.0, tw, th));
+            snapshot.pop();
+        }
+        let film = meta::medium(entry) == Some(Medium::Film);
+        let named = self.state_flags().contains(gtk::StateFlags::PRELIGHT) && !self.is_renaming();
+        if film && thumb.is_some() {
+            play_mark(snapshot, &whole);
+        }
+        let shade = |snapshot: &gtk::Snapshot| {
+            let stops = [gsk::ColorStop::new(0.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)), gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.66))];
+            let foot = graphene::Rect::new(0.0, h - 46.0, w, 46.0);
+            snapshot.append_linear_gradient(&foot, &graphene::Point::new(0.0, h - 46.0), &graphene::Point::new(0.0, h), &stops);
+        };
+        let length = meta::known(entry, Need::MEDIA).filter(|_| film).and_then(|m| m.seconds).map(meta::length);
+        if named || length.is_some() {
+            shade(snapshot);
+        }
+        let mut free = w - 20.0;
+        if let Some(length) = length {
+            let side = self.side_layout(&length);
+            let (tw, th) = side.pixel_size();
+            draw_text(snapshot, side, w - tw as f32 - 9.0, h - th as f32 - 6.0, &gdk::RGBA::WHITE);
+            free -= tw as f32 + 10.0;
+        }
+        if named && free > 20.0 {
+            let side = self.side_layout(&pane.shown_name(entry));
+            side.set_width((free * pango::SCALE as f32) as i32);
+            side.set_ellipsize(pango::EllipsizeMode::Middle);
+            side.set_alignment(pango::Alignment::Left);
+            draw_text(snapshot, side, 10.0, h - side.pixel_size().1 as f32 - 6.0, &gdk::RGBA::WHITE);
+        }
+        let mut x = w - 14.0;
+        for tag in pane.tags_of(entry).iter().rev() {
+            dot(snapshot, x, 14.0, 5.5, &gdk::RGBA::new(0.0, 0.0, 0.0, 0.35));
+            dot(snapshot, x, 14.0, 4.5, &pane.tag_color(*tag));
+            x -= 13.0;
+        }
+        if picked {
+            snapshot.append_color(&accent.with_alpha(0.18), &whole);
+            let inner = gsk::RoundedRect::from_rect(graphene::Rect::new(3.0, 3.0, w - 6.0, h - 6.0), 4.0);
+            snapshot.append_border(&inner, &[1.0; 4], &[gdk::RGBA::new(1.0, 1.0, 1.0, 0.7); 4]);
+            snapshot.append_border(&round, &[3.0; 4], &[accent; 4]);
+        } else {
+            snapshot.append_border(&round, &[1.0; 4], &[text.with_alpha(0.10); 4]);
+        }
+        snapshot.pop();
+        if cut {
+            snapshot.pop();
+        }
+        self.paint_check(snapshot, pane, &accent, true);
+    }
+
+    /// Shown under the pointer, and on every file once one is selected.
+    fn paint_check(&self, snapshot: &gtk::Snapshot, pane: &Pane, accent: &gdk::RGBA, over_picture: bool) {
+        let flags = self.state_flags();
+        let picked = flags.contains(gtk::StateFlags::SELECTED);
+        if !pane.check_boxes() || !(picked || flags.contains(gtk::StateFlags::PRELIGHT) || pane.selected_count() > 0) {
+            return;
+        }
+        let area = self.check_area(pane);
+        let round = gsk::RoundedRect::from_rect(area, 6.0);
+        snapshot.push_rounded_clip(&round);
+        if picked {
+            snapshot.append_color(accent, &area);
+        } else if over_picture {
+            snapshot.append_color(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.35), &area);
+        }
+        snapshot.pop();
+        if picked {
+            let (x, y, k) = (area.x(), area.y(), area.width() / 18.0);
+            let b = gsk::PathBuilder::new();
+            b.move_to(x + 5.0 * k, y + 9.4 * k);
+            b.line_to(x + 7.8 * k, y + 12.2 * k);
+            b.line_to(x + 13.0 * k, y + 6.2 * k);
+            snapshot.append_stroke(&b.to_path(), &gsk::Stroke::builder(2.0).line_cap(gsk::LineCap::Round).line_join(gsk::LineJoin::Round).build(), &gdk::RGBA::WHITE);
+        } else {
+            let line = if over_picture { gdk::RGBA::new(1.0, 1.0, 1.0, 0.9) } else { self.color().with_alpha(0.45) };
+            snapshot.append_border(&round, &[1.5; 4], &[line; 4]);
         }
     }
 
@@ -428,6 +579,17 @@ impl Cell {
     pub fn restyle(&self) {
         self.imp().written.set(false);
         self.queue_draw();
+    }
+}
+
+impl Pane {
+    pub fn check_room(&self) -> i32 {
+        if self.check_boxes() && !matches!(self.view(), ViewMode::Grid | ViewMode::Photos) { CHECK } else { 0 }
+    }
+
+    /// Left edge of the text in a details row; the header lines up with it.
+    pub fn text_x(&self) -> i32 {
+        10 + self.check_room() + ROW_ICON + 12
     }
 }
 
