@@ -61,6 +61,8 @@ pub fn set_mode(paths: &[PathBuf], set: u32, clear: u32, inside: bool, ctl: &Con
         done.err().map(|e| Failure::new(path.into(), &e))
     };
     for path in paths {
+        // A link has no permissions of its own: what was picked means its target.
+        let path = &if path.is_symlink() { path.canonicalize().unwrap_or_else(|_| path.clone()) } else { path.clone() };
         let tree = if inside { copy::scan(path, &cx, true) } else { std::fs::symlink_metadata(path).map(|st| copy::Tree { files: vec![copy::Node { rel: PathBuf::new(), st }], ..Default::default() }) };
         match tree {
             Ok(tree) => {
@@ -167,6 +169,8 @@ mod tests {
         assert!(set_mode(&[p("d")], 0o055, 0o007, true, &ctl).failed.is_empty());
         let mode = |n: &str| std::fs::metadata(p(n)).unwrap().mode() & 0o777;
         assert_eq!((mode("d"), mode("d/tool"), mode("d/doc")), (0o755, 0o755, 0o644));
+        set_mode(&[p("d/link")], 0, 0o044, false, &ctl);
+        assert_eq!(mode("d/doc"), 0o600);
         assert_eq!(owner_name(0, false), "root");
         assert_eq!(owner_name(4_000_000_000, true), "4000000000");
     }
