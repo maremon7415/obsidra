@@ -721,12 +721,12 @@ impl Reader {
             "mac" => self.page = encoding_rs::MACINTOSH,
             "deff" => self.first_font = n.max(0) as usize,
             "uc" => s.skip = n.clamp(0, 16) as usize,
-            "paperw" => self.base.width = twips(n),
-            "paperh" => self.base.height = twips(n),
-            "margt" => self.base.margin[0] = twips(n),
-            "margr" => self.base.margin[1] = twips(n),
-            "margb" => self.base.margin[2] = twips(n),
-            "margl" => self.base.margin[3] = twips(n),
+            "paperw" => (self.base.width, self.section.width) = (twips(n), twips(n)),
+            "paperh" => (self.base.height, self.section.height) = (twips(n), twips(n)),
+            "margt" => (self.base.margin[0], self.section.margin[0]) = (twips(n), twips(n)),
+            "margr" => (self.base.margin[1], self.section.margin[1]) = (twips(n), twips(n)),
+            "margb" => (self.base.margin[2], self.section.margin[2]) = (twips(n), twips(n)),
+            "margl" => (self.base.margin[3], self.section.margin[3]) = (twips(n), twips(n)),
             "facingp" => self.doc.even_differs = on,
 
             // ---- tables of the file

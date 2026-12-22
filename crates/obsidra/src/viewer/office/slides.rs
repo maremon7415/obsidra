@@ -119,11 +119,11 @@ impl Slides {
         outer.append(&banner);
         outer.append(&stage);
         let toggle = |icon: &str, name: &str| {
-            let b = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(name).css_classes(["flat"]).valign(gtk::Align::Center).build();
+            let b = gtk::ToggleButton::builder().focus_on_click(false).icon_name(icon).tooltip_text(name).css_classes(["flat"]).valign(gtk::Align::Center).build();
             b.update_property(&[gtk::accessible::Property::Label(name)]);
             b
         };
-        let play = gtk::Button::builder().icon_name("view-fullscreen-symbolic").tooltip_text("Show from this slide on (F5)").css_classes(["flat"]).valign(gtk::Align::Center).build();
+        let play = gtk::Button::builder().icon_name("view-fullscreen-symbolic").tooltip_text("Show from this slide on (Shift+F5)").css_classes(["flat"]).valign(gtk::Align::Center).build();
         play.update_property(&[gtk::accessible::Property::Label("Show the slides")]);
         let slides = Rc::new(Slides {
             me: OnceCell::new(),
@@ -486,7 +486,8 @@ impl Slides {
         let plane = Plane::new();
         plane.add_css_class("slide-show");
         plane.update_property(&[gtk::accessible::Property::Label("Slide show")]);
-        let window = gtk::Window::builder().title("Slide show").transient_for(&frame.window).child(&plane).css_classes(["slide-show"]).decorated(false).build();
+        let Some(app) = frame.window.application() else { return };
+        let window = gtk::Window::builder().title("Slide show").application(&app).transient_for(&frame.window).child(&plane).css_classes(["slide-show"]).decorated(false).build();
         let show = Rc::new(Show { of: Rc::downgrade(self), window: window.clone(), plane: plane.clone(), at: Cell::new(i), black: Cell::default(), end: Cell::default(), typed: Cell::default(), hide: RefCell::default(), pointer: Cell::default() });
         let scene: Weak<dyn Scene> = Rc::downgrade(&show) as _;
         plane.set_scene(scene);

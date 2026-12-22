@@ -255,7 +255,9 @@ impl Separated {
         // Back to how it was: not a change any more.
         let same = row < self.old() && {
             let (from, to) = (self.starts[row] as usize, self.starts[row + 1] as usize);
-            self.text[from..to].trim_end_matches(['\n', '\r']) == out
+            let was = self.text[from..to].trim_end_matches(['\n', '\r']);
+            let values = |row: &str| fields(row, self.mark).into_iter().map(|f| plain(&row[f]).into_owned()).collect::<Vec<_>>();
+            values(was) == values(&out)
         };
         if same || row >= self.old() && out.chars().all(|c| c == mark) {
             self.changed.remove(&row);

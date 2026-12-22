@@ -219,7 +219,7 @@ impl Sheets {
         page.append(&line);
         page.append(&over);
         page.append(&tab_scroll);
-        let stage = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).vexpand(true).build();
+        let stage = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).vexpand(true).focusable(true).build();
         stage.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("empty"));
         stage.add_named(&gtk::Spinner::builder().spinning(true).width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build(), Some("wait"));
         stage.add_named(&page, Some("cells"));
@@ -387,7 +387,7 @@ impl Sheets {
         self.select(self.cursor.get(), false);
         self.told();
         if let Some(frame) = self.frame.upgrade()
-            && !gtk::prelude::GtkWindowExt::focus(&frame.window).is_some_and(|w| w.is::<gtk::Text>())
+            && !gtk::prelude::GtkWindowExt::focus(&frame.window).is_some_and(|w| w.is::<gtk::Text>() && !w.is_ancestor(&self.says))
         {
             self.plane.grab_focus();
         }
@@ -1616,6 +1616,10 @@ impl Sheets {
         }));
         self.says.add_controller(escape);
         let focus = gtk::EventControllerFocus::new();
+        // The line above the cells comes first, but the keys belong to the cells.
+        self.stage.connect_has_focus_notify(glib::clone!(#[weak(rename_to = s)] self, move |stage| if stage.has_focus() {
+            s.plane.grab_focus();
+        }));
         focus.connect_enter(glib::clone!(#[weak(rename_to = s)] self, move |_| s.told()));
         focus.connect_leave(glib::clone!(#[weak(rename_to = s)] self, move |_| s.told()));
         self.says.add_controller(focus);
@@ -1625,6 +1629,9 @@ impl Sheets {
             menu.append(Some(label), Some(&format!("sort.{name}")));
         }
         self.sort.set_menu_model(Some(&menu));
+        if let Some(popover) = self.sort.popover() {
+            popover.connect_closed(glib::clone!(#[weak(rename_to = s)] self, move |_| _ = s.plane.grab_focus()));
+        }
         let actions = gio::SimpleActionGroup::new();
         for (name, up) in [("up", Some(true)), ("down", Some(false)), ("none", None)] {
             let action = gio::SimpleAction::new(name, None);
@@ -1872,8 +1879,16 @@ impl Job {
 }
 
 impl Scene for Sheets {
-    fn size(&self, _: (f64, f64)) -> (f64, f64) {
+    fn size(&self, view: (f64, f64)) -> (f64, f64) {
         let zoom = self.zoom.get();
+        if matches!(&*self.table.borrow(), Some(Table::Grid(_))) || self.may_change() {
+            // Empty cells fill the window, as people know it from sheets.
+            let mut columns = self.columns.borrow_mut();
+            let missing = (view.0 - self.side()) / zoom - columns.whole();
+            if missing > 1.0 {
+                columns.count = (columns.count + (missing / columns.usual.max(8.0)) as u32).min(grid::MOST_COLUMNS);
+            }
+        }
         (self.side() + self.columns.borrow().whole() * zoom, self.head() + self.rows.borrow().whole() * zoom)
     }
 

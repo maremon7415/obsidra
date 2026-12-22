@@ -155,12 +155,6 @@ impl Book {
         if last.above > 0.0 { (tall.max(last.above * k), count.max((count - 1.0) * k)) } else { (tall, count) }
     }
 
-    /// How much of the text is before a page, from 0 to 1.
-    pub fn part(&self, page: usize) -> f32 {
-        let all = *self.weights.last().unwrap_or(&1) as f32;
-        self.sheets.borrow().get(page).map_or(0.0, |s| if s.start.at.block == 0 { 0.0 } else { self.weights[(s.start.at.block as usize - 1).min(self.weights.len() - 1)] as f32 / all })
-    }
-
     pub fn page(&self, i: usize) -> Option<Rc<Page>> {
         if let Some(laid) = self.laid.borrow().get(&i) {
             return Some(laid.page.clone());

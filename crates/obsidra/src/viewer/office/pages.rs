@@ -77,7 +77,7 @@ pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
 }
 
 fn toggle(icon: &str, name: &str) -> gtk::ToggleButton {
-    let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(name).css_classes(["flat"]).valign(gtk::Align::Center).build();
+    let button = gtk::ToggleButton::builder().focus_on_click(false).icon_name(icon).tooltip_text(name).css_classes(["flat"]).valign(gtk::Align::Center).build();
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     button
 }
@@ -574,6 +574,7 @@ impl Pages {
         self.headings.connect_activate(glib::clone!(#[weak(rename_to = p)] self, move |_, at| {
             let Some(para) = p.outline.borrow().get(at as usize).map(|o| o.2) else { return };
             p.reveal((para, 0), true);
+            p.plane.grab_focus();
             if p.split.is_collapsed() {
                 p.split.set_show_sidebar(false);
             }
@@ -633,6 +634,8 @@ impl Pages {
             column.append(&choice);
         }
         popover.set_child(Some(&column));
+        let me = self.me();
+        popover.connect_closed(move |_| if let Some(p) = me.upgrade() { p.plane.grab_focus(); });
         self.paper.set_popover(Some(&popover));
     }
 

@@ -219,7 +219,9 @@ impl Format {
         };
         let section = &self.sections[at];
         // A section of its own for negative numbers writes its own sign.
-        let bare = at > 0 && !own || own && section.when.as_ref().is_some_and(|w| w.0.starts_with('<') && w.1 <= 0.0);
+        let negative = |s: &Section| s.when.as_ref().map(|w| w.0.starts_with('<') && w.1 <= 0.0);
+        let rest = || self.sections[..at].iter().any(|s| s.when.as_ref().is_some_and(|w| w.0.starts_with('>') && w.1 == 0.0));
+        let bare = if own { negative(section).unwrap_or_else(rest) } else { at > 0 };
         let text = section.write(if bare { value.abs() } else { value }, from_1904);
         // Rounded to nothing: no minus left alone.
         Written { text, colour: section.colour }

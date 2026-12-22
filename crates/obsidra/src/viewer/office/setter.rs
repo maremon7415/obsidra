@@ -403,6 +403,11 @@ impl Setter {
                 }
                 Thing::Note(n) => {
                     let mark = self.note_mark(*n, para.look_at(at));
+                    // The number stays with its word.
+                    let near = |i: &char| !i.is_whitespace() && *i != HOLE;
+                    let before = text[..at - from].chars().next_back().filter(near).map_or(0, char::len_utf8);
+                    let after = text[at - from..].chars().nth(1).filter(near).map_or(0, char::len_utf8);
+                    add(pango::AttrInt::new_allow_breaks(false).into(), at - from - before, at - from + HOLE.len_utf8() + after);
                     let (w, h) = mark.size();
                     (w as f32 / UNIT, h as f32 / UNIT)
                 }
@@ -1004,7 +1009,9 @@ impl<'a> Flow<'a> {
             }
             let cut = if n < all.len() { at + all[n].start } else { end };
             if n < all.len() {
-                layout = self.set.layout(para, at, cut, Some(width), first, lx - self.x, false);
+                // The space after the last word is no reason for one more line.
+                let words = at + para.text[at..cut].trim_end_matches(' ').len();
+                layout = self.set.layout(para, at, if words > at { words } else { cut }, Some(width), first, lx - self.x, false);
             }
             self.set_down(id, para, at, cut, &all, lx, width, layout, marker);
             self.y += all[n - 1].bottom;
@@ -1110,7 +1117,7 @@ impl<'a> Flow<'a> {
                     let (w, h) = (mark.size().0 as f32 / UNIT, mark.size().1 as f32 / UNIT);
                     let my = base - rise - mark.baseline() as f32 / UNIT;
                     let ink = if self.set.doc.flowing || self.set.reading.is_some() { rgba(self.set.tone.link(), 1.0) } else { self.tint(look.colour) };
-                    self.items.push(Item::Link(Area::new(px - 1.0, my - 2.0, w + 2.0, h + 4.0), format!("#note-{n}").into()));
+                    self.items.push(Item::Link(Area::new(px - 3.0, my - 3.0, w + 6.0, h + 8.0), format!("#note-{n}").into()));
                     self.items.push(Item::Mark { x: px, y: my, layout: mark, ink });
                 }
                 _ => {}
