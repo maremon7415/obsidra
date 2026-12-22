@@ -2,8 +2,10 @@
 //! function that reads the disk blocks: call it from a worker thread.
 
 pub mod archive;
+pub mod dupes;
 pub mod entry;
 pub mod format;
+pub mod git;
 pub mod list;
 pub mod load;
 pub mod location;
@@ -14,6 +16,7 @@ pub mod search;
 pub mod sort;
 pub mod tags;
 pub mod trash;
+pub mod usage;
 
 pub use entry::{Entry, Kind};
 pub use location::Location;

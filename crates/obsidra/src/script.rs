@@ -8,7 +8,7 @@
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
 //! enter         press Enter in it
 //! key ACCEL     do what the key does
-//! click LABEL   press the button that shows, or is called, LABEL
+//! click LABEL   press the button or row that shows, or is called, LABEL
 //! op copy|move|trash|delete A B..           start a file operation; the last path of copy and move is the target
 //! pop FILE       save the open popover, which is a surface of its own and not part of "shot"
 //! demo           a transfer that takes twelve seconds and touches nothing
@@ -100,7 +100,7 @@ fn find_button(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     fn says(w: &gtk::Widget, name: &str) -> bool {
         w.downcast_ref::<gtk::Label>().is_some_and(|l| l.label() == name) || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| says(&c, name))
     }
-    let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>();
+    let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>();
     let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_button(&c, name));
     below.or_else(|| (is_button && w.is_mapped() && (w.tooltip_text().as_deref() == Some(name) || says(w, name))).then(|| w.clone()))
 }
