@@ -69,6 +69,8 @@ mod imp {
         pub band: RefCell<Option<Band>>,
         /// A press on one of several selected files: letting go selects it alone, dragging takes them all.
         pub on_release: Cell<Option<u32>>,
+        /// The press was on something to drag away, so it starts no rubber band.
+        pub on_file: Cell<bool>,
         /// Pixels a frame while something is dragged along an edge.
         pub drift: Cell<f64>,
         pub drifting: Cell<bool>,
@@ -94,6 +96,7 @@ mod imp {
                 wanted: Cell::default(),
                 band: RefCell::default(),
                 on_release: Cell::default(),
+                on_file: Cell::default(),
                 drift: Cell::default(),
                 drifting: Cell::default(),
             }
@@ -703,6 +706,7 @@ impl Board {
         let Some(pane) = imp.pane.upgrade() else { return };
         let (ctrl, shift) = (mods.contains(gdk::ModifierType::CONTROL_MASK), mods.contains(gdk::ModifierType::SHIFT_MASK));
         imp.on_release.set(None);
+        imp.on_file.set(false);
         let Some(cell) = self.cell_at(x, y) else {
             if self.pick_widget(x, y).is_some_and(|w| w == *self.upcast_ref::<gtk::Widget>()) && !ctrl && !shift {
                 pane.stop_renaming();
@@ -720,6 +724,7 @@ impl Board {
         if cell.on_check(place.x() as f64, place.y() as f64) {
             return self.toggle(at);
         }
+        imp.on_file.set(self.list().is_selected(at) || cell.on_content(place.x() as f64, place.y() as f64));
         match (ctrl, shift) {
             (_, true) => self.pick_range(at, ctrl),
             (true, false) => self.toggle(at),
@@ -798,7 +803,8 @@ impl Board {
             #[weak(rename_to = board)]
             self,
             move |g, dx, dy| {
-                let Some((x, y)) = g.start_point() else { return };
+                // The drag source may be slower to make up its mind.
+                let Some((x, y)) = g.start_point().filter(|_| !board.imp().on_file.get()) else { return };
                 if board.band_move(x + dx, y + dy) {
                     g.set_state(gtk::EventSequenceState::Claimed);
                 }

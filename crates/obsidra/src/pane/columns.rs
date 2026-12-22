@@ -2,7 +2,9 @@
 
 use super::{Pane, look};
 use crate::settings::{self, ViewMode};
+use adw::prelude::*;
 use adw::subclass::prelude::*;
+use gtk::glib;
 use obsidra_core::Location;
 use obsidra_core::meta::Need;
 use obsidra_core::sort::SortBy;
@@ -197,6 +199,13 @@ impl Pane {
             columns.push((c, c.facts().3));
         }
         self.set_columns(columns, true);
+        if self.has_column(c) {
+            // The new one is the last, which may be out of sight until the rows are laid out wider.
+            glib::timeout_add_local_once(std::time::Duration::from_millis(50), glib::clone!(#[weak(rename_to = pane)] self, move || {
+                let across = pane.imp().scroller.hadjustment();
+                across.set_value(across.upper());
+            }));
+        }
         self.wake_thumbnails();
     }
 

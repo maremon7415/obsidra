@@ -468,7 +468,8 @@ impl Cell {
     fn paint_check(&self, snapshot: &gtk::Snapshot, pane: &Pane, accent: &gdk::RGBA, over_picture: bool) {
         let flags = self.state_flags();
         let picked = flags.contains(gtk::StateFlags::SELECTED);
-        if !pane.check_boxes() || !(picked || flags.contains(gtk::StateFlags::PRELIGHT) || pane.selected_count() > 0) {
+        // Columns that only lead here have their folder marked, not picked.
+        if !pane.check_boxes() || pane.has_css_class("trail") || !(picked || flags.contains(gtk::StateFlags::PRELIGHT) || pane.selected_count() > 0) {
             return;
         }
         let area = self.check_area(pane);

@@ -142,8 +142,9 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     let folders = gtk::CheckButton::with_label("Folders before files");
     let hidden = gtk::CheckButton::with_label("Hidden files");
     column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    column.append(&group_line);
     [&down, &folders, &hidden].into_iter().for_each(|b| column.append(b));
+    column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    column.append(&group_line);
     column.append(&heading("Icon size"));
     let size = gtk::Scale::builder().adjustment(&gtk::Adjustment::new(96.0, 48.0, 256.0, 16.0, 32.0, 0.0)).round_digits(0).width_request(200).build();
     size.update_property(&[gtk::accessible::Property::Label("Icon size")]);

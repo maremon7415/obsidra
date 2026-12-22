@@ -77,7 +77,7 @@ pub const ACTIONS: &[Action] = &[
     action("sort-size", "Sort by size", "View", "view-sort-ascending-symbolic", &[], |w| w.pane().sort_by(SortBy::Size), None),
     action("sort-reverse", "Reverse the order", "View", "view-sort-descending-symbolic", &[], |w| w.pane().change_sort(|s| s.descending ^= true), None),
     action("fold-groups", "Fold or unfold all groups", "View", "view-list-bullet-symbolic", &[], |w| w.pane().board().fold_all(!w.pane().board().is_folded()), Some(|w| w.pane().board().groups() > 0)),
-    action("folder-sizes", "Measure folder sizes, or stop", "View", "drive-harddisk-symbolic", &[], |w| w.pane().toggle_folder_sizes(), Some(|w| w.pane().location().folder().is_some())),
+    action("folder-sizes", "Measure folder sizes", "View", "drive-harddisk-symbolic", &[], |w| w.pane().toggle_folder_sizes(), Some(|w| w.pane().location().folder().is_some())),
     action("filter", "Filter this folder", "Edit", "edit-find-symbolic", &["<Ctrl>i"], |w| w.pane().open_filter(), None),
 ];
 
