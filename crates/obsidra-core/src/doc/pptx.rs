@@ -283,7 +283,8 @@ impl<'a> Tree<'a> {
                     "r" => {
                         first.get_or_insert_with(|| look.clone());
                         let text = kid.kid("t").map(Node::all_text).unwrap_or_default();
-                        para.push(&symbols::mend(&look.font, &text.replace(['\u{b}', '\n'], "\u{2028}")), &look);
+                        let text = text.replace(['\u{b}', '\n'], "\u{2028}");
+                        para.push(&symbols::mend(&look.font, &text).unwrap_or(text), &look);
                     }
                     "br" => para.push(LINE.encode_utf8(&mut [0; 4]), &look),
                     "fld" => {
@@ -321,7 +322,7 @@ impl<'a> Tree<'a> {
             };
             para.marker = marker.map(|text| {
                 let font = level.bullet_font.as_deref().map(|f| self.theme.font(f)).unwrap_or_else(|| first.font.to_string());
-                let text = symbols::mend(&font, &text).into_owned();
+                let text = symbols::mend(&font, &text).unwrap_or(text);
                 let look = Look { font: if text.chars().any(|c| c as u32 > 0x2000) { first.font.clone() } else { font.into() }, size: first.size * level.bullet_size, colour: level.bullet_colour.or(first.colour), bold: first.bold, ..Look::default() };
                 Marker { text, look: self.looks.letters(look), right: false }
             });

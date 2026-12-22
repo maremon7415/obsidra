@@ -91,7 +91,7 @@ fn colour_code(doc: &mut Doc) {
         if !kind.is_empty() {
             let whole = doc.paras[i..end].iter().map(|p| p.text.replace(LINE, " ")).collect::<Vec<_>>().join("\n") + "\n";
             let short = match &*kind { "rust" => "rs", "python" => "py", "javascript" | "typescript" => "js", "bash" | "shell" | "console" => "sh", "markdown" => "md", "ruby" => "rb", "c++" => "cpp", "csharp" | "c#" => "cs", "golang" => "go", "yml" => "yaml", "haskell" => "hs", "kotlin" => "kt", "perl" => "pl", k => k };
-            let styled = text::code(&whole, &kind, short, false, &Cancel::default());
+            let styled = text::code(&whole, &format!("a.{short}"), false, &Cancel::default());
             let mut runs = styled.runs.into_iter().peekable();
             let mut first = 0i32;
             for para in &mut doc.paras[i..end] {

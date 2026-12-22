@@ -154,8 +154,8 @@ pub struct Over {
 #[derive(Debug)]
 pub struct Body {
     pub rows: Vec<Row>,
-    cells: Vec<Cell>,
-    formulas: Vec<(u32, u16, u32)>,
+    pub(super) cells: Vec<Cell>,
+    pub(super) formulas: Vec<(u32, u16, u32)>,
     pub columns: Vec<Columns>,
     pub width: f32,
     pub height: f32,
@@ -281,7 +281,7 @@ impl Sheet {
 
 /// All texts of a file in one string.
 #[derive(Default)]
-struct Texts {
+pub(super) struct Texts {
     all: String,
     ends: Vec<u32>,
 }
@@ -289,13 +289,13 @@ struct Texts {
 #[derive(Default)]
 pub struct Grid {
     pub file: PathBuf,
-    sheets: RwLock<Vec<Arc<Sheet>>>,
+    pub(super) sheets: RwLock<Vec<Arc<Sheet>>>,
     pub styles: Vec<Style>,
-    texts: RwLock<Texts>,
+    pub(super) texts: RwLock<Texts>,
     pub from_1904: bool,
     /// The sheet the file was saved with.
     pub first: usize,
-    trouble: RwLock<Option<&'static str>>,
+    pub(super) trouble: RwLock<Option<&'static str>>,
 }
 
 impl Grid {

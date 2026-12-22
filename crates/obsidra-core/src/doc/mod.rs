@@ -7,24 +7,24 @@ mod css;
 mod dml;
 mod docx;
 mod epub;
-//pub mod grid;
+pub mod grid;
 mod html;
 mod markup;
 //mod msdoc;
 //mod msppt;
 pub mod number;
-//mod odf;
-//mod odp;
-//mod ods;
-//mod ole;
+mod odf;
+mod odp;
+mod ods;
+mod ole;
 mod pack;
-//mod pptx;
+mod pptx;
 //mod rtf;
 pub mod shape;
-//pub mod separated;
+pub mod separated;
 mod symbols;
-//mod xls;
-//mod xlsx;
+mod xls;
+mod xlsx;
 
 pub use dml::{Theme, from_hsl, to_hsl};
 pub use shape::{Fill, Frame, Seg, Shape, Stroke};
@@ -704,7 +704,7 @@ pub fn read(path: &Path) -> Read<Doc> {
         //_ if head.starts_with(b"{\\rt") => rtf::read(path)?,
         //_ if head == ole::MAGIC => msdoc::read(path)?,
         "epub" => epub::read(path)?,
-        //"odt" | "ott" | "fodt" => odf::text(path)?,
+        "odt" | "ott" | "fodt" => odf::text(path)?,
         "docx" | "docm" | "dotx" | "dotm" => docx::read(path)?,
         // Web pages and new documents are often saved with the old ending.
         "doc" | "dot" if head.starts_with(b"PK") => docx::read(path)?,
@@ -722,9 +722,9 @@ pub fn read_deck(path: &Path) -> Read<Deck> {
     let head = head(path)?;
     let deck: Deck = match ending(path).as_str() {
         //_ if head == ole::MAGIC => msppt::read(path)?,
-        //"pptx" | "pptm" | "ppsx" | "ppsm" | "potx" => pptx::read(path)?,
-        //"ppt" | "pps" if head.starts_with(b"PK") => pptx::read(path)?,
-        //"odp" | "otp" | "fodp" => odp::read(path)?,
+        "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" => pptx::read(path)?,
+        "ppt" | "pps" if head.starts_with(b"PK") => pptx::read(path)?,
+        "odp" | "otp" | "fodp" => odp::read(path)?,
         "ppt" | "pps" => return Err(Trouble::Damaged),
         _ => return Err(Trouble::Unknown),
     };

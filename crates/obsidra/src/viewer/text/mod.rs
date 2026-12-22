@@ -162,7 +162,7 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
 }
 
 /// Where copies of unsaved text go. A file that is only here for this session leaves nothing behind on the disk.
-fn unsaved_dir(path: &Path) -> PathBuf {
+pub fn unsaved_dir(path: &Path) -> PathBuf {
     let runtime = glib::user_runtime_dir();
     if path.starts_with(&runtime) { runtime.join("obsidra-edit").join("unsaved") } else { settings::config_dir().join("unsaved") }
 }
