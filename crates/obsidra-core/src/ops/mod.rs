@@ -2,6 +2,7 @@
 //! another thread. Questions about conflicts all come first, so the work itself runs unattended.
 
 mod copy;
+pub mod info;
 pub mod names;
 pub(crate) mod sys;
 #[cfg(test)]

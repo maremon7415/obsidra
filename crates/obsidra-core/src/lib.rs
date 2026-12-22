@@ -8,6 +8,7 @@ pub mod list;
 pub mod load;
 pub mod location;
 pub mod ops;
+pub mod rename;
 pub mod search;
 pub mod sort;
 pub mod tags;
