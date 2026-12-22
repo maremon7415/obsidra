@@ -22,12 +22,12 @@ pub use panel::{indicator, is_busy};
 pub const ACTIONS: &[Action] = &[
     Action { name: "undo", label: "Undo", group: "Edit", icon: "edit-undo-symbolic", keys: &["<Ctrl>z"], run: |w| if !typing(w, "text.undo") { turn_back(w, Stack::Undo, None) }, enabled: Some(|_| Stack::Undo.with(|s| !s.is_empty())) },
     Action { name: "redo", label: "Redo", group: "Edit", icon: "edit-redo-symbolic", keys: &["<Ctrl><Shift>z", "<Ctrl>y"], run: |w| if !typing(w, "text.redo") { turn_back(w, Stack::Redo, None) }, enabled: Some(|_| Stack::Redo.with(|s| !s.is_empty())) },
-    Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(in_folder) },
-    Action { name: "new-file", label: "New file", group: "Files", icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(in_folder) },
+    Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(|w| new_in(w).is_some()) },
+    Action { name: "new-file", label: "New file", group: "Files", icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(|w| new_in(w).is_some()) },
     Action { name: "duplicate", label: "Duplicate", group: "Files", icon: "edit-copy-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
-    Action { name: "bulk-rename", label: "Rename many", group: "Files", icon: "document-edit-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(on_disk) },
-    Action { name: "trash", label: "Move to trash", group: "Files", icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| on_disk(w) || in_trash(w) && picked(w)) },
-    Action { name: "delete-permanently", label: "Delete permanently", group: "Files", icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| on_disk(w) || in_trash(w) && picked(w)) },
+    Action { name: "bulk-rename", label: "Rename many", group: "Files", icon: "document-edit-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(removable) },
+    Action { name: "trash", label: "Move to trash", group: "Files", icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
+    Action { name: "delete-permanently", label: "Delete permanently", group: "Files", icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
     Action { name: "restore", label: "Restore", group: "Trash", icon: "edit-undo-symbolic", keys: &[], run: |w| start(w, Request::Restore(selected(w))), enabled: Some(|w| in_trash(w) && picked(w)) },
     Action { name: "empty-trash", label: "Empty trash", group: "Trash", icon: "user-trash-full-symbolic", keys: &[], run: |w| start(w, Request::EmptyTrash), enabled: None },
     Action { name: "properties", label: "Properties", group: "Files", icon: "document-properties-symbolic", keys: &["<Alt>Return"], run: |w| properties::show(w, here_or_selected(w)), enabled: Some(|w| picked(w) || in_folder(w)) },
@@ -35,6 +35,16 @@ pub const ACTIONS: &[Action] = &[
 
 fn in_folder(w: &Window) -> bool {
     w.pane().location().folder().is_some()
+}
+
+/// The folder on screen that new things go into, in an archive too.
+fn new_in(w: &Window) -> Option<PathBuf> {
+    w.pane().location().folder().map(Path::to_path_buf).or_else(|| crate::tools::packed_folder(w))
+}
+
+/// Real files, or what is in an archive that can be changed.
+fn removable(w: &Window) -> bool {
+    on_disk(w) || picked(w) && crate::tools::packed_folder(w).is_some()
 }
 
 fn in_trash(w: &Window) -> bool {
@@ -85,6 +95,9 @@ fn trash(w: &Window) {
 
 /// The one way the interface changes files. Returns at once. Asks before anything that can't be undone.
 pub fn start(window: &Window, request: Request) {
+    if crate::tools::take(window, &request) {
+        return;
+    }
     let empty = match &request {
         Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Link { sources, .. } => sources.is_empty(),
         Request::Duplicate(p) | Request::Trash(p) | Request::Restore(p) | Request::Delete(p) => p.is_empty(),
@@ -310,12 +323,22 @@ impl Stack {
 }
 
 /// Records what other tools changed (an unpacked archive), so Ctrl+Z covers it too.
-#[allow(dead_code)] // Called from `tools`.
 pub fn remember(window: &Window, undo: Undo) {
     Stack::Redo.with(Vec::clear);
     let made: Vec<_> = undo.steps.iter().filter_map(|s| if let ops::Step::Made(p) = s { Some(p.clone()) } else { None }).collect();
     Stack::Undo.push(undo);
     settle(window, &made);
+}
+
+/// The same, with a message that has the Undo button.
+pub fn told(window: &Window, text: &str, undo: Undo) {
+    // A drive without a trash keeps nothing to go back to.
+    let button = (!undo.steps.is_empty()).then(|| {
+        Stack::Redo.with(Vec::clear);
+        ("Undo", Stack::Undo, Stack::Undo.push(undo))
+    });
+    settle(window, &[]);
+    toast(window, text, button);
 }
 
 /// Undoes or redoes the last entry of `stack`, or the one a toast was about.
@@ -418,11 +441,20 @@ fn show_failures(window: &Window, words: &Words, report: Report) {
 
 /// Asks for the name of a new folder or file, filled in with one that is free.
 fn ask_name(window: &Window, folder: bool) {
-    let Some(dir) = window.pane().location().folder().map(Path::to_path_buf) else { return };
+    let Some(dir) = new_in(window) else { return };
+    let packed = if let Location::Archive { file, .. } = window.pane().location() { Some(file) } else { None };
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let first = dir.join(if folder { "New folder" } else { "New file.txt" });
-        let taken = |path: PathBuf| gio::spawn_blocking(move || std::fs::symlink_metadata(path).is_ok());
-        let path = gio::spawn_blocking(move || if std::fs::symlink_metadata(&first).is_ok() { names::free(&first, folder, false, |_| false) } else { first }).await;
+        let there = move |path: &Path| match &packed {
+            Some(file) => path.strip_prefix(file).is_ok_and(|inner| obsidra_core::archive::holds(file, inner)),
+            None => std::fs::symlink_metadata(path).is_ok(),
+        };
+        let look = there.clone();
+        let path = gio::spawn_blocking(move || if look(&first) { names::free(&first, folder, false, look) } else { first }).await;
+        let taken = move |path: PathBuf| {
+            let there = there.clone();
+            gio::spawn_blocking(move || there(&path))
+        };
         let Ok(path) = path else { return };
         let name = ops::name_of(&path).to_string_lossy().into_owned();
         let entry = gtk::Entry::builder().text(&name).activates_default(true).build();
@@ -450,6 +482,7 @@ fn ask_name(window: &Window, folder: bool) {
                 return;
             }
             let path = dir.join(text.trim());
+            let taken = taken.clone();
             glib::spawn_future_local(glib::clone!(#[weak] entry, async move {
                 if taken(path).await.unwrap_or(false) && entry.text() == text {
                     show(&dialog, Some("Something with this name is already here"));

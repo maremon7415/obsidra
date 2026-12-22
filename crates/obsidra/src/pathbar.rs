@@ -141,7 +141,9 @@ fn steps(at: &Location, drives: &[places::Drive]) -> Vec<Crumb> {
             crumbs
         }
         Location::Archive { file, inner } => {
-            let mut crumbs = file.parent().map(|p| steps(&Location::Path(p.into()), drives)).unwrap_or_default();
+            // Above an archive in an archive is the outer one, not the private folder its copy is in.
+            let above = Location::Archive { file: file.clone(), inner: PathBuf::new() }.parent();
+            let mut crumbs = above.map(|p| steps(&p, drives)).unwrap_or_default();
             let mut now = PathBuf::new();
             crumbs.push(Crumb { label: Location::Path(file.clone()).title(), icon: themed(places::icon(at)), to: Location::Archive { file: file.clone(), inner: now.clone() } });
             for part in inner {

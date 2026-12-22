@@ -1,5 +1,6 @@
 //! Preferences: one JSON file, one copy in memory, and a call to everyone who cares when it changes.
 
+use obsidra_core::archive::{Format, Level};
 use obsidra_core::sort::Sort;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -59,6 +60,10 @@ pub struct Settings {
     pub sidebar_width: i32,
     pub window_size: (i32, i32),
     pub maximized: bool,
+    /// How the last archive was made. Never its password.
+    pub pack_format: Format,
+    pub pack_level: Level,
+    pub pack_split: Option<u64>,
 }
 
 impl Default for Settings {
@@ -84,6 +89,9 @@ impl Default for Settings {
             sidebar_width: 224,
             window_size: (1180, 740),
             maximized: false,
+            pack_format: Format::default(),
+            pack_level: Level::default(),
+            pack_split: None,
         }
     }
 }

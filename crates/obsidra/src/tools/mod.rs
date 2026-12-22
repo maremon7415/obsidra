@@ -1,15 +1,19 @@
 //! Archives, disk usage, duplicates, tags and the terminal.
 
 mod compress;
+mod disc;
 mod dupes;
 mod extract;
+mod inside;
 mod job;
+mod parts;
 mod terminal;
 mod treemap;
 mod usage;
 
-#[allow(unused_imports)] // For the pane: opening files in archives, and archives with hidden names.
+pub use disc::{detach as unmount_image, mounted as mounted_images};
 pub use extract::{ask_password, open_member};
+pub use inside::{copy as copy_packed, dragged as dragged_packed, folder as packed_folder, folder_at as packed_folder_at, take};
 
 use crate::actions::Action;
 use crate::window::Window;
@@ -21,6 +25,11 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "compress", label: "Compress…", group: "Archives", icon: "package-x-generic-symbolic", keys: &["<Ctrl><Alt>c"], run: compress::open, enabled: Some(|w| !picked_files(w).is_empty()) },
     Action { name: "extract-here", label: "Extract here", group: "Archives", icon: "folder-download-symbolic", keys: &["<Ctrl><Alt>x"], run: extract::here, enabled: Some(|w| !extract::wanted(w).is_empty()) },
     Action { name: "extract-to", label: "Extract to…", group: "Archives", icon: "folder-open-symbolic", keys: &["<Ctrl><Alt>e"], run: extract::to, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "extract-own", label: "Extract to own folder", group: "Archives", icon: "folder-new-symbolic", keys: &[], run: extract::own, enabled: Some(|w| extract::wanted(w).iter().any(|a| a.members.is_none())) },
+    Action { name: "test-archive", label: "Test for damage", group: "Archives", icon: "object-select-symbolic", keys: &[], run: extract::test, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "split-file", label: "Split file…", group: "Archives", icon: "edit-cut-symbolic", keys: &[], run: parts::split, enabled: Some(parts::can_split) },
+    Action { name: "join-parts", label: "Join parts", group: "Archives", icon: "insert-link-symbolic", keys: &[], run: parts::join, enabled: Some(|w| parts::joinable(w).is_some()) },
+    Action { name: "mount-image", label: "Mount as a drive", group: "Tools", icon: "media-optical-symbolic", keys: &[], run: disc::mount, enabled: Some(|w| disc::picked(w).is_some()) },
     Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "drive-harddisk-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "edit-copy-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "utilities-terminal-symbolic", keys: &["F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },

@@ -74,7 +74,7 @@ impl Pane {
             None,
             move |_, x, y| {
                 let imp = pane.imp();
-                if !pane.on_disk() || imp.renaming.borrow().is_some() || imp.arriving.get().is_some() {
+                if pane.location() == Location::Home || imp.renaming.borrow().is_some() || imp.arriving.get().is_some() {
                     return None;
                 }
                 let (cell, cx, cy) = pane.cell_at(x, y)?;
@@ -85,6 +85,9 @@ impl Pane {
                         return None;
                     }
                     pane.select_rows(&[at]);
+                }
+                if !pane.on_disk() {
+                    return crate::tools::dragged_packed(&pane.window()?);
                 }
                 let paths: Vec<_> = pane.selected().iter().map(|e| e.path()).collect();
                 Some(clipboard::provider(&paths, false))
@@ -131,13 +134,20 @@ impl Pane {
         self.imp().drop.borrow().row.as_ref().is_some_and(|p| entry.is_dir() && *p == entry.path())
     }
 
+    /// In an archive: whether the files are in it already. Then they move, and anything else is copied.
+    fn within(&self, files: &[PathBuf]) -> Option<bool> {
+        let Location::Archive { file, .. } = self.location() else { return None };
+        Some(files.first().is_some_and(|f| f.starts_with(file)))
+    }
+
     /// The folder a drop at this point goes to, and whether it is a row of its own.
     fn drop_folder(&self, x: f64, y: f64) -> Option<(PathBuf, bool)> {
-        if !self.on_disk() || self.location() == Location::Trash {
+        let packed = crate::tools::packed_folder_at(self.location());
+        if self.location() == Location::Trash || !self.on_disk() && packed.is_none() {
             return None;
         }
         let row = self.cell_at(x, y).and_then(|(c, ..)| c.entry()).filter(|e| e.is_dir()).map(|e| (e.path(), true));
-        row.or_else(|| self.location().folder().map(|p| (p.into(), false)))
+        row.or_else(|| self.location().folder().map(Into::into).or(packed).map(|p| (p, false)))
     }
 
     fn hover(&self, row: Option<PathBuf>) {
@@ -158,7 +168,10 @@ impl Pane {
                         let mut hover = pane.imp().drop.borrow_mut();
                         (hover.spring, hover.row) = (None, None);
                         drop(hover);
-                        pane.navigate(&Location::Path(path));
+                        pane.navigate(&match pane.location() {
+                            Location::Archive { file, .. } => Location::Archive { inner: path.strip_prefix(&file).unwrap_or(&path).into(), file },
+                            _ => Location::Path(path),
+                        });
                     }
                 ),
             ));
@@ -181,7 +194,7 @@ impl Pane {
                 let files = files_in(target.value());
                 let offered = target.current_drop().map_or(target.actions(), |d| d.actions());
                 let action = place.as_ref().map_or(gdk::DragAction::empty(), |(to, _)| {
-                    let same = files.first().is_some_and(|f| device(f).is_some_and(|d| device(to) == Some(d)));
+                    let same = pane.within(&files).unwrap_or_else(|| files.first().is_some_and(|f| device(f).is_some_and(|d| device(to) == Some(d))));
                     let action = choose(offered, target.current_event_state(), same);
                     if fits(&files, to, action) { action } else { gdk::DragAction::empty() }
                 });
@@ -215,9 +228,13 @@ impl Pane {
                 let (Some((to, _)), Some(window), false) = (place, pane.window(), files.is_empty()) else { return false };
                 let offered = target.current_drop().map_or(target.actions(), |d| d.actions());
                 let keys = target.current_event_state();
+                let packed = pane.within(&files);
                 glib::spawn_future_local(async move {
                     let (first, folder) = (files[0].clone(), to.clone());
-                    let same = gio::spawn_blocking(move || matches!((first.symlink_metadata(), folder.metadata()), (Ok(a), Ok(b)) if a.dev() == b.dev())).await.unwrap_or(false);
+                    let same = match packed {
+                        Some(same) => same,
+                        None => gio::spawn_blocking(move || matches!((first.symlink_metadata(), folder.metadata()), (Ok(a), Ok(b)) if a.dev() == b.dev())).await.unwrap_or(false),
+                    };
                     let action = choose(offered, keys, same);
                     if !fits(&files, &to, action) {
                         return;

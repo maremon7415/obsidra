@@ -393,9 +393,25 @@ pub fn origin(copy: &Path) -> Option<(PathBuf, PathBuf)> {
     OPENED.lock().unwrap().iter().find(|(c, _)| c == copy).map(|(_, from)| from.clone())
 }
 
-/// Unpacks members to a new private folder in the cache. Copies older than a day are cleared on the
-/// way, except those this process still knows.
+/// Unpacks members to a new private folder in the cache.
 fn to_cache(file: &Path, members: &[PathBuf], cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
+    let dir = cache()?;
+    let scratch = Scratch::new(&dir)?;
+    let (root, _) = run(file, Some(members), &scratch, cancel, tell)?;
+    place(&root, &dir, OsStr::new("file"))
+}
+
+/// A new private file, for contents on their way into an archive.
+pub fn cache_file(name: &str, contents: &[u8]) -> Result<PathBuf> {
+    let dir = cache()?;
+    let scratch = Scratch::new(&dir)?;
+    std::fs::write(scratch.0.join(name), contents)?;
+    Ok(place(&scratch.0, &dir, OsStr::new("file"))?.join(name))
+}
+
+/// The private folder for all of these. Copies older than a day are cleared on the way, except those
+/// this process still knows.
+fn cache() -> Result<PathBuf> {
     let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
     let cache = cache.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".cache"))).unwrap_or_else(std::env::temp_dir);
     let dir = cache.join("obsidra/opened");
@@ -408,9 +424,7 @@ fn to_cache(file: &Path, members: &[PathBuf], cancel: &Cancel, tell: OnProgress)
             let _ = std::fs::remove_dir_all(old.path());
         }
     }
-    let scratch = Scratch::new(&dir)?;
-    let (root, _) = run(file, Some(members), &scratch, cancel, tell)?;
-    place(&root, &dir, OsStr::new("file"))
+    Ok(dir)
 }
 
 /// Copies of members, to be copied or dragged on to somewhere else.

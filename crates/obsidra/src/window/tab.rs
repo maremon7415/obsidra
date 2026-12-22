@@ -57,7 +57,7 @@ impl Tab {
     }
 
     pub fn save(&self, pinned: bool) -> session::Tab {
-        session::Tab { panes: self.imp().panes.borrow().iter().map(|(p, _)| p.location()).collect(), active: self.imp().active.get(), pinned }
+        session::Tab { panes: self.imp().panes.borrow().iter().map(|(p, _)| p.location().lasting()).collect(), active: self.imp().active.get(), pinned }
     }
 
     fn add(&self, at: &Location) {

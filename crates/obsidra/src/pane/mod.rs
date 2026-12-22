@@ -47,11 +47,11 @@ pub const ACTIONS: &[Action] = &[
     action("open-new-tab", "Open in new tab", "Files", "tab-new-symbolic", &["<Ctrl>Return"], |w| w.pane().open_in_tabs(), Some(|w| w.pane().only_folders())),
     action("open-with", "Open with other app…", "Files", "application-x-executable-symbolic", &["<Ctrl><Shift>o"], |w| w.pane().choose_app(), Some(|w| w.pane().one_selected().is_some_and(|e| !e.is_dir()))),
     action("cut", "Cut", "Edit", "edit-cut-symbolic", &["<Ctrl>x"], |w| w.pane().copy_selected(true), Some(changeable)),
-    action("copy", "Copy", "Edit", "edit-copy-symbolic", &["<Ctrl>c"], |w| w.pane().copy_selected(false), Some(|w| some(w) && w.pane().on_disk())),
-    action("paste", "Paste", "Edit", "edit-paste-symbolic", &["<Ctrl>v"], |w| if let Some(to) = w.pane().location().folder() { clipboard::paste(w, to) }, Some(|w| w.pane().location().folder().is_some() && clipboard::can_paste())),
-    action("paste-into", "Paste into folder", "Edit", "edit-paste-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| w.pane().on_disk() && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
+    action("copy", "Copy", "Edit", "edit-copy-symbolic", &["<Ctrl>c"], |w| if w.pane().on_disk() { w.pane().copy_selected(false) } else { crate::tools::copy_packed(w) }, Some(|w| some(w) && w.pane().location() != Location::Home)),
+    action("paste", "Paste", "Edit", "edit-paste-symbolic", &["<Ctrl>v"], |w| if let Some(to) = paste_target(w) { clipboard::paste(w, &to) }, Some(|w| paste_target(w).is_some() && clipboard::can_paste())),
+    action("paste-into", "Paste into folder", "Edit", "edit-paste-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| (w.pane().on_disk() || paste_target(w).is_some()) && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
     action("copy-path", "Copy path", "Edit", "edit-copy-symbolic", &["<Ctrl><Shift>c"], |w| w.pane().copy_path(), None),
-    action("rename", "Rename", "Edit", "document-edit-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(changeable)),
+    action("rename", "Rename", "Edit", "document-edit-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(|w| changeable(w) || some(w) && crate::tools::packed_folder(w).is_some())),
     action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| _ = w.pane().imp().list.select_all(), None),
     action("invert-selection", "Invert selection", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
     action("view-details", "Details", "View", "view-list-symbolic", &["<Ctrl>1"], |w| w.pane().set_view(ViewMode::Details), None),
@@ -71,6 +71,10 @@ pub const ACTIONS: &[Action] = &[
 
 fn some(w: &crate::window::Window) -> bool {
     w.pane().selected_count() > 0
+}
+
+fn paste_target(w: &crate::window::Window) -> Option<PathBuf> {
+    w.pane().location().folder().map(Path::to_owned).or_else(|| crate::tools::packed_folder(w))
 }
 
 /// Cut and rename need real files outside the trash.
@@ -744,9 +748,11 @@ impl Pane {
     /// After a job: selects what it made, when this is the folder it was made in.
     pub fn select_made(&self, made: &[PathBuf]) {
         let at = self.location();
-        let names: Vec<_> = made.iter().filter(|p| p.parent() == at.folder()).filter_map(|p| p.file_name().map(Into::into)).collect();
+        let packed = if let Location::Archive { file, inner } = &at { Some(file.join(inner)) } else { None };
+        let here = at.folder().or(packed.as_deref());
+        let names: Vec<_> = made.iter().filter(|p| p.parent() == here).filter_map(|p| p.file_name().map(Into::into)).collect();
         // While the next name is being edited, the selection stays with it.
-        if at.folder().is_some() && !names.is_empty() && self.imp().renaming.borrow().is_none() {
+        if here.is_some() && !names.is_empty() && self.imp().renaming.borrow().is_none() {
             self.select_names(&names);
         }
     }

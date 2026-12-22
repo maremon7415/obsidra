@@ -75,7 +75,13 @@ impl Pane {
                 for e in files {
                     let Ok(inner) = e.path().strip_prefix(&file).map(PathBuf::from) else { continue };
                     crate::tools::open_member(&window, &file, &inner, |window, copy| {
-                        if let Some(entry) = obsidra_core::list::entry_for(&copy) {
+                        // An archive in an archive opens in place like any other.
+                        if archive::is_archive(&copy.file_name().unwrap_or_default().to_string_lossy()) {
+                            if !matches!(window.pane().location(), Location::Archive { .. }) {
+                                return;
+                            }
+                            window.pane().navigate(&Location::Archive { file: copy, inner: PathBuf::new() });
+                        } else if let Some(entry) = obsidra_core::list::entry_for(&copy) {
                             glib::spawn_future_local(open_files(window.clone(), vec![Arc::new(entry)]));
                         }
                     });
