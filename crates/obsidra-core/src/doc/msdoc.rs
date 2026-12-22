@@ -1025,7 +1025,7 @@ fn shape_section(section: &mut Section, orders: &[u8]) {
 fn row(orders: &[u8]) -> Line {
     let mut line = Line { pad: [0.0, 5.4, 0.0, 5.4], ..Line::default() };
     let mut around: [Option<Border>; 6] = [None; 6];
-    let mut shades = |line: &mut Line, b: &[u8], size: usize, from: usize| {
+    let shades = |line: &mut Line, b: &[u8], size: usize, from: usize| {
         for (i, s) in b.chunks_exact(size).enumerate() {
             if let Some(c) = line.cells.get_mut(from + i) {
                 c.fill = shade(s).or(c.fill);
