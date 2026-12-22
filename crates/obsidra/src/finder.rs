@@ -103,11 +103,13 @@ struct Service {
     busy: Rc<Cell<bool>>,
     /// Lets the window come to the front on Wayland. KDE sends it right before `Run`.
     token: RefCell<Option<String>>,
+    /// What the last search found: GNOME asks for the details in a second call.
+    last: RefCell<Vec<Hit>>,
 }
 
 pub fn run() -> glib::ExitCode {
     let lines = glib::MainLoop::new(None, false);
-    let service = Rc::new(Service { lines: lines.clone(), idle: RefCell::default(), busy: Rc::default(), token: RefCell::default() });
+    let service = Rc::new(Service { lines: lines.clone(), idle: RefCell::default(), busy: Rc::default(), token: RefCell::default(), last: RefCell::default() });
     service.rest();
     let node = gio::DBusNodeInfo::for_xml(XML).expect("valid interface XML");
     let owned = gio::bus_own_name(
@@ -166,7 +168,9 @@ impl Service {
             busy.set(false);
             let _ = send.try_send(found.unwrap_or_default());
         });
-        glib::future_with_timeout(Duration::from_secs(1), found.recv()).await.ok().and_then(Result::ok).unwrap_or_default()
+        let found = glib::future_with_timeout(Duration::from_secs(1), found.recv()).await.ok().and_then(Result::ok).unwrap_or_default();
+        self.last.replace(found.clone());
+        found
     }
 
     async fn answer(self: &Rc<Self>, bus: &gio::DBusConnection, method: &str, args: &glib::Variant) -> Option<glib::Variant> {
@@ -207,17 +211,14 @@ impl Service {
                 Some((self.search(&words).await.into_iter().map(|h| h.uri).collect::<Vec<_>>(),).to_variant())
             }
             "GetResultMetas" => {
-                let metas: Vec<glib::Variant> = list(0).iter().take(HITS).map(|uri| {
-                    let path = glib::filename_from_uri(uri).ok().map(|f| f.0);
-                    let name = path.as_ref().and_then(|p| p.file_name()).map_or_else(|| uri.clone(), |n| n.to_string_lossy().into_owned());
-                    let about = path.as_ref().and_then(|p| p.parent()).map(places::short).unwrap_or_default();
-                    // No look at the disk here: a name without an ending is most likely a folder.
-                    let folder = path.as_ref().is_none_or(|p| p.extension().is_none());
+                let last = self.last.borrow();
+                let known = list(0).into_iter().filter_map(|uri| last.iter().find(|h| h.uri == uri));
+                let metas: Vec<glib::Variant> = known.map(|hit| {
                     let meta = glib::VariantDict::new(None);
-                    meta.insert("id", uri.as_str());
-                    meta.insert("gicon", icon(&Hit { uri: uri.clone(), name: name.clone(), about: String::new(), folder, fits: 0.0 }, false));
-                    meta.insert("name", name);
-                    meta.insert("description", about);
+                    meta.insert("id", hit.uri.as_str());
+                    meta.insert("name", hit.name.as_str());
+                    meta.insert("description", hit.about.as_str());
+                    meta.insert("gicon", icon(hit, false));
                     meta.end()
                 }).collect();
                 Some(glib::Variant::tuple_from_iter([glib::Variant::array_from_iter_with_type(glib::VariantTy::VARDICT, metas)]))

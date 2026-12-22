@@ -444,7 +444,28 @@ impl Pane {
 
     /// Every column would ask for the password on its own, so an administrator gets a list.
     fn allowed(&self, view: ViewMode) -> ViewMode {
-        if view == ViewMode::Columns && self.is_admin() { ViewMode::Details } else { view }
+        let no_photos = || self.window().is_some_and(|w| w.chooser().is_some_and(|c| c.for_folders()));
+        match view {
+            ViewMode::Columns if self.is_admin() => ViewMode::Details,
+            ViewMode::Photos if no_photos() => ViewMode::Grid,
+            view => view,
+        }
+    }
+
+    /// The view a folder was last seen in. Photos hide all other files, so where one is to be chosen they are not the start.
+    fn remembered(&self, view: Option<ViewMode>) -> ViewMode {
+        match self.allowed(view.unwrap_or(settings::get().view)) {
+            ViewMode::Photos if self.is_choosing() => ViewMode::Grid,
+            view => view,
+        }
+    }
+
+    /// For a pane made before its window knew what it is for.
+    pub fn look_again(&self) {
+        let view = self.remembered(Some(self.view()));
+        if view != self.view() {
+            self.use_view(view);
+        }
     }
 
     pub(super) fn set_admin(&self, on: bool) {
@@ -503,7 +524,7 @@ impl Pane {
             self.set_admin(false);
         }
         let look = look::get(&to);
-        let view = self.allowed(look.view.unwrap_or(settings::get().view));
+        let view = self.remembered(look.view);
         let strip = imp.strip.borrow().clone();
         if let Some(strip) = strip {
             if to != Location::Home && !self.is_admin() && (view == ViewMode::Columns || strip.holds(&to)) {
@@ -1193,7 +1214,7 @@ impl Pane {
         self.use_sort(look.sort.unwrap_or(prefs.sort));
         // The columns view is moved in and out of as a whole.
         if self.imp().host.upgrade().is_none() && self.imp().strip.borrow().is_none() {
-            self.use_view(self.allowed(look.view.unwrap_or(prefs.view)));
+            self.use_view(self.remembered(look.view));
         }
     }
 

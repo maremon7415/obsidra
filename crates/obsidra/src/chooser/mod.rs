@@ -163,6 +163,7 @@ pub async fn open(app: &adw::Application, ask: Ask, stop: &gio::Cancellable, pla
     window.connect_destroy(glib::clone!(#[weak] chooser, move |w| chooser.finish(w, None)));
     let closing = stop.connect_cancelled_local(glib::clone!(#[weak] window, move |_| window.close()));
     window.open_tab(&Location::Path(folder));
+    window.pane().look_again();
     window.pane().show_only(chooser.only());
     if let Some(name) = name.filter(|_| !saving) {
         window.select_when_loaded(vec![name]);
@@ -239,7 +240,7 @@ impl Chooser {
         (w.clamp(360, 10_000), h.clamp(320, 10_000))
     }
 
-    fn for_folders(&self) -> bool {
+    pub fn for_folders(&self) -> bool {
         matches!(self.ask.what, What::Folder | What::Folders | What::SaveAll)
     }
 
@@ -429,6 +430,7 @@ impl Chooser {
         if let Some(label) = self.says.get() {
             label.set_label(&says);
             label.set_tooltip_text(Some(&says));
+            label.remove_css_class("error");
         }
         self.accept.set_sensitive(ready && !self.busy.get());
     }
@@ -504,17 +506,30 @@ impl Chooser {
         glib::spawn_future_local(glib::clone!(#[strong(rename_to = chooser)] self, #[weak] window, async move {
             let found = gio::spawn_blocking(look).await.unwrap_or_else(|_| Err("Something went wrong. Try again.".into()));
             chooser.busy.set(false);
-            window.queue_status();
             match found {
-                Ok(found) => then(&chooser, &window, found),
+                Ok(found) => {
+                    window.queue_status();
+                    then(&chooser, &window, found);
+                }
                 Err(why) => {
                     if chooser.ask.what == What::Save {
                         chooser.name.add_css_class("error");
                     }
-                    window.toast(&why);
+                    chooser.complain(&why);
                 }
             }
         }));
+    }
+
+    /// Next to the buttons, where a toast would cover them. It stays until something changes.
+    fn complain(&self, why: &str) {
+        self.accept.set_sensitive(true);
+        if let Some(label) = self.says.get() {
+            label.set_label(why);
+            label.set_tooltip_text(Some(why));
+            label.add_css_class("error");
+            label.announce(why, gtk::AccessibleAnnouncementPriority::Medium);
+        }
     }
 
     fn save(self: &Rc<Self>, window: &Window) {
