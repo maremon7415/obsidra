@@ -16,7 +16,7 @@ mod state;
 mod view;
 
 pub use columns::{Column, Columns, standard as standard_columns};
-pub use open::{GROUPS, column_action, open_copy, sort_name};
+pub use open::{GROUPS, column_action, content_type, open_copy, open_files, sort_name, start_app};
 
 use crate::actions::Action;
 use crate::clipboard;

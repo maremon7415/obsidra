@@ -77,6 +77,8 @@ pub struct Settings {
     pub sidebar_width: i32,
     pub window_size: (i32, i32),
     pub maximized: bool,
+    /// Kinds of files that open in Obsidra itself.
+    pub open_here: crate::viewer::Here,
     pub terminal_height: i32,
     /// "Hack 11"; None is the desktop's monospace font.
     pub terminal_font: Option<String>,
@@ -125,6 +127,7 @@ impl Default for Settings {
             sidebar_width: 224,
             window_size: (1180, 740),
             maximized: false,
+            open_here: Default::default(),
             terminal_height: 230,
             terminal_font: None,
             terminal_follows_pane: true,

@@ -45,7 +45,7 @@
 .ops-rail { min-width: 14px; }
 .ops-dot { min-width: 8px; min-height: 8px; margin-top: 14px; border-radius: 4px; background-color: alpha(@window_fg_color, 0.35); }
 .ops-timeline > row.now .ops-dot { background-color: @accent_bg_color; box-shadow: 0 0 0 3px @picked; }
-.ops-thread { min-width: 2px; margin-top: 4px; margin-bottom: -10px; background-color: alpha(@window_fg_color, 0.16); }
+.ops-thread { min-width: 2px; min-height: 6px; margin-top: 4px; margin-bottom: -10px; background-color: alpha(@window_fg_color, 0.16); }
 
 /* A pane that works as root */
 .admin-bar { padding: 8px 10px 8px 14px; color: @warning_color; background-color: alpha(@warning_color, 0.12); border-bottom: 1px solid alpha(@warning_color, 0.35); }

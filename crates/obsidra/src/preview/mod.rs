@@ -70,8 +70,7 @@ impl Viewer {
         viewer.widget.append(&viewer.facts);
         // Code colours belong to one theme.
         adw::StyleManager::default().connect_dark_notify(glib::clone!(#[weak] viewer, move |_| {
-            let now = viewer.now.take();
-            viewer.show(now);
+            viewer.again();
         }));
         viewer
     }
@@ -151,6 +150,12 @@ impl Viewer {
     }
 
     /// Shows a file, or clears the stage. Holding an arrow key only loads where it stops.
+    /// The same file once more, after something about it changed.
+    pub fn again(self: &Rc<Self>) {
+        let now = self.now.take();
+        self.show(now);
+    }
+
     pub fn show(self: &Rc<Self>, entry: Option<Arc<Entry>>) {
         if *self.now.borrow() == entry {
             return;
@@ -575,10 +580,12 @@ impl Quick {
 }
 
 pub fn open_file(window: &Window, path: &Path) {
-    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
-    launcher.launch(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |done| {
-        if let Err(e) = done && !e.matches(gtk::DialogError::Dismissed) {
-            window.toast(&format!("No app opened this file: {}", e.message()));
+    let path = path.to_owned();
+    glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+        let file = path.clone();
+        match gio::spawn_blocking(move || obsidra_core::list::entry_for(&file)).await.ok().flatten() {
+            Some(entry) => crate::pane::open_files(window, vec![Arc::new(entry)]).await,
+            None => window.toast(&format!("“{}” is no longer there", path.file_name().unwrap_or_default().to_string_lossy())),
         }
     }));
 }

@@ -8,6 +8,7 @@
     <file>shell.css</file>
     <file>ops.css</file>
     <file>tools.css</file>
+    <file>viewer.css</file>
     <file alias="icons/scalable/actions/obsidra-compact-symbolic.svg">obsidra-compact-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-columns-symbolic.svg">obsidra-columns-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-photos-symbolic.svg">obsidra-photos-symbolic.svg</file>

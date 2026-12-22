@@ -23,9 +23,11 @@
 //! say            print the place and the selection  sh COMMAND  run a command
 //! term WORDS     type them and Enter into the terminal      typed WORDS   the same without Enter, as from the keyboard
 //! termsay        print where the terminal is and what runs   insert A B    drop these files on the terminal
+//! view PATH      open a file in Obsidra itself, whatever the settings say
+//! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
 //! time PATH     navigate and print how long until the rows are in and drawn
 
-use crate::window::Window;
+use crate::window::{PaneExt, Window};
 use adw::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use obsidra_core::Location;
@@ -40,27 +42,28 @@ pub fn run(window: &Window) {
         while window.width() == 0 {
             glib::timeout_future(Duration::from_millis(20)).await;
         }
+        let mut here: gtk::Window = window.clone().upcast();
         for step in script.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             let (verb, rest) = step.split_once(' ').unwrap_or((step, ""));
             match verb {
                 "wait" => glib::timeout_future(Duration::from_millis(rest.parse().expect("milliseconds"))).await,
-                "act" => WidgetExt::activate_action(&window, &format!("win.{rest}"), None).unwrap_or_else(|e| eprintln!("script: {rest}: {e}")),
+                "act" => WidgetExt::activate_action(&here, &format!("{}.{rest}", if here == window { "win" } else { "view" }), None).unwrap_or_else(|e| eprintln!("script: {rest}: {e}")),
                 "go" => window.pane().navigate(&place(rest)),
                 "select" => {
                     let rows: Vec<u32> = rest.split_whitespace().map(|n| n.parse().expect("row")).collect();
                     window.pane().select_rows(&rows);
                 }
-                "text" => match gtk::prelude::GtkWindowExt::focus(&window).and_then(|w| w.dynamic_cast::<gtk::Editable>().ok()) {
+                "text" => match gtk::prelude::GtkWindowExt::focus(&here).and_then(|w| w.dynamic_cast::<gtk::Editable>().ok()) {
                     Some(field) => field.set_text(rest),
                     None => eprintln!("script: no text field has the focus"),
                 },
-                "enter" => _ = gtk::prelude::GtkWindowExt::focus(&window).inspect(|w| if let Some(t) = w.downcast_ref::<gtk::Text>() { t.emit_activate() } else { _ = w.activate() }),
-                "click" => match find_button(window.upcast_ref(), rest) {
+                "enter" => _ = gtk::prelude::GtkWindowExt::focus(&here).inspect(|w| if let Some(t) = w.downcast_ref::<gtk::Text>() { t.emit_activate() } else { _ = w.activate() }),
+                "click" => match find_button(here.upcast_ref(), rest) {
                     Some(button) if button.is_sensitive() => _ = button.activate(),
                     _ => eprintln!("script: no button {rest}"),
                 },
                 // Opens the menu of a row or button as the Menu key does.
-                "context" => match find_button(window.upcast_ref(), rest) {
+                "context" => match find_button(here.upcast_ref(), rest) {
                     Some(on) => for keys in on.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::ShortcutController>().ok()) {
                         for shortcut in keys.iter::<glib::Object>().flatten().filter_map(|s| s.downcast::<gtk::Shortcut>().ok()) {
                             if shortcut.trigger().is_some_and(|t| t.to_str().contains("Menu")) {
@@ -180,7 +183,7 @@ pub fn run(window: &Window) {
                 }
                 "dark" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark),
                 "light" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight),
-                "shot" => shot(window.upcast_ref(), rest).await,
+                "shot" => shot(here.upcast_ref(), rest).await,
                 "key" => match gtk::accelerator_parse(rest) {
                     // Runs what a key is bound to, as the window's shortcuts would.
                     Some(wanted) => match crate::actions::all().find(|a| a.keys_now().iter().any(|k| gtk::accelerator_parse(k) == Some(wanted))) {
@@ -192,14 +195,22 @@ pub fn run(window: &Window) {
                     },
                     None => eprintln!("script: bad key {rest}"),
                 },
-                "pop" => match find_popover(window.upcast_ref()) {
+                "pop" => match find_popover(here.upcast_ref()) {
                     Some(popover) => shot(&popover, rest).await,
                     None => eprintln!("script: no popover is open"),
                 },
                 "prefs" => crate::prefs::present_at(&window, rest),
-                "down" => if let Some(all) = find_scroll(window.upcast_ref()) { all.vadjustment().set_value(rest.parse().unwrap_or(f64::MAX)) },
+                "down" => if let Some(all) = find_scroll(here.upcast_ref()) { all.vadjustment().set_value(rest.parse().unwrap_or(f64::MAX)) },
                 // Chooses an entry of the open menu that came from outside, by its name.
                 "outside" => crate::commands::choose(&window, rest),
+                "view" => match obsidra_core::list::entry_for(std::path::Path::new(rest)) {
+                    Some(entry) => crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), window.pane().shown()),
+                    None => eprintln!("script: no file {rest}"),
+                },
+                "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
+                    Some(frame) => frame.window.clone().upcast(),
+                    None => window.clone().upcast(),
+                },
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
             }

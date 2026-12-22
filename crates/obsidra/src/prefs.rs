@@ -67,6 +67,12 @@ pub fn present_at(window: &Window, page: &str) {
         &switch("Show hidden files", "Names that start with a dot", |s| s.show_hidden, |s, v| s.show_hidden = v),
         &switch("Ask before moving to trash", "Undo brings files back either way", |s| s.confirm_trash, |s, v| s.confirm_trash = v),
     ]));
+    behaviour.add(&group("Open in Obsidra", &[
+        &switch("Documents", "PDF, Word, sheets, slides and books", |s| s.open_here.documents, |s, v| s.open_here.documents = v),
+        &switch("Text and code", "With an editor", |s| s.open_here.text, |s, v| s.open_here.text = v),
+        &switch("Pictures", "", |s| s.open_here.pictures, |s, v| s.open_here.pictures = v),
+        &switch("Sound and video", "", |s| s.open_here.media, |s, v| s.open_here.media = v),
+    ]));
     behaviour.add(&group("Copying", &[
         &switch("One big copy at a time", "On the same drive this is faster than several at once", |s| s.queue_transfers, |s, v| s.queue_transfers = v),
         &switch("Check copies", "Reads every copy back and compares it with the original. Takes about twice as long.", |s| s.verify_copies, |s, v| s.verify_copies = v),

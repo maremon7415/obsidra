@@ -27,6 +27,7 @@ mod tools;
 mod transfers;
 mod tree;
 mod ui;
+mod viewer;
 mod wallpaper;
 mod window;
 
@@ -191,7 +192,7 @@ fn load_style() {
     let (scheme, accent) = (gtk::CssProvider::new(), gtk::CssProvider::new());
     add(&scheme);
     add(&accent);
-    for sheet in ["base", "pane", "shell", "ops", "tools"] {
+    for sheet in ["base", "pane", "shell", "ops", "tools", "viewer"] {
         let css = gtk::CssProvider::new();
         css.load_from_resource(&format!("{RESOURCES}/{sheet}.css"));
         add(&css);

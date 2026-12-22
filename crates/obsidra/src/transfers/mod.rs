@@ -504,13 +504,12 @@ fn settle(window: &Window, made: &[PathBuf]) {
 }
 
 fn toast(window: &Window, text: &str, button: Option<(&str, Stack, u64)>) {
-    let Some(overlay) = window.pane().ancestor(adw::ToastOverlay::static_type()).and_downcast::<adw::ToastOverlay>() else { return };
     let toast = adw::Toast::builder().title(text).use_markup(false).build();
     if let Some((label, stack, id)) = button {
         toast.set_button_label(Some(label));
         toast.connect_button_clicked(glib::clone!(#[weak] window, move |_| turn_back(&window, stack, Some(id), 0)));
     }
-    overlay.add_toast(toast);
+    window.show_toast(toast);
 }
 
 fn show_failures(window: &Window, words: &Words, report: Report) {

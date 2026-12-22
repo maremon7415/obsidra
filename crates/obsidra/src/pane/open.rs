@@ -1,7 +1,8 @@
 //! What happens when something is opened.
 
 use super::{Column, Pane};
-use crate::window::Window;
+use crate::viewer;
+use crate::window::{PaneExt, Window};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gio, glib};
@@ -197,7 +198,7 @@ pub fn column_action(c: Column) -> String {
 
 pub const GROUPS: [(GroupBy, &str); 6] = [(GroupBy::Nothing, "No groups"), (GroupBy::Name, "First letter"), (GroupBy::Kind, "Kind"), (GroupBy::Date, "Date"), (GroupBy::Size, "Size"), (GroupBy::Tag, "Tag")];
 
-async fn content_type(path: PathBuf) -> glib::GString {
+pub async fn content_type(path: PathBuf) -> glib::GString {
     let info = gio::File::for_path(&path).query_info_future("standard::content-type", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await;
     info.ok().and_then(|i| i.content_type()).unwrap_or_else(|| gio::content_type_guess(Some(&path), None::<&[u8]>).0)
 }
@@ -231,7 +232,8 @@ pub fn open_copy(window: &Window, path: &std::path::Path) {
     ));
 }
 
-async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
+/// Opens files where the user wants their kind to open: here, or in the app for it.
+pub async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
     if let Some(e) = files.iter().find(|e| e.kind == obsidra_core::Kind::Special) {
         return window.toast(&format!("“{}” is a device or pipe, not a file", e.display_name()));
     }
@@ -251,14 +253,42 @@ async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
         }
     }
     let mut by_type = BTreeMap::<glib::GString, Vec<PathBuf>>::new();
+    let mut here: Vec<(viewer::Group, Arc<Entry>)> = vec![];
     for e in &files {
-        by_type.entry(content_type(e.path()).await).or_default().push(e.path());
+        let mime = content_type(e.path()).await;
+        match viewer::opens(&e.display_name(), &mime) {
+            Some(group) => here.push((group, e.clone())),
+            None => by_type.entry(mime).or_default().push(e.path()),
+        }
     }
+    view(&window, here);
     for (mime, paths) in by_type {
         match gio::AppInfo::default_for_type(&mime, false) {
             Some(app) => launch(&window, &app, paths),
             None => app_dialog(&window, paths, &mime),
         }
+    }
+}
+
+/// Pictures and films that are opened together share a window; each other file gets its own.
+fn view(window: &Window, files: Vec<(viewer::Group, Arc<Entry>)>) {
+    let Some(app) = window.application() else { return };
+    let one = files.len() == 1;
+    let mut shared = vec![];
+    for (group, entry) in &files {
+        gtk::RecentManager::default().add_item(&gio::File::for_path(entry.path()).uri());
+        let together = matches!(group, viewer::Group::Pictures | viewer::Group::Media);
+        if together && std::mem::replace(&mut shared, vec![*group]).contains(group) {
+            continue;
+        }
+        let beside = if one {
+            window.try_pane().map(|p| p.shown()).unwrap_or_default().into_iter().filter(|e| !e.is_dir() && viewer::opens(&e.display_name(), &gio::content_type_guess(Some(&e.name), None::<&[u8]>).0) == Some(*group)).collect()
+        } else if together {
+            files.iter().filter(|(g, _)| g == group).map(|(_, e)| e.clone()).collect()
+        } else {
+            vec![]
+        };
+        viewer::open(&app, entry.clone(), beside);
     }
 }
 
@@ -284,17 +314,22 @@ fn run(window: &Window, entry: &Entry) {
 }
 
 fn launch(window: &Window, app: &gio::AppInfo, paths: Vec<PathBuf>) {
-    let uris: Vec<glib::GString> = paths.iter().map(|p| gio::File::for_path(p).uri()).collect();
-    let context = WidgetExt::display(window).app_launch_context();
     let (window, app) = (window.clone(), app.clone());
     glib::spawn_future_local(async move {
-        let list: Vec<&str> = uris.iter().map(|u| u.as_str()).collect();
-        match app.launch_uris_future(&list, Some(&context)).await {
-            // Private copies of root's files are nobody's recent files.
-            Ok(()) => paths.iter().zip(&list).filter(|(p, _)| !p.starts_with(glib::user_runtime_dir())).for_each(|(_, u)| _ = gtk::RecentManager::default().add_item(u)),
-            Err(e) => window.toast(&format!("{} did not start: {}", app.display_name(), e.message())),
+        if let Err(why) = start_app(&window, &app, paths).await {
+            window.toast(&why);
         }
     });
+}
+
+pub async fn start_app(on: &impl IsA<gtk::Widget>, app: &gio::AppInfo, paths: Vec<PathBuf>) -> Result<(), String> {
+    let uris: Vec<glib::GString> = paths.iter().map(|p| gio::File::for_path(p).uri()).collect();
+    let context = WidgetExt::display(on).app_launch_context();
+    let list: Vec<&str> = uris.iter().map(|u| u.as_str()).collect();
+    app.launch_uris_future(&list, Some(&context)).await.map_err(|e| format!("{} did not start: {}", app.display_name(), e.message()))?;
+    // Private copies of root's files are nobody's recent files.
+    paths.iter().zip(&list).filter(|(p, _)| !p.starts_with(glib::user_runtime_dir())).for_each(|(_, u)| _ = gtk::RecentManager::default().add_item(u));
+    Ok(())
 }
 
 /// Every app, the fitting ones first.

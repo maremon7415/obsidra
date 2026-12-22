@@ -618,6 +618,7 @@ impl Work<'_> {
 
     /// Everything moved into a folder belongs to its owner from now on. That owner can exchange what lies
     /// there, so it is `moved` or nothing.
+    #[allow(clippy::too_many_arguments)]
     fn hand_over(&mut self, was: &Stat, dir: &Held, name: &OsStr, path: &Path, owner: Owner, moved: Option<&Stat>, depth: usize) {
         let done = (|| {
             let held = dir.hold(name)?;

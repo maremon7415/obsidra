@@ -83,6 +83,7 @@ mod imp {
     pub struct Window {
         pub tabs: adw::TabView,
         pub toasts: adw::ToastOverlay,
+        pub toast: glib::WeakRef<adw::Toast>,
         pub split: adw::OverlaySplitView,
         /// Sits over everything: the quick look lives here.
         pub over: gtk::Overlay,
@@ -562,6 +563,15 @@ impl Window {
     pub fn toast(&self, text: &str) {
         let toast = adw::Toast::new(text);
         toast.set_use_markup(false);
+        self.show_toast(toast);
+    }
+
+    /// News takes the place of what was said before, instead of waiting behind it.
+    pub fn show_toast(&self, toast: adw::Toast) {
+        if let Some(old) = self.imp().toast.upgrade() {
+            old.dismiss();
+        }
+        self.imp().toast.set(Some(&toast));
         self.imp().toasts.add_toast(toast);
     }
 
