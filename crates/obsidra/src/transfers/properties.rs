@@ -70,7 +70,7 @@ fn build(window: &Window, paths: Vec<PathBuf>, items: Vec<Details>) {
         stack.add_titled_with_icon(&access::page(window, &paths, &items), Some("permissions"), "Permissions", "system-users-symbolic");
     }
     if let Some(one) = single.filter(|i| i.entry.kind == obsidra_core::Kind::File && !i.entry.broken) {
-        stack.add_titled_with_icon(&checksums(&one.entry.path(), &control), Some("checksums"), "Checksums", "security-high-symbolic");
+        stack.add_titled_with_icon(&checksums(&one.entry.path(), &control), Some("checksums"), "Checksums", "obsidra-checksum-symbolic");
         let path = one.entry.path();
         glib::spawn_future_local(glib::clone!(#[weak] stack, async move {
             // Most files have none, and then there is no page for it.
@@ -150,7 +150,7 @@ fn sizes(paths: &[PathBuf], items: &[Details], control: &Control) -> adw::Prefer
     let dir = items[0].entry.dir.clone();
     if items.iter().all(|i| i.entry.dir == dir) {
         let row = line("Location", &dir.to_string_lossy());
-        let copy = super::parts::icon_button("edit-copy-symbolic", "Copy path");
+        let copy = super::parts::icon_button("obsidra-copy-path-symbolic", "Copy path");
         let text = match paths {
             [one] => one.to_string_lossy().into_owned(),
             _ => dir.to_string_lossy().into_owned(),

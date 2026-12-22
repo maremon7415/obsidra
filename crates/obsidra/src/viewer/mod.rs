@@ -207,7 +207,7 @@ impl Frame {
             after: button("go-next-symbolic", "Next file (Alt+Right)", "view.after"),
             find,
             save: button("document-save-symbolic", "Save (Ctrl+S)", "view.save"),
-            print: button("printer-symbolic", "Print (Ctrl+P)", "view.print"),
+            print: button("document-print-symbolic", "Print (Ctrl+P)", "view.print"),
             zooms: gtk::Box::builder().spacing(2).build(),
             bar: gtk::SearchBar::builder().build(),
             words,

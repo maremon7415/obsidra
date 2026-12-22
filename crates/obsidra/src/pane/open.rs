@@ -353,11 +353,7 @@ fn app_dialog(window: &Window, paths: Vec<PathBuf>, mime: &str) {
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::Single).build();
     for app in &apps {
         let row = adw::ActionRow::builder().title(glib::markup_escape_text(&app.display_name())).subtitle(glib::markup_escape_text(&app.description().unwrap_or_default())).subtitle_lines(1).title_lines(1).build();
-        let icon = gtk::Image::builder().pixel_size(32).icon_name("application-x-executable-symbolic").build();
-        if let Some(own) = app.icon() {
-            icon.set_from_gicon(&own);
-        }
-        row.add_prefix(&icon);
+        row.add_prefix(&crate::icons::outside(app.icon().as_ref(), 32));
         list.append(&row);
     }
     let headings = move |row: &gtk::ListBoxRow, _: Option<&gtk::ListBoxRow>| {

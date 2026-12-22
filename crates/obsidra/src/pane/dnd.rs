@@ -117,7 +117,7 @@ impl Pane {
         let shown = files.len().min(3);
         for (i, e) in files.iter().take(3).enumerate().rev() {
             let step = 7.0 * (shown - 1 - i) as f64;
-            let picture = thumbs::want(e, 48 * self.scale_factor()).and_then(|w| thumbs::cached(&w));
+            let picture = thumbs::want(e, 48 * self.scale_factor(), adw::StyleManager::default().is_dark()).and_then(|w| thumbs::cached(&w));
             let art = picture.unwrap_or_else(|| icons::texture(icons::of(e), 48 * self.scale_factor(), &self.accent(), adw::StyleManager::default().is_dark()));
             let image = gtk::Image::builder().paintable(&art).pixel_size(48).build();
             pile.put(&image, 14.0 - step + 7.0 * (shown - 1) as f64 / 2.0, step / 2.0 + 4.0);

@@ -62,8 +62,9 @@ pub fn page(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::Prefe
     for (row, who) in ["Owner", "Group", "Others"].into_iter().enumerate() {
         grid.attach(&gtk::Label::builder().label(who).xalign(0.0).width_chars(8).build(), 0, row as i32 + 1, 1, 1);
         for (col, right) in ["read", "write", "run or enter"].into_iter().enumerate() {
-            let check = gtk::CheckButton::builder().halign(gtk::Align::Center).build();
-            check.update_property(&[gtk::accessible::Property::Label(&format!("{who} can {right}"))]);
+            let says = format!("{who} can {right}");
+            let check = gtk::CheckButton::builder().halign(gtk::Align::Center).tooltip_text(&says).build();
+            check.update_property(&[gtk::accessible::Property::Label(&says)]);
             grid.attach(&check, col as i32 + 1, row as i32 + 1, 1, 1);
             boxes.push((0o400 >> (row * 3 + col), check));
         }

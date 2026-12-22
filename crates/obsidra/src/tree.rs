@@ -56,7 +56,7 @@ fn read(dir: &Path, hidden: bool) -> std::io::Result<Vec<(OsString, bool)>> {
 
 impl Node {
     fn new(tree: &Rc<Tree>, path: PathBuf, label: &str, level: i32, deep: bool) -> Rc<Self> {
-        let arrow = gtk::Button::builder().icon_name("pan-end-symbolic").css_classes(["flat", "tree-arrow"]).focusable(false).valign(gtk::Align::Center).build();
+        let arrow = gtk::Button::builder().icon_name("pan-end-symbolic").tooltip_text("Show the folders inside").css_classes(["flat", "tree-arrow"]).focusable(false).valign(gtk::Align::Center).build();
         arrow.update_property(&[gtk::accessible::Property::Label("Show the folders inside")]);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.append(&gtk::Image::from_icon_name(places::icon(&Location::Path(path.clone()))));
