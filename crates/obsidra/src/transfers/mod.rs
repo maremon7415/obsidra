@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 #[allow(unused_imports)] // For the header and the close button of the window.
 pub use panel::{indicator, is_busy};
+pub use properties::show as properties;
 
 pub const ACTIONS: &[Action] = &[
     Action { name: "undo", label: "Undo", group: "Edit", icon: "edit-undo-symbolic", keys: &["<Ctrl>z"], run: |w| if !typing(w, "text.undo") { turn_back(w, Stack::Undo, None) }, enabled: Some(|_| Stack::Undo.with(|s| !s.is_empty())) },
@@ -89,6 +90,7 @@ pub fn start(window: &Window, request: Request) {
         Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Link { sources, .. } => sources.is_empty(),
         Request::Duplicate(p) | Request::Trash(p) | Request::Restore(p) | Request::Delete(p) => p.is_empty(),
         Request::Rename(p) => p.is_empty(),
+        Request::Batch(parts) => parts.is_empty(),
         _ => false,
     };
     if empty {
@@ -183,6 +185,7 @@ impl Words {
             Request::Restore(p) => ("Restore", "Restoring", "Restored", what(p), String::new(), "From the trash".into()),
             Request::Delete(p) => ("Delete", "Deleting", "Deleted", what(p), String::new(), parent(p)),
             Request::EmptyTrash => ("Empty trash", "Emptying", "Emptied", "the trash".into(), String::new(), String::new()),
+            Request::Batch(_) => ("Synchronise", "Synchronising", "Synchronised", "the folders".into(), String::new(), String::new()),
         };
         Words { noun, doing, done, what, target, places }
     }

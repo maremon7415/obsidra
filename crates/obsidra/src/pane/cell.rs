@@ -286,6 +286,7 @@ impl Cell {
             snapshot.push_opacity(if pane.is_cut(&entry) { 0.42 } else { 0.66 });
         }
         self.paint_icon(snapshot, &pane, &entry, &places.icon, &accent, now);
+        crate::compare::paint(&pane, self.upcast_ref(), &entry, snapshot, &places.icon);
 
         if imp.editor.borrow().is_none() {
             let mut area = places.name;
@@ -349,7 +350,9 @@ impl Cell {
         let age = if now == 0 { FADE } else { now - self.imp().thumb_since.get() };
         let thumb = self.imp().thumb.borrow();
         if thumb.is_none() || age < FADE {
-            snapshot.append_texture(&icons::texture(icons::of(entry), size as i32 * scale, accent, dark), area);
+            let px = size as i32 * scale;
+            let own = if entry.is_dir() && pane.on_disk() { crate::folder_look::art(self.upcast_ref(), &entry.path(), entry.modified, px, accent, dark) } else { None };
+            snapshot.append_texture(&own.unwrap_or_else(|| icons::texture(icons::of(entry), px, accent, dark)), area);
         }
         if let Some(t) = &*thumb {
             let (tw, th) = (t.width() as f32, t.height() as f32);

@@ -40,3 +40,8 @@
 @define-color term_13 #8d5cb8;
 @define-color term_14 #1f8371;
 @define-color term_15 #3a4442;
+/* Comparing: the ground of a white sign. */
+@define-color mark_only #2f76ba;
+@define-color mark_newer #3f8a38;
+@define-color mark_older #6b767f;
+@define-color mark_different #b36a14;

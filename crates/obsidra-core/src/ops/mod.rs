@@ -41,6 +41,9 @@ pub enum Request {
     /// For good. The interface asks first.
     Delete(Vec<PathBuf>),
     EmptyTrash,
+    /// Several requests as one job with one undo. With an answer, conflicts in that part are settled by it
+    /// instead of asked about: the user has already seen and ticked them.
+    Batch(Vec<(Request, Option<Answer>)>),
 }
 
 /// Shared between a job and whoever watches it. Clones are the same control.
@@ -264,6 +267,22 @@ fn other(text: &str) -> io::Error {
 
 /// Does the work and blocks until it is done. `ask` runs on this thread.
 pub fn run(request: &Request, ctl: &Control, ask: &dyn Fn(&Conflict) -> Choice) -> Report {
+    if let Request::Batch(parts) = request {
+        let mut all = Report::default();
+        for (part, answer) in parts {
+            if all.cancelled {
+                break;
+            }
+            all.absorb(match answer {
+                Some(answer) => run(part, ctl, &|_| Choice { answer: *answer, for_all: false }),
+                None => run(part, ctl, ask),
+            });
+        }
+        if let Some(undo) = &mut all.undo {
+            undo.label = label(request);
+        }
+        return all;
+    }
     let mut job = Job { cx: Cx::new(ctl), ask, answers: HashMap::new(), claimed: HashSet::new(), report: Report::default(), steps: vec![] };
     match request {
         Request::Copy { sources, to } => job.transfer(sources, to, false),
@@ -320,6 +339,7 @@ pub fn run(request: &Request, ctl: &Control, ask: &dyn Fn(&Conflict) -> Choice) 
                 trash::sweep();
             }
         }
+        Request::Batch(_) => unreachable!("handled above"),
     }
     let mut report = job.report;
     report.undo = (!job.steps.is_empty()).then(|| Undo { label: label(request), steps: job.steps });
@@ -400,6 +420,7 @@ pub fn label(request: &Request) -> String {
         Request::Restore(paths) => format!("Restore {}", what(paths)),
         Request::Delete(paths) => format!("Delete {}", what(paths)),
         Request::EmptyTrash => "Empty trash".into(),
+        Request::Batch(_) => "Synchronise folders".into(),
     }
 }
 

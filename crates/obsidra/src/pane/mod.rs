@@ -143,6 +143,8 @@ mod imp {
         pub renaming: RefCell<Option<rename::Renaming>>,
         pub drop: RefCell<dnd::Hover>,
         pub choices: RefCell<Option<gio::SimpleActionGroup>>,
+        /// How these rows compare with the other pane.
+        pub marks: RefCell<HashMap<OsString, crate::compare::Mark>>,
     }
 
     impl Default for Pane {
@@ -195,6 +197,7 @@ mod imp {
                 renaming: RefCell::default(),
                 drop: RefCell::default(),
                 choices: RefCell::default(),
+                marks: RefCell::default(),
             }
         }
     }
@@ -911,6 +914,15 @@ impl Pane {
     fn tags_of(&self, entry: &Entry) -> Vec<u8> {
         let tags = self.imp().tags.borrow();
         if tags.is_empty() { vec![] } else { tags.get(&entry.path()).cloned().unwrap_or_default() }
+    }
+
+    pub fn set_marks(&self, marks: HashMap<OsString, crate::compare::Mark>) {
+        self.imp().marks.replace(marks);
+        self.cells(|c| c.queue_draw());
+    }
+
+    pub fn mark_of(&self, entry: &Entry) -> Option<crate::compare::Mark> {
+        self.imp().marks.borrow().get(&entry.name).copied()
     }
 
     fn is_cut(&self, entry: &Entry) -> bool {

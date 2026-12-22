@@ -95,7 +95,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*paste-into", "duplicate", "*copy-across", "*move-across", "copy-path"]);
+    group(menu, None, &["*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path"]);
     let packed = one.is_some_and(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         group(menu, Some("Archive"), &["extract-here", "extract-to"]);
@@ -109,8 +109,8 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         row.append_item(&holder);
         menu.append_section(Some("Tags"), &row);
     }
-    group(menu, None, &["*open-terminal-here", "*disk-usage"]);
-    group(menu, None, &["*delete-permanently", "properties"]);
+    group(menu, None, &["*open-terminal-here", "*disk-usage", "*wallpaper"]);
+    group(menu, None, &["*delete-permanently", "*folder-icon", "properties"]);
 }
 
 fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
@@ -139,7 +139,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
     places.append_submenu(Some("Sort by"), &sorting);
     group(menu, None, &["filter", "select-all", "toggle-hidden", "copy-path"]);
     group(menu, None, &["open-terminal-here", "disk-usage", "find-duplicates", "pin-folder"]);
-    group(menu, None, &["properties"]);
+    group(menu, None, &["folder-icon", "properties"]);
 }
 
 /// Name without its ending, and path, of every file in the desktop's templates folder.

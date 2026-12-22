@@ -30,10 +30,14 @@ fn choice<T: Copy + PartialEq + 'static>(title: &str, options: &'static [(T, &'s
 }
 
 pub fn present(window: &Window) {
-    let dialog = adw::PreferencesDialog::builder().title("Preferences").search_enabled(true).content_width(640).build();
-    let page = |title: &str, icon: &str| adw::PreferencesPage::builder().title(title).icon_name(icon).build();
+    present_at(window, "general");
+}
 
-    let looks = page("Look", "preferences-desktop-appearance-symbolic");
+pub fn present_at(window: &Window, page: &str) {
+    let dialog = adw::PreferencesDialog::builder().title("Preferences").search_enabled(true).content_width(640).build();
+    let make = |title: &str, icon: &str| adw::PreferencesPage::builder().title(title).icon_name(icon).build();
+
+    let looks = make("Look", "preferences-desktop-appearance-symbolic");
     looks.add(&group("Colours", &[
         &choice("Theme", &[(Theme::System, "Follow the desktop"), (Theme::Light, "Light"), (Theme::Dark, "Dark")], |s| s.theme, |s, v| s.theme = v),
         accents().upcast_ref(),
@@ -53,7 +57,7 @@ pub fn present(window: &Window) {
         &switch("Preview pane", "Shows the selected file at the side", |s| s.show_preview, |s, v| s.show_preview = v),
     ]));
 
-    let behaviour = page("Behaviour", "preferences-system-symbolic");
+    let behaviour = make("Behaviour", "preferences-system-symbolic");
     behaviour.add(&group("Files", &[
         &switch("Open with one click", "", |s| s.single_click, |s, v| s.single_click = v),
         &switch("Show hidden files", "Names that start with a dot", |s| s.show_hidden, |s, v| s.show_hidden = v),
@@ -65,7 +69,7 @@ pub fn present(window: &Window) {
     ]));
     behaviour.add(&pins());
 
-    let keys = page("Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic");
+    let keys = make("Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic");
     for (title, commands) in groups() {
         let group = adw::PreferencesGroup::builder().title(title).build();
         for action in commands {
@@ -74,6 +78,7 @@ pub fn present(window: &Window) {
         keys.add(&group);
     }
     [&looks, &behaviour, &keys].into_iter().for_each(|p| dialog.add(p));
+    let _ = page;
     dialog.present(Some(window));
 }
 

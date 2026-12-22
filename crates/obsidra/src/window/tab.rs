@@ -1,6 +1,7 @@
 //! What one tab holds: a pane, or two side by side.
 
 use super::Window;
+use crate::compare::Compare;
 use crate::console::Console;
 use crate::home::Home;
 use crate::pane::Pane;
@@ -23,6 +24,7 @@ mod imp {
         pub column: gtk::Box,
         /// Made when it is first opened.
         pub console: OnceCell<Rc<Console>>,
+        pub compare: OnceCell<Rc<Compare>>,
     }
 
     #[glib::object_subclass]
@@ -180,6 +182,21 @@ impl Tab {
         self.imp().panes.borrow_mut().remove(1 - keep);
         halves.set_start_child(Some(&self.imp().panes.borrow()[0].1));
         self.activate_half(0);
+    }
+
+    pub fn compare(&self) -> Option<&Rc<Compare>> {
+        self.imp().compare.get()
+    }
+
+    pub fn toggle_compare(&self) {
+        self.imp()
+            .compare
+            .get_or_init(|| {
+                let compare = Compare::new(self);
+                self.imp().column.insert_child_after(&compare.widget, Some(&self.imp().halves));
+                compare
+            })
+            .toggle();
     }
 
     // ---- terminal

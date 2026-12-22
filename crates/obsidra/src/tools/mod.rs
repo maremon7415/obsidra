@@ -11,6 +11,8 @@ mod usage;
 #[allow(unused_imports)] // For the pane: opening files in archives, and archives with hidden names.
 pub use extract::{ask_password, open_member};
 
+pub use compress::open_for as compress;
+
 use crate::actions::Action;
 use crate::window::Window;
 use gtk::{gio, glib};

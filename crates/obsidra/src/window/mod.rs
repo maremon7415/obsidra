@@ -14,6 +14,7 @@ use crate::places;
 use crate::preview::{Quick, SidePreview};
 use crate::session;
 use crate::settings;
+use crate::shelf;
 use crate::sidebar::Sidebar;
 use crate::transfers;
 use crate::ui::{self, Meter};
@@ -41,13 +42,21 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "tab-to-window", label: "Move tab to a new window", group: "Tabs and windows", icon: "window-new-symbolic", keys: &[], run: |w| w.tab_to_window(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
     Action { name: "split", label: "Split view", group: "Two panes", icon: "view-dual-symbolic", keys: &["F3"], run: |w| w.split(), enabled: None },
     Action { name: "switch-pane", label: "Switch to the other pane", group: "Two panes", icon: "go-next-symbolic", keys: &["F6"], run: |w| { w.tab().switch(); w.arrived() }, enabled: Some(|w| w.other_folder().is_some() || w.tab().other().is_some()) },
-    Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "edit-copy-symbolic", keys: &["F7"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
-    Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "edit-copy-symbolic", keys: &["<Shift>F5"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["<Shift>F6", "F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "compare-panes", label: "Compare panes", group: "Two panes", icon: "view-dual-symbolic", keys: &["<Ctrl><Alt>m"], run: |w| w.tab().toggle_compare(), enabled: Some(crate::compare::possible) },
     Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
     Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
     Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
     Action { name: "terminal", label: "Terminal panel", group: "View", icon: "utilities-terminal-symbolic", keys: &["F4"], run: |w| w.tab().toggle_console(), enabled: None },
     Action { name: "focus-terminal", label: "Switch between files and terminal", group: "View", icon: "utilities-terminal-symbolic", keys: &["<Ctrl><Shift>F4"], run: |w| w.focus_terminal(), enabled: Some(|w| w.tab().console().is_some_and(|c| c.is_open())) },
+    Action { name: "folder-tree", label: "Folder tree", group: "View", icon: "view-list-bullet-symbolic", keys: &["F7"], run: |w| w.toggle_tree(), enabled: None },
+    Action { name: "shelf", label: "Shelf", group: "View", icon: "folder-drag-accept-symbolic", keys: &[], run: |w| w.toggle_shelf(), enabled: None },
+    Action { name: "add-to-shelf", label: "Put on the shelf", group: "Files", icon: "folder-drag-accept-symbolic", keys: &["<Ctrl><Shift>s"], run: |w| {
+        shelf::add(w.pane().selected().iter().map(|e| e.path()).collect());
+        w.uncover_sidebar();
+    }, enabled: Some(|w| w.pane().on_disk() && w.pane().location() != Location::Trash && !w.pane().selected().is_empty()) },
+    Action { name: "folder-icon", label: "Folder icon and colour…", group: "Folders", icon: "folder-symbolic", keys: &[], run: crate::folder_look::choose, enabled: Some(crate::folder_look::possible) },
     Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
     Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
     Action { name: "preferences", label: "Preferences", group: "Obsidra", icon: "emblem-system-symbolic", keys: &["<Ctrl>comma"], run: crate::prefs::present, enabled: None },
@@ -493,6 +502,9 @@ impl Window {
     fn split(&self) {
         let at = self.pane().location();
         self.tab().toggle_split(&at);
+        if let Some(compare) = self.tab().compare() {
+            compare.follow();
+        }
         self.arrived();
     }
 
@@ -571,6 +583,29 @@ impl Window {
         }
     }
 
+    /// Something in the sidebar was asked for, so it has to be on screen.
+    fn uncover_sidebar(&self) {
+        if !self.imp().split.shows_sidebar() {
+            self.toggle_sidebar();
+        }
+    }
+
+    fn toggle_tree(&self) {
+        let show = !settings::get().show_tree || !self.imp().split.shows_sidebar();
+        settings::update(|s| s.show_tree = show);
+        if show {
+            self.uncover_sidebar();
+        }
+    }
+
+    fn toggle_shelf(&self) {
+        let show = !settings::get().show_shelf || !self.imp().split.shows_sidebar();
+        settings::update(|s| s.show_shelf = show);
+        if show {
+            self.uncover_sidebar();
+        }
+    }
+
     fn pin_folder(&self) {
         let Some(folder) = self.pane().location().folder().map(Path::to_owned) else { return };
         if folder.to_str().is_none() {
@@ -602,6 +637,9 @@ impl Window {
         self.set_title(Some(&format!("{} - Obsidra", at.title())));
         self.pathbar().follow();
         self.sidebar().follow();
+        if let Some(compare) = self.try_tab().and_then(|t| t.compare().cloned()) {
+            compare.follow();
+        }
         if let Some(console) = self.try_tab().and_then(|t| t.console().cloned()) {
             console.pane_moved();
         }
@@ -617,6 +655,10 @@ impl Window {
         if let Some(pane) = self.try_pane() {
             self.show_space(&pane.location());
         }
+        if let Some(compare) = self.try_tab().and_then(|t| t.compare().cloned()) {
+            compare.changed();
+        }
+        shelf::prune();
         self.queue_status();
     }
 

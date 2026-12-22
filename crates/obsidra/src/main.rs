@@ -3,9 +3,11 @@ mod clipboard;
 mod icons;
 mod menu;
 mod commands;
+mod compare;
 mod connect;
 mod console;
 mod dbus;
+mod folder_look;
 mod home;
 mod model;
 mod palette;
@@ -18,10 +20,12 @@ mod preview;
 mod script;
 mod session;
 mod settings;
+mod shelf;
 mod thumbs;
 mod sidebar;
 mod tools;
 mod transfers;
+mod tree;
 mod ui;
 mod window;
 
@@ -175,7 +179,7 @@ fn load_style() {
         add(&css);
     }
     let swatches = gtk::CssProvider::new();
-    swatches.load_from_string(&prefs::swatch_css());
+    swatches.load_from_string(&(prefs::swatch_css() + &folder_look::swatch_css()));
     add(&swatches);
     let style = adw::StyleManager::default();
     let apply = move |style: &adw::StyleManager| {

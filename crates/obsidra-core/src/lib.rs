@@ -2,6 +2,7 @@
 //! function that reads the disk blocks: call it from a worker thread.
 
 pub mod archive;
+pub mod compare;
 pub mod dupes;
 pub mod entry;
 pub mod format;

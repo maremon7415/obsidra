@@ -42,7 +42,10 @@ fn heading(text: &str) -> gtk::Label {
 }
 
 pub fn open(window: &Window) {
-    let sources = picked_files(window);
+    open_for(window, picked_files(window));
+}
+
+pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
     let Some(first) = sources.first() else { return };
     let folder: PathBuf = window.pane().location().folder().or(first.parent()).unwrap_or(Path::new("/")).into();
     let suggested = match &sources[..] {
