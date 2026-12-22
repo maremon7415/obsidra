@@ -85,7 +85,7 @@ fn build(window: &Window, paths: Vec<PathBuf>, items: Vec<Details>) {
     let header = adw::HeaderBar::builder().title_widget(&adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build()).build();
     let page = adw::ToolbarView::builder().content(&stack).build();
     page.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title("Properties").content_width(560).content_height(640).css_classes(["ops-properties"]).child(&page).build();
+    let dialog = adw::Dialog::builder().title("Properties").content_width(640).content_height(640).css_classes(["ops-properties"]).child(&page).build();
     // Counting a big folder or a big file stops with the window.
     dialog.connect_closed(move |_| control.cancel());
     dialog.present(Some(window));

@@ -407,7 +407,7 @@ mod tests {
         // tmpfs and ext4 have access lists; a drive without them says so.
         let Ok(old) = set_grant(&file, &root, false) else { return };
         assert_eq!(old, before);
-        assert_eq!(grants(&acl(&file).unwrap()), [root.clone()]);
+        assert_eq!(grants(&acl(&file).unwrap()), std::slice::from_ref(&root));
         assert!(attributes(&file).unwrap().iter().any(|(name, _)| name == "system.posix_acl_access"));
         let undone = super::super::undo(&Undo { label: String::new(), steps: vec![Step::Acl { path: file.clone(), list: old }] }, &Control::default());
         assert!(undone.failed.is_empty() && grants(&acl(&file).unwrap()).is_empty());

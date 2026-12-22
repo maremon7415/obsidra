@@ -25,6 +25,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Goes on by so many pages or differences.
+pub type Turn = Rc<dyn Fn(i32)>;
+type Told = Box<dyn Fn(bool)>;
+
 /// Shows any one file. Both previews use it.
 pub struct Viewer {
     pub widget: gtk::Box,
@@ -34,9 +38,9 @@ pub struct Viewer {
     details: gtk::Grid,
     fold: gtk::Revealer,
     /// Told whether there are details.
-    on_details: RefCell<Option<Box<dyn Fn(bool)>>>,
+    on_details: RefCell<Option<Told>>,
     /// Goes on to the next page or the next difference.
-    turn: RefCell<Option<Rc<dyn Fn(i32)>>>,
+    turn: RefCell<Option<Turn>>,
     now: RefCell<Option<Arc<Entry>>>,
     work: RefCell<Cancel>,
     playing: RefCell<Option<gtk::MediaFile>>,

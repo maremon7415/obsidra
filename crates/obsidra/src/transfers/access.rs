@@ -352,7 +352,8 @@ fn people(window: &Window, path: &Path, is_dir: bool, mine: bool) -> adw::Prefer
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     list.set_placeholder(Some(&gtk::Label::builder().label("Nobody else has rights of their own").css_classes(["soft", "ops-none"]).build()));
     group.add(&list);
-    let fill: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::default();
+    type Again = Rc<dyn Fn()>;
+    let fill: Rc<RefCell<Option<Again>>> = Rc::default();
     let act: Rc<dyn Fn(Vec<Grant>, bool)> = Rc::new(glib::clone!(#[weak] window, #[to_owned] path, #[strong] fill, move |grants, take| {
         let fill = fill.clone();
         glib::spawn_future_local(glib::clone!(#[weak] window, #[to_owned] path, async move {

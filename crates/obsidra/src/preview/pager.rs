@@ -68,7 +68,7 @@ struct Pager {
 }
 
 /// The pages, and what turns them.
-pub fn widget(pages: Pages) -> (gtk::Widget, Rc<dyn Fn(i32)>) {
+pub fn widget(pages: Pages) -> (gtk::Widget, super::Turn) {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).css_classes(["pages"]).build();
     let shown = pages.count.min(MOST);
     let sheets: Vec<_> = (1..=shown)
@@ -87,7 +87,7 @@ pub fn widget(pages: Pages) -> (gtk::Widget, Rc<dyn Fn(i32)>) {
     let pill = gtk::Box::builder().css_classes(["pager"]).halign(gtk::Align::Center).valign(gtk::Align::End).build();
     let over = gtk::Overlay::builder().child(&scroller).build();
     let pager = Rc::new(Pager { drawn: RefCell::new(vec![false; sheets.len()]), pages, sheets, scroller, label, now: Cell::new(-1), busy: Cell::default() });
-    let turn: Rc<dyn Fn(i32)> = Rc::new(glib::clone!(#[weak] pager, move |by| pager.turn(by)));
+    let turn: super::Turn = Rc::new(glib::clone!(#[weak] pager, move |by| pager.turn(by)));
     let button = |icon, name, by| {
         let button = ui::icon_button(icon, name);
         button.connect_clicked(glib::clone!(#[weak] pager, move |_| pager.turn(by)));

@@ -1,7 +1,7 @@
 //! Two files beside each other: texts with their differences marked, pictures under one slider,
 //! and for anything else whether the bytes are the same.
 
-use super::read;
+use super::{Turn, read};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
@@ -125,7 +125,7 @@ fn fold(rows: &[Row]) -> Vec<Item> {
 }
 
 /// The widget, and what the arrows of the window's head do.
-pub fn widget(both: Both, names: [&str; 2]) -> (gtk::Widget, Option<Rc<dyn Fn(i32)>>) {
+pub fn widget(both: Both, names: [&str; 2]) -> (gtk::Widget, Option<Turn>) {
     match both {
         Both::Told(text, good) => {
             let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).valign(gtk::Align::Center).halign(gtk::Align::Center).css_classes(["nothing"]).build();
@@ -146,7 +146,7 @@ pub fn widget(both: Both, names: [&str; 2]) -> (gtk::Widget, Option<Rc<dyn Fn(i3
     }
 }
 
-fn texts(a: Vec<String>, b: Vec<String>, rows: Vec<Row>, names: [&str; 2]) -> (gtk::Widget, Option<Rc<dyn Fn(i32)>>) {
+fn texts(a: Vec<String>, b: Vec<String>, rows: Vec<Row>, names: [&str; 2]) -> (gtk::Widget, Option<Turn>) {
     let items = fold(&rows);
     let boxed = |i: &Item| glib::BoxedAnyObject::new(*i);
     let store = gio::ListStore::new::<glib::BoxedAnyObject>();

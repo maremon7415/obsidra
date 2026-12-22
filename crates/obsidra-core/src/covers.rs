@@ -463,7 +463,7 @@ mod tests {
     #[test]
     fn sound() {
         let back = [b"\0image/png\0\x04back\0", PNG].concat();
-        let front = [b"\x01image/png\0\x03\xFF\xFEa\0\0\0", &PNG[..]].concat();
+        let front = [b"\x01image/png\0\x03\xFF\xFEa\0\0\0".as_slice(), PNG].concat();
         for version in [3, 4] {
             let tag = id3_tag(version, &[(b"TIT2", b"\0name"), (b"APIC", &back), (b"APIC", &front)]);
             assert_eq!(id3(&mut Cursor::new(tag)).unwrap(), PNG, "the front wins");
@@ -503,7 +503,7 @@ mod tests {
     /// Any cut and any changed byte may lose the picture, and nothing else.
     #[test]
     fn damaged_files_do_no_harm() {
-        let front = [b"\x01image/png\0\x03\xFF\xFEa\0\0\0", &PNG[..]].concat();
+        let front = [b"\x01image/png\0\x03\xFF\xFEa\0\0\0".as_slice(), PNG].concat();
         let tag = id3_tag(3, &[(b"APIC", &front)]);
         for (seed, i) in (0..tag.len()).enumerate() {
             let mut hurt = tag.clone();

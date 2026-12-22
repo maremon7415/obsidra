@@ -7,7 +7,7 @@ pub fn read(text: &str, rows: usize, columns: usize) -> Vec<Vec<String>> {
     let score = |mark: char| {
         let widths: Vec<usize> = split(text, mark, 20, columns).iter().map(Vec::len).collect();
         let first = widths.first().copied().unwrap_or(0);
-        (first > 1).then(|| widths.iter().filter(|w| **w == first).count() * 100 / widths.len() * 10 + first.min(9)).unwrap_or(0)
+        if first > 1 { widths.iter().filter(|w| **w == first).count() * 100 / widths.len() * 10 + first.min(9) } else { 0 }
     };
     let mark = [',', ';', '\t', '|'].into_iter().rev().max_by_key(|m| score(*m)).expect("four of them");
     split(text, mark, rows, columns)
