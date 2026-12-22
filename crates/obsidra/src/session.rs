@@ -42,6 +42,7 @@ struct Session {
 thread_local! {
     static NOW: RefCell<Session> = RefCell::new(read());
     static WAITING: Cell<bool> = const { Cell::new(false) };
+    static NEVER: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn windows() -> Vec<Tabs> {
@@ -76,7 +77,7 @@ pub fn visited(folder: &Path) {
 
 /// For a process whose windows are not the ones to come back.
 pub fn never_save() {
-    WAITING.set(true);
+    NEVER.set(true);
 }
 
 /// Saves soon: a burst of tab changes writes the file once.
@@ -88,6 +89,9 @@ pub fn save_soon() {
 
 pub fn save() {
     WAITING.set(false);
+    if NEVER.get() {
+        return;
+    }
     let windows: Vec<Tabs> = gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<Window>().ok()).filter(|w| w.is_visible() && w.chooser().is_none()).map(|w| w.tabs()).collect();
     NOW.with_borrow_mut(|s| {
         // The last window closing is how an app ends; what it held is what comes back.
