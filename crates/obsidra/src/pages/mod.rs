@@ -129,10 +129,11 @@ impl Kind {
     pub fn of(name: &str, mime: &str) -> Option<Kind> {
         let ending = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
         Some(match (ending.as_str(), mime) {
-            ("pdf", _) | (_, "application/pdf") => Kind::Pdf,
             ("cbz" | "cbr" | "cb7" | "cbt", _) => Kind::Comic,
             ("djvu" | "djv", _) => Kind::Djvu,
-            ("ps" | "eps" | "xps" | "oxps", _) | (_, "application/postscript") => Kind::Print,
+            ("ps" | "eps" | "xps" | "oxps", _) => Kind::Print,
+            ("pdf", _) | (_, "application/pdf") => Kind::Pdf,
+            (_, "application/postscript") => Kind::Print,
             _ => return None,
         })
     }
@@ -311,6 +312,12 @@ impl Shared {
         let (file, kind) = {
             let mut state = self.lock();
             state.password = password.into();
+            // Names lie, or say nothing.
+            if state.kind == Kind::Pdf {
+                let mut head = [0; 8];
+                let _ = std::fs::File::open(&state.file).and_then(|mut f| f.read_exact(&mut head));
+                state.kind = if head.starts_with(b"%!PS") { Kind::Print } else if &head == b"AT&TFORM" { Kind::Djvu } else { Kind::Pdf };
+            }
             (state.file.clone(), state.kind)
         };
         let Some(desk) = &self.desk else { return Opened::Broken };
@@ -468,5 +475,18 @@ impl Helper {
 impl Drop for Helper {
     fn drop(&mut self) {
         end(&mut self.child);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Kind;
+
+    #[test]
+    fn kinds_by_name_first() {
+        assert_eq!(Kind::of("a.CBZ", "application/zip"), Some(Kind::Comic));
+        assert_eq!(Kind::of("a.cbr", "application/pdf"), Some(Kind::Comic));
+        assert_eq!(Kind::of("scan", "application/pdf"), Some(Kind::Pdf));
+        assert_eq!(Kind::of("a.txt", "text/plain"), None);
     }
 }

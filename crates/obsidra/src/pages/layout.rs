@@ -60,10 +60,16 @@ pub struct Layout {
 impl Layout {
     /// `sizes` in points, the window in pixels.
     pub fn new(sizes: &[[f32; 2]], look: Look, fit: Fit, (width, height): (f64, f64)) -> Self {
+        // A page as wide as two is a pair already.
+        let mut widths: Vec<f32> = sizes.iter().map(|s| s[0]).collect();
+        widths.sort_by(f32::total_cmp);
+        let usual = widths.get(widths.len() / 2).copied().unwrap_or(1.0);
+        let double = |n: usize| sizes.get(n).is_some_and(|s| s[0] > usual * 1.5);
         let mut pairs = vec![];
         let mut at = 0;
         while at < sizes.len() {
-            let count = if look.two && !(look.cover && at == 0) { 2.min(sizes.len() - at) } else { 1 };
+            let single = !look.two || (look.cover && at == 0) || double(at) || double(at + 1);
+            let count = if single { 1 } else { 2.min(sizes.len() - at) };
             pairs.push((at, count));
             at += count;
         }
@@ -72,7 +78,7 @@ impl Layout {
         // The empty place beside a single page counts, so that the size stays when there are two.
         let wide = |&(first, count): &(usize, usize)| {
             let sum: f64 = sizes[first..first + count].iter().map(|s| s[0] as f64).sum();
-            if look.two && count == 1 { sum * 2.0 } else { sum }
+            if look.two && count == 1 && !double(first) { sum * 2.0 } else { sum }
         };
         let widest = pairs.iter().map(wide).fold(1.0, f64::max);
         let highest = sizes.iter().map(|s| s[1] as f64).fold(1.0, f64::max);
@@ -85,7 +91,9 @@ impl Layout {
             Fit::Is(scale) => scale,
         }
         .clamp(RANGE.0, RANGE.1);
-        let whole = (widest * scale + edge * 2.0 + if look.two { gap } else { 0.0 }).max(width);
+        let whole = widest * scale + edge * 2.0 + if look.two { gap } else { 0.0 };
+        // What fits exactly may come out a hair too wide, and would then be scrolled.
+        let whole = if whole < width + 0.5 { width } else { whole };
         let mut layout = Layout { spots: vec![Spot { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }; sizes.len()], rows: vec![], width: whole, height: 0.0, scale };
         let mut top = edge;
         for (first, count) in pairs {
@@ -96,7 +104,7 @@ impl Layout {
             let mut x = (whole - w) / 2.0;
             let order: Vec<usize> = if look.backwards { (first..first + count).rev().collect() } else { (first..first + count).collect() };
             // The front and the back of a book lie on their own side of the fold.
-            if look.two && count == 1 {
+            if look.two && count == 1 && !double(first) {
                 let right = (first == 0 && look.cover) != look.backwards;
                 x = if right { (whole + gap) / 2.0 } else { (whole - gap) / 2.0 - w };
             }
@@ -197,6 +205,9 @@ mod tests {
         assert!(book.spots[0].x > 1500.0 && book.spots[1].x < 1500.0 && book.spots[3].x < 1500.0);
         let back = Layout::new(&[A4; 4], Look { backwards: true, ..look }, Fit::Page, (3000.0, 836.0));
         assert!(back.spots[0].x < 1500.0 && back.spots[1].x > back.spots[2].x);
+        let comic = Layout::new(&[A4, A4, [1200.0, 800.0], A4, A4], look, Fit::Page, (3000.0, 836.0));
+        assert_eq!((comic.scale, comic.step(0, 1), comic.step(0, 2), comic.step(0, 3)), (1.0, 1, 2, 3), "a double page stands alone");
+        assert_eq!(comic.spots[2].x, 900.0);
         let stage = Layout::new(&[A4; 2], Look { stage: true, ..Look::default() }, Fit::Page, (600.0, 1600.0));
         assert_eq!((stage.spots[0].y, stage.top(1)), (400.0, 1600.0), "nothing of the next page shows");
     }

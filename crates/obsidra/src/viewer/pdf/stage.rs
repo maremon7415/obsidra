@@ -14,7 +14,7 @@ pub fn open(reader: &Rc<Paged>) {
     let (Some(frame), Some(book)) = (reader.frame.upgrade(), reader.book.borrow().clone()) else { return };
     let view = Sheets::new(Look { stage: true, cover: false, ..reader.view.look() }, Fit::Page);
     let hold = gtk::ScrolledWindow::builder().child(&view).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::External).build();
-    let window = gtk::Window::builder().application(&frame.window.application().expect("belongs to the app")).transient_for(&frame.window).title("Presentation").child(&hold).css_classes(["stage"]).build();
+    let window = gtk::Window::builder().application(&frame.window.application().expect("belongs to the app")).transient_for(&frame.window).destroy_with_parent(true).title("Presentation").child(&hold).css_classes(["stage"]).build();
     view.show(&book, reader.view.sizes());
     view.set_turn(reader.view.turn());
     view.go(reader.view.now(), 0.0, false);
@@ -48,8 +48,9 @@ pub fn open(reader: &Rc<Paged>) {
     view.add_controller(motion);
 
     let app = frame.window.application();
-    let awake = app.as_ref().map(|a| a.inhibit(Some(&window), gtk::ApplicationInhibitFlags::IDLE, Some("A presentation is on the screen")));
-    window.connect_close_request(glib::clone!(#[weak] reader, #[weak] view, #[upgrade_or] glib::Propagation::Proceed, move |_| {
+    // Zero when nobody listens.
+    let awake = app.as_ref().map(|a| a.inhibit(Some(&window), gtk::ApplicationInhibitFlags::IDLE, Some("A presentation is on the screen"))).filter(|id| *id != 0);
+    window.connect_unmap(glib::clone!(#[weak] view, #[weak] reader, move |_| {
         if let (Some(app), Some(awake)) = (&app, awake) {
             app.uninhibit(awake);
         }
@@ -58,7 +59,6 @@ pub fn open(reader: &Rc<Paged>) {
         }
         reader.view.go(view.now(), 0.0, false);
         view.stop();
-        glib::Propagation::Proceed
     }));
     window.fullscreen();
     window.present();

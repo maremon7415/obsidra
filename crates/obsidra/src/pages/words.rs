@@ -26,7 +26,7 @@ pub fn lines(letters: Vec<Letter>) -> (String, Vec<Rect>) {
             continue;
         }
         // Bold is often the same letter drawn twice.
-        if recent.iter().any(|(said, rx, ry)| *said == letter.said && (rx - x).hypot(ry - y) < size * 0.1) {
+        if recent.iter().any(|(said, rx, ry)| (rx - x).abs() < size * 0.1 && (ry - y).abs() < size * 0.1 && *said == letter.said) {
             continue;
         }
         if recent.len() == 160 {
@@ -141,7 +141,7 @@ pub fn nearest(boxes: &[Rect], x: f32, y: f32) -> (usize, bool) {
         dx + dy * 4.0
     };
     let best = boxes.iter().enumerate().filter(|(_, b)| b[2] > 0.0).map(|(i, b)| (i, away(b))).min_by(|a, b| a.1.total_cmp(&b.1));
-    best.map_or((0, false), |(i, d)| (i + usize::from(x > boxes[i][0] + boxes[i][2] / 2.0), d < 2.0))
+    best.map_or((0, false), |(i, d)| (i + usize::from(x > boxes[i][0] + boxes[i][2] / 2.0), d < 8.0))
 }
 
 /// The word, or with `line` the line, around a character.

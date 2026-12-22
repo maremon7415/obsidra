@@ -213,7 +213,8 @@ pub fn run(window: &Window) {
                 },
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),
-                    None => window.clone().upcast(),
+                    // Any other window by its title, such as "Presentation".
+                    None => window.application().expect("has an app").windows().into_iter().find(|w| w.title().is_some_and(|t| t == rest)).unwrap_or(window.clone().upcast()),
                 },
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),

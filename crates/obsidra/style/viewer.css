@@ -7,4 +7,5 @@
 .pages-side { border-right: 1px solid @hairline; }
 .side-switch { margin: 8px 8px 4px 8px; }
 .contents { padding: 4px 6px; }
-.stage { background: #000000; }
+.stage, .stage sheets { background-color: #000000; }
+sheets { background-color: @window_bg_color; }

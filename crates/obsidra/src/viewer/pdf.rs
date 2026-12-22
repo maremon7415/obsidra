@@ -57,7 +57,7 @@ struct Paged {
 }
 
 fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
-    let kind = pages::Kind::of(&entry.display_name(), "application/pdf").unwrap_or(pages::Kind::Pdf);
+    let kind = pages::Kind::of(&entry.display_name(), "").unwrap_or(pages::Kind::Pdf);
     let (view, small) = (Sheets::new(Look::default(), Fit::Auto), Sheets::new(Look { caption: 20.0, ..Look::default() }, Fit::Width));
     let side_button = gtk::ToggleButton::builder().icon_name("sidebar-show-symbolic").tooltip_text("Pages and contents (F9)").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
     side_button.update_property(&[gtk::accessible::Property::Label("Pages and contents")]);
@@ -216,7 +216,8 @@ impl Paged {
         };
         section(&[("Two pages side by side", "two"), ("First page alone, as a cover", "cover"), ("Read right to left", "backwards")]);
         section(&[("Fit the width", "fit-width"), ("Fit the page", "fit-page")]);
-        section(&[("Turn right", "turn-right"), ("Turn left", "turn-left"), ("Dark paper", "dark")]);
+        // Drawings turned to their opposite are no use to anyone.
+        section(&[("Turn right", "turn-right"), ("Turn left", "turn-left"), ("Dark paper", "dark")][..if comic { 2 } else { 3 }]);
         section(&[("Present in full screen", "present")]);
         let saves: &[(&str, &str)] = if self.kind == pages::Kind::Pdf { &[("Save pages as pictures…", "pictures"), ("Save some pages as a new PDF…", "extract")] } else { &[("Save pages as pictures…", "pictures")] };
         section(saves);
@@ -293,12 +294,14 @@ impl Paged {
         self.searched.set(None);
         self.words.take();
         let count = sizes.len();
+        let strip = sizes.first().is_some_and(|s| s[1] > s[0] * 2.5);
         self.view.show(&book, sizes.clone());
         self.side.small.show(&book, sizes);
         self.book.replace(Some(book.clone()));
         match place {
             Some(place) => self.go_back(&place),
-            None if self.kind == pages::Kind::Comic => self.view.set_fit(Fit::Page),
+            // Strips are read by scrolling, not as whole pages.
+            None if self.kind == pages::Kind::Comic && !strip => self.view.set_fit(Fit::Page),
             None => {}
         }
         let focused = self.all.visible_child_name().is_some_and(|n| n != "pages");
@@ -416,7 +419,7 @@ impl Paged {
                 let dialog = adw::AlertDialog::new(Some("Open this link?"), Some(&uri));
                 dialog.add_responses(&[("no", "Cancel"), ("yes", "Open")]);
                 dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
-                dialog.set_default_response(Some("yes"));
+                dialog.set_default_response(Some("no"));
                 dialog.set_close_response("no");
                 let window = frame.window.clone();
                 dialog.choose(Some(&frame.window), gio::Cancellable::NONE, move |answer| if answer == "yes" {
@@ -501,7 +504,7 @@ impl Paged {
             row(name, value);
         }
         row("Pages", &self.view.count().to_string());
-        if self.kind != pages::Kind::Comic && let Some(size) = self.view.paper(self.view.now()) {
+        if self.kind != pages::Kind::Comic && let Some(&size) = self.view.sizes().get(self.view.now()) {
             row("Paper size", &paper(size));
         }
         let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(520)

@@ -239,7 +239,7 @@ impl Doc for Paper {
         self.places = self.pdf.pages().iter().enumerate().filter_map(|(i, p)| Some((p.raw().obj_id().map(|id| ObjRef::new(id.obj_number, id.gen_number))?, i))).collect();
         let about = self.pdf.metadata();
         let mut facts = vec![];
-        for (name, value) in [("Title", &about.title), ("Author", &about.author), ("Subject", &about.subject), ("Keywords", &about.keywords), ("Made with", &about.creator), ("Written by", &about.producer)] {
+        for (name, value) in [("Title", &about.title), ("Author", &about.author), ("Subject", &about.subject), ("Keywords", &about.keywords), ("Made with", &about.creator), ("PDF made by", &about.producer)] {
             let value: String = value.as_ref().map(|v| said(v)).unwrap_or_default().trim().chars().take(500).collect();
             if !value.is_empty() {
                 facts.push((name.into(), value));
