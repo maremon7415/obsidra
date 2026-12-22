@@ -61,6 +61,8 @@ struct Status {
     meter: OnceCell<Meter>,
 }
 
+type Follow = Box<dyn Fn(&Pane)>;
+
 mod imp {
     use super::*;
 
@@ -84,7 +86,7 @@ mod imp {
         pub narrow: Cell<bool>,
         pub arrange: OnceCell<Box<dyn Fn(bool)>>,
         /// Header controls that show how the active pane looks.
-        pub looks: RefCell<Vec<Box<dyn Fn(&Pane)>>>,
+        pub looks: RefCell<Vec<Follow>>,
     }
 
     #[glib::object_subclass]
