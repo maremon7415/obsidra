@@ -58,7 +58,7 @@ pub const ACTIONS: &[Action] = &[
     action("paste-into", "Paste into folder", "Edit", "edit-paste-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| w.pane().on_disk() && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
     action("copy-path", "Copy path", "Edit", "edit-copy-symbolic", &["<Ctrl><Shift>c"], |w| w.pane().copy_path(), None),
     action("rename", "Rename", "Edit", "document-edit-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(changeable)),
-    action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| _ = w.pane().imp().list.select_all(), None),
+    action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| w.pane().imp().list.select_all(), None),
     action("invert-selection", "Invert selection", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
     action("select-pattern", "Select by name…", "Edit", "edit-select-all-symbolic", &["<Ctrl>s"], |w| w.pane().ask_pattern(), Some(|w| w.pane().entry_count() > 0)),
     action("select-same-kind", "Select all of this type", "Edit", "edit-select-all-symbolic", &["<Ctrl><Shift>a"], |w| w.pane().select_same_kind(), Some(some)),

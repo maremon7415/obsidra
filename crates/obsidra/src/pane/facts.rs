@@ -18,6 +18,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 /// Folder, its date when it was measured, and what it holds.
+// shortcut: a change deeper inside leaves the date alone, so the size is old until F5 or a new measurement.
 static SIZES: LazyLock<Mutex<HashMap<PathBuf, (i64, u64)>>> = LazyLock::new(Default::default);
 
 /// The size of a file, or of a folder that was measured since it last changed.
@@ -30,7 +31,8 @@ fn size_of(entry: &Entry) -> Option<u64> {
 }
 
 fn owner(id: u32, group: bool) -> Box<str> {
-    static NAMES: LazyLock<Mutex<HashMap<(u32, bool), Box<str>>>> = LazyLock::new(Default::default);
+    type Names = HashMap<(u32, bool), Box<str>>;
+    static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Default::default);
     if let Some(known) = NAMES.lock().unwrap().get(&(id, group)) {
         return known.clone();
     }

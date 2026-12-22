@@ -179,11 +179,11 @@ fn templates() -> Vec<(String, String)> {
 fn column_menu(pane: &Pane) -> gio::Menu {
     let menu = gio::Menu::new();
     pane.refresh_choices();
-    let mut all = Column::all().filter(|c| *c != Column::Folder || pane.lists_many_folders()).peekable();
+    let mut all = Column::all().filter(|c| *c != Column::Folder || pane.lists_many_folders());
     // What every file has, what only some have, and what is written inside pictures and songs.
     for last in [Some(Column::Extension), Some(Column::Target), None] {
         let part = gio::Menu::new();
-        while let Some(c) = all.next() {
+        for c in all.by_ref() {
             part.append(Some(c.title(false)), Some(&format!("listing.{}", column_action(c))));
             if Some(c) == last {
                 break;

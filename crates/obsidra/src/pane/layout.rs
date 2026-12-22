@@ -209,7 +209,11 @@ impl Layout {
     pub fn between(&self, top: i32, bottom: i32) -> Vec<Range<u32>> {
         let mut out = vec![];
         for block in self.blocks.iter().skip(self.block_at(top).unwrap_or(0)).take_while(|b| b.y < bottom).filter(|b| b.open && !b.items.is_empty()) {
-            let (first, last) = (self.line(block, self.line_at(block, top)), self.line(block, self.line_at(block, bottom - 1)));
+            let (mut first, last) = (self.line(block, self.line_at(block, top)), self.line(block, self.line_at(block, bottom - 1)));
+            // The top may fall into the gap under a line of pictures.
+            if first.y + first.height <= top && first.items.end < last.items.end {
+                first = self.line(block, self.line_at(block, top) + 1);
+            }
             if first.y < bottom && last.y + last.height > top {
                 out.push(first.items.start..last.items.end);
             }
