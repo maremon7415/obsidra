@@ -248,6 +248,8 @@ pub struct Frame {
     toast: glib::WeakRef<adw::Toast>,
     /// The user has said to close although something is not saved.
     closing: Cell<bool>,
+    /// What keeps the screen on, or 0.
+    awake: Cell<u32>,
 }
 
 thread_local! {
@@ -387,6 +389,7 @@ impl Frame {
             toasts: adw::ToastOverlay::new(),
             toast: glib::WeakRef::new(),
             closing: Cell::new(false),
+            awake: Cell::default(),
         });
         // Not through the builder: that would take away the classes the window has from GTK.
         frame.window.add_css_class("viewer-window");
@@ -582,6 +585,7 @@ impl Frame {
         if let Some(old) = self.reader.take() {
             old.leave();
         }
+        self.stay_awake(false);
         for all in [&self.tools, &self.foot, &self.notices] {
             while let Some(one) = all.first_child() {
                 all.remove(&one);
@@ -909,6 +913,18 @@ impl Frame {
     pub fn unnotice(&self, key: &str) {
         let old: Vec<_> = std::iter::successors(self.notices.first_child(), |w| w.next_sibling()).filter(|w| w.widget_name() == key).collect();
         old.iter().for_each(|w| self.notices.remove(w));
+    }
+
+    /// Keeps the screen on while something plays.
+    pub fn stay_awake(&self, on: bool) {
+        let Some(app) = self.window.application() else { return };
+        let old = self.awake.replace(0);
+        if old != 0 {
+            app.uninhibit(old);
+        }
+        if on {
+            self.awake.set(app.inhibit(Some(&self.window), gtk::ApplicationInhibitFlags::IDLE, Some("Playing")));
+        }
     }
 
     pub fn toast(&self, text: &str) {

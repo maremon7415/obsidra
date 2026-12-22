@@ -1,2 +1,546 @@
-use super::Kind;
-pub const KINDS: &[Kind] = &[];
+//! Pictures: one at a time, the next ones ready before they are asked for.
+
+mod canvas;
+mod load;
+mod strip;
+
+use super::{Can, Frame, Group, Kind, Reader, Zoom, kind_of, text};
+use crate::{settings, ui, wallpaper};
+use adw::prelude::*;
+use canvas::Canvas;
+pub use load::texture;
+use gtk::{gdk, gio, glib, pango};
+use load::{How, Loaded, Part};
+use obsidra_core::{Cancel, Entry, format, picture as file, shot};
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::Duration;
+use strip::Strip;
+
+pub const KINDS: &[Kind] = &[Kind {
+    group: Group::Pictures,
+    ends: &["jpg", "jpeg", "jpe", "png", "gif", "webp", "apng", "bmp", "tif", "tiff", "ico", "svg", "svgz", "heic", "heif", "hif", "avif", "jxl", "jp2", "tga", "qoi", "ppm", "pgm", "pbm", "pnm", "xpm", "xbm", "psd", "xcf", "exr", "dds", "cr2", "cr3", "crw", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "srw"],
+    mimes: &["image/"],
+    make,
+}];
+
+/// Small versions that are kept: this one, both neighbours, and the one we came from. Each has at most 26 MB.
+const KEEP: usize = 4;
+/// How long each picture of a slide show stays.
+const SLIDE: u32 = 4;
+
+struct Picture {
+    me: Weak<Picture>,
+    frame: Weak<Frame>,
+    body: gtk::Box,
+    stage: gtk::Stack,
+    canvas: Canvas,
+    info: gtk::Revealer,
+    details: gtk::Grid,
+    strip: Rc<Strip>,
+    entry: RefCell<Arc<Entry>>,
+    /// The one on the canvas; it lags behind `entry` while that is being read.
+    shown: RefCell<Option<Loaded>>,
+    ready: RefCell<VecDeque<(Arc<Entry>, Loaded)>>,
+    /// Counts the pictures that were asked for, for work that comes back late.
+    turn: Cell<u64>,
+    view: Cell<u64>,
+    slides: RefCell<Option<glib::SourceId>>,
+    actions: gio::SimpleActionGroup,
+    fullscreen: RefCell<Option<glib::SignalHandlerId>>,
+}
+
+fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
+    let picture = Rc::new_cyclic(|me: &Weak<Picture>| Picture {
+        me: me.clone(),
+        frame: Rc::downgrade(frame),
+        body: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
+        stage: gtk::Stack::new(),
+        canvas: Canvas::new(),
+        info: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
+        details: gtk::Grid::builder().row_spacing(8).column_spacing(14).css_classes(["picture-facts"]).build(),
+        strip: Strip::new(frame),
+        entry: RefCell::new(entry.clone()),
+        shown: RefCell::default(),
+        ready: RefCell::default(),
+        turn: Cell::default(),
+        view: Cell::default(),
+        slides: RefCell::default(),
+        actions: gio::SimpleActionGroup::new(),
+        fullscreen: RefCell::default(),
+    });
+    picture.stage.add_named(&picture.canvas, Some("picture"));
+    picture.stage.add_named(&adw::StatusPage::builder().icon_name("image-missing-symbolic").build(), Some("why"));
+    picture.info.set_child(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&picture.details).build()));
+    let line = gtk::Box::builder().vexpand(true).build();
+    line.append(&picture.stage);
+    line.append(&picture.info);
+    picture.body.append(&line);
+    picture.body.append(&picture.strip.widget);
+    picture.canvas.on_view(glib::clone!(#[weak] picture, move || picture.viewed()));
+    picture.connect();
+    picture.load();
+    picture.show_strip();
+    picture
+}
+
+impl Picture {
+    fn frame(&self) -> Option<Rc<Frame>> {
+        self.frame.upgrade()
+    }
+
+    fn cached(&self, entry: &Entry) -> Option<Loaded> {
+        self.ready.borrow().iter().find(|(e, _)| **e == *entry).map(|(_, l)| l.clone())
+    }
+
+    fn keep(&self, entry: Arc<Entry>, loaded: Loaded) {
+        let mut ready = self.ready.borrow_mut();
+        ready.retain(|(e, _)| e.path() != entry.path());
+        ready.push_back((entry, loaded));
+        while ready.len() > KEEP {
+            ready.pop_front();
+        }
+    }
+
+    /// Reads the picture and puts it on the canvas. The one before stays until then.
+    fn load(self: &Rc<Self>) {
+        let turn = self.turn.get() + 1;
+        self.turn.set(turn);
+        self.view.set(self.view.get() + 1);
+        let entry = self.entry.borrow().clone();
+        if let Some(ready) = self.cached(&entry) {
+            self.show(ready);
+            return self.ahead(turn);
+        }
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
+            // Holding the key down only reads where it stops.
+            if picture.shown.borrow().is_some() {
+                glib::timeout_future(Duration::from_millis(40)).await;
+                if picture.turn.get() != turn {
+                    return;
+                }
+            }
+            let path = entry.path();
+            let read = gio::spawn_blocking(move || load::base(&path)).await;
+            if let Ok(Ok(loaded)) = &read {
+                picture.keep(entry, loaded.clone());
+            }
+            if picture.turn.get() != turn {
+                return;
+            }
+            match read {
+                Ok(Ok(loaded)) => picture.show(loaded),
+                Ok(Err(why)) => picture.fail(&why),
+                Err(_) => picture.fail("Something went wrong while it was read."),
+            }
+            picture.ahead(turn);
+        }));
+    }
+
+    /// The neighbours, so that they are there at once.
+    fn ahead(self: &Rc<Self>, turn: u64) {
+        let Some(frame) = self.frame() else { return };
+        let (all, at) = frame.neighbours();
+        let next = [Some(at + 1), at.checked_sub(1)].into_iter().flatten().filter_map(|i| all.get(i).cloned()).collect::<Vec<_>>();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
+            for entry in next {
+                if picture.cached(&entry).is_some() {
+                    continue;
+                }
+                let path = entry.path();
+                let read = gio::spawn_blocking(move || load::base(&path)).await;
+                if picture.turn.get() != turn {
+                    return;
+                }
+                if let Ok(Ok(loaded)) = read {
+                    picture.keep(entry, loaded);
+                }
+            }
+        }));
+    }
+
+    fn fail(&self, why: &str) {
+        self.shown.take();
+        if let Some(page) = self.stage.child_by_name("why").and_downcast::<adw::StatusPage>() {
+            page.set_title("No picture to show");
+            page.set_description(Some(&glib::markup_escape_text(why)));
+        }
+        self.stage.set_visible_child_name("why");
+        self.told();
+    }
+
+    fn show(self: &Rc<Self>, loaded: Loaded) {
+        let entry = self.entry.borrow().clone();
+        self.canvas.update_property(&[gtk::accessible::Property::Label(&entry.display_name())]);
+        self.canvas.show(loaded.base.clone(), loaded.size, loaded.alpha, loaded.how == How::Drawn);
+        self.stage.set_visible_child_name("picture");
+        self.shown.replace(Some(loaded));
+        self.told();
+        self.tell_details();
+        if matches!(entry.extension().as_str(), "gif" | "webp" | "apng" | "png" | "avif") && ui::animations() {
+            self.play(&entry);
+        }
+    }
+
+    fn play(self: &Rc<Self>, entry: &Entry) {
+        let (out, frames) = async_channel::bounded(2);
+        let path = entry.path();
+        // Ends when nobody takes its frames any more.
+        let _ = std::thread::Builder::new().name("animation".into()).spawn(move || load::play(&path, &out));
+        let turn = self.turn.get();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
+            while let Ok((frame, stay)) = frames.recv().await {
+                if picture.turn.get() != turn {
+                    return;
+                }
+                picture.canvas.set_frame(frame);
+                if let Some(shown) = &mut *picture.shown.borrow_mut() {
+                    // One frame can't be made sharper than another.
+                    shown.how = How::Small;
+                }
+                glib::timeout_future(stay).await;
+            }
+        }));
+    }
+
+    /// Something else of the picture is on the screen: makes it sharp once that has settled.
+    fn viewed(self: &Rc<Self>) {
+        self.told();
+        let view = self.view.get() + 1;
+        self.view.set(view);
+        glib::timeout_add_local_once(Duration::from_millis(90), glib::clone!(#[weak(rename_to = picture)] self, move || if picture.view.get() == view {
+            picture.sharpen(view);
+        }));
+    }
+
+    fn sharpen(self: &Rc<Self>, view: u64) {
+        let Some(shown) = self.shown.borrow().clone() else { return };
+        let (seen, needed) = (self.canvas.seen(), self.canvas.sharpness());
+        let has = f64::from(shown.base.width()) / f64::from(shown.size.0);
+        let most = if shown.how == How::Drawn { f64::INFINITY } else { 1.0 };
+        let enough = |has: f64| has * 1.05 >= needed.min(most);
+        if shown.how == How::Small || seen.w <= 0.0 || seen.h <= 0.0 || enough(has) {
+            return;
+        }
+        let holds = |p: Part| p.x <= seen.x + 0.5 && p.y <= seen.y + 0.5 && p.x + p.w >= seen.x + seen.w - 0.5 && p.y + p.h >= seen.y + seen.h - 0.5;
+        if self.canvas.sharp().is_some_and(|(p, has)| holds(p) && enough(has)) {
+            return;
+        }
+        // Some more on each side, for the next few steps of a drag.
+        let size = (f64::from(shown.size.0), f64::from(shown.size.1));
+        let (x, y) = ((seen.x - seen.w * 0.3).max(0.0), (seen.y - seen.h * 0.3).max(0.0));
+        let want = Part { x, y, w: (seen.w * 1.6).min(size.0 - x), h: (seen.h * 1.6).min(size.1 - y) };
+        let path = self.entry.borrow().path();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
+            let turn = picture.turn.get();
+            let part = gio::spawn_blocking(move || load::part(&path, shown.how, shown.size, want, needed)).await;
+            // For another view it may still be the better one, but not for another picture.
+            if picture.turn.get() != turn {
+                return;
+            }
+            if let Ok(Some((part, texture))) = part {
+                picture.canvas.set_sharp(part, texture);
+            }
+            if picture.view.get() != view {
+                picture.viewed();
+            }
+        }));
+    }
+
+    /// The window asks for the line at the bottom again.
+    fn told(&self) {
+        if let Some(frame) = self.frame() {
+            frame.refresh();
+        }
+    }
+
+    fn tell_details(self: &Rc<Self>) {
+        if !self.info.reveals_child() {
+            return;
+        }
+        let turn = self.turn.get();
+        let entry = self.entry.borrow().clone();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
+            let path = entry.path();
+            let told = gio::spawn_blocking(move || shot::details(&path)).await.unwrap_or_default();
+            if picture.turn.get() != turn {
+                return;
+            }
+            while let Some(old) = picture.details.first_child() {
+                picture.details.remove(&old);
+            }
+            let mut all = vec![("Name", entry.display_name().into_owned())];
+            if let Some(shown) = &*picture.shown.borrow() {
+                all.push(("Size", format!("{} × {}", shown.size.0, shown.size.1)));
+            }
+            all.push(("On the drive", format::size(entry.size)));
+            all.extend(told);
+            for (row, (name, value)) in (0..).zip(&all) {
+                picture.details.attach(&gtk::Label::builder().label(*name).xalign(0.0).yalign(0.0).css_classes(["soft"]).build(), 0, row, 1, 1);
+                picture.details.attach(&gtk::Label::builder().label(value).xalign(0.0).hexpand(true).selectable(true).wrap(true).wrap_mode(pango::WrapMode::WordChar).max_width_chars(22).build(), 1, row, 1, 1);
+            }
+        }));
+    }
+
+    fn show_strip(&self) {
+        let Some(frame) = self.frame() else { return };
+        let (all, at) = frame.neighbours();
+        self.strip.widget.set_visible(settings::get().viewer_strip && all.len() > 1 && !frame.window.is_fullscreen());
+        self.strip.set(&all, at);
+    }
+
+    // ---- what the user can do
+
+    fn connect(self: &Rc<Self>) {
+        let keys = gtk::ShortcutController::new();
+        keys.set_scope(gtk::ShortcutScope::Managed);
+        let add = |name: &str, key: &str, run: fn(&Rc<Self>)| {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(glib::clone!(#[weak(rename_to = picture)] self, move |_, _| run(&picture)));
+            self.actions.add_action(&action);
+            if !key.is_empty() {
+                keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(key), Some(gtk::NamedAction::new(&format!("read.{name}")))));
+            }
+        };
+        add("fit", "f", |p| p.canvas.glide_to_fit());
+        add("real", "1", |p| p.canvas.real_size());
+        add("left", "<Shift>r", |p| p.turn(-1));
+        add("right", "r", |p| p.turn(1));
+        add("save-turned", "", Self::save_turned);
+        add("copy", "<Ctrl>c", Self::copy);
+        add("wallpaper", "", |p| if let Some(frame) = p.frame() {
+            wallpaper::set_to(frame.window.upcast_ref(), p.entry.borrow().path());
+        });
+        add("info", "i", |p| {
+            p.info.set_reveal_child(!p.info.reveals_child());
+            p.tell_details();
+        });
+        add("strip", "t", |p| {
+            settings::update(|s| s.viewer_strip = !s.viewer_strip);
+            p.show_strip();
+        });
+        add("slides", "F5", |p| if p.slides.borrow().is_some() { p.stop_slides() } else { p.start_slides() });
+        add("source", "", |p| if let Some(frame) = p.frame() {
+            frame.show_as(text::make);
+        });
+        add("next", "Right|space|Page_Down", |p| p.step(1));
+        add("back", "Left|BackSpace|Page_Up", |p| p.step(-1));
+        add("first", "Home", |p| p.go(|_, _| 0));
+        add("last", "End", |p| p.go(|_, all| all - 1));
+        for (key, action) in [("Delete", "view.trash"), ("plus|equal|KP_Add", "view.zoom-in"), ("minus|KP_Subtract", "view.zoom-out"), ("0", "view.zoom-reset")] {
+            keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(key), Some(gtk::NamedAction::new(action))));
+        }
+        self.body.add_controller(keys);
+        ui::on_context(&self.canvas, glib::clone!(#[weak(rename_to = picture)] self, move |at| {
+            let run = |action: &'static str| -> Box<dyn Fn()> {
+                let canvas = picture.canvas.clone();
+                Box::new(move || _ = canvas.activate_action(action, None))
+            };
+            let mut items: Vec<(&str, Box<dyn Fn()>)> = vec![("Copy picture", run("read.copy")), ("Turn right", run("read.right")), ("Turn left", run("read.left"))];
+            if wallpaper::known() {
+                items.push(("Set as wallpaper", run("read.wallpaper")));
+            }
+            items.extend([ui::gap(), ("Show in folder", run("view.folder")), ("Move to trash", run("view.trash"))]);
+            ui::popup(&picture.canvas, at, items);
+        }));
+        if let Some(frame) = self.frame() {
+            let id = frame.window.connect_fullscreened_notify(glib::clone!(#[weak(rename_to = picture)] self, move |window| {
+                if !window.is_fullscreen() {
+                    picture.stop_slides();
+                }
+                picture.show_strip();
+            }));
+            self.fullscreen.replace(Some(id));
+        }
+    }
+
+    fn step(&self, by: isize) {
+        self.go(|at, all| at.saturating_add_signed(by).min(all - 1));
+    }
+
+    fn go(&self, to: impl Fn(usize, usize) -> usize) {
+        let Some(frame) = self.frame() else { return };
+        let (all, at) = frame.neighbours();
+        if all.is_empty() {
+            return;
+        }
+        let next = to(at, all.len());
+        if next != at {
+            frame.go_to(Some(next));
+        }
+    }
+
+    fn turn(&self, by: i32) {
+        self.canvas.turn(by);
+        if let Some(frame) = self.frame() {
+            frame.make_menu();
+        }
+    }
+
+    /// Writes into the file what was only turned on the screen.
+    fn save_turned(self: &Rc<Self>) {
+        let Some(frame) = self.frame() else { return };
+        let (turns, path) = (self.canvas.turned(), self.entry.borrow().path());
+        if turns == 0 {
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
+            let from = path.clone();
+            let done = gio::spawn_blocking(move || {
+                // Three to the right are one to the left.
+                let (count, clockwise) = if turns == 3 { (1, false) } else { (turns, true) };
+                (0..count).try_for_each(|_| file::turn(&from, clockwise, &Cancel::default()).map(|_| ()))
+            }).await;
+            match done {
+                Ok(Ok(())) => frame.toast("The picture is saved the way you turned it"),
+                Ok(Err(e)) => frame.toast(&format!("The picture was not changed. {e}")),
+                Err(_) => frame.toast("The picture was not changed"),
+            }
+            if picture.entry.borrow().path() == path {
+                picture.changed();
+            }
+        }));
+    }
+
+    fn copy(self: &Rc<Self>) {
+        let Some(frame) = self.frame() else { return };
+        let (path, clipboard) = (self.entry.borrow().path(), self.canvas.clipboard());
+        let base = self.canvas.base();
+        glib::spawn_future_local(async move {
+            let of = path.clone();
+            let whole = gio::spawn_blocking(move || load::whole(&of)).await.ok().flatten();
+            let Some(texture) = whole.or(base) else { return };
+            // Programs for pictures take the pixels, folders take the file.
+            let files = gdk::FileList::from_array(&[gio::File::for_path(&path)]);
+            let both = gdk::ContentProvider::new_union(&[gdk::ContentProvider::for_value(&texture.to_value()), gdk::ContentProvider::for_value(&files.to_value())]);
+            match clipboard.set_content(Some(&both)) {
+                Ok(()) => frame.toast("Copied the picture"),
+                Err(_) => frame.toast("The picture could not be copied"),
+            }
+        });
+    }
+
+    fn start_slides(self: &Rc<Self>) {
+        let Some(frame) = self.frame() else { return };
+        if frame.neighbours().0.len() < 2 {
+            return frame.toast("There is only one picture in this folder");
+        }
+        frame.window.set_fullscreened(true);
+        let id = glib::timeout_add_seconds_local(SLIDE, glib::clone!(#[weak(rename_to = picture)] self, #[upgrade_or] glib::ControlFlow::Break, move || {
+            picture.go(|at, all| (at + 1) % all);
+            glib::ControlFlow::Continue
+        }));
+        self.slides.replace(Some(id));
+        frame.stay_awake(true);
+    }
+
+    fn stop_slides(&self) {
+        if let Some(id) = self.slides.take() {
+            id.remove();
+            if let Some(frame) = self.frame() {
+                frame.stay_awake(false);
+            }
+        }
+    }
+}
+
+impl Reader for Picture {
+    fn widget(&self) -> gtk::Widget {
+        self.body.clone().upcast()
+    }
+
+    fn can(&self) -> Can {
+        Can { zoom: self.shown.borrow().is_some(), ..Default::default() }
+    }
+
+    fn tools(&self) -> Vec<gtk::Widget> {
+        let button = |icon: &str, name: &str, action: &str| {
+            let button = ui::icon_button(icon, name);
+            button.set_action_name(Some(action));
+            button.upcast()
+        };
+        vec![button("object-rotate-right-symbolic", "Turn right (R)", "read.right"), button("media-playback-start-symbolic", "Slide show (F5)", "read.slides"), button("dialog-information-symbolic", "About this picture (I)", "read.info")]
+    }
+
+    fn facts(&self) -> String {
+        let shown = self.shown.borrow();
+        let Some(shown) = &*shown else { return String::new() };
+        let zoom = (self.canvas.sharpness() * 100.0).round();
+        format!("{} × {}  ·  {}  ·  {zoom} %", shown.size.0, shown.size.1, format::size(self.entry.borrow().size))
+    }
+
+    fn zoom(&self, how: Zoom) {
+        match how {
+            Zoom::In => self.canvas.zoom_by(1.3),
+            Zoom::Out => self.canvas.zoom_by(1.0 / 1.3),
+            Zoom::Reset if self.canvas.is_fit() => self.canvas.real_size(),
+            Zoom::Reset => self.canvas.glide_to_fit(),
+        }
+    }
+
+    fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
+        let menu = gio::Menu::new();
+        menu.append(Some("Copy picture"), Some("read.copy"));
+        if wallpaper::known() {
+            menu.append(Some("Set as wallpaper"), Some("read.wallpaper"));
+        }
+        let turn = gio::Menu::new();
+        turn.append(Some("Turn left"), Some("read.left"));
+        turn.append(Some("Turn right"), Some("read.right"));
+        if self.canvas.turned() != 0 && file::can_turn(&self.entry.borrow().display_name()) {
+            turn.append(Some("Save it turned"), Some("read.save-turned"));
+        }
+        let look = gio::Menu::new();
+        look.append(Some("Show all of it"), Some("read.fit"));
+        look.append(Some("Real size"), Some("read.real"));
+        look.append(Some("Row of small pictures"), Some("read.strip"));
+        if self.entry.borrow().extension() == "svg" {
+            look.append(Some("Edit the source"), Some("read.source"));
+        }
+        let all = gio::Menu::new();
+        for part in [&menu, &turn, &look] {
+            all.append_section(None, part);
+        }
+        Some((all, self.actions.clone()))
+    }
+
+    fn go_on(&self, entry: &Arc<Entry>) -> bool {
+        let mime = gio::content_type_guess(Some(&entry.name), None::<&[u8]>).0;
+        let Some(me) = self.me.upgrade().filter(|_| kind_of(&entry.display_name(), &mime).is_some_and(|k| k.group == Group::Pictures)) else { return false };
+        self.entry.replace(entry.clone());
+        me.load();
+        true
+    }
+
+    fn neighbours(&self) {
+        self.show_strip();
+    }
+
+    fn changed(&self) {
+        let Some(me) = self.me.upgrade() else { return };
+        let path = self.entry.borrow().path();
+        self.ready.borrow_mut().retain(|(e, _)| e.path() != path);
+        glib::spawn_future_local(async move {
+            let of = path.clone();
+            // Its size and date are new, and with them its small picture.
+            if let Ok(Some(new)) = gio::spawn_blocking(move || obsidra_core::list::entry_for(&of)).await
+                && me.entry.borrow().path() == path
+            {
+                me.entry.replace(Arc::new(new));
+                me.load();
+            }
+        });
+    }
+
+    fn leave(&self) {
+        self.turn.set(self.turn.get() + 1);
+        self.view.set(self.view.get() + 1);
+        self.stop_slides();
+        self.strip.leave();
+        if let (Some(id), Some(frame)) = (self.fullscreen.take(), self.frame()) {
+            frame.window.disconnect(id);
+        }
+    }
+}

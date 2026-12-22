@@ -24,3 +24,34 @@
 @define-color found alpha(#e0b45c, 0.30);
 @define-color found_now alpha(#e08a3c, 0.62);
 @define-color cover alpha(@view_fg_color, 0.10);
+
+/* Pictures. */
+.strip { background: none; padding: 6px 10px; border-top: 1px solid @hairline; }
+.strip > row { padding: 0; margin: 0 2px; border-radius: 9px; background: none; opacity: 0.62; transition: opacity 120ms ease-out, box-shadow 120ms ease-out; }
+.strip > row:hover { opacity: 0.9; }
+.strip > row:selected { opacity: 1; background: none; box-shadow: 0 0 0 2px @accent_bg_color; }
+.small-picture { border-radius: 7px; background-color: @hover; }
+.picture-facts { padding: 18px 18px 18px 6px; min-width: 250px; }
+
+/* Sound and films. */
+.player { outline: none; }
+.player.dark-stage > overlay { background-color: #000000; }
+.film { background-color: #000000; }
+.song { margin: 24px; margin-bottom: 110px; }
+.cover { border-radius: 14px; background-color: @hover; margin-bottom: 12px; box-shadow: 0 6px 24px @glass_shade; }
+.player-bar { padding: 4px 12px 8px 12px; transition: opacity 220ms ease-out; }
+.player-bar.away { opacity: 0; }
+.player-bar.dark-stage { padding-top: 34px; color: #ffffff; background-image: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0)); }
+.player-bar.dark-stage button { color: #ffffff; }
+.player-bar.dark-stage button:hover, .player-bar.dark-stage button:checked { background-color: rgba(255, 255, 255, 0.16); }
+.player-play { min-width: 38px; min-height: 38px; border-radius: 19px; }
+.player-line { padding: 6px 4px; }
+.player-line trough { min-height: 5px; border-radius: 3px; }
+.player-line highlight { background-image: linear-gradient(90deg, @sheen_a, @sheen_b 45%, @sheen_c); border-radius: 3px; }
+.player-bar.dark-stage scale trough { background-color: rgba(255, 255, 255, 0.24); }
+.player-time { margin-left: 8px; }
+.player-hint { padding: 3px 8px; border-radius: 7px; font-size: 0.86em; }
+.player-list { background: none; padding: 8px; }
+.player-list > row { border-radius: 7px; padding: 7px 8px; }
+.subtitle { margin: 0 32px 24px 32px; padding: 4px 12px; border-radius: 7px; font-size: 1.5em; font-weight: 500; color: #ffffff; background-color: rgba(0, 0, 0, 0.55); transition: margin 180ms ease-out; }
+.subtitle.raised { margin-bottom: 116px; }

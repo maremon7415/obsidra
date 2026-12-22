@@ -81,7 +81,7 @@ fn work(name: &str, inbox: &Receiver<Job>, outbox: &async_channel::Sender<Said>)
         if states.is_empty() {
             states.push(State::new(language));
         }
-        let mut paint = |mut state: State, from: usize, lines: &mut [String]| {
+        let paint = |mut state: State, from: usize, lines: &mut [String]| {
             for line in &mut lines[from..range.start] {
                 state.line(line);
             }

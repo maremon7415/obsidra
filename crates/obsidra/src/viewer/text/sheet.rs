@@ -272,7 +272,7 @@ impl Sheet {
         }).clone();
         snapshot.save();
         snapshot.translate(&graphene::Point::new(at.x() as f32, at.y() as f32));
-        gdk::prelude::SymbolicPaintableExt::snapshot_symbolic(&eyes[usize::from(open)], snapshot, at.width() as f64, at.height() as f64, &[*ink]);
+        gtk::prelude::SymbolicPaintableExt::snapshot_symbolic(&eyes[usize::from(open)], snapshot, at.width() as f64, at.height() as f64, &[*ink]);
         snapshot.restore();
     }
 

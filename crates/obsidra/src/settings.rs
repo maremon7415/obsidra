@@ -82,6 +82,10 @@ pub struct Settings {
     pub open_here: crate::viewer::Here,
     pub viewer_size: (i32, i32),
     pub viewer_maximized: bool,
+    /// The row of small pictures below a picture.
+    pub viewer_strip: bool,
+    /// From 0 to 1.
+    pub viewer_volume: f64,
     pub editor: crate::viewer::text::Look,
     /// How the last archive was made. Never its password.
     pub pack_format: Format,
@@ -146,6 +150,8 @@ impl Default for Settings {
             open_here: Default::default(),
             viewer_size: (980, 760),
             viewer_maximized: false,
+            viewer_strip: true,
+            viewer_volume: 1.0,
             editor: Default::default(),
             pack_format: Format::default(),
             pack_level: Level::default(),

@@ -45,6 +45,7 @@ mod imp {
         pub widest: Cell<f64>,
         /// Width of a letter and height of a row.
         pub cell: Cell<(f64, f64)>,
+        pub font: RefCell<Option<pango::FontDescription>>,
         /// Reading on, at the bottom and at the top.
         pub reading: Cell<(bool, bool)>,
         pub up: gtk::Adjustment,
@@ -75,12 +76,6 @@ mod imp {
         fn size_allocate(&self, w: i32, h: i32, base: i32) {
             self.parent_size_allocate(w, h, base);
             self.obj().settle();
-        }
-
-        fn css_changed(&self, change: &gtk::CssStyleChange) {
-            self.parent_css_changed(change);
-            self.cell.set((0.0, 0.0));
-            self.lines.borrow_mut().iter_mut().for_each(|l| _ = l.layout.take());
         }
 
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
@@ -131,6 +126,18 @@ impl Paper {
 
     fn kind(&self) -> Kind {
         self.pages().kind
+    }
+
+    /// Forgets how wide everything was when the letters have another size now.
+    fn check_font(&self) {
+        let imp = self.imp();
+        let now = self.pango_context().font_description();
+        if *imp.font.borrow() != now {
+            imp.font.replace(now);
+            imp.cell.set((0.0, 0.0));
+            imp.widest.set(0.0);
+            imp.lines.borrow_mut().iter_mut().for_each(|l| _ = l.layout.take());
+        }
     }
 
     fn cell(&self) -> (f64, f64) {
@@ -223,6 +230,7 @@ impl Paper {
 
     fn draw(&self, snapshot: &gtk::Snapshot) {
         let imp = self.imp();
+        self.check_font();
         let (wide, high) = self.cell();
         let (width, height) = (f64::from(self.width()), f64::from(self.height()));
         let gutter = self.gutter();
