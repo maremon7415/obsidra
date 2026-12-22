@@ -2,9 +2,12 @@ use crate::{Cancel, Entry, Location};
 use anyhow::Result;
 use std::path::PathBuf;
 
+/// The files a search looked into, each with the line it found.
+type Lines = Vec<(PathBuf, Box<str>)>;
+
 /// Reads any location. `batch` is called as entries arrive (search streams, folders come whole), with the lines
 /// that a search inside files found.
-pub fn load(at: &Location, cancel: &Cancel, all: &(dyn Fn(Vec<Entry>, Vec<(PathBuf, Box<str>)>) + Sync)) -> Result<()> {
+pub fn load(at: &Location, cancel: &Cancel, all: &(dyn Fn(Vec<Entry>, Lines) + Sync)) -> Result<()> {
     let batch = |entries| all(entries, vec![]);
     match at {
         Location::Home => {}

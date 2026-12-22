@@ -212,7 +212,8 @@ pub fn words_of(file: &Path, cancel: &obsidra_core::Cancel) -> Option<String> {
     let gone = || cancel.is_cancelled() || Instant::now() > until;
     let book = Book::new(file, Kind::Pdf, None);
     let Opened::Ready(sizes) = book.open_now(&gone) else { return None };
-    Some(book.read_now(sizes.len(), &gone)).filter(|_| !cancel.is_cancelled())
+    let words = book.read_now(sizes.len(), &gone);
+    (!cancel.is_cancelled()).then_some(words)
 }
 
 /// Something asked for. Dropping it takes the question back.

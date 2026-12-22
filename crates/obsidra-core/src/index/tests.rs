@@ -8,10 +8,13 @@ fn names(index: &Index, query: &str, near: &Path, recent: &[PathBuf]) -> Vec<Str
     index.find(&query, near, recent, &Cancel::default()).iter().map(|h| index.path(h).strip_prefix(&index.plan.roots[0]).unwrap_or(&index.path(h)).display().to_string()).collect()
 }
 
+/// Name, whether it is a folder, size, date.
+type Row = (&'static str, bool, u64, i64);
+
 /// A disk that is only a table: folder to its date and what is in it.
 #[derive(Default)]
 struct Table {
-    folders: BTreeMap<PathBuf, (i64, Vec<(&'static str, bool, u64, i64)>)>,
+    folders: BTreeMap<PathBuf, (i64, Vec<Row>)>,
     read: Mutex<Vec<PathBuf>>,
     /// Cancelled as soon as something is read.
     stop: Option<Cancel>,

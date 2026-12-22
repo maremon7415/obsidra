@@ -37,7 +37,7 @@ impl Disk for Fake {
         // One in fifty was changed lately, so its size is asked for again.
         let files = (0..EACH).map(|i| {
             let k = n * EACH + i;
-            Seen { name: format!("{}_{:05}.{}", WORDS[k * 7 % 16], k % 100_000, ENDS[k * 3 % 8]).into(), dir: false, link: false, size: k as u64, time: if k % 50 == 0 { self.now - 1000 } else { 1_600_000_000 } }
+            Seen { name: format!("{}_{:05}.{}", WORDS[k * 7 % 16], k % 100_000, ENDS[k * 3 % 8]).into(), dir: false, link: false, size: k as u64, time: if k.is_multiple_of(50) { self.now - 1000 } else { 1_600_000_000 } }
         });
         folders.chain(files).collect()
     }
