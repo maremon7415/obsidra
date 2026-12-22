@@ -182,8 +182,7 @@ impl Window {
         // Files can be dropped on a tab. Holding them there brings it to the front.
         bar.setup_extra_drop_target(gdk::DragAction::COPY | gdk::DragAction::MOVE, &[gdk::FileList::static_type()]);
         bar.connect_extra_drag_drop(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] false, move |_, page, value| {
-            let keys = page.child().display().default_seat().and_then(|s| s.keyboard()).map_or(gdk::ModifierType::empty(), |k| k.modifier_state());
-            page.child().downcast_ref::<Tab>().is_some_and(|tab| places::drop_files(&window, value, tab.pane().location(), keys))
+            page.child().downcast_ref::<Tab>().is_some_and(|tab| places::drop_files(&window, value, tab.pane().location(), ui::held_keys(&tab.pane())))
         }));
         self.build_tabs();
         let listing = gtk::Box::builder().hexpand(true).vexpand(true).build();

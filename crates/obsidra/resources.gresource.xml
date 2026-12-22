@@ -77,6 +77,7 @@
     <file alias="icons/scalable/actions/edit-copy-symbolic.svg">edit-copy-symbolic.svg</file>
     <file alias="icons/scalable/actions/edit-cut-symbolic.svg">edit-cut-symbolic.svg</file>
     <file alias="icons/scalable/actions/edit-delete-symbolic.svg">edit-delete-symbolic.svg</file>
+    <file alias="icons/scalable/actions/edit-find-replace-symbolic.svg">edit-find-replace-symbolic.svg</file>
     <file alias="icons/scalable/actions/edit-find-symbolic.svg">edit-find-symbolic.svg</file>
     <file alias="icons/scalable/actions/edit-paste-symbolic.svg">edit-paste-symbolic.svg</file>
     <file alias="icons/scalable/actions/edit-redo-symbolic.svg">edit-redo-symbolic.svg</file>
@@ -133,6 +134,7 @@
     <file alias="icons/scalable/actions/hc-dash-symbolic.svg">hc-dash-symbolic.svg</file>
     <file alias="icons/scalable/actions/help-about-symbolic.svg">help-about-symbolic.svg</file>
     <file alias="icons/scalable/actions/image-missing.svg">image-missing.svg</file>
+    <file alias="icons/scalable/actions/image-missing-symbolic.svg">image-missing-symbolic.svg</file>
     <file alias="icons/scalable/actions/image-x-generic-symbolic.svg">image-x-generic-symbolic.svg</file>
     <file alias="icons/scalable/actions/info-outline-symbolic.svg">info-outline-symbolic.svg</file>
     <file alias="icons/scalable/actions/insert-link-symbolic.svg">insert-link-symbolic.svg</file>
@@ -146,6 +148,9 @@
     <file alias="icons/scalable/actions/media-playback-pause-symbolic.svg">media-playback-pause-symbolic.svg</file>
     <file alias="icons/scalable/actions/media-playback-start-symbolic.svg">media-playback-start-symbolic.svg</file>
     <file alias="icons/scalable/actions/media-playlist-repeat-symbolic.svg">media-playlist-repeat-symbolic.svg</file>
+    <file alias="icons/scalable/actions/media-seek-backward-symbolic.svg">media-seek-backward-symbolic.svg</file>
+    <file alias="icons/scalable/actions/media-seek-forward-symbolic.svg">media-seek-forward-symbolic.svg</file>
+    <file alias="icons/scalable/actions/media-view-subtitles-symbolic.svg">media-view-subtitles-symbolic.svg</file>
     <file alias="icons/scalable/actions/multimedia-player-symbolic.svg">multimedia-player-symbolic.svg</file>
     <file alias="icons/scalable/actions/network-server-symbolic.svg">network-server-symbolic.svg</file>
     <file alias="icons/scalable/actions/network-wireless-symbolic.svg">network-wireless-symbolic.svg</file>
@@ -230,6 +235,7 @@
     <file alias="icons/scalable/actions/pan-start-symbolic-rtl.svg">pan-start-symbolic-rtl.svg</file>
     <file alias="icons/scalable/actions/pan-up-symbolic.svg">pan-up-symbolic.svg</file>
     <file alias="icons/scalable/actions/phone-symbolic.svg">phone-symbolic.svg</file>
+    <file alias="icons/scalable/actions/power-profile-performance-symbolic.svg">power-profile-performance-symbolic.svg</file>
     <file alias="icons/scalable/actions/preferences-desktop-appearance-symbolic.svg">preferences-desktop-appearance-symbolic.svg</file>
     <file alias="icons/scalable/actions/preferences-desktop-keyboard-shortcuts-symbolic.svg">preferences-desktop-keyboard-shortcuts-symbolic.svg</file>
     <file alias="icons/scalable/actions/preferences-desktop-wallpaper-symbolic.svg">preferences-desktop-wallpaper-symbolic.svg</file>

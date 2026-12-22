@@ -376,11 +376,10 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
             None => ("Obsidra".into(), if known { "Opens it in a window of its own" } else { "Shows its text or its bytes" }.into()),
         };
         let row = adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(glib::markup_escape_text(&about)).subtitle_lines(1).title_lines(1).build();
-        let icon = match app {
-            Some(app) => crate::icons::outside(app.icon().as_ref(), 32),
-            None => gtk::Image::builder().pixel_size(32).icon_name(crate::APP_ID).build(),
-        };
-        row.add_prefix(&icon);
+        match app {
+            Some(app) => row.add_prefix(&crate::icons::outside(app.icon().as_ref(), 32)),
+            None => row.add_prefix(&gtk::Image::builder().pixel_size(32).icon_name(crate::APP_ID).build()),
+        }
         list.append(&row);
     }
     let headings = move |row: &gtk::ListBoxRow, _: Option<&gtk::ListBoxRow>| {

@@ -40,6 +40,13 @@ pub struct Loaded {
     pub how: How,
 }
 
+impl Loaded {
+    /// A picture that is no file of its own, such as a cover.
+    pub fn of(base: gdk::Texture) -> Self {
+        Loaded { size: (base.width(), base.height()), base, alpha: false, how: How::Small }
+    }
+}
+
 /// A part of the picture, in its own pixels.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Part {
@@ -264,6 +271,8 @@ fn nested(svg: &str, (w, h): (f64, f64), part: Part, out: (f64, f64)) -> Option<
 
 static DJPEG: LazyLock<Option<std::path::PathBuf>> = LazyLock::new(|| glib::find_program_in_path("djpeg"));
 
+type Next = Box<dyn FnMut(&mut Vec<u8>) -> Option<()>>;
+
 /// A picture that comes one row of pixels after the other.
 struct Rows {
     wide: usize,
@@ -272,7 +281,7 @@ struct Rows {
     deep: usize,
     /// How many columns and rows were left out on the left and above.
     from: (usize, usize),
-    next: Box<dyn FnMut(&mut Vec<u8>) -> Option<()>>,
+    next: Next,
 }
 
 struct Program(Child);

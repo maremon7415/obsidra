@@ -2,6 +2,7 @@
 //!
 //! OBSIDRA_SCRIPT="wait 500; shot /tmp/a.png; act palette; wait 300; shot /tmp/b.png; quit"
 //!
+//! act GROUP.NAME [VALUE]   any action from the focus, with a value as text, like "act read.speed 2.0"
 //! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
@@ -55,6 +56,11 @@ pub fn run(window: &Window) {
             let (verb, rest) = step.split_once(' ').unwrap_or((step, ""));
             match verb {
                 "wait" => glib::timeout_future(Duration::from_millis(rest.parse().expect("milliseconds"))).await,
+                "act" if rest.contains('.') => {
+                    let (name, value) = rest.split_once(' ').map_or((rest, None), |(n, v)| (n, glib::Variant::parse(None, v).ok()));
+                    let from = gtk::prelude::GtkWindowExt::focus(&here).unwrap_or(here.clone().upcast());
+                    from.activate_action(name, value.as_ref()).unwrap_or_else(|e| eprintln!("script: {rest}: {e}"));
+                }
                 "act" => WidgetExt::activate_action(&here, &format!("{}.{rest}", if here == window { "win" } else { "view" }), None).unwrap_or_else(|e| eprintln!("script: {rest}: {e}")),
                 "go" => window.pane().navigate(&place(rest)),
                 "select" => {
@@ -121,7 +127,12 @@ pub fn run(window: &Window) {
                     let chain = std::iter::successors(gtk::prelude::GtkWindowExt::focus(&here), |w| w.parent());
                     let handlers = chain.flat_map(|w| w.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::EventControllerKey>().ok()).collect::<Vec<_>>());
                     let taken = handlers.filter(|c| c.propagation_phase() != gtk::PropagationPhase::None).any(|c| c.emit_by_name::<bool>("key-pressed", &[&gtk::glib::translate::IntoGlib::into_glib(key), &0u32, &mods]));
-                    if !taken {
+                    let bound = || std::iter::successors(gtk::prelude::GtkWindowExt::focus(&here), |w| w.parent()).any(|w| {
+                        let all = w.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::ShortcutController>().ok()).collect::<Vec<_>>();
+                        let run = all.iter().flat_map(|c| c.iter::<glib::Object>().flatten()).filter_map(|s| s.downcast::<gtk::Shortcut>().ok()).find(|s| s.trigger().is_some_and(|t| hits(&t, key, mods)));
+                        run.and_then(|s| s.action()).is_some_and(|a| a.activate(gtk::ShortcutActionFlags::empty(), &w, None))
+                    });
+                    if !taken && !bound() {
                         let own = match rest { "<Control>z" => "text.undo", "<Control><Shift>z" => "text.redo", "<Control>c" => "clipboard.copy", "<Control>v" => "clipboard.paste", "<Control>a" => "selection.select-all", _ => "" };
                         if gtk::prelude::GtkWindowExt::focus(&here).is_none_or(|w| w.activate_action(own, None).is_err()) {
                             eprintln!("script: nobody took {rest}");
@@ -279,6 +290,13 @@ pub fn run(window: &Window) {
             }
         }
     });
+}
+
+fn hits(trigger: &gtk::ShortcutTrigger, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+    if let Some(both) = trigger.downcast_ref::<gtk::AlternativeTrigger>() {
+        return hits(&both.first(), key, mods) || hits(&both.second(), key, mods);
+    }
+    trigger.downcast_ref::<gtk::KeyvalTrigger>().is_some_and(|t| t.keyval() == key && t.modifiers() == mods)
 }
 
 fn place(name: &str) -> Location {

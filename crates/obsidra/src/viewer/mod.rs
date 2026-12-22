@@ -6,7 +6,7 @@ mod glance;
 mod media;
 pub mod office;
 pub mod pdf;
-mod picture;
+pub mod picture;
 pub mod syntax;
 pub mod text;
 
@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
+    #[allow(dead_code)] // For the readers of documents.
     Documents,
     Text,
     Pictures,
@@ -66,6 +67,9 @@ pub fn focus_in(widget: &gtk::Widget) -> bool {
     own || std::iter::successors(widget.first_child(), |w| w.next_sibling()).any(|w| w.is_visible() && focus_in(&w))
 }
 
+/// What a notice offers to do.
+pub type Button<'a> = (&'a str, Box<dyn Fn(&Rc<Frame>)>);
+
 /// One kind of file and what shows it. The first that fits wins.
 pub struct Kind {
     pub group: Group,
@@ -78,7 +82,7 @@ pub struct Kind {
 
 /// Every reader adds its table here. Text comes last: by type it takes everything that is plain text underneath.
 fn kinds() -> impl Iterator<Item = &'static Kind> {
-    let all: [&'static [Kind]; 5] = [picture::KINDS, media::KINDS, office::KINDS, pdf::KINDS, text::KINDS];
+    let all: [&'static [Kind]; 5] = [pdf::KINDS, picture::KINDS, media::KINDS, office::KINDS, text::KINDS];
     all.into_iter().flatten()
 }
 
@@ -289,9 +293,10 @@ pub fn open_some(app: &gtk::Application, entry: Arc<Entry>, beside: Vec<Arc<Entr
 /// Opens files by their paths, for other apps and the command line. What is no file opens in the file manager.
 pub fn open_paths(app: &adw::Application, paths: Vec<PathBuf>) {
     let app = app.clone();
+    // Without a window the app would end before the first step below is run.
+    let hold = app.hold();
     glib::spawn_future_local(async move {
-        // Without a window the app would end here.
-        let _hold = app.hold();
+        let _hold = hold;
         for path in paths {
             let looked = path.clone();
             match gio::spawn_blocking(move || obsidra_core::list::entry_for(&looked)).await.ok().flatten() {
@@ -912,7 +917,7 @@ impl Frame {
     }
 
     /// A line above the file that stays until something is done about it. The same `key` replaces the line before.
-    pub fn notice(self: &Rc<Self>, key: &str, text: &str, buttons: Vec<(&str, Box<dyn Fn(&Rc<Frame>)>)>) {
+    pub fn notice(self: &Rc<Self>, key: &str, text: &str, buttons: Vec<Button>) {
         self.unnotice(key);
         let line = gtk::Box::builder().spacing(8).css_classes(["notice"]).name(key).build();
         line.append(&gtk::Image::from_icon_name("dialog-information-symbolic"));

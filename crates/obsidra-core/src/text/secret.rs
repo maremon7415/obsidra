@@ -73,14 +73,14 @@ impl Finder {
         }
         let line = line.trim_end();
         let start = line.len() - line.trim_start().len();
-        let whole = if start < line.len() { vec![start..line.len()] } else { vec![] };
+        let whole: Vec<_> = (start < line.len()).then_some(start..line.len()).into_iter().collect();
         if let Some(quote) = self.quote {
             let end = closing(line, 0, quote);
             if end.is_some() {
                 self.quote = None;
             }
             let end = end.unwrap_or(line.len());
-            return if end > 0 { vec![0..end] } else { vec![] };
+            return (end > 0).then_some(0..end).into_iter().collect();
         }
         if self.key {
             self.key = !line.contains("-----END");
@@ -136,7 +136,7 @@ impl Finder {
         if let Some(at) = body.find("password ").filter(|_| body.starts_with("machine ") || body.starts_with("password ")) {
             let from = start + at + 9;
             let end = from + line[from..].find(' ').unwrap_or(line.len() - from);
-            return if end > from { vec![from..end] } else { vec![] };
+            return (end > from).then_some(from..end).into_iter().collect();
         }
         // <password>value</password>
         for (at, _) in line.match_indices('<') {

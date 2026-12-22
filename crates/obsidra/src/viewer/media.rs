@@ -124,7 +124,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         tracks: menu("media-view-subtitles-symbolic", "Subtitles and sound"),
         again,
         list: gtk::ListBox::builder().css_classes(["player-list"]).build(),
-        aside: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
+        aside: gtk::Revealer::builder().hexpand(false).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
         entry: RefCell::new(entry.clone()),
         media: RefCell::default(),
         engine: RefCell::default(),
@@ -261,13 +261,13 @@ impl Player {
                 player.ended();
             })),
             media.connect_error_notify(glib::clone!(#[weak(rename_to = player)] self, move |m| if let Some(e) = m.error() {
-                player.fail(&e);
+                player.fail(e.message());
             })),
         ];
         self.handlers.replace(hooks);
         self.media.replace(Some(media.clone()));
         if let Some(e) = media.error() {
-            return self.fail(&e);
+            return self.fail(e.message());
         }
         media.play();
         self.fill_tracks();
@@ -319,6 +319,9 @@ impl Player {
 
     fn prepared(self: &Rc<Self>, media: &gtk::MediaFile) {
         let film = is_film(&self.entry.borrow());
+        if !media.has_video() && !media.has_audio() {
+            return self.fail("There is neither sound nor a picture in it that can be read.");
+        }
         if film && !media.has_video() {
             // The sound alone is better than nothing.
             self.stage.set_visible_child_name("song");
@@ -336,13 +339,14 @@ impl Player {
         }
     }
 
-    fn fail(&self, error: &glib::Error) {
+    fn fail(&self, error: &str) {
         if let Some(page) = self.stage.child_by_name("why").and_downcast::<adw::StatusPage>() {
             page.set_title(if is_film(&self.entry.borrow()) { "This film can’t be played" } else { "This sound can’t be played" });
-            let why = format!("A part that reads this format may be missing. Install {} and open it again. If you have them, the file is damaged.\n\n{}", packages(), error.message());
+            let why = format!("A part that reads this format may be missing. Install {} and open it again. If you have them, the file is damaged.\n\n{}", packages(), error);
             page.set_description(Some(&glib::markup_escape_text(&why)));
         }
         self.stage.set_visible_child_name("why");
+        self.set_kind(false);
         self.bar.set_visible(false);
         self.words.set_visible(false);
         if let Some(frame) = self.frame() {

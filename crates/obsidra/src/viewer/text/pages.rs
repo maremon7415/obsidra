@@ -198,6 +198,7 @@ impl Pages {
         let _ = std::thread::Builder::new().name("lines".into()).spawn(move || {
             let mut at = marks.lock().unwrap().read;
             let mut told = std::time::Instant::now();
+            let mut last = 0;
             loop {
                 let piece = read(&file, at, PIECE);
                 let mut m = marks.lock().unwrap();
@@ -218,6 +219,7 @@ impl Pages {
                         }
                     }
                     m.lines += 1;
+                    last = at + end as u64;
                 }
                 at += piece.len() as u64;
                 m.read = at;
@@ -226,7 +228,7 @@ impl Pages {
                 let over = piece.len() < PIECE || at >= len.load(Relaxed);
                 if over || told.elapsed().as_millis() > 150 {
                     told = std::time::Instant::now();
-                    if tell.send_blocking(Got::Counted(lines, over)).is_err() {
+                    if tell.send_blocking(Got::Counted(lines - u64::from(over && last == at && lines > 1), over)).is_err() {
                         return;
                     }
                 }

@@ -3,7 +3,6 @@
 pub mod compare;
 pub mod font;
 mod pages;
-pub mod picture;
 mod read;
 pub mod text;
 
@@ -14,12 +13,12 @@ use crate::places;
 use crate::settings;
 use crate::ui;
 use crate::viewer::office;
+use crate::viewer::picture::{Canvas, animate, load};
 use crate::window::{PaneExt, Window};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
 use obsidra_core::{Cancel, Entry, Location, format, subtitles};
-use picture::Picture;
 use read::Shown;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
@@ -202,12 +201,14 @@ impl Viewer {
     fn draw(&self, shown: Shown, entry: &Arc<Entry>) {
         let scroll = |child: &gtk::Widget| gtk::ScrolledWindow::builder().child(child).vexpand(true).hexpand(true).build();
         match shown {
-            Shown::Picture(texture) => {
-                let picture = Picture::new(vec![(texture, Duration::ZERO)]);
-                picture.update_property(&[gtk::accessible::Property::Label(&entry.display_name())]);
-                self.put(&picture);
+            Shown::Picture(loaded) => {
+                let canvas = Canvas::new();
+                canvas.update_property(&[gtk::accessible::Property::Label(&entry.display_name())]);
+                canvas.show(loaded.base, loaded.size, loaded.alpha, loaded.how == load::How::Drawn);
+                self.put(&canvas);
+                animate(&canvas, entry, || true);
             }
-            Shown::Frames(frames) => self.put(&Picture::new(frames)),
+            Shown::Refused(why) => self.message(Some(icons::of(entry)), &why),
             Shown::Text(styled) => self.put(&scroll(text::view(&styled).upcast_ref())),
             Shown::Pages { book, sizes, whole } => {
                 // At the side a whole page would be too small to read.
