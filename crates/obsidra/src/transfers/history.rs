@@ -29,7 +29,7 @@ pub fn show(window: &Window) {
     let page = adw::ToolbarView::new();
     page.add_top_bar(&adw::HeaderBar::new());
     if all.is_empty() {
-        page.set_content(Some(&adw::StatusPage::builder().icon_name("document-open-recent-symbolic").title("Nothing to undo yet").description("What you copy, move, rename or delete is listed here until you quit.").build()));
+        page.set_content(Some(&adw::StatusPage::builder().icon_name("obsidra-history-symbolic").title("Nothing to undo yet").description("What you copy, move, rename or delete is listed here until you quit.").build()));
     } else {
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["ops-timeline"]).build();
         for (at, line) in all.iter().enumerate() {

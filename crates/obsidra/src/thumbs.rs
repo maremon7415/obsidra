@@ -88,14 +88,13 @@ pub fn want(entry: &Entry, px: i32) -> Option<Want> {
     let ext = entry.extension();
     let what = match icons::file_type(entry).icon {
         _ if entry.is_dir() => (px >= READABLE && settings::get().folder_previews && matches!(icons::of(entry), Icon::Folder(None))).then_some(What::Folder)?,
-        Icon::Image | Icon::Font => What::File,
+        Icon::Image | Icon::Vector | Icon::Font => What::File,
         Icon::Video if FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some() => What::File,
         Icon::Pdf if PDFTOPPM.is_some() && ext == "pdf" => What::File,
         Icon::Program if ext == "desktop" => What::File,
-        Icon::Text | Icon::Code => (px >= READABLE).then_some(What::Text)?,
+        Icon::Text | Icon::Markdown | Icon::Log | Icon::Config | Icon::Code(_) | Icon::Web | Icon::Script => (px >= READABLE).then_some(What::Text)?,
         _ if covers::may_have(&ext) || system::may_show(&entry.display_name(), &ext) => What::File,
         Icon::Sheet if px >= READABLE && matches!(ext.as_str(), "csv" | "tsv") => What::Text,
-        Icon::Program if px >= READABLE && matches!(ext.as_str(), "sh" | "bash" | "fish" | "zsh") => What::Text,
         _ => return None,
     };
     let px = SIZES.iter().map(|s| s.0).find(|&s| s >= px).unwrap_or(1024);

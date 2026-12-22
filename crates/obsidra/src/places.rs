@@ -34,7 +34,7 @@ pub fn icon(at: &Location) -> &'static str {
         Location::Path(p) => FOLDERS.iter().find(|(dir, _)| glib::user_special_dir(*dir).as_ref() == Some(p)).map_or("folder-symbolic", |(_, icon)| icon),
         Location::Archive { .. } => "package-x-generic-symbolic",
         Location::Search { .. } => "system-search-symbolic",
-        Location::Tag(_) => "user-bookmarks-symbolic",
+        Location::Tag(_) => "obsidra-tag-symbolic",
         Location::Recent => "document-open-recent-symbolic",
         Location::Trash => "user-trash-symbolic",
     }
@@ -118,12 +118,12 @@ pub fn read_drives(monitor: Option<&gio::VolumeMonitor>) -> Vec<Drive> {
     for volume in monitor.map(|m| m.volumes()).unwrap_or_default() {
         let mount = volume.get_mount();
         let path = mount.as_ref().and_then(|m| m.root().path());
-        drives.push(Drive { name: volume.name().into(), icon: volume.symbolic_icon(), path, mount, volume: Some(volume), network: false, image: None });
+        drives.push(Drive { name: volume.name().into(), icon: crate::icons::drive(volume.symbolic_icon(), false), path, mount, volume: Some(volume), network: false, image: None });
     }
     for mount in monitor.map(|m| m.mounts()).unwrap_or_default().into_iter().filter(|m| m.volume().is_none() && !m.is_shadowed()) {
         let root = mount.root();
         let network = !root.is_native() && !["mtp", "gphoto2", "afc"].iter().any(|s| root.has_uri_scheme(s));
-        drives.push(Drive { name: mount.name().into(), icon: mount.symbolic_icon(), path: root.path(), mount: Some(mount), volume: None, network, image: None });
+        drives.push(Drive { name: mount.name().into(), icon: crate::icons::drive(mount.symbolic_icon(), network), path: root.path(), mount: Some(mount), volume: None, network, image: None });
     }
     // Disks mounted by hand or from fstab, which the monitor often leaves out.
     let images = crate::tools::mounted_images();

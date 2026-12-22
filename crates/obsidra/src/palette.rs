@@ -47,7 +47,7 @@ fn items(window: &Window) -> Vec<Item> {
     if tabs.tabs.len() > 1 {
         for (i, tab) in tabs.tabs.iter().enumerate().filter(|(i, _)| *i != tabs.selected) {
             let at = &tab.panes[tab.active.min(tab.panes.len() - 1)];
-            all.push(Item { what: Do::Tab(i), icon: themed("tab-new-symbolic"), title: at.title(), note: "Open tab".into(), keys: None, rank: 6 });
+            all.push(Item { what: Do::Tab(i), icon: themed("obsidra-tab-symbolic"), title: at.title(), note: "Open tab".into(), keys: None, rank: 6 });
         }
     }
     for folder in session::folders() {

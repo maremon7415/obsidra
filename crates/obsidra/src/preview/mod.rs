@@ -9,6 +9,7 @@ mod table;
 pub mod text;
 mod words;
 
+use crate::icons::{self, Icon};
 use crate::places;
 use crate::settings;
 use crate::ui;
@@ -89,10 +90,10 @@ impl Viewer {
         all.iter().for_each(|w| self.stage.remove(w));
     }
 
-    fn message(&self, icon: Option<&gio::Icon>, text: &str) {
+    fn message(&self, icon: Option<Icon>, text: &str) {
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).valign(gtk::Align::Center).halign(gtk::Align::Center).css_classes(["nothing"]).build();
         if let Some(icon) = icon {
-            column.append(&gtk::Image::builder().gicon(icon).pixel_size(64).css_classes(["soft"]).build());
+            column.append(&icons::image(icon, 96));
         }
         column.append(&gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).max_width_chars(42).css_classes(["soft"]).build());
         self.put(&column);
@@ -229,8 +230,7 @@ impl Viewer {
                 let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).css_classes(["names"]).build();
                 for (name, dir) in &rows {
                     let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-                    let icon = if *dir { gio::ThemedIcon::new("folder-symbolic").upcast() } else { file_icon(name) };
-                    line.append(&gtk::Image::builder().gicon(&icon).css_classes(["soft"]).build());
+                    line.append(&icons::image(if *dir { Icon::Folder(None) } else { icons::named(name) }, 20));
                     line.append(&gtk::Label::builder().label(name).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).build());
                     list.append(&line);
                 }
@@ -242,9 +242,9 @@ impl Viewer {
             Shown::Media { video, cover, said } => self.media(entry, video, cover, said),
             Shown::Font => match self.widget.pango_context().font_map().and_then(|map| font::family(&entry.path(), &map)) {
                 Some(family) => self.put(&scroll(font::sample(&family).upcast_ref())),
-                None => self.message(Some(&file_icon(&entry.display_name())), "This font can't be shown"),
+                None => self.message(Some(icons::of(entry)), "This font can't be shown"),
             },
-            Shown::Nothing(why) => self.message(Some(&if entry.is_dir() { gio::ThemedIcon::new("folder-symbolic").upcast() } else { file_icon(&entry.display_name()) }), why),
+            Shown::Nothing(why) => self.message(Some(icons::of(entry)), why),
         }
     }
 
@@ -257,7 +257,11 @@ impl Viewer {
         } else {
             match cover {
                 Some(cover) => show.append(&adw::Clamp::builder().maximum_size(420).vexpand(true).css_classes(["album"]).child(&gtk::Picture::builder().paintable(&cover).valign(gtk::Align::Center).css_classes(["page"]).build()).build()),
-                None => show.append(&gtk::Image::builder().icon_name("audio-x-generic-symbolic").pixel_size(96).vexpand(true).css_classes(["soft"]).build()),
+                None => {
+                    let icon = icons::image(Icon::Audio, 128);
+                    icon.set_vexpand(true);
+                    show.append(&icon);
+                },
             }
             show.append(&gtk::MediaControls::builder().media_stream(&media).margin_start(18).margin_end(18).margin_bottom(12).build());
             if self.autoplay {
@@ -304,12 +308,6 @@ fn with_subtitles(film: &gtk::Video, media: &gtk::MediaFile, said: Vec<(String, 
     over.add_overlay(&line);
     over.add_overlay(&choice);
     over.upcast()
-}
-
-/// The icon of a file's kind, judged by its name alone.
-pub fn file_icon(name: &str) -> gio::Icon {
-    let (kind, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
-    gio::content_type_get_symbolic_icon(&kind)
 }
 
 // ---- quick look

@@ -1,5 +1,6 @@
 //! Small pieces the transfer dialogs share.
 
+use crate::icons;
 use adw::prelude::*;
 use gtk::{gdk, gdk_pixbuf, gio, glib};
 use obsidra_core::format;
@@ -19,7 +20,7 @@ pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
 pub fn picture(path: &Path, is_dir: bool, size: i32) -> gtk::Widget {
     let kind = if is_dir { "inode/directory".into() } else { gio::content_type_guess(Some(path), None::<&[u8]>).0 };
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(160).width_request(size).height_request(size).halign(gtk::Align::Center).build();
-    stack.add_child(&gtk::Image::builder().gicon(&gio::content_type_get_icon(&kind)).pixel_size(size.min(64)).build());
+    stack.add_child(&icons::image(if is_dir { icons::folder(path) } else { icons::named(&path.to_string_lossy()) }, size.min(64)));
     if gio::content_type_is_a(&kind, "image/*") {
         let path = path.to_path_buf();
         let load = move || {

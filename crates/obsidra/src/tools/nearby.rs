@@ -1,6 +1,7 @@
 //! The link to LocalSend devices on the same network, and receiving from them.
 
 use super::{job, short};
+use crate::icons;
 use crate::settings;
 use crate::window::Window;
 use adw::prelude::*;
@@ -125,8 +126,7 @@ async fn ask(offer: Offer) {
     const SHOWN: usize = 4;
     for (path, size) in offer.files.iter().take(SHOWN) {
         let row = gtk::Box::builder().spacing(10).css_classes(["sum-row"]).build();
-        let (kind, _) = gio::content_type_guess(Some(path), None::<&[u8]>);
-        row.append(&gtk::Image::from_gicon(&gio::content_type_get_symbolic_icon(&kind)));
+        row.append(&icons::image(icons::named(&path.to_string_lossy()), 20));
         row.append(&gtk::Label::builder().label(path.to_string_lossy()).tooltip_text(path.to_string_lossy()).ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).build());
         row.append(&gtk::Label::builder().label(format::size(*size)).css_classes(["soft", "caption"]).build());
         list.append(&gtk::ListBoxRow::builder().child(&row).activatable(false).build());

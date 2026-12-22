@@ -29,37 +29,37 @@ use obsidra_core::{Entry, Location, archive, tags};
 use std::path::{Path, PathBuf};
 
 pub const ACTIONS: &[Action] = &[
-    Action { name: "compress", label: "Compress…", group: "Archives", icon: "package-x-generic-symbolic", keys: &["<Ctrl><Alt>c"], run: compress::open, enabled: Some(|w| !picked_files(w).is_empty()) },
-    Action { name: "extract-here", label: "Extract here", group: "Archives", icon: "folder-download-symbolic", keys: &["<Ctrl><Alt>x"], run: extract::here, enabled: Some(|w| !extract::wanted(w).is_empty()) },
-    Action { name: "extract-to", label: "Extract to…", group: "Archives", icon: "folder-open-symbolic", keys: &["<Ctrl><Alt>e"], run: extract::to, enabled: Some(|w| !extract::wanted(w).is_empty()) },
-    Action { name: "extract-own", label: "Extract to own folder", group: "Archives", icon: "folder-new-symbolic", keys: &[], run: extract::own, enabled: Some(|w| extract::wanted(w).iter().any(|a| a.members.is_none())) },
-    Action { name: "test-archive", label: "Test for damage", group: "Archives", icon: "object-select-symbolic", keys: &[], run: extract::test, enabled: Some(|w| !extract::wanted(w).is_empty()) },
-    Action { name: "split-file", label: "Split file…", group: "Archives", icon: "edit-cut-symbolic", keys: &[], run: parts::split, enabled: Some(parts::can_split) },
-    Action { name: "join-parts", label: "Join parts", group: "Archives", icon: "insert-link-symbolic", keys: &[], run: parts::join, enabled: Some(|w| parts::joinable(w).is_some()) },
-    Action { name: "convert", label: "Convert to…", group: "Tools", icon: "view-refresh-symbolic", keys: &["<Ctrl><Alt>f"], run: convert::open, enabled: Some(convert::can_convert) },
-    Action { name: "resize-picture", label: "Resize…", group: "Pictures", icon: "zoom-fit-best-symbolic", keys: &[], run: convert::resize, enabled: Some(convert::are_pictures) },
+    Action { name: "compress", label: "Compress…", group: "Archives", icon: "obsidra-compress-symbolic", keys: &["<Ctrl><Alt>c"], run: compress::open, enabled: Some(|w| !picked_files(w).is_empty()) },
+    Action { name: "extract-here", label: "Extract here", group: "Archives", icon: "obsidra-extract-symbolic", keys: &["<Ctrl><Alt>x"], run: extract::here, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "extract-to", label: "Extract to…", group: "Archives", icon: "obsidra-extract-to-symbolic", keys: &["<Ctrl><Alt>e"], run: extract::to, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "extract-own", label: "Extract to own folder", group: "Archives", icon: "obsidra-extract-folder-symbolic", keys: &[], run: extract::own, enabled: Some(|w| extract::wanted(w).iter().any(|a| a.members.is_none())) },
+    Action { name: "test-archive", label: "Test for damage", group: "Archives", icon: "obsidra-archive-test-symbolic", keys: &[], run: extract::test, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "split-file", label: "Split file…", group: "Archives", icon: "obsidra-split-file-symbolic", keys: &[], run: parts::split, enabled: Some(parts::can_split) },
+    Action { name: "join-parts", label: "Join parts", group: "Archives", icon: "obsidra-join-parts-symbolic", keys: &[], run: parts::join, enabled: Some(|w| parts::joinable(w).is_some()) },
+    Action { name: "convert", label: "Convert to…", group: "Tools", icon: "obsidra-convert-symbolic", keys: &["<Ctrl><Alt>f"], run: convert::open, enabled: Some(convert::can_convert) },
+    Action { name: "resize-picture", label: "Resize…", group: "Pictures", icon: "obsidra-resize-symbolic", keys: &[], run: convert::resize, enabled: Some(convert::are_pictures) },
     Action { name: "rotate-left", label: "Rotate left", group: "Pictures", icon: "object-rotate-left-symbolic", keys: &[], run: convert::turn_left, enabled: Some(convert::can_turn) },
     Action { name: "rotate-right", label: "Rotate right", group: "Pictures", icon: "object-rotate-right-symbolic", keys: &[], run: convert::turn_right, enabled: Some(convert::can_turn) },
-    Action { name: "strip-details", label: "Remove details…", group: "Pictures", icon: "edit-clear-all-symbolic", keys: &[], run: convert::strip, enabled: Some(convert::can_strip) },
+    Action { name: "strip-details", label: "Remove details…", group: "Pictures", icon: "obsidra-strip-details-symbolic", keys: &[], run: convert::strip, enabled: Some(convert::can_strip) },
     Action { name: "send-to", label: "Send to…", group: "Tools", icon: "document-send-symbolic", keys: &["<Ctrl><Alt>s"], run: send::open, enabled: Some(|w| !picked_files(w).is_empty()) },
     Action { name: "mount-image", label: "Mount as a drive", group: "Tools", icon: "media-optical-symbolic", keys: &[], run: disc::mount, enabled: Some(|w| disc::picked(w).is_some()) },
-    Action { name: "verify-checksums", label: "Verify checksums…", group: "Tools", icon: "security-high-symbolic", keys: &[], run: sums::verify, enabled: Some(only_files) },
-    Action { name: "create-checksums", label: "Create checksum file", group: "Tools", icon: "document-new-symbolic", keys: &[], run: sums::create, enabled: Some(only_files) },
-    Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "drive-harddisk-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
-    Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "edit-copy-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
-    Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "utilities-terminal-symbolic", keys: &["<Shift>F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
-    tag("tag-red", "Red tag", &["<Ctrl><Alt>1"], |w| toggle_tag(w, 0)),
-    tag("tag-orange", "Orange tag", &["<Ctrl><Alt>2"], |w| toggle_tag(w, 1)),
-    tag("tag-yellow", "Yellow tag", &["<Ctrl><Alt>3"], |w| toggle_tag(w, 2)),
-    tag("tag-green", "Green tag", &["<Ctrl><Alt>4"], |w| toggle_tag(w, 3)),
-    tag("tag-blue", "Blue tag", &["<Ctrl><Alt>5"], |w| toggle_tag(w, 4)),
-    tag("tag-purple", "Purple tag", &["<Ctrl><Alt>6"], |w| toggle_tag(w, 5)),
-    tag("tag-gray", "Gray tag", &["<Ctrl><Alt>7"], |w| toggle_tag(w, 6)),
-    tag("clear-tags", "Remove all tags", &["<Ctrl><Alt>0"], |w| change_tags(w, |_| vec![])),
+    Action { name: "verify-checksums", label: "Verify checksums…", group: "Tools", icon: "obsidra-checksum-symbolic", keys: &[], run: sums::verify, enabled: Some(only_files) },
+    Action { name: "create-checksums", label: "Create checksum file", group: "Tools", icon: "obsidra-checksum-new-symbolic", keys: &[], run: sums::create, enabled: Some(only_files) },
+    Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "obsidra-usage-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "obsidra-twins-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "obsidra-terminal-here-symbolic", keys: &["<Shift>F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
+    tag("obsidra-tag-symbolic", "tag-red", "Red tag", &["<Ctrl><Alt>1"], |w| toggle_tag(w, 0)),
+    tag("obsidra-tag-symbolic", "tag-orange", "Orange tag", &["<Ctrl><Alt>2"], |w| toggle_tag(w, 1)),
+    tag("obsidra-tag-symbolic", "tag-yellow", "Yellow tag", &["<Ctrl><Alt>3"], |w| toggle_tag(w, 2)),
+    tag("obsidra-tag-symbolic", "tag-green", "Green tag", &["<Ctrl><Alt>4"], |w| toggle_tag(w, 3)),
+    tag("obsidra-tag-symbolic", "tag-blue", "Blue tag", &["<Ctrl><Alt>5"], |w| toggle_tag(w, 4)),
+    tag("obsidra-tag-symbolic", "tag-purple", "Purple tag", &["<Ctrl><Alt>6"], |w| toggle_tag(w, 5)),
+    tag("obsidra-tag-symbolic", "tag-gray", "Gray tag", &["<Ctrl><Alt>7"], |w| toggle_tag(w, 6)),
+    tag("obsidra-tag-clear-symbolic", "clear-tags", "Remove all tags", &["<Ctrl><Alt>0"], |w| change_tags(w, |_| vec![])),
 ];
 
-const fn tag(name: &'static str, label: &'static str, keys: &'static [&'static str], run: fn(&Window)) -> Action {
-    Action { name, label, group: "Tags", icon: "starred-symbolic", keys, run, enabled: Some(|w| !picked_files(w).is_empty()) }
+const fn tag(icon: &'static str, name: &'static str, label: &'static str, keys: &'static [&'static str], run: fn(&Window)) -> Action {
+    Action { name, label, group: "Tags", icon, keys, run, enabled: Some(|w| !picked_files(w).is_empty()) }
 }
 
 /// The selected files, when they are real ones (not inside an archive or the trash).
