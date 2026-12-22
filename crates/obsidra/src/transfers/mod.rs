@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 #[allow(unused_imports)] // For the header and the close button of the window.
 pub use panel::{indicator, is_busy};
 pub use properties::show as properties;
+pub use properties::show_on as properties_on;
 pub use admin::{Trouble, forget_copies, rows as rows_as_admin};
 
 pub const ACTIONS: &[Action] = &[

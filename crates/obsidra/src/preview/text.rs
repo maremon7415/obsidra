@@ -1,11 +1,9 @@
 //! Text with colours (code) or shapes (markdown), as runs a text buffer can take.
 
+use crate::viewer::syntax::{self, State};
 use gtk::{pango, prelude::*};
 use obsidra_core::Cancel;
-use std::sync::OnceLock;
-use syntect::easy::HighlightLines;
-use syntect::highlighting::{Color, ScopeSelectors, StyleModifier, Theme, ThemeItem, ThemeSettings};
-use syntect::parsing::SyntaxSet;
+use obsidra_core::text::secret::{self, Finder, Hide};
 
 /// Colouring costs far more than reading, so only the first lines get it.
 const COLOURED_LINES: usize = 2000;
@@ -31,89 +29,51 @@ pub struct Styled {
     pub prose: bool,
 }
 
-/// Our own few colours, taken from the sheen, for a dark and a light ground.
-fn theme(dark: bool) -> &'static Theme {
-    static BOTH: OnceLock<[Theme; 2]> = OnceLock::new();
-    let both = BOTH.get_or_init(|| {
-        let make = |plain: u32, rules: [(&str, u32); 7]| {
-            let colour = |c: u32| Color { r: (c >> 16) as u8, g: (c >> 8) as u8, b: c as u8, a: 255 };
-            Theme {
-                settings: ThemeSettings { foreground: Some(colour(plain)), ..Default::default() },
-                scopes: rules
-                    .into_iter()
-                    .map(|(scopes, c)| ThemeItem {
-                        scope: scopes.parse::<ScopeSelectors>().expect("valid scopes"),
-                        style: StyleModifier { foreground: Some(colour(c)), ..Default::default() },
-                    })
-                    .collect(),
-                ..Default::default()
-            }
-        };
-        let scopes = [
-            "comment, punctuation.definition.comment",
-            "string, constant.character, markup.inserted",
-            "constant.numeric, constant.language, constant.other",
-            "keyword, storage, markup.deleted",
-            "entity.name.function, support.function, variable.function",
-            "entity.name.type, entity.name.class, support.type, support.class, entity.name.tag",
-            "entity.other.attribute-name, variable.parameter, markup.heading",
-        ];
-        let with = |c: [u32; 7]| std::array::from_fn(|i| (scopes[i], c[i]));
-        [
-            make(0x1b2022, with([0x74807d, 0x4f6b20, 0x855a0c, 0x74479a, 0x1c7564, 0x285f97, 0xa63f24])),
-            make(0xe8ebe9, with([0x7d8985, 0xb4d175, 0xe8bd6a, 0xc8a4e4, 0x74d3bf, 0x8dc0f0, 0xf0937a])),
-        ]
-    });
-    &both[usize::from(dark)]
+/// The text with dots in place of values nobody should read over the user's shoulder.
+pub fn masked(text: &str, name: &str) -> String {
+    let hide = secret::hides(name);
+    if hide == Hide::Nothing {
+        return text.to_owned();
+    }
+    let mut finder = Finder::new(hide);
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let bare = line.trim_end_matches(['\n', '\r']);
+        let mut at = 0;
+        for value in finder.next(bare) {
+            out.extend([&line[at..value.start], "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}"]);
+            at = value.end;
+        }
+        out.push_str(&line[at..]);
+    }
+    out
 }
 
-pub fn code(text: &str, name: &str, ext: &str, dark: bool, cancel: &Cancel) -> Styled {
-    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
-    let set = SYNTAXES.get_or_init(SyntaxSet::load_defaults_newlines);
-    // The built-in grammars lack a few common names that look like others.
-    let alias = match ext {
-        "ts" | "tsx" | "jsx" | "mjs" | "cjs" => "js",
-        "toml" | "conf" | "desktop" | "service" => "ini",
-        "zsh" | "fish" => "sh",
-        "svg" => "xml",
-        "jsonc" => "json",
-        "kt" => "java",
-        e => e,
-    };
-    let syntax = set
-        .find_syntax_by_extension(alias)
-        .or_else(|| set.find_syntax_by_extension(name))
-        .or_else(|| if alias == "ini" { set.find_syntax_by_extension("properties") } else { None })
-        .or_else(|| set.find_syntax_by_first_line(text))
-        .filter(|s| s.name != "Plain Text");
-    let theme = theme(dark);
-    let plain = theme.settings.foreground;
-    let mut state = syntax.map(|s| HighlightLines::new(s, theme));
+pub fn code(text: &str, name: &str, dark: bool, cancel: &Cancel) -> Styled {
+    let text = masked(text, name);
+    let mut state = syntax::find(name, text.lines().next().unwrap_or_default()).map(State::new);
     let mut out = Styled { text: String::with_capacity(text.len()), runs: vec![], prose: false };
     let mut at = 0;
     for (number, line) in text.split_inclusive('\n').enumerate() {
         if number == COLOURED_LINES || cancel.is_cancelled() {
             state = None;
         }
-        let line: std::borrow::Cow<str> = if line.len() > LINE { format!("{}…\n", line.chars().take(LINE).collect::<String>()).into() } else { line.into() };
         // The text buffer turns "\r\n" into two characters of its own; one is enough here.
-        let line = line.replace(['\r', '\0'], "");
-        if let Some(parts) = state.as_mut().and_then(|h| h.highlight_line(&line, set).ok()) {
-            for (style, part) in parts {
-                let end = at + part.chars().count() as i32;
-                let c = style.foreground;
-                if Some(c) != plain && !part.trim().is_empty() {
-                    match out.runs.last_mut() {
-                        Some((_, last, look)) if *last == at && *look == Look::Colour(c.r, c.g, c.b) => *last = end,
-                        _ => out.runs.push((at, end, Look::Colour(c.r, c.g, c.b))),
-                    }
-                }
-                at = end;
-            }
-        } else {
-            at += line.chars().count() as i32;
+        let mut bare = line.trim_end_matches('\n').replace(['\r', '\0'], "");
+        if bare.len() > LINE {
+            bare = format!("{}…", bare.chars().take(LINE).collect::<String>());
         }
-        out.text.push_str(&line);
+        if let Some(state) = &mut state {
+            out.runs.extend(state.line(&mut bare).into_iter().map(|(from, to, kind)| {
+                let (r, g, b) = syntax::colour(kind, dark);
+                (at + from as i32, at + to as i32, Look::Colour(r, g, b))
+            }));
+        }
+        if line.ends_with('\n') {
+            bare.push('\n');
+        }
+        at += bare.chars().count() as i32;
+        out.text.push_str(&bare);
     }
     out
 }
@@ -362,11 +322,12 @@ mod tests {
 
     #[test]
     fn code_keeps_every_character_and_cuts_long_lines() {
-        let s = code("fn é() {} // hi\r\nlet x = 1;", "a.rs", "rs", true, &Cancel::default());
+        let s = code("fn é() {} // hi\r\nlet x = 1;", "a.rs", true, &Cancel::default());
         assert_eq!(s.text, "fn é() {} // hi\nlet x = 1;");
         assert!(looks(&s).iter().any(|(t, _)| t.contains("// hi")));
+        assert_eq!(code("A=1\nB='two'\n", ".env", true, &Cancel::default()).text, "A=\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\nB='\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}'\n");
         let long = "x".repeat(1_000_000);
-        assert!(code(&long, "a", "", true, &Cancel::default()).text.len() < 3000);
+        assert!(code(&long, "a", true, &Cancel::default()).text.len() < 3000);
         let table = markdown("a\n| Name | n |\n|---|:-:|\n| `tea` | 12 |\nend");
         assert_eq!(table.text, "a\nName   n\n\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\ntea    12\nend");
         assert_eq!(markdown("<h1 align=\"x\">Tea</h1> <kbd>A</kbd> 1 < 2 <http://a.b>").text, "Tea A 1 < 2 <http://a.b>");

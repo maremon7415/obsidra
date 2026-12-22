@@ -8,6 +8,7 @@ admin=${OBSIDRA_ADMIN_BIN:-$(dirname "$bin")/obsidra-admin}
 id=io.github.maremon7415.Obsidra
 install -Dm755 "$bin" "$prefix/bin/obsidra"
 install -Dm644 "data/$id.desktop" "$prefix/share/applications/$id.desktop"
+install -Dm644 "data/$id.Viewer.desktop" "$prefix/share/applications/$id.Viewer.desktop"
 install -Dm644 "data/$id.metainfo.xml" "$prefix/share/metainfo/$id.metainfo.xml"
 install -Dm644 "data/icons/hicolor/scalable/apps/$id.svg" "$prefix/share/icons/hicolor/scalable/apps/$id.svg"
 install -Dm644 "data/icons/hicolor/symbolic/apps/$id-symbolic.svg" "$prefix/share/icons/hicolor/symbolic/apps/$id-symbolic.svg"

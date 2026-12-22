@@ -10,6 +10,7 @@ publish.workspace = true
 anyhow = "1.0.105"
 blake3 = "1.8.9"
 bzip2 = "0.6.1"
+encoding_rs = "0.8.35"
 flate2 = "1.1.11"
 imagesize = "0.15.0"
 kamadak-exif = "0.6.2"

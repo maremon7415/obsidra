@@ -6,6 +6,7 @@ use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
 use gtk::{cairo, gdk_pixbuf, glib, pango};
 use obsidra_core::Cancel;
+use obsidra_core::text::secret;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -72,10 +73,16 @@ pub fn page(path: &Path, px: i32, dark: bool) -> Option<Pixbuf> {
     let lines: String = start.trim_start_matches(['\u{feff}', '\n', '\r']).split_inclusive('\n').take(44).collect();
     let name = path.file_name()?.to_string_lossy();
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    // A picture of a password is as bad as the password.
+    let hide = secret::hides(&name);
+    let mut finder = secret::Finder::new(hide);
+    if hide == secret::Hide::Every || lines.lines().any(|l| !finder.next(l).is_empty()) {
+        return None;
+    }
     let styled = match ext.as_str() {
         "md" | "markdown" => text::markdown(&lines),
         "txt" | "" | "rst" | "org" | "nfo" => Styled { text: lines, runs: vec![], prose: true },
-        _ => text::code(&lines, &name, &ext, dark, &Cancel::default()),
+        _ => text::code(&lines, &name, dark, &Cancel::default()),
     };
     let (w, h) = ((px as f64 * 0.76).round(), px as f64);
     paint(w as i32, px, |cr| {
@@ -218,6 +225,10 @@ mod tests {
         }
         std::fs::write(t.join("d.txt"), b"ab\0cd").unwrap();
         assert!(page(&t.join("d.txt"), 128, false).is_none());
+        for (name, body, drawn) in [(".env", "A=1\n", false), ("a.json", "{\"password\": \"x\"}", false), ("b.json", "{\"name\": \"x\"}", true)] {
+            std::fs::write(t.join(name), body).unwrap();
+            assert_eq!(page(&t.join(name), 128, false).is_some(), drawn, "{name}");
+        }
         std::fs::write(t.join("e.png"), "not a picture").unwrap();
         assert!(picture(&t.join("e.png"), 128).is_none());
         let p = page(&t.join("a.rs"), 128, false).unwrap();
