@@ -45,7 +45,7 @@ pub struct How {
 }
 
 /// The most a search everywhere gives, best first. More than anyone reads, and every row costs memory.
-pub const MOST: usize = 50_000;
+pub const MOST: usize = 20_000;
 
 /// A file, and for a search inside files the line that has the words.
 #[derive(Clone, Debug)]
@@ -495,8 +495,8 @@ pub fn run(root: &Path, query: &str, contents: bool, how: How, cancel: &Cancel, 
     if let Some(index) = how.everywhere.then(index::open).flatten() {
         run.listed(&index, root, &pool);
     } else {
-        let home = std::env::var_os("HOME").map(PathBuf::from).filter(|_| how.everywhere);
-        let root = home.as_deref().unwrap_or(root);
+        let home = index::home();
+        let root = if how.everywhere { &home } else { root };
         std::fs::read_dir(root).with_context(|| format!("Could not search {}", root.display()))?;
         pool.scope_fifo(|scope| run.folder(scope, root.into(), 0));
     }
@@ -506,12 +506,18 @@ pub fn run(root: &Path, query: &str, contents: bool, how: How, cancel: &Cancel, 
     Ok(())
 }
 
-/// The best few names in the index for the palette: path, and whether it is a folder. None without an index.
+/// The best few names in the index, for the palette. None without an index.
 pub fn best(query: &str, near: &Path, recent: &[PathBuf], count: usize, cancel: &Cancel) -> Option<Vec<Entry>> {
     let index = index::open()?;
     let query = Query::parse(query, false, How { everywhere: true, ..How::default() }).ok().filter(|q| !q.is_empty() && q.content.is_empty())?;
     let hits = index.find(&query, near, recent, cancel);
     Some(hits.iter().take(count * 20).filter_map(|h| list::entry_for(&index.path(h)).filter(|e| query.stat_fits(e))).take(count).collect())
+}
+
+/// How many names in the index fit, for measuring.
+#[doc(hidden)]
+pub fn count(index: &index::Index, query: &str, near: &Path) -> usize {
+    Query::parse(query, false, How::default()).map_or(0, |q| index.find(&q, near, &[], &Cancel::default()).len())
 }
 
 /// Threads for one walk over the disk. Waiting for the disk is most of the work, so a few more than cores.

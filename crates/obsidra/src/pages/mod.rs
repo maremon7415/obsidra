@@ -194,6 +194,27 @@ struct Task {
     done: async_channel::Sender<(Answer, Vec<u8>)>,
 }
 
+/// The words of a PDF, for a search inside files. At most two at a time: each has processes of its own.
+pub fn words_of(file: &Path, cancel: &obsidra_core::Cancel) -> Option<String> {
+    const TIME: Duration = Duration::from_secs(10);
+    static BUSY: Mutex<u8> = Mutex::new(0);
+    static FREE: Condvar = Condvar::new();
+    struct Turn;
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            *BUSY.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+            FREE.notify_one();
+        }
+    }
+    *FREE.wait_while(BUSY.lock().unwrap_or_else(|e| e.into_inner()), |n| *n >= 2).unwrap_or_else(|e| e.into_inner()) += 1;
+    let _turn = Turn;
+    let until = Instant::now() + TIME;
+    let gone = || cancel.is_cancelled() || Instant::now() > until;
+    let book = Book::new(file, Kind::Pdf, None);
+    let Opened::Ready(sizes) = book.open_now(&gone) else { return None };
+    Some(book.read_now(sizes.len(), &gone)).filter(|_| !cancel.is_cancelled())
+}
+
 /// Something asked for. Dropping it takes the question back.
 pub struct Job {
     /// The lowest is next.
@@ -248,6 +269,31 @@ impl Book {
                 _ => return Opened::Broken,
             }
         }
+    }
+
+    /// All words of the pages from `count`, as far as there was time, for a thread that may wait.
+    fn read_now(&self, count: usize, gone: &dyn Fn() -> bool) -> String {
+        let mut all = String::new();
+        for page in 0..count {
+            let job = self.ask(0, Ask::Text { page, turn: 0 });
+            loop {
+                match job.done.try_recv() {
+                    Ok((Answer::Text(t), _)) => {
+                        all.push_str(&t.text);
+                        all.push('\n');
+                        break;
+                    }
+                    Err(async_channel::TryRecvError::Empty) if !gone() => std::thread::sleep(Duration::from_millis(1)),
+                    Err(async_channel::TryRecvError::Empty) => return all,
+                    // One page that breaks does not end the search.
+                    _ => break,
+                }
+            }
+            if all.len() > SAID {
+                break;
+            }
+        }
+        all
     }
 
     pub async fn more(&self, rank: i32) -> More {

@@ -107,6 +107,14 @@ pub struct Settings {
     pub commands: Vec<crate::commands::Own>,
     /// Menu entries that other programs brought along.
     pub foreign_commands: bool,
+    /// Keep a list of all files, for searches over everything.
+    pub index: bool,
+    /// Drives that are listed although their kind usually is not, or the other way round.
+    pub index_places: BTreeMap<String, bool>,
+    /// What the list leaves out: the ends of paths.
+    pub index_skip: Vec<String>,
+    /// The saved searches, in the order they are shown.
+    pub searches: Vec<crate::searches::Saved>,
 }
 
 impl Default for Settings {
@@ -159,6 +167,10 @@ impl Default for Settings {
             hidden_places: BTreeMap::new(),
             commands: vec![],
             foreign_commands: true,
+            index: true,
+            index_places: BTreeMap::new(),
+            index_skip: obsidra_core::index::usual_skips(),
+            searches: vec![],
         }
     }
 }

@@ -7,6 +7,7 @@ use crate::window::Window;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
+use obsidra_core::search::How;
 use obsidra_core::{Location, tags};
 use std::path::{Path, PathBuf};
 
@@ -32,6 +33,8 @@ impl Failure {
         let parent = at.folder().and_then(|p| p.ancestors().skip(1).find(|a| a.is_dir())).map(Path::to_owned);
         let locked = error.is::<obsidra_core::archive::Locked>();
         let (icon, title, text) = match kind {
+            // What is wrong with the words is all there is to say.
+            None if matches!(at, Location::Search { .. }) => (Icon::Hollow, "This search can’t be done".into(), format!("{error:#}")),
             _ if locked => (Icon::Locked, format!("“{}” is locked", at.title()), "Its password shows what is inside.".into()),
             Some(std::io::ErrorKind::PermissionDenied) => {
                 (Icon::Locked, "You can’t look inside this folder".into(), "It belongs to someone else, or its permissions keep you out. Its owner can give you access.".into())
@@ -102,12 +105,16 @@ impl Pane {
         } else {
             match &at {
                 Location::Home => return None,
-                Location::Search { query, contents, root } => {
+                Location::Search { query, contents, root, how } => {
                     if !contents {
-                        let deeper = Location::Search { root: root.clone(), query: query.clone(), contents: true };
+                        let deeper = Location::Search { root: root.clone(), query: query.clone(), contents: true, how: *how };
                         buttons.push(("Look inside files too", true, Box::new(move |p| p.navigate(&deeper))));
                     }
-                    let text = if *contents { "Not in the names, and not inside the files." } else { "Try fewer letters, or search inside the files." };
+                    if !how.everywhere {
+                        let wider = Location::Search { root: root.clone(), query: query.clone(), contents: *contents, how: How { everywhere: true, ..*how } };
+                        buttons.push(("Search everywhere", *contents, Box::new(move |p| p.navigate(&wider))));
+                    }
+                    let text = if *contents { "No text file or document here has these words in it." } else { "Try fewer letters, or search inside the files." };
                     (Icon::Hollow, format!("Nothing found for “{query}”"), text.into())
                 }
                 Location::Trash => (Icon::Hollow, "The trash is empty".into(), "Files you delete wait here until you empty it.".into()),

@@ -9,6 +9,7 @@ mod console;
 mod dbus;
 mod folder_look;
 mod home;
+mod index;
 mod model;
 mod pages;
 mod palette;
@@ -19,6 +20,7 @@ mod prefs;
 mod preview;
 #[cfg(debug_assertions)]
 mod script;
+mod searches;
 mod session;
 mod settings;
 mod shelf;
@@ -48,6 +50,7 @@ fn main() -> glib::ExitCode {
         return if pages::worker::run() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
     gio::resources_register_include!("obsidra.gresource").expect("the built-in resources are valid");
+    let _ = obsidra_core::words::PDF.set(pages::words_of);
     let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
     let alone = std::env::var_os("OBSIDRA_NEW_INSTANCE").is_some();
     if alone {
@@ -94,6 +97,7 @@ fn main() -> glib::ExitCode {
             ONCE.call_once(|| {
                 // After the first folder is on the screen.
                 glib::timeout_add_seconds_local_once(1, glib::clone!(#[weak] window, move || transfers::offer_unfinished(&window)));
+                index::begin();
             });
         }
     });

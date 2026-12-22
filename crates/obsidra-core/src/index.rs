@@ -177,6 +177,7 @@ pub struct About {
     pub bytes: u64,
     /// When it was last known to be right.
     pub at: SystemTime,
+    pub plan: Plan,
 }
 
 impl Index {
@@ -456,8 +457,7 @@ fn seconds(now: SystemTime) -> i64 {
 /// Goes through all folders. Those that did not change since `old` are copied from it. The second value tells
 /// whether anything is different. None when it was cancelled.
 fn walk(disk: &dyn Disk, plan: &Plan, stop: &HashSet<PathBuf>, old: Option<&Index>, count: &AtomicU64, cancel: &Cancel) -> Result<Option<(Made, bool)>> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    let skips = Skips::new(&plan.skip, &home);
+    let skips = Skips::new(&plan.skip, &home());
     let old = old.filter(|o| o.plan.skip == plan.skip);
     let now = seconds(SystemTime::now());
     let mut made = Made::default();
@@ -559,8 +559,14 @@ pub fn refresh(dir: &Path, disk: &dyn Disk, plan: &Plan, stop: &HashSet<PathBuf>
     fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).with_context(failed)?;
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).with_context(failed)?;
     let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(dir.join("lock")).with_context(failed)?;
-    if lock.try_lock().is_err() {
-        return Ok(Done::Busy);
+    // One that was cancelled a moment ago needs a little time to stop.
+    let mut tries = 0;
+    while lock.try_lock().is_err() {
+        tries += 1;
+        if tries > 20 || cancel.is_cancelled() {
+            return Ok(Done::Busy);
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
     let old = if anew { None } else { Index::read(dir) };
     let Some((made, different)) = walk(disk, plan, stop, old.as_ref(), count, cancel)? else { return Ok(Done::Cancelled) };
@@ -650,7 +656,8 @@ pub fn open() -> Option<Arc<Index>> {
 pub fn about() -> Option<About> {
     let file = File::open(dir().join(NAME)).ok()?;
     let meta = file.metadata().ok()?;
-    Some(About { files: Index::unchecked(&file)?.entries, bytes: meta.len(), at: meta.modified().ok()? })
+    let index = Index::unchecked(&file)?;
+    Some(About { files: index.entries, bytes: meta.len(), at: meta.modified().ok()?, plan: index.plan.clone() })
 }
 
 /// Takes the list away. Cancel a refresh first, or it writes a new one.
@@ -688,9 +695,30 @@ pub struct Place {
     pub kind: PlaceKind,
 }
 
+/// In a debug build, folders that play the home folder and the local drives, so that a test never lists the real ones.
+fn pretended() -> Option<Vec<PathBuf>> {
+    let set = std::env::var_os("OBSIDRA_INDEX_HOME").filter(|_| cfg!(debug_assertions))?;
+    Some(std::env::split_paths(&set).collect())
+}
+
+/// A debug build lists nothing before it is told what plays the home folder.
+pub fn possible() -> bool {
+    !cfg!(debug_assertions) || pretended().is_some()
+}
+
+/// The home folder, for a search over everything.
+pub fn home() -> PathBuf {
+    pretended().and_then(|p| p.into_iter().next()).or_else(|| std::env::var_os("HOME").map(PathBuf::from)).unwrap_or_default()
+}
+
 /// The home folder and the drives that hold the user's own files, and every place where some file system begins.
-pub fn places(home: &Path) -> (Vec<Place>, HashSet<PathBuf>) {
-    from_table(&fs::read_to_string("/proc/self/mounts").unwrap_or_default(), home, |device| {
+pub fn places() -> (Vec<Place>, HashSet<PathBuf>) {
+    if let Some(all) = pretended() {
+        let kind = |i| if i == 0 { PlaceKind::Home } else { PlaceKind::Drive };
+        let places: Vec<_> = all.into_iter().enumerate().filter(|(i, p)| *i == 0 || p.is_dir()).map(|(i, path)| Place { path, kind: kind(i) }).collect();
+        return (places, HashSet::new());
+    }
+    from_table(&fs::read_to_string("/proc/self/mounts").unwrap_or_default(), &home(), |device| {
         let real = fs::canonicalize(device).unwrap_or_else(|_| device.into());
         real.file_name().is_some_and(|n| is_removable(n, 0))
     })

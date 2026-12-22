@@ -2,7 +2,7 @@
 //!
 //! OBSIDRA_SCRIPT="wait 500; shot /tmp/a.png; act palette; wait 300; shot /tmp/b.png; quit"
 //!
-//! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS
+//! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS, everywhere WORDS
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
@@ -238,7 +238,8 @@ fn place(name: &str) -> Location {
         ("home", _) => Location::Home,
         ("trash", _) => Location::Trash,
         ("zip", file) => Location::Archive { file: file.into(), inner: "".into() },
-        ("find", words) => Location::Search { root: here, query: words.into(), contents: false },
+        ("find", words) => Location::Search { root: here, query: words.into(), contents: false, how: Default::default() },
+        ("everywhere", words) => Location::Search { root: here, query: words.into(), contents: false, how: obsidra_core::search::How { everywhere: true, ..Default::default() } },
         _ => Location::Path(name.into()),
     }
 }

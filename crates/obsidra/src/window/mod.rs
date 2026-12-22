@@ -30,6 +30,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "home", label: "Home", group: "Go", icon: "user-home-symbolic", keys: &["<Alt>Home"], run: |w| w.go(&Location::Home), enabled: None },
     Action { name: "edit-path", label: "Type a path", group: "Go", icon: "obsidra-path-symbolic", keys: &["<Ctrl>l"], run: |w| w.pathbar().edit(), enabled: None },
     Action { name: "search", label: "Search", group: "Go", icon: "system-search-symbolic", keys: &["<Ctrl>f"], run: |w| w.pathbar().toggle_search(), enabled: None },
+    Action { name: "search-everywhere", label: "Search everywhere", group: "Go", icon: "obsidra-search-everywhere-symbolic", keys: &["<Ctrl><Shift>f"], run: |w| w.pathbar().search_everywhere(), enabled: None },
     Action { name: "palette", label: "Find a command or place", group: "Go", icon: "obsidra-palette-symbolic", keys: &["<Ctrl>k", "<Ctrl><Shift>p"], run: crate::palette::present, enabled: None },
     Action { name: "connect", label: "Connect to server", group: "Go", icon: "network-server-symbolic", keys: &[], run: crate::connect::present, enabled: None },
     Action { name: "new-window", label: "New window", group: "Tabs and windows", icon: "window-new-symbolic", keys: &["<Ctrl>n"], run: |w| w.new_window(), enabled: None },
@@ -551,6 +552,13 @@ impl Window {
         true
     }
 
+    pub fn show_in_folder(&self, path: &Path) {
+        if let (Some(folder), Some(name)) = (path.parent(), path.file_name()) {
+            self.go(&Location::Path(folder.into()));
+            self.select_when_loaded(vec![name.into()]);
+        }
+    }
+
     /// Selects files as soon as the folder being opened has been read.
     pub fn select_when_loaded(&self, names: Vec<std::ffi::OsString>) {
         let once = Cell::new(Some(names));
@@ -661,6 +669,7 @@ impl Window {
         }
         self.show_space(&at);
         self.queue_status();
+        self.pathbar().show_note();
         session::save_soon();
     }
 
@@ -671,6 +680,7 @@ impl Window {
         if let Some(compare) = self.try_tab().and_then(|t| t.compare().cloned()) {
             compare.changed();
         }
+        self.pathbar().show_note();
         shelf::prune();
         self.queue_status();
     }

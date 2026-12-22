@@ -1,6 +1,7 @@
 //! Places down the left side: the fixed ones, pins, drives, servers and tags.
 
 use crate::places::{self, Drive};
+use crate::searches::{self, Saved};
 use crate::settings::{self, Server, Settings};
 use crate::shelf::Shelf;
 use crate::tree::Tree;
@@ -18,6 +19,7 @@ enum Target {
     Pin(PathBuf),
     Drive(Drive),
     Server(Server),
+    Search(Saved),
     Connect,
 }
 
@@ -27,7 +29,7 @@ struct Section {
 }
 
 /// The headings, in the order they are shown.
-pub const SECTIONS: [&str; 5] = ["Pinned", "Folders", "Drives", "Network", "Tags"];
+pub const SECTIONS: [&str; 6] = ["Pinned", "Searches", "Folders", "Drives", "Network", "Tags"];
 
 pub struct Sidebar {
     window: glib::WeakRef<Window>,
@@ -37,6 +39,7 @@ pub struct Sidebar {
     shelf: OnceCell<Rc<Shelf>>,
     fixed: Section,
     pins: Section,
+    searches: Section,
     drives: Section,
     servers: Section,
     tags: gtk::Box,
@@ -59,6 +62,7 @@ impl Sidebar {
             shelf: OnceCell::new(),
             fixed: section(),
             pins: section(),
+            searches: section(),
             drives: section(),
             servers: section(),
             tags: gtk::Box::builder().homogeneous(true).css_classes(["tag-dots"]).build(),
@@ -75,6 +79,7 @@ impl Sidebar {
         column.append(&side.fixed.list);
         let pinned = side.section("Pinned", &side.pins.list);
         column.append(&pinned.0);
+        column.append(&side.section("Searches", &side.searches.list).0);
         // The tree itself is made when it is first wanted.
         let branches = adw::Bin::new();
         column.append(&side.section("Folders", &branches).0);
@@ -89,26 +94,31 @@ impl Sidebar {
         column.append(&side.section("Network", &side.servers.list).0);
         column.append(&side.section("Tags", &side.tags).0);
 
-        for section in [&side.fixed, &side.pins, &side.drives, &side.servers] {
+        for section in [&side.fixed, &side.pins, &side.searches, &side.drives, &side.servers] {
             section.list.update_property(&[gtk::accessible::Property::Label("Places")]);
             section.list.connect_row_activated(glib::clone!(#[weak] side, move |list, row| side.activate(list, row.index() as usize, false)));
         }
         side.fill_fixed();
         side.fill_pins();
+        side.fill_searches();
         side.fill_tags();
         side.show_sections(&settings::get(), &branches);
         let hidden = RefCell::new(settings::get().hidden_places);
         let servers = RefCell::new(settings::get().servers);
+        let saved = RefCell::new(settings::get().searches);
         settings::on_change(glib::clone!(
             #[weak]
             side,
             #[upgrade_or]
             false,
             move |s| {
-                // Pins and servers are the only settings shown here.
+                // Pins, servers and searches are the only settings shown here.
                 let shown: Vec<_> = side.pins.rows.borrow().iter().filter_map(|t| if let Target::Pin(p) = t { Some(p.clone()) } else { None }).collect();
                 if shown != s.bookmarks || side.labels.replace(s.labels.clone()) != s.labels {
                     side.fill_pins();
+                }
+                if saved.replace(s.searches.clone()) != s.searches {
+                    side.fill_searches();
                 }
                 let places = hidden.replace(s.hidden_places.clone()) != s.hidden_places;
                 if places {
@@ -169,7 +179,7 @@ impl Sidebar {
 
     fn show_sections(&self, s: &Settings, branches: &adw::Bin) {
         for (title, section) in self.sections.borrow().iter() {
-            section.set_visible(section_shown(s, title));
+            section.set_visible(section_shown(s, title) && (*title != "Searches" || !s.searches.is_empty()));
         }
         if s.show_tree && self.tree.get().is_none() && let Some(window) = self.window.upgrade() {
             let tree = self.tree.get_or_init(|| Tree::new(&window));
@@ -226,6 +236,19 @@ impl Sidebar {
         if pins.is_empty() {
             let hint = gtk::Label::builder().label("Drop a folder on the heading to keep it here").wrap(true).xalign(0.0).css_classes(["soft", "caption", "side-hint"]).build();
             self.pins.list.append(&gtk::ListBoxRow::builder().child(&hint).activatable(false).selectable(false).build());
+        }
+        self.follow();
+    }
+
+    fn fill_searches(&self) {
+        ui::clear(&self.searches.list);
+        self.searches.rows.borrow_mut().clear();
+        for saved in settings::get().searches {
+            let icon = gtk::Image::from_icon_name(places::icon(&saved.at));
+            let (row, ..) = self.row(&self.searches, &icon, &saved.name, Target::Search(saved.clone()));
+            if let Location::Search { query, root, how, .. } = &saved.at {
+                row.set_tooltip_text(Some(&if how.everywhere { format!("Searches everywhere for “{query}”") } else { format!("Searches {} for “{query}”", places::short(root)) }));
+            }
         }
         self.follow();
     }
@@ -423,9 +446,10 @@ impl Sidebar {
             tree.follow(&at);
         }
         let mut found = false;
-        for section in [&self.fixed, &self.pins, &self.drives, &self.servers] {
+        for section in [&self.fixed, &self.pins, &self.searches, &self.drives, &self.servers] {
             let index = section.rows.borrow().iter().position(|t| match (t, &at) {
                 (Target::Go(l), at) => l == at,
+                (Target::Search(s), at) => s.at == *at,
                 (Target::Pin(p), Location::Path(at)) => p == at,
                 (Target::Drive(d), Location::Path(at)) => d.path.as_ref() == Some(at),
                 _ => false,
@@ -446,14 +470,14 @@ impl Sidebar {
     }
 
     fn section_of(&self, list: &gtk::ListBox) -> Option<&Section> {
-        [&self.fixed, &self.pins, &self.drives, &self.servers].into_iter().find(|s| s.list == *list)
+        [&self.fixed, &self.pins, &self.searches, &self.drives, &self.servers].into_iter().find(|s| s.list == *list)
     }
 
     fn activate(&self, list: &gtk::ListBox, index: usize, new_tab: bool) {
         let (Some(section), Some(window)) = (self.section_of(list), self.window.upgrade()) else { return };
         let go = |at: &Location| if new_tab { window.open_tab(at) } else { window.go(at) };
         match section.rows.borrow().get(index) {
-            Some(Target::Go(at)) => go(at),
+            Some(Target::Go(at) | Target::Search(Saved { at, .. })) => go(at),
             Some(Target::Pin(path)) => go(&Location::Path(path.clone())),
             Some(Target::Drive(drive)) => {
                 glib::spawn_future_local(glib::clone!(#[strong] window, #[strong] drive, async move {
@@ -508,6 +532,11 @@ impl Sidebar {
                     }
                 }
             }
+            Target::Search(saved) => {
+                let (old, gone) = (saved.clone(), saved.clone());
+                items.push(("Edit…", Box::new(glib::clone!(#[weak] window, move || searches::edit(&window, &old)))));
+                items.push(("Remove", Box::new(move || settings::update(|s| s.searches.retain(|s| *s != gone)))));
+            }
             Target::Server(server) => {
                 let gone = server.clone();
                 items.push(("Forget this server", Box::new(move || settings::update(|s| s.servers.retain(|s| *s != gone)))));
@@ -531,7 +560,7 @@ fn key_of(target: &Target) -> Option<(String, String)> {
         Target::Go(at) => Some((at.title(), at.title())),
         Target::Drive(d) => Some((format!("drive:{}", d.name), d.name.clone())),
         Target::Server(s) => Some((s.uri.clone(), s.name.clone())),
-        Target::Pin(_) | Target::Connect => None,
+        Target::Pin(_) | Target::Search(_) | Target::Connect => None,
     }
 }
 
