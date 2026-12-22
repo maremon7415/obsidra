@@ -143,7 +143,7 @@ impl Paper {
                 let rest: Vec<Object> = list.iter::<Object>().skip(1).take(4).collect();
                 let kind = rest.first().cloned().and_then(Object::into_name);
                 let number = |i: usize| rest.get(i).cloned().and_then(Object::into_f32);
-                let (x, y) = match kind.as_ref().map(|k| &**k) {
+                let (x, y) = match kind.as_deref() {
                     Some(b"XYZ") => (number(1), number(2)),
                     Some(b"FitH" | b"FitBH") => (None, number(1)),
                     Some(b"FitR") => (number(1), number(4)),
@@ -264,7 +264,7 @@ impl Doc for Paper {
         context.flush();
         let mut out = Pixmap::new(w, h);
         context.render_with(&mut out, &mut Resources::default(), RasterizerSettings { target_init: TargetInit::Clear(WHITE), ..Default::default() });
-        let rgb = out.data_as_u8_slice().chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+        let rgb = out.data_as_u8_slice().as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
         let poor = self.poor.load(Relaxed) || self.bare_fields(n);
         Some(Picture { w: put.w, h: put.h, rgb, poor })
     }
@@ -289,7 +289,7 @@ fn rect(r: kurbo::Rect) -> Rect {
 /// Text in a file: UTF-16 or UTF-8 with a mark, else nearly Latin-1.
 fn said(bytes: &[u8]) -> String {
     let wide = |rest: &[u8], big: bool| {
-        let units = rest.chunks_exact(2).map(|c| if big { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) });
+        let units = rest.as_chunks::<2>().0.iter().map(|c| if big { u16::from_be_bytes(*c) } else { u16::from_le_bytes(*c) });
         char::decode_utf16(units).map(|c| c.unwrap_or('\u{fffd}')).collect()
     };
     let text: String = match bytes {

@@ -73,6 +73,9 @@ impl Piece {
     }
 }
 
+/// Who waits for the drawing, and its rank.
+type Asked = (glib::JoinHandle<()>, Arc<AtomicI32>);
+
 /// What a press of the mouse is about until it ends.
 #[derive(Clone, Debug, Default)]
 enum Press {
@@ -112,10 +115,10 @@ mod imp {
         /// The window the layout was made for.
         pub(super) port: Cell<(i32, i32)>,
         pub(super) pieces: RefCell<Vec<Piece>>,
-        pub(super) jobs: RefCell<HashMap<Want, (glib::JoinHandle<()>, Arc<AtomicI32>)>>,
+        pub(super) jobs: RefCell<HashMap<Want, Asked>>,
         pub(super) failed: RefCell<HashSet<usize>>,
         pub(super) texts: RefCell<HashMap<usize, Rc<Text>>>,
-        pub(super) reading: RefCell<HashSet<usize>>,
+        pub(super) reading: RefCell<HashMap<usize, glib::JoinHandle<()>>>,
         pub(super) marks: RefCell<BTreeMap<usize, Vec<Vec<Rect>>>>,
         /// The match in front: its page and which one there.
         pub(super) mark: Cell<Option<(usize, usize)>>,
@@ -309,7 +312,9 @@ impl Sheets {
         }
         imp.pieces.take();
         imp.texts.take();
-        imp.reading.take();
+        for (_, job) in imp.reading.take() {
+            job.abort();
+        }
         imp.failed.take();
         imp.marks.take();
         imp.mark.set(None);
@@ -736,13 +741,22 @@ impl Sheets {
         if texts.len() > TEXTS {
             texts.retain(|n, _| n + 3 >= pages.start && *n < pages.end + 3);
         }
+        let mut reading = imp.reading.borrow_mut();
+        // What was scrolled past must not keep the rest waiting.
+        reading.retain(|n, job| {
+            let near = n + 3 >= pages.start && *n < pages.end + 3;
+            if !near {
+                job.abort();
+            }
+            near
+        });
         for page in pages {
-            if texts.contains_key(&page) || !imp.reading.borrow_mut().insert(page) {
+            if texts.contains_key(&page) || reading.contains_key(&page) {
                 continue;
             }
             let (round, turn) = (imp.round.get(), imp.turn.get());
             let book = Rc::downgrade(book);
-            glib::spawn_future_local(glib::clone!(#[weak(rename_to = view)] self, async move {
+            let job = glib::spawn_future_local(glib::clone!(#[weak(rename_to = view)] self, async move {
                 let Some(asked) = book.upgrade().map(|b| b.ask(12, Ask::Text { page, turn })) else { return };
                 let text = if let Answer::Text(t) = asked.answer().await.0 { t } else { Text::default() };
                 let imp = view.imp();
@@ -752,6 +766,7 @@ impl Sheets {
                     view.queue_draw();
                 }
             }));
+            reading.insert(page, job);
         }
     }
 
@@ -863,7 +878,7 @@ impl Sheets {
     fn picked_on(&self, page: usize) -> Option<(usize, usize)> {
         let (a, b) = self.imp().picked.get()?;
         let (a, b) = (a.min(b), a.max(b));
-        (a != b && (a.0..=b.0).contains(&page)).then(|| (if a.0 == page { a.1 } else { 0 }, if b.0 == page { b.1 } else { usize::MAX }))
+        (a != b && (a.0..=b.0).contains(&page)).then_some((if a.0 == page { a.1 } else { 0 }, if b.0 == page { b.1 } else { usize::MAX }))
     }
 
     pub fn has_picked(&self) -> bool {

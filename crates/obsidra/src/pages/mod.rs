@@ -350,8 +350,16 @@ impl Shared {
         opened
     }
 
-    /// Asks the process, starting it first when it is not there. None when it gave no answer and had to go.
+    /// Asks the process. One that was there before and is suddenly gone may have died of something else, such as a full
+    /// memory, so a new one is asked once more.
     fn ask(&self, helper: &mut Option<Helper>, ask: &Ask, limit: Duration, gone: &dyn Fn() -> bool) -> Option<(Answer, Vec<u8>)> {
+        let (old, started) = (helper.is_some(), Instant::now());
+        let answer = self.ask_once(helper, ask, limit, gone);
+        if answer.is_none() && old && started.elapsed() < limit && !gone() { self.ask_once(helper, ask, limit, gone) } else { answer }
+    }
+
+    /// Starts it first when it is not there. None when it gave no answer and had to go.
+    fn ask_once(&self, helper: &mut Option<Helper>, ask: &Ask, limit: Duration, gone: &dyn Fn() -> bool) -> Option<(Answer, Vec<u8>)> {
         let first = matches!(ask, Ask::Open { .. });
         if helper.is_none() {
             let (file, kind, password, plain) = {

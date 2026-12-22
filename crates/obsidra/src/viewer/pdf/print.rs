@@ -71,7 +71,7 @@ fn surface(put: Put, rgb: &[u8]) -> Option<cairo::ImageSurface> {
     {
         let mut data = picture.data().ok()?;
         for (to, from) in data.chunks_mut(stride).zip(rgb.chunks(put.w as usize * 3)) {
-            for (to, from) in to.chunks_exact_mut(4).zip(from.chunks_exact(3)) {
+            for (to, from) in to.as_chunks_mut::<4>().0.iter_mut().zip(from.as_chunks::<3>().0) {
                 to.copy_from_slice(&u32::from_be_bytes([0, from[0], from[1], from[2]]).to_ne_bytes());
             }
         }

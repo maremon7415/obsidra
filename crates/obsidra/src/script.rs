@@ -103,7 +103,7 @@ pub fn run(window: &Window) {
                 }
                 "size" => {
                     let (w, h) = rest.split_once(' ').expect("W H");
-                    window.set_default_size(w.parse().unwrap(), h.parse().unwrap());
+                    here.set_default_size(w.parse().unwrap(), h.parse().unwrap());
                 }
                 "menu" => {
                     let (x, y) = rest.split_once(' ').expect("X Y");

@@ -11,7 +11,7 @@ A fast, good-looking file manager for every Linux distro. Written in Rust with G
 ## What it does
 
 - **Browse:** details, grid, compact, columns and photos views, groups, twenty columns to choose from and sort by, folder sizes, tabs, split view, breadcrumbs you can type in, a home page, pinned folders, drives, network servers, colour tags, git status.
-- **Look:** quick look on <kbd>Space</kbd> and a preview pane for pictures, code, text, Markdown, PDF, sound, video, fonts, folders and archives. Light and dark, seven accents.
+- **Look:** quick look on <kbd>Space</kbd> and a preview pane for pictures, code, text, Markdown, PDF, comics, sound, video, fonts, folders and archives. Light and dark, seven accents.
 - **Change:** copy, move, link and trash with a queue, pause, resume after a crash, conflict questions, "Try again", undo, redo and a history to go back in. Bulk rename with a live preview. Properties, permissions, access lists and checksums. Compare two files or two folders and bring them in step.
 - **As administrator:** a folder can be opened with a password, in the same window. Only a small helper runs as root, never the app.
 - **Archives:** zip, 7z, rar and tar open like folders, and files can be added, renamed and removed in them. Create zip, 7z, tar.gz, tar.xz and tar.zst, with a password for zip and 7z, in parts if needed. Disc images mount with a click.
@@ -54,7 +54,7 @@ Any other distro, with Rust and the GTK 4 and libadwaita development files:
 cargo build --release --locked && sudo packaging/install.sh /usr/local
 ```
 
-Optional helpers: `gvfs` (network, phones), `poppler` (PDF), `ffmpegthumbnailer` (video thumbnails), GStreamer plugins (sound and video), `git`, `bsdtar` (iso and other rare archives).
+Optional helpers: `gvfs` (network, phones), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `qpdf` (saving some pages of a PDF), `ffmpegthumbnailer` (video thumbnails), GStreamer plugins (sound and video), `git`, `bsdtar` (iso and other rare archives).
 
 ## Working on it
 

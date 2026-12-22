@@ -160,13 +160,13 @@ impl Paged {
         add("fit-page", "<Ctrl>1", |r| r.view.set_fit(Fit::Page));
         add("turn-right", "<Ctrl>r", |r| r.turn(1));
         add("turn-left", "<Ctrl><Shift>r", |r| r.turn(3));
-        add("present", "F5", |r| stage::open(r));
+        add("present", "F5", stage::open);
         add("side", "F9", |r| if r.side_button.is_sensitive() { r.split.set_show_sidebar(!r.split.shows_sidebar()) });
         add("go", "<Ctrl>g", |r| _ = r.page.grab_focus());
         add("before", "<Ctrl>Page_Up", |r| r.view.step(-1));
         add("after", "<Ctrl>Page_Down", |r| r.view.step(1));
-        add("pictures", "", |r| save::pictures(r));
-        add("extract", "", |r| save::extract(r));
+        add("pictures", "", save::pictures);
+        add("extract", "", save::extract);
         add("about", "<Alt>Return", |r| r.about());
         self.all.add_controller(keys);
         for (name, get, set) in [
@@ -475,7 +475,7 @@ impl Paged {
                         me.view.next_mark(0);
                     }
                 }
-                me.searched.set(Some(done).filter(|_| done < all));
+                me.searched.set((done < all).then_some(done));
                 me.tell_found(done == all);
             }
         });
@@ -629,11 +629,23 @@ pub async fn drive(what: &str) {
             println!("page {} of {}, {:.3} pixels to a point, {pieces} pieces of {} MB, {:?} marked, facts {:?}, {}", view.now() + 1, view.count(), view.scale(), bytes >> 20, view.marked(), me.facts(), if view.done() { "sharp" } else { "not sharp yet" });
         }
         "print" => print::start(&me, gtk::PrintOperationAction::Export, Some(rest.as_ref())),
-        "extract" => {
+        "extract" if !rest.is_empty() => {
             let (numbers, file) = rest.split_once(' ').expect("NUMBERS FILE");
             let pages = pages::layout::ranges(numbers, view.count()).expect("pages");
             let source = me.frame.upgrade().expect("open").path();
             println!("{:?}", save::take_pages(&glib::find_program_in_path("qpdf").expect("qpdf"), &source, &pages, &file.into()));
+        }
+        "pictures" if !rest.is_empty() => {
+            let (numbers, folder) = rest.split_once(' ').expect("NUMBERS FOLDER");
+            save::save_pictures(&me, pages::layout::ranges(numbers, view.count()).expect("pages"), folder.into()).await;
+        }
+        // Everything, as with Ctrl+A and Ctrl+C.
+        "copy" => {
+            view.pick_all();
+            view.copy(&view.clipboard());
+            glib::timeout_future(Duration::from_millis(1500)).await;
+            let text = view.clipboard().read_text_future().await.ok().flatten().unwrap_or_default();
+            println!("copied {} characters, {} lines: {:?}", text.chars().count(), text.lines().count(), text.chars().take(60).collect::<String>());
         }
         // At a point, by a factor.
         "zoom" => {

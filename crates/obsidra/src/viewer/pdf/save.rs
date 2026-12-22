@@ -47,47 +47,53 @@ pub fn pictures(reader: &Rc<Paged>) {
     let reader = reader.clone();
     glib::spawn_future_local(async move {
         let Some(pages) = ask_pages(&reader, "Save pages as pictures", "Each page becomes a PNG file. Write pages as “1-3, 7”.", "Choose a folder…").await else { return };
-        let (Some(frame), Some(name)) = (reader.frame.upgrade(), stem(&reader)) else { return };
+        let Some(frame) = reader.frame.upgrade() else { return };
         let Ok(folder) = gtk::FileDialog::builder().title("Save the pictures in").accept_label("Save here").modal(true).build().select_folder_future(Some(&frame.window)).await else { return };
-        let (Some(folder), Some(book)) = (folder.path(), reader.book.borrow().clone()) else { return };
-        let digits = reader.view.count().to_string().len();
-        let all = pages.len();
-        let mut saved = 0;
-        let mut why = None;
-        for (i, page) in pages.into_iter().enumerate() {
-            // The window was closed or shows something else.
-            if !reader.book.borrow().as_ref().is_some_and(|b| Rc::ptr_eq(b, &book)) {
-                return;
-            }
-            reader.busy.replace(Some(format!("Saving page {} of {all}", i + 1)));
-            frame.refresh();
-            let Some([w, h]) = reader.view.paper(page).map(|s| s.map(f64::from)) else { continue };
-            // Comics have no inches, only a height that all pages share.
-            let scale = (if reader.kind == pages::Kind::Comic { 2.0 } else { FINE / 72.0 }).min((pages::PIXELS as f64 * 0.9 / (w * h)).sqrt());
-            let put = Put { x: 0, y: 0, w: (w * scale).round().max(1.0) as u32, h: (h * scale).round().max(1.0) as u32 };
-            let (Answer::Picture { .. }, rgb) = book.ask(30, Ask::Draw { page, turn: reader.view.turn(), scale: scale as f32, put }).answer().await else { continue };
-            let file = OsString::from(format!("{name} {:0digits$}.png", page + 1));
-            let folder = folder.clone();
-            let write = gio::spawn_blocking(move || {
-                let png = gdk::MemoryTexture::new(put.w as i32, put.h as i32, gdk::MemoryFormat::R8g8b8, &glib::Bytes::from_owned(rgb), put.w as usize * 3).save_to_png_bytes();
-                write_new(&folder, &file, &png)
-            });
-            match write.await {
-                Ok(Ok(())) => saved += 1,
-                Ok(Err(e)) => {
-                    why = Some(e.to_string());
-                    break;
-                }
-                Err(_) => {}
-            }
+        if let Some(folder) = folder.path() {
+            save_pictures(&reader, pages, folder).await;
         }
-        reader.busy.take();
+    });
+}
+
+pub async fn save_pictures(reader: &Rc<Paged>, pages: Vec<usize>, folder: PathBuf) {
+    let (Some(frame), Some(name), Some(book)) = (reader.frame.upgrade(), stem(reader), reader.book.borrow().clone()) else { return };
+    let digits = reader.view.count().to_string().len();
+    let all = pages.len();
+    let mut saved = 0;
+    let mut why = None;
+    for (i, page) in pages.into_iter().enumerate() {
+        // The window was closed or shows something else.
+        if !reader.book.borrow().as_ref().is_some_and(|b| Rc::ptr_eq(b, &book)) {
+            return;
+        }
+        reader.busy.replace(Some(format!("Saving page {} of {all}", i + 1)));
         frame.refresh();
-        frame.toast(&match why {
-            Some(why) => format!("The pictures could not be saved: {why}"),
-            None if saved < all => format!("{saved} of {all} pages were saved. The others can’t be drawn."),
-            None => format!("Saved {} in “{}”", format::count(saved, "picture", "pictures"), folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy()),
+        let Some([w, h]) = reader.view.paper(page).map(|s| s.map(f64::from)) else { continue };
+        // Comics have no inches, only a height that all pages share.
+        let scale = (if reader.kind == pages::Kind::Comic { 2.0 } else { FINE / 72.0 }).min((pages::PIXELS as f64 * 0.9 / (w * h)).sqrt());
+        let put = Put { x: 0, y: 0, w: (w * scale).round().max(1.0) as u32, h: (h * scale).round().max(1.0) as u32 };
+        let (Answer::Picture { .. }, rgb) = book.ask(30, Ask::Draw { page, turn: reader.view.turn(), scale: scale as f32, put }).answer().await else { continue };
+        let file = OsString::from(format!("{name} {:0digits$}.png", page + 1));
+        let folder = folder.clone();
+        let write = gio::spawn_blocking(move || {
+            let png = gdk::MemoryTexture::new(put.w as i32, put.h as i32, gdk::MemoryFormat::R8g8b8, &glib::Bytes::from_owned(rgb), put.w as usize * 3).save_to_png_bytes();
+            write_new(&folder, &file, &png)
         });
+        match write.await {
+            Ok(Ok(())) => saved += 1,
+            Ok(Err(e)) => {
+                why = Some(e.to_string());
+                break;
+            }
+            Err(_) => {}
+        }
+    }
+    reader.busy.take();
+    frame.refresh();
+    frame.toast(&match why {
+        Some(why) => format!("The pictures could not be saved: {why}"),
+        None if saved < all => format!("{saved} of {all} pages were saved. The others can’t be drawn."),
+        None => format!("Saved {} in “{}”", format::count(saved, "picture", "pictures"), folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy()),
     });
 }
 
