@@ -10,7 +10,6 @@ use super::{Can, Frame, Group, Kind, Reader, Zoom};
 use crate::pages::layout::{FULL, Fit, Look};
 use crate::pages::view::{Sheets, Told};
 use crate::pages::{self, Answer, Ask, Book, More, Opened, Target};
-use crate::ui;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::Entry;
@@ -95,6 +94,8 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
     });
     let _ = reader.me.set(Rc::downgrade(&reader));
     reader.build();
+    #[cfg(debug_assertions)]
+    LAST.set((Rc::downgrade(&reader), Some(std::time::Instant::now())));
     reader.open(String::new(), true);
     reader
 }
@@ -176,9 +177,10 @@ impl Paged {
             let action = gio::SimpleAction::new_stateful(name, None, &get(self.view.look()).to_variant());
             action.connect_activate(glib::clone!(#[weak(rename_to = me)] self, move |action, _| {
                 let mut look = me.view.look();
-                set(&mut look, !get(look));
+                let on = !get(look);
+                set(&mut look, on);
                 me.view.set_look(look);
-                action.set_state(&get(look).to_variant());
+                action.set_state(&on.to_variant());
                 me.enable();
             }));
             self.actions.add_action(&action);
@@ -207,7 +209,7 @@ impl Paged {
     fn menu_model(&self) -> gio::Menu {
         let comic = self.kind == pages::Kind::Comic;
         let menu = gio::Menu::new();
-        let mut section = |items: &[(&str, &str)]| {
+        let section = |items: &[(&str, &str)]| {
             let part = gio::Menu::new();
             items.iter().for_each(|(label, action)| part.append(Some(label), Some(&format!("pages.{action}"))));
             menu.append_section(None, &part);
@@ -232,20 +234,11 @@ impl Paged {
         self.opening.set(round);
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = me)] self, async move {
             let book = Rc::new(Book::new(&path, me.kind, None));
-            let opened = {
-                let open = std::pin::pin!(book.open(&password));
-                // A sign that something happens, only when it takes long enough to wonder.
-                let wait = std::pin::pin!(glib::timeout_future(Duration::from_millis(400)));
-                match gtk::glib::future_select(open, wait).await {
-                    Ok(opened) => opened,
-                    Err(open) => {
-                        if me.opening.get() == round && fresh {
-                            me.wait_sign();
-                        }
-                        open.await
-                    }
-                }
-            };
+            // A sign that something happens, only when it takes long enough to wonder.
+            let sign = Rc::new(Cell::new(fresh));
+            glib::timeout_add_local_once(Duration::from_millis(400), glib::clone!(#[weak] me, #[strong] sign, move || if sign.get() && me.opening.get() == round { me.wait_sign() }));
+            let opened = book.open(&password).await;
+            sign.set(false);
             let Some(frame) = me.frame.upgrade().filter(|_| me.opening.get() == round) else { return };
             match opened {
                 Opened::Ready(sizes) => {
@@ -605,6 +598,41 @@ impl Reader for Paged {
         self.view.stop();
         self.side.small.stop();
         self.book.take();
+    }
+}
+
+#[cfg(debug_assertions)]
+thread_local! {
+    static LAST: RefCell<(Weak<Paged>, Option<std::time::Instant>)> = const { RefCell::new((Weak::new(), None)) };
+}
+
+/// For the test script.
+#[cfg(debug_assertions)]
+pub async fn drive(what: &str) {
+    let (me, since) = LAST.with_borrow(|(me, since)| (me.upgrade(), *since));
+    let Some(me) = me else { return eprintln!("script: no pages are open") };
+    let (verb, rest) = what.split_once(' ').unwrap_or((what, ""));
+    let view = &me.view;
+    match verb {
+        "ready" => {
+            let start = std::time::Instant::now();
+            while !view.done() && start.elapsed() < Duration::from_secs(20) {
+                glib::timeout_future(Duration::from_millis(2)).await;
+            }
+            println!("ready {:?} after now, {:?} after opening", start.elapsed(), since.map(|s| s.elapsed()).unwrap_or_default());
+        }
+        "say" => {
+            let (pieces, bytes) = view.held();
+            println!("page {} of {}, {:.3} pixels to a point, {pieces} pieces of {} MB, {:?} marked, facts {:?}, {}", view.now() + 1, view.count(), view.scale(), bytes >> 20, view.marked(), me.facts(), if view.done() { "sharp" } else { "not sharp yet" });
+        }
+        "print" => print::start(&me, gtk::PrintOperationAction::Export, Some(rest.as_ref())),
+        "extract" => {
+            let (numbers, file) = rest.split_once(' ').expect("NUMBERS FILE");
+            let pages = pages::layout::ranges(numbers, view.count()).expect("pages");
+            let source = me.frame.upgrade().expect("open").path();
+            println!("{:?}", save::take_pages(&glib::find_program_in_path("qpdf").expect("qpdf"), &source, &pages, &file.into()));
+        }
+        action => me.actions.activate_action(action, None),
     }
 }
 

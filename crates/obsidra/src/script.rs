@@ -25,6 +25,7 @@
 //! termsay        print where the terminal is and what runs   insert A B    drop these files on the terminal
 //! view PATH      open a file in Obsidra itself, whatever the settings say
 //! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
+//! pages WHAT     in the reader opened last: ready (waits for sharp pages), say, print FILE, extract NUMBERS FILE, or one of its actions
 //! time PATH     navigate and print how long until the rows are in and drawn
 
 use crate::window::{PaneExt, Window};
@@ -205,6 +206,7 @@ pub fn run(window: &Window) {
                 "down" => if let Some(all) = find_scroll(here.upcast_ref()) { all.vadjustment().set_value(rest.parse().unwrap_or(f64::MAX)) },
                 // Chooses an entry of the open menu that came from outside, by its name.
                 "outside" => crate::commands::choose(&window, rest),
+                "pages" => crate::viewer::pdf::drive(rest).await,
                 "view" => match obsidra_core::list::entry_for(std::path::Path::new(rest)) {
                     Some(entry) => crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), window.pane().shown()),
                     None => eprintln!("script: no file {rest}"),

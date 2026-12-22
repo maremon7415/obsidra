@@ -23,3 +23,6 @@ pangocairo = "0.22"
 
 [build-dependencies]
 glib-build-tools = "0.22.8"
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -5,9 +5,8 @@ use super::{Link, Mark, More, Opened, Picture, Put, Rect, Target, Text};
 use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::font::{FontQuery, Glyph, GlyphRun};
 use hayro::hayro_interpret::{BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask, interpret_page};
-use hayro::hayro_syntax::object::{Array, Dict, MaybeRef, Name, ObjRef, Object, Stream, String as Words};
+use hayro::hayro_syntax::object::{Array, Dict, MaybeRef, Name, ObjRef, Object, String as Words};
 use hayro::hayro_syntax::page::Page;
-use hayro::hayro_syntax::pdf::DecryptionError;
 use hayro::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::kurbo::{self, Affine, BezPath, Shape};
 use hayro::vello_cpu::color::palette::css::WHITE;
@@ -41,7 +40,8 @@ impl Paper {
     pub fn open(file: &Path, password: &str) -> Result<Self, Opened> {
         let bytes = super::worker::map(file).map_err(|_| Opened::Broken)?;
         let pdf = Pdf::new_with_password(bytes, password).map_err(|e| match e {
-            LoadPdfError::Decryption(DecryptionError::PasswordProtected) => Opened::Locked { wrong: !password.is_empty() },
+            // The crate keeps the type of this one to itself.
+            LoadPdfError::Decryption(e) if format!("{e:?}") == "PasswordProtected" => Opened::Locked { wrong: !password.is_empty() },
             _ => Opened::Broken,
         })?;
         if pdf.pages().is_empty() {
@@ -103,7 +103,7 @@ impl Paper {
         let place = Self::place(page, turn);
         let Some(notes) = page.raw().get::<Array>(b"Annots".as_slice()) else { return vec![] };
         let link = |note: Dict<'static>| {
-            if &**note.get::<Name>(b"Subtype".as_slice())? != b"Link" {
+            if &*note.get::<Name>(b"Subtype".as_slice())? != b"Link" {
                 return None;
             }
             let area = note.get::<hayro::hayro_syntax::object::Rect>(b"Rect".as_slice())?;
@@ -119,7 +119,7 @@ impl Paper {
             return self.spot(to, 0);
         }
         let action = of.get::<Dict>(b"A".as_slice())?;
-        match &**action.get::<Name>(b"S".as_slice())? {
+        match &*action.get::<Name>(b"S".as_slice())? {
             b"GoTo" => self.spot(action.get::<Object>(b"D".as_slice())?, 0),
             b"URI" => {
                 let uri = action.get::<Words>(b"URI".as_slice())?;
@@ -143,7 +143,7 @@ impl Paper {
                 let rest: Vec<Object> = list.iter::<Object>().skip(1).take(4).collect();
                 let kind = rest.first().cloned().and_then(Object::into_name);
                 let number = |i: usize| rest.get(i).cloned().and_then(Object::into_f32);
-                let (x, y) = match kind.as_ref().map(|k| &***k) {
+                let (x, y) = match kind.as_ref().map(|k| &**k) {
                     Some(b"XYZ") => (number(1), number(2)),
                     Some(b"FitH" | b"FitBH") => (None, number(1)),
                     Some(b"FitR") => (number(1), number(4)),
@@ -156,7 +156,7 @@ impl Paper {
             Object::Dict(d) => self.spot(d.get::<Object>(b"D".as_slice())?, depth + 1),
             Object::Name(name) => {
                 let root = self.root()?;
-                self.spot(root.get::<Dict>(b"Dests".as_slice())?.get::<Object>(&**name)?, depth + 1)
+                self.spot(root.get::<Dict>(b"Dests".as_slice())?.get::<Object>(&*name)?, depth + 1)
             }
             Object::String(name) => {
                 let names = self.root()?.get::<Dict>(b"Names".as_slice())?.get::<Dict>(b"Dests".as_slice())?;

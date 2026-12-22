@@ -4,7 +4,7 @@
 #![allow(dead_code)] // Until the readers of every kind are here.
 
 mod glance;
-mod pdf;
+pub mod pdf;
 
 use crate::pane::{content_type, start_app};
 use crate::settings;
