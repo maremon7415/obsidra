@@ -471,7 +471,7 @@ impl Pane {
     fn build_admin_bar(&self) {
         let bar = &self.imp().admin_bar;
         let line = gtk::Box::builder().spacing(10).css_classes(["admin-bar"]).build();
-        line.append(&gtk::Image::from_icon_name("security-high-symbolic"));
+        line.append(&gtk::Image::from_icon_name("obsidra-admin-symbolic"));
         line.append(&gtk::Label::builder().label("You are working as administrator. Changes here can break the system and skip the trash.").wrap(true).xalign(0.0).hexpand(true).build());
         let stop = gtk::Button::builder().label("Stop").tooltip_text("Go on as yourself").css_classes(["pill-small"]).valign(gtk::Align::Center).build();
         stop.connect_clicked(glib::clone!(
@@ -498,7 +498,7 @@ impl Pane {
         imp.filter_count.add_css_class("soft");
         let close = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text("Close the filter").css_classes(["flat", "circular"]).build();
         close.update_property(&[gtk::accessible::Property::Label("Close the filter")]);
-        line.append(&gtk::Image::from_icon_name("edit-find-symbolic"));
+        line.append(&gtk::Image::from_icon_name("obsidra-filter-symbolic"));
         line.append(&imp.filter_text);
         line.append(&imp.filter_count);
         line.append(&close);

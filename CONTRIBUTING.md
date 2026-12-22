@@ -13,6 +13,13 @@ A file manager for Linux in Rust, GTK 4 and libadwaita. Fast, complete, and good
   (`git`, `pdftoppm`, `ffmpegthumbnailer`, a terminal) is optional: hide or explain the feature when it is missing.
 - **Look:** colours, radii and motion come from `style/base.css`; no hard-coded colours elsewhere.
   Light and dark both matter. Motion respects `gtk-enable-animations`. Every icon-only button has a tooltip and an accessible name.
+- **Icons:** all ours, drawn in `crates/obsidra/icons/drawings.txt`. To add one: write its name and a few lines of path there
+  (the rules of the family are at the top of that file), run `python3 crates/obsidra/icons/build.py`, which writes the SVG and
+  lists it in `resources.gresource.xml`, look at it at 16 px, and commit all three. Two commands never share a picture. A test fails
+  when a `*-symbolic` name in the source has no drawing, or a drawing no use. File kinds are drawn in `src/icons.rs`; show a file with
+  `icons::image(icons::named(name), px)`, never with `gio::content_type_get_icon`. Icons of other programs come from
+  `icons::outside`. In a debug build the script verb `audit` lists what lacks a tooltip or comes from another set, and
+  `icons docs/icons.png` draws the sheet again.
 - **Words:** plain, sentence case, verbs on buttons ("Move to trash"). Errors say what happened and what to do.
 - Commands go in the module's `ACTIONS` table, so menus, palette and shortcuts all get them.
 - Little code: standard library and GTK first. Comments only for the why. `shortcut:` marks a known limit.

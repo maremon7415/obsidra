@@ -1,7 +1,8 @@
 //! The start page: the user's folders, what they worked on last, and their drives.
 
+use crate::icons;
 use crate::places;
-use crate::preview::{file_icon, open_file};
+use crate::preview::open_file;
 use crate::session;
 use crate::settings;
 use crate::ui::{self, Meter};
@@ -119,7 +120,7 @@ fn files() -> gtk::Box {
 fn file_row(entry: Entry, at: i64) -> gtk::ListBoxRow {
     let name = entry.display_name().into_owned();
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    line.append(&gtk::Image::builder().gicon(&file_icon(&name)).css_classes(["soft"]).build());
+    line.append(&icons::image(icons::of(&entry), 24));
     let words = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
     words.append(&gtk::Label::builder().label(&name).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).build());
     words.append(&text(&places::short(&entry.dir), &["soft", "caption"]));

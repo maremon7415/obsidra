@@ -1,6 +1,7 @@
 //! Finding files that exist more than once, and moving the spare ones to the trash.
 
 use super::{folder, short};
+use crate::icons;
 use crate::transfers;
 use crate::window::Window;
 use adw::prelude::*;
@@ -219,8 +220,7 @@ fn fill(card: &gtk::Box, choice: &Rc<Choice>, root: &Path, update: &Rc<dyn Fn()>
     }
     let group = &choice.group;
     let first = &group.files[0].path;
-    let (kind, _) = gio::content_type_guess(Some(first), None::<&[u8]>);
-    let icon = gtk::Image::builder().gicon(&gio::content_type_get_symbolic_icon(&kind)).css_classes(["soft"]).build();
+    let icon = icons::image(icons::named(&first.to_string_lossy()), 24);
     let name = gtk::Label::builder().label(first.file_name().unwrap_or_default().to_string_lossy()).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["heading"]).build();
     let size = gtk::Label::builder().label(format!("{} × {}", group.files.len(), format::size(group.size))).css_classes(["soft"]).build();
     let head = gtk::Box::builder().spacing(10).css_classes(["twins-head"]).build();
