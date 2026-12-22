@@ -1,6 +1,6 @@
 //! Extracting, opening files from inside archives, and asking for passwords.
 
-use super::{is_archive, job};
+use super::{is_archive, job, short};
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
@@ -60,18 +60,19 @@ pub fn to(window: &Window) {
 fn run(window: &Window, one: Wanted, dest: PathBuf) {
     let name = one.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let (again, folder) = (one.clone(), dest.clone());
+    let places = format!("To {}", short(&dest));
     let work = move |cancel: &Cancel, tell: archive::OnProgress| archive::extract(&one.file, one.members.as_deref(), &dest, cancel, tell);
-    job::start(window, &format!("Extracting {name}"), work, move |window, done| match done {
-        Ok(out) => finished(window, &out, &folder),
+    job::start(window, format!("Extracting \u{201c}{name}\u{201d}"), places, work, move |window, done| match done {
+        Ok(out) => finished(window, &out, &name),
         Err(e) if e.is::<Locked>() => {
             let file = again.file.clone();
             ask_password(window, &file, move |window| run(window, again, folder));
         }
-        Err(e) => window.toast(&format!("{name} was not extracted: {e:#}")),
+        Err(e) => job::failed(window, &format!("\u{201c}{name}\u{201d} was not extracted"), &e),
     });
 }
 
-fn finished(window: &Window, out: &Extracted, folder: &Path) {
+fn finished(window: &Window, out: &Extracted, name: &str) {
     let what = match &out.items[..] {
         [one] => format!("Extracted {}", one.file_name().unwrap_or_default().to_string_lossy()),
         many => format!("Extracted {}", format::count(many.len(), "item", "items")),
@@ -80,9 +81,7 @@ fn finished(window: &Window, out: &Extracted, folder: &Path) {
         0 => what,
         n => format!("{what}. {} left out as unsafe or unreadable.", format::count(n, "item was", "items were")),
     });
-    if window.pane().location().folder() == Some(folder) {
-        window.pane().reload();
-    }
+    job::made(window, format!("Extract \u{201c}{name}\u{201d}"), &out.items);
 }
 
 /// Unpacks one file of an archive to a private temporary copy and hands over its path.
@@ -90,10 +89,10 @@ pub fn open_member(window: &Window, file: &Path, inner: &Path, then: impl FnOnce
     let (file, inner) = (file.to_owned(), inner.to_owned());
     let name = inner.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let (from, member) = (file.clone(), inner.clone());
-    job::start(window, &format!("Opening {name}"), move |cancel, tell| archive::open_member(&from, &member, cancel, tell), move |window, done| match done {
+    job::start(window, format!("Opening \u{201c}{name}\u{201d}"), String::new(), move |cancel, tell| archive::open_member(&from, &member, cancel, tell), move |window, done| match done {
         Ok(path) => then(window, path),
         Err(e) if e.is::<Locked>() => ask_password(window, &file.clone(), move |window| open_member(window, &file, &inner, then)),
-        Err(e) => window.toast(&format!("{name} did not open: {e:#}")),
+        Err(e) => job::failed(window, &format!("\u{201c}{name}\u{201d} did not open"), &e),
     });
 }
 

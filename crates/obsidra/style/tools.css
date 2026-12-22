@@ -24,14 +24,6 @@
 .dot.kind-code { background: @kind_code; }
 .dot.kind-other { background: @kind_other; }
 
-/* Progress wears the sheen. */
-.job { padding: 4px 0; }
-/* On a toast, which is dark in both schemes. */
-.job .soft { color: alpha(currentColor, 0.7); }
-.job progressbar.job-bar > trough { background: alpha(currentColor, 0.2); }
-progressbar.job-bar > trough { min-height: 4px; border-radius: 4px; background: @hairline; }
-progressbar.job-bar > trough > progress { min-height: 4px; border-radius: 4px; background-image: linear-gradient(90deg, @sheen_a, @sheen_b 45%, @sheen_c); }
-
 /* Compress */
 .archive-name { font-size: 1.35em; font-weight: 600; min-height: 44px; border-radius: 10px; padding: 0 14px; }
 .archive-ext { font-size: 1.35em; font-weight: 600; }

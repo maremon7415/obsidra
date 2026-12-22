@@ -67,7 +67,7 @@ pub fn open(window: &Window) {
     let Some(root) = folder(window) else { return };
     let status = gtk::Label::builder().css_classes(["title-2"]).label("Looking for duplicates").build();
     let detail = gtk::Label::builder().css_classes(["soft"]).label(short(&root)).ellipsize(pango::EllipsizeMode::Middle).build();
-    let bar = gtk::ProgressBar::builder().css_classes(["job-bar"]).width_request(320).halign(gtk::Align::Center).margin_top(18).build();
+    let bar = gtk::ProgressBar::builder().css_classes(["ops-bar"]).width_request(320).halign(gtk::Align::Center).margin_top(18).build();
     let busy = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Center).vexpand(true).margin_start(24).margin_end(24).margin_bottom(48).build();
     busy.append(&status);
     busy.append(&detail);

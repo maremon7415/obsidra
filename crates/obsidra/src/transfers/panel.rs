@@ -1,0 +1,294 @@
+//! The transfers button in the header and the list behind it.
+
+use super::parts::{icon_button, label};
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::glib;
+use obsidra_core::format;
+use obsidra_core::ops::{Control, Progress};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+/// Work that is over sooner never shows up.
+const PATIENCE: Duration = Duration::from_millis(400);
+/// How long a finished row stays, so the panel does not blink.
+const FAREWELL: Duration = Duration::from_millis(1400);
+const TICK: Duration = Duration::from_millis(120);
+
+pub struct Job {
+    id: u64,
+    pub title: String,
+    places: String,
+    pub control: Control,
+    /// A question about it is on the screen.
+    pub waiting: Cell<bool>,
+    pub thread: RefCell<Option<std::thread::JoinHandle<()>>>,
+    started: Instant,
+    ended: Cell<Option<Instant>>,
+    /// Recent moments and how much was done by then, for the speed.
+    pace: RefCell<VecDeque<(Instant, u64)>>,
+}
+
+impl Job {
+    pub fn new(title: String, places: String) -> Rc<Self> {
+        thread_local!(static NEXT: Cell<u64> = const { Cell::new(0) });
+        let id = NEXT.replace(NEXT.get() + 1);
+        Rc::new(Job { id, title, places, control: Control::default(), waiting: Cell::new(false), thread: RefCell::default(), started: Instant::now(), ended: Cell::new(None), pace: RefCell::default() })
+    }
+
+    fn is_shown(&self) -> bool {
+        match self.ended.get() {
+            Some(end) => end - self.started >= PATIENCE && end.elapsed() < FAREWELL,
+            None => self.started.elapsed() >= PATIENCE,
+        }
+    }
+
+    /// Bytes, or files when nothing has a size, per second over the last few seconds.
+    fn speed(&self, done: u64) -> Option<f64> {
+        let mut pace = self.pace.borrow_mut();
+        if self.control.is_paused() || self.waiting.get() {
+            pace.clear();
+            return None;
+        }
+        let now = Instant::now();
+        pace.push_back((now, done));
+        while pace.front().is_some_and(|(t, _)| now - *t > Duration::from_secs(4)) {
+            pace.pop_front();
+        }
+        let (then, before) = *pace.front()?;
+        let time = (now - then).as_secs_f64();
+        (time > 0.8 && done > before).then(|| (done - before) as f64 / time)
+    }
+}
+
+type View = Box<dyn Fn() -> bool>;
+
+thread_local! {
+    static JOBS: RefCell<Vec<Rc<Job>>> = const { RefCell::new(vec![]) };
+    static VIEWS: RefCell<Vec<View>> = const { RefCell::new(vec![]) };
+    static TICKING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Something is still being copied, moved or deleted. Worth a question before quitting.
+pub fn is_busy() -> bool {
+    JOBS.with_borrow(|j| j.iter().any(|j| j.ended.get().is_none()))
+}
+
+pub fn add(job: &Rc<Job>) {
+    JOBS.with_borrow_mut(|j| j.push(job.clone()));
+    if !TICKING.replace(true) {
+        glib::timeout_add_local(TICK, || {
+            JOBS.with_borrow_mut(|jobs| jobs.retain(|j| j.ended.get().is_none() || j.is_shown()));
+            VIEWS.with_borrow_mut(|views| views.retain(|refresh| refresh()));
+            let more = JOBS.with_borrow(|j| !j.is_empty());
+            TICKING.set(more);
+            if more { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
+    }
+}
+
+/// The app is quitting: stop everything and give it a moment to remove unfinished copies.
+pub fn stop_all() {
+    let threads: Vec<_> = JOBS.with_borrow(|jobs| {
+        jobs.iter().for_each(|j| j.control.cancel());
+        // One that waits for an answer has not begun.
+        jobs.iter().filter(|j| !j.waiting.get()).filter_map(|j| j.thread.take()).collect()
+    });
+    let started = Instant::now();
+    while threads.iter().any(|t| !t.is_finished()) && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+pub fn end(job: &Job) {
+    job.ended.set(Some(Instant::now()));
+}
+
+struct Row {
+    root: gtk::Box,
+    bar: gtk::ProgressBar,
+    left: gtk::Label,
+    right: gtk::Label,
+    pause: gtk::Button,
+    cancel: gtk::Button,
+    /// Where the bar is heading; the frame clock takes it there.
+    goal: Rc<Cell<f64>>,
+}
+
+/// A bar that glides between updates instead of stepping.
+fn smooth_bar(goal: &Rc<Cell<f64>>) -> gtk::ProgressBar {
+    let bar = gtk::ProgressBar::builder().css_classes(["ops-bar"]).build();
+    let goal = goal.clone();
+    let last = Cell::new(0);
+    bar.add_tick_callback(move |bar, clock| {
+        let passed = (clock.frame_time() - last.replace(clock.frame_time())) as f64 / 1e6;
+        let (now, goal) = (bar.fraction(), goal.get());
+        if (now - goal).abs() > 0.0005 {
+            let glide = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations()) && goal > now;
+            bar.set_fraction(if glide { now + (goal - now) * (1.0 - (-passed / 0.12).exp()) } else { goal });
+        }
+        glib::ControlFlow::Continue
+    });
+    bar
+}
+
+impl Row {
+    fn new(job: &Rc<Job>) -> Self {
+        let goal = Rc::new(Cell::new(0.0));
+        let bar = smooth_bar(&goal);
+        let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["ops-job"]).build();
+        let title = label(&job.title, &["heading"]);
+        title.set_tooltip_text(Some(&job.title));
+        let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Center).build();
+        text.append(&title);
+        if !job.places.is_empty() {
+            text.append(&label(&job.places, &["soft", "caption"]));
+        }
+        let pause = icon_button("media-playback-pause-symbolic", "Pause");
+        pause.connect_clicked(glib::clone!(#[strong] job, move |_| job.control.pause(!job.control.is_paused())));
+        let cancel = icon_button("window-close-symbolic", "Cancel");
+        cancel.connect_clicked(glib::clone!(#[strong] job, move |_| job.control.cancel()));
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        top.append(&text);
+        top.append(&pause);
+        top.append(&cancel);
+        let (left, right) = (label("", &["soft", "caption"]), label("", &["soft", "caption"]));
+        left.set_hexpand(true);
+        let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        bottom.append(&left);
+        bottom.append(&right);
+        root.append(&top);
+        root.append(&bar);
+        root.append(&bottom);
+        Row { root, bar, left, right, pause, cancel, goal }
+    }
+
+    fn refresh(&self, job: &Job) {
+        let p = job.control.progress();
+        let by_bytes = p.bytes_total > 0;
+        let speed = job.speed(if by_bytes { p.bytes } else { p.files });
+        let ended = job.ended.get().is_some();
+        let paused = job.control.is_paused();
+        let cancelled = job.control.canceller().is_cancelled();
+        self.goal.set(if ended && !cancelled { 1.0 } else { p.fraction() });
+        let amount = amount(&p);
+        let (left, right) = match () {
+            _ if ended => (if cancelled { "Cancelled" } else { "Done" }.into(), String::new()),
+            _ if cancelled => ("Stopping and cleaning up".into(), String::new()),
+            _ if job.waiting.get() => ("Waiting for your answer".into(), String::new()),
+            _ if paused => ("Paused".into(), amount),
+            _ if p.finishing => ("Writing the last of it to the drive".into(), String::new()),
+            _ if p.files_total == 0 => ("Looking at what there is to do".into(), String::new()),
+            _ => match speed {
+                Some(speed) => {
+                    let (total, done) = if by_bytes { (p.bytes_total, p.bytes) } else { (p.files_total, p.files) };
+                    let rate = if by_bytes { format!("{amount}, {}/s", format::size(speed as u64)) } else { amount };
+                    (rate, time_left(total.saturating_sub(done) as f64 / speed))
+                }
+                None => (amount, String::new()),
+            },
+        };
+        self.left.set_label(&left);
+        self.right.set_label(&right);
+        let word = if paused { "Resume" } else { "Pause" };
+        self.pause.set_icon_name(if paused { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
+        self.pause.set_tooltip_text(Some(word));
+        self.pause.update_property(&[gtk::accessible::Property::Label(word)]);
+        self.pause.set_visible(!ended && !cancelled);
+        self.cancel.set_visible(!ended && !cancelled);
+        if paused { self.bar.add_css_class("paused") } else { self.bar.remove_css_class("paused") }
+    }
+}
+
+fn amount(p: &Progress) -> String {
+    if p.bytes_total > 0 {
+        return format!("{} of {}", format::size(p.bytes.min(p.bytes_total)), format::size(p.bytes_total));
+    }
+    let digits = |n: u64| format::count(n as usize, "", "").trim_end().to_string();
+    format!("{} of {}", digits(p.files.min(p.files_total)), digits(p.files_total))
+}
+
+/// Rounded, because the last digit would only flicker.
+fn time_left(seconds: f64) -> String {
+    match seconds as u64 {
+        0..5 => "A few seconds left".into(),
+        s @ 5..60 => format!("{} seconds left", s.div_ceil(5) * 5),
+        s @ 60..3600 => format::count(s.div_ceil(60) as usize, "minute left", "minutes left"),
+        s if s < 48 * 3600 => format!("{} h {} min left", s / 3600, s % 3600 / 60),
+        _ => "More than two days left".into(),
+    }
+}
+
+/// The transfers button. It slides in when there is work and leaves when that is done.
+pub fn indicator(_window: &Window) -> gtk::Widget {
+    let goal = Rc::new(Cell::new(0.0));
+    let percent = gtk::Label::builder().css_classes(["caption-heading"]).width_chars(4).build();
+    let face = gtk::Box::builder().spacing(8).valign(gtk::Align::Center).build();
+    let bar = smooth_bar(&goal);
+    bar.set_valign(gtk::Align::Center);
+    bar.set_width_request(44);
+    face.append(&bar);
+    face.append(&percent);
+
+    let rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["ops-jobs"]).build();
+    let scroll = gtk::ScrolledWindow::builder().child(&rows).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(420).width_request(380).build();
+    let popover = gtk::Popover::builder().child(&scroll).css_classes(["ops-popover"]).build();
+    let button = gtk::MenuButton::builder().child(&face).popover(&popover).tooltip_text("Transfers").css_classes(["flat", "ops-indicator"]).build();
+    button.update_property(&[gtk::accessible::Property::Label("Transfers")]);
+    let root = gtk::Revealer::builder().child(&button).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(220).visible(false).build();
+    // A hidden revealer still takes the spacing of the header.
+    root.connect_child_revealed_notify(|r| if !r.reveals_child() { r.set_visible(r.is_child_revealed()) });
+
+    let live: RefCell<HashMap<u64, Row>> = RefCell::default();
+    let weak = root.downgrade();
+    let refresh = move || {
+        let Some(root) = weak.upgrade() else { return false };
+        let shown: Vec<_> = JOBS.with_borrow(|jobs| jobs.iter().filter(|j| j.is_shown()).cloned().collect());
+        if shown.is_empty() {
+            popover.popdown();
+            root.set_reveal_child(false);
+            return true;
+        }
+        let mut live = live.borrow_mut();
+        live.retain(|id, row| {
+            let stays = shown.iter().any(|j| j.id == *id);
+            if !stays {
+                rows.remove(&row.root);
+            }
+            stays
+        });
+        for job in &shown {
+            let row = live.entry(job.id).or_insert_with(|| Row::new(job));
+            if row.root.parent().is_none() {
+                rows.append(&row.root);
+            }
+            row.refresh(job);
+        }
+        let running = shown.iter().filter(|j| j.ended.get().is_none()).count();
+        goal.set(live.values().map(|r| r.goal.get()).sum::<f64>() / live.len() as f64);
+        percent.set_label(&match running {
+            0 => "Done".into(),
+            _ => format!("{:.0}%", (goal.get() * 100.0).floor()),
+        });
+        root.set_visible(true);
+        root.set_reveal_child(true);
+        true
+    };
+    VIEWS.with_borrow_mut(|v| v.push(Box::new(refresh)));
+    root.upcast()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn time_left_is_calm() {
+        assert_eq!(super::time_left(3.2), "A few seconds left");
+        assert_eq!(super::time_left(41.0), "45 seconds left");
+        assert_eq!(super::time_left(60.0), "1 minute left");
+        assert_eq!(super::time_left(130.0), "3 minutes left");
+        assert_eq!(super::time_left(3700.0), "1 h 1 min left");
+        assert_eq!(super::time_left(f64::INFINITY), "More than two days left");
+    }
+}

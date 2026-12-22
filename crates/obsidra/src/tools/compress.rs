@@ -162,16 +162,16 @@ pub fn open(window: &Window) {
             let to = folder.join(format!("{}.{}", name.text().trim(), format.extension()));
             let sources = sources.clone();
             dialog.close();
-            let title = format!("Compressing to {}", to.file_name().unwrap_or_default().to_string_lossy());
+            let title = format!("Compressing to \u{201c}{}\u{201d}", to.file_name().unwrap_or_default().to_string_lossy());
+            let places = format!("In {}", short(&folder));
             let work = move |cancel: &obsidra_core::Cancel, tell: archive::OnProgress| archive::create(&to, &sources, &options, cancel, tell);
-            job::start(&window, &title, work, |window, done| match done {
+            job::start(&window, title, places, work, |window, done| match done {
                 Ok(path) => {
-                    window.toast(&format!("Created {}", path.file_name().unwrap_or_default().to_string_lossy()));
-                    if window.pane().location().folder() == path.parent() {
-                        window.pane().reload();
-                    }
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    window.toast(&format!("Created {name}"));
+                    job::made(window, format!("Create \u{201c}{name}\u{201d}"), std::slice::from_ref(&path));
                 }
-                Err(e) => window.toast(&format!("The archive was not created: {e:#}")),
+                Err(e) => job::failed(window, "The archive was not created", &e),
             });
         }
     ));

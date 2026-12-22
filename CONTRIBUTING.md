@@ -33,3 +33,5 @@ gtk4-broadwayd :7 &
 OBSIDRA_NEW_INSTANCE=1 OBSIDRA_CONFIG_DIR=/tmp/cfg GDK_BACKEND=broadway BROADWAY_DISPLAY=:7 \
   OBSIDRA_SCRIPT="dark; wait 1500; select 1 2; shot /tmp/a.png; quit" cargo run -- /some/folder
 ```
+
+Set `OBSIDRA_TRASH_DIR` to a scratch folder as well: it is then the only trash the app knows, so nothing real is touched.
