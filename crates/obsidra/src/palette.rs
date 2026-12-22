@@ -120,7 +120,9 @@ fn marked(text: &str, hits: &[usize]) -> String {
 
 fn row(item: &Item, hits: &[usize]) -> gtk::ListBoxRow {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    line.append(&gtk::Image::builder().gicon(&item.icon).css_classes(["soft"]).build());
+    // The seven tags share a picture; their colour tells them apart.
+    let class = match item.what { Do::Action(name) if name.starts_with("tag-") => name, _ => "soft" };
+    line.append(&gtk::Image::builder().gicon(&item.icon).css_classes([class]).build());
     line.append(&gtk::Label::builder().label(marked(&item.title, hits)).use_markup(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["found"]).build());
     line.append(&gtk::Label::builder().label(&item.note).ellipsize(pango::EllipsizeMode::Middle).hexpand(true).xalign(0.0).css_classes(["soft", "caption"]).build());
     if let Some(keys) = &item.keys {
