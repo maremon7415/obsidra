@@ -45,6 +45,13 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
     menus.iter().filter_map(|m| m.popover()).for_each(|p| ui::back_to_files(&p));
     row.append(&menus[0]);
     row.append(&menus[1]);
+    let terminal = ui::action_button("terminal");
+    follow(window, glib::clone!(#[weak] window, #[weak] terminal, move |_| {
+        let open = window.try_tab().and_then(|t| t.console().map(|c| c.is_open())).unwrap_or(false);
+        if open { terminal.add_css_class("engaged") } else { terminal.remove_css_class("engaged") }
+        terminal.update_state(&[gtk::accessible::State::Pressed(if open { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
+    }));
+    row.append(&terminal);
     let transfers = crate::transfers::indicator(window);
     row.append(&transfers);
     row.append(&menus[2]);
@@ -64,13 +71,14 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
             second.append(&transfers);
         } else {
             row.insert_child_after(&path, Some(&steps));
-            row.insert_child_after(&transfers, Some(&menus[1]));
+            row.insert_child_after(&transfers, Some(&terminal));
         }
         row.set_spacing(if small { 1 } else { 4 });
         second.set_visible(small);
         gap.set_visible(small);
         views.set_visible(!small);
         more[0].set_visible(!small);
+        terminal.set_visible(!small);
     };
     (gtk::WindowHandle::builder().child(&rows).build(), arrange)
 }
@@ -199,7 +207,7 @@ fn main_menu() -> gtk::MenuButton {
     let button = menu_button(
         "open-menu-symbolic",
         "Main menu",
-        &[&["palette", "undo", "redo"], &["split", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates"], &["preferences", "shortcuts", "about", "quit"]],
+        &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates"], &["preferences", "shortcuts", "about", "quit"]],
     );
     button.set_primary(true);
     button

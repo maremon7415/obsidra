@@ -5,7 +5,7 @@ mod pane_ext;
 mod tab;
 
 pub use pane_ext::PaneExt;
-use tab::Tab;
+pub use tab::Tab;
 
 use crate::actions::{self, Action};
 use crate::pane::Pane;
@@ -46,6 +46,8 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
     Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
     Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
+    Action { name: "terminal", label: "Terminal panel", group: "View", icon: "utilities-terminal-symbolic", keys: &["F4"], run: |w| w.tab().toggle_console(), enabled: None },
+    Action { name: "focus-terminal", label: "Switch between files and terminal", group: "View", icon: "utilities-terminal-symbolic", keys: &["<Ctrl><Shift>F4"], run: |w| w.focus_terminal(), enabled: Some(|w| w.tab().console().is_some_and(|c| c.is_open())) },
     Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
     Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
     Action { name: "preferences", label: "Preferences", group: "Obsidra", icon: "emblem-system-symbolic", keys: &["<Ctrl>comma"], run: crate::prefs::present, enabled: None },
@@ -87,6 +89,8 @@ mod imp {
         pub arrange: OnceCell<Box<dyn Fn(bool)>>,
         /// Header controls that show how the active pane looks.
         pub looks: RefCell<Vec<Follow>>,
+        /// The user agreed to end the programs in the terminals.
+        pub ending: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -103,6 +107,16 @@ mod imp {
             let window = self.obj();
             if transfers::is_busy() && window.application().is_some_and(|a| a.windows().iter().filter(|w| w.is::<super::Window>()).count() == 1) {
                 window.quit();
+                return glib::Propagation::Stop;
+            }
+            let running = window.programs();
+            if !running.is_empty() && !self.ending.get() {
+                glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+                    if window.end_programs(&running, "Close this window?", "Close window").await {
+                        window.imp().ending.set(true);
+                        window.close();
+                    }
+                }));
                 return glib::Propagation::Stop;
             }
             settings::update(|s| {
@@ -256,8 +270,11 @@ impl Window {
     /// So the focused widget is asked first whenever the key could mean something to it.
     fn typing_first(&self) {
         let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
-        keys.connect_key_pressed(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] glib::Propagation::Proceed, move |keys, _, _, mods| {
+        keys.connect_key_pressed(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] glib::Propagation::Proceed, move |keys, key, _, mods| {
             let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return glib::Propagation::Proceed };
+            if let Some(console) = window.try_tab().and_then(|t| t.console().cloned()).filter(|c| c.has_focus() && !focus.is::<gtk::Button>()) {
+                return console.key(keys, key, mods);
+            }
             let text = focus.is::<gtk::Text>() || focus.is::<gtk::TextView>();
             let plain = !mods.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK);
             let outside = plain && focus.ancestor(Pane::static_type()).is_none();
@@ -289,6 +306,18 @@ impl Window {
         }));
         tabs.connect_selected_page_notify(glib::clone!(#[weak(rename_to = window)] self, move |_| window.arrived()));
         tabs.connect_close_page(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] glib::Propagation::Proceed, move |tabs, page| {
+            let program = page.child().downcast_ref::<Tab>().and_then(|t| t.console()?.program());
+            if let Some(program) = program.filter(|_| tabs.n_pages() > 1) {
+                glib::spawn_future_local(glib::clone!(#[weak] window, #[strong] tabs, #[strong] page, async move {
+                    let sure = window.end_programs(&[program], "Close this tab?", "Close tab").await;
+                    if let Some(tab) = page.child().downcast_ref::<Tab>().filter(|_| sure) {
+                        window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
+                    }
+                    tabs.close_page_finish(&page, sure);
+                    session::save_soon();
+                }));
+                return glib::Propagation::Stop;
+            }
             if let Some(tab) = page.child().downcast_ref::<Tab>() {
                 window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
             }
@@ -397,7 +426,8 @@ impl Window {
 
     fn quit(&self) {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
-            if !transfers::is_busy() || window.stop_transfers().await {
+            let programs: Vec<String> = window.application().iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast::<Window>().ok()).flat_map(|w| w.programs()).collect();
+            if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, "Quit Obsidra?", "Quit").await) {
                 session::save();
                 if let Some(app) = window.application() {
                     app.quit();
@@ -410,8 +440,33 @@ impl Window {
         ui::confirm(self, "Quit while files are being transferred?", "What is not finished yet stays undone.", "Quit").await
     }
 
-    fn tab(&self) -> Tab {
-        self.imp().tabs.selected_page().and_then(|p| p.child().downcast().ok()).expect("a window always has a tab")
+    /// What runs in the terminals of this window.
+    fn programs(&self) -> Vec<String> {
+        self.all_tabs().iter().filter_map(|t| t.console()?.program()).collect()
+    }
+
+    async fn end_programs(&self, programs: &[String], question: &str, yes: &str) -> bool {
+        let body = match programs {
+            [one] => format!("\u{201c}{one}\u{201d} is still running in the terminal and will be ended."),
+            many => format!("{} programs are still running in the terminals and will be ended.", many.len()),
+        };
+        ui::confirm(self, question, &body, yes).await
+    }
+
+    fn focus_terminal(&self) {
+        match self.tab().console().filter(|c| !c.has_focus()) {
+            Some(console) => console.focus(),
+            None => self.focus_files(),
+        }
+    }
+
+    pub fn tab(&self) -> Tab {
+        self.try_tab().expect("a window always has a tab")
+    }
+
+    /// None only while a window is being put together or taken apart.
+    pub fn try_tab(&self) -> Option<Tab> {
+        self.imp().tabs.selected_page().and_then(|p| p.child().downcast().ok())
     }
 
     pub fn focus_files(&self) {
@@ -425,7 +480,7 @@ impl Window {
 
     /// None only while a window is being put together or taken apart.
     pub fn try_pane(&self) -> Option<Pane> {
-        self.imp().tabs.selected_page().and_then(|p| p.child().downcast::<Tab>().ok()).map(|t| t.pane())
+        self.try_tab().map(|t| t.pane())
     }
 
     /// Every pane on screen: two when the tab is split.
@@ -547,6 +602,9 @@ impl Window {
         self.set_title(Some(&format!("{} - Obsidra", at.title())));
         self.pathbar().follow();
         self.sidebar().follow();
+        if let Some(console) = self.try_tab().and_then(|t| t.console().cloned()) {
+            console.pane_moved();
+        }
         if let Location::Path(p) = &at {
             session::visited(p);
         }

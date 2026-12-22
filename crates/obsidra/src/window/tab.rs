@@ -1,6 +1,7 @@
 //! What one tab holds: a pane, or two side by side.
 
 use super::Window;
+use crate::console::Console;
 use crate::home::Home;
 use crate::pane::Pane;
 use crate::session;
@@ -8,7 +9,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
 use obsidra_core::Location;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::Rc;
 
 mod imp {
     use super::*;
@@ -18,6 +20,9 @@ mod imp {
         pub panes: RefCell<Vec<(Pane, gtk::Stack)>>,
         pub active: Cell<usize>,
         pub halves: gtk::Paned,
+        pub column: gtk::Box,
+        /// Made when it is first opened.
+        pub console: OnceCell<Rc<Console>>,
     }
 
     #[glib::object_subclass]
@@ -45,7 +50,11 @@ impl Tab {
         halves.set_shrink_start_child(false);
         halves.set_shrink_end_child(false);
         halves.add_css_class("halves");
-        tab.set_child(Some(halves));
+        halves.set_vexpand(true);
+        let column = &tab.imp().column;
+        column.set_orientation(gtk::Orientation::Vertical);
+        column.append(halves);
+        tab.set_child(Some(column));
         for at in saved.panes.iter().take(2) {
             tab.add(at);
         }
@@ -171,6 +180,21 @@ impl Tab {
         self.imp().panes.borrow_mut().remove(1 - keep);
         halves.set_start_child(Some(&self.imp().panes.borrow()[0].1));
         self.activate_half(0);
+    }
+
+    // ---- terminal
+
+    pub fn console(&self) -> Option<&Rc<Console>> {
+        self.imp().console.get()
+    }
+
+    pub fn toggle_console(&self) {
+        let console = self.imp().console.get_or_init(|| {
+            let console = Console::new(self);
+            self.imp().column.append(&console.widget);
+            console
+        });
+        console.show(!console.is_open());
     }
 
     pub fn stack_halves(&self, vertical: bool) {

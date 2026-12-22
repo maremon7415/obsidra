@@ -249,7 +249,7 @@ impl PathBar {
         if let Some(icon) = &crumb.icon {
             line.append(&gtk::Image::from_gicon(icon));
         }
-        line.append(&gtk::Label::builder().label(&crumb.label).ellipsize(pango::EllipsizeMode::Middle).max_width_chars(28).build());
+        line.append(&gtk::Label::builder().label(&crumb.label).single_line_mode(true).ellipsize(pango::EllipsizeMode::Middle).max_width_chars(28).build());
         let button = gtk::Button::builder().child(&line).css_classes(["flat", "crumb"]).build();
         button.update_property(&[gtk::accessible::Property::Label(&crumb.label)]);
         if last {
@@ -286,7 +286,7 @@ impl PathBar {
         for (name, _, here) in &items {
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             line.append(&gtk::Image::from_icon_name(if *here { "folder-open-symbolic" } else { "folder-symbolic" }));
-            line.append(&gtk::Label::builder().label(name).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).max_width_chars(36).build());
+            line.append(&gtk::Label::builder().label(name).single_line_mode(true).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).max_width_chars(36).build());
             let row = gtk::ListBoxRow::builder().child(&line).build();
             list.append(&row);
             if *here {

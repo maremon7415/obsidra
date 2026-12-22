@@ -17,6 +17,8 @@
 //! names A|B     select by name              filter TEXT   narrow the listing
 //! scroll N      scroll N pixels a frame, print frame times
 //! say            print the place and the selection  sh COMMAND  run a command
+//! term WORDS     type them and Enter into the terminal      typed WORDS   the same without Enter, as from the keyboard
+//! termsay        print where the terminal is and what runs   insert A B    drop these files on the terminal
 //! time PATH     navigate and print how long until the rows are in and drawn
 
 use crate::window::Window;
@@ -63,6 +65,10 @@ pub fn run(window: &Window) {
                         _ => Request::Delete(paths),
                     });
                 }
+                "term" | "typed" | "insert" | "termsay" => match window.tab().console() {
+                    Some(console) => console.act(verb, rest),
+                    None => eprintln!("script: no terminal"),
+                },
                 "demo" => {
                     let work = |control: &Control, _: &crate::transfers::Ask| {
                         control.add_total(1204, 4_800_000_000);

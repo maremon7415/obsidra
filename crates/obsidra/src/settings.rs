@@ -59,6 +59,21 @@ pub struct Settings {
     pub sidebar_width: i32,
     pub window_size: (i32, i32),
     pub maximized: bool,
+    pub terminal_height: i32,
+    /// "Hack 11"; None is the desktop's monospace font.
+    pub terminal_font: Option<String>,
+    pub terminal_follows_pane: bool,
+    pub pane_follows_terminal: bool,
+    /// The folder tree in the sidebar.
+    pub show_tree: bool,
+    pub show_shelf: bool,
+    /// Sidebar sections by title, and places by the names `Sidebar` gives them, that the user does not want to see.
+    pub hidden_sections: Vec<String>,
+    pub hidden_places: BTreeMap<String, String>,
+    /// The user's own menu commands, in menu order.
+    pub commands: Vec<crate::commands::Own>,
+    /// Menu entries that other programs brought along.
+    pub foreign_commands: bool,
 }
 
 impl Default for Settings {
@@ -84,6 +99,16 @@ impl Default for Settings {
             sidebar_width: 224,
             window_size: (1180, 740),
             maximized: false,
+            terminal_height: 230,
+            terminal_font: None,
+            terminal_follows_pane: true,
+            pane_follows_terminal: true,
+            show_tree: false,
+            show_shelf: false,
+            hidden_sections: vec![],
+            hidden_places: BTreeMap::new(),
+            commands: vec![],
+            foreign_commands: true,
         }
     }
 }

@@ -23,3 +23,20 @@
 @define-color sheen_a #7f9f3a;
 @define-color sheen_b #2f9c86;
 @define-color sheen_c #8b5fae;
+/* The sixteen colours of the terminal, dark enough to read on paper. The "whites" are greys here. */
+@define-color term_0 #1b2022;
+@define-color term_1 #b23b2a;
+@define-color term_2 #4f7a1c;
+@define-color term_3 #8d6208;
+@define-color term_4 #24639f;
+@define-color term_5 #7a4aa3;
+@define-color term_6 #17705f;
+@define-color term_7 #5f6b69;
+@define-color term_8 #7a8583;
+@define-color term_9 #c94d3a;
+@define-color term_10 #5d8c25;
+@define-color term_11 #a0720f;
+@define-color term_12 #2f76ba;
+@define-color term_13 #8d5cb8;
+@define-color term_14 #1f8371;
+@define-color term_15 #3a4442;

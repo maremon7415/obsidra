@@ -23,7 +23,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "extract-to", label: "Extract to…", group: "Archives", icon: "folder-open-symbolic", keys: &["<Ctrl><Alt>e"], run: extract::to, enabled: Some(|w| !extract::wanted(w).is_empty()) },
     Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "drive-harddisk-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "edit-copy-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
-    Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "utilities-terminal-symbolic", keys: &["F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "utilities-terminal-symbolic", keys: &["<Shift>F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
     tag("tag-red", "Red tag", &["<Ctrl><Alt>1"], |w| toggle_tag(w, 0)),
     tag("tag-orange", "Orange tag", &["<Ctrl><Alt>2"], |w| toggle_tag(w, 1)),
     tag("tag-yellow", "Yellow tag", &["<Ctrl><Alt>3"], |w| toggle_tag(w, 2)),

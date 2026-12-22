@@ -23,3 +23,20 @@
 @define-color sheen_a #a9c46c;
 @define-color sheen_b #5fc4ae;
 @define-color sheen_c #a67fc4;
+/* The sixteen colours of the terminal, tuned to the slab they sit on. */
+@define-color term_0 #2a2f36;
+@define-color term_1 #e2705f;
+@define-color term_2 #9dbd62;
+@define-color term_3 #e0b45c;
+@define-color term_4 #6fa8dc;
+@define-color term_5 #b58ed2;
+@define-color term_6 #5fc4ae;
+@define-color term_7 #c9cfcd;
+@define-color term_8 #6b7580;
+@define-color term_9 #f0917f;
+@define-color term_10 #b9d684;
+@define-color term_11 #f0cc82;
+@define-color term_12 #93c0ea;
+@define-color term_13 #cdaee4;
+@define-color term_14 #86dac8;
+@define-color term_15 #f2f5f3;
