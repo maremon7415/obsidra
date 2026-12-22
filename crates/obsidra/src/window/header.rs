@@ -238,7 +238,7 @@ fn main_menu() -> gtk::MenuButton {
     let button = menu_button(
         "open-menu-symbolic",
         "Main menu",
-        &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates", "clean-up"], &["preferences", "shortcuts", "about", "quit"]],
+        &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates", "clean-up", "sort-into-folders"], &["preferences", "shortcuts", "about", "quit"]],
     );
     button.set_primary(true);
     button.set_tooltip_text(Some("Main menu (F10)"));

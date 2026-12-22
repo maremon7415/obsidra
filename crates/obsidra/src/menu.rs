@@ -184,7 +184,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     group(&grouping, None, &["*fold-groups"]);
     places.append_submenu(Some("Group by"), &grouping);
     group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "pin-folder"]);
+    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "pin-folder"]);
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }

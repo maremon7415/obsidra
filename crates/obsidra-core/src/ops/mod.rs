@@ -20,7 +20,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub use copy::{TEMP, contents, leftovers, temp_in};
 
@@ -40,6 +40,8 @@ pub enum Request {
     Duplicate(#[serde(with = "wire::list")] Vec<PathBuf>),
     /// Old and new full paths.
     Rename(#[serde(with = "wire::pairs")] Vec<(PathBuf, PathBuf)>),
+    /// Old and new full paths. Folders on the way that are missing are made.
+    Sort(#[serde(with = "wire::pairs")] Vec<(PathBuf, PathBuf)>),
     NewFolder(#[serde(with = "wire")] PathBuf),
     NewFile { #[serde(with = "wire")] path: PathBuf, contents: Vec<u8> },
     Trash(#[serde(with = "wire::list")] Vec<PathBuf>),
@@ -63,6 +65,18 @@ pub struct Start<'a> {
 /// Blocks until the copy may begin; true when it had to wait.
 type Gate = dyn Fn(&Start) -> bool + Send + Sync;
 
+/// Bytes a second that all copies share; 0 is as fast as it goes.
+static LIMIT: AtomicU64 = AtomicU64::new(0);
+/// When what was copied so far is paid for.
+static PAID: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Holds for copies that run already, too.
+pub fn limit_speed(bytes: u64) {
+    if LIMIT.swap(bytes, Relaxed) != bytes {
+        *PAID.lock().unwrap() = None;
+    }
+}
+
 /// Shared between a job and whoever watches it. Clones are the same control.
 #[derive(Clone, Default)]
 pub struct Control(Arc<State>);
@@ -77,6 +91,8 @@ struct State {
     bytes_total: AtomicU64,
     finishing: AtomicBool,
     verify: AtomicBool,
+    /// Not every kind of job can read back what it wrote.
+    can_verify: AtomicBool,
     current: Mutex<PathBuf>,
     gate: Mutex<Option<Arc<Gate>>>,
 }
@@ -136,7 +152,50 @@ impl Control {
 
     /// Reads every copied file back and compares it with the original.
     pub fn verify(&self, on: bool) {
+        self.0.can_verify.store(true, Relaxed);
         self.0.verify.store(on, Relaxed);
+    }
+
+    /// The same for a job that runs already: it counts for the files that are not finished.
+    pub fn verify_the_rest(&self, on: bool) {
+        let s = &self.0;
+        if !s.can_verify.load(Relaxed) || s.verify.swap(on, Relaxed) == on {
+            return;
+        }
+        // Checked bytes count twice.
+        let rest = s.bytes_total.load(Relaxed).saturating_sub(s.bytes.load(Relaxed));
+        if on { s.bytes_total.fetch_add(rest, Relaxed) } else { s.bytes_total.fetch_sub(rest / 2, Relaxed) };
+    }
+
+    /// The most to copy in one go: with a speed limit, a tenth of a second's worth.
+    fn portion(most: u64) -> u64 {
+        match LIMIT.load(Relaxed) {
+            0 => most,
+            limit => (limit / 10).clamp(64 << 10, most),
+        }
+    }
+
+    /// Called after copying `bytes`: waits until the speed limit allows more. All jobs wait in one line.
+    fn pace(&self, bytes: u64) -> io::Result<()> {
+        let limit = LIMIT.load(Relaxed);
+        if limit == 0 {
+            return Ok(());
+        }
+        let due = {
+            let mut paid = PAID.lock().unwrap();
+            let now = Instant::now();
+            let due = paid.map_or(now, |t| t.max(now)) + Duration::from_secs_f64(bytes as f64 / limit as f64);
+            *paid.insert(due)
+        };
+        while LIMIT.load(Relaxed) == limit {
+            self.check()?;
+            let rest = due.saturating_duration_since(Instant::now());
+            if rest.is_zero() {
+                break;
+            }
+            std::thread::sleep(rest.min(Duration::from_millis(50)));
+        }
+        Ok(())
     }
 
     pub fn is_verifying(&self) -> bool {
@@ -370,6 +429,7 @@ pub fn run(request: &Request, ctl: &Control, ask: &dyn Fn(&Conflict) -> Choice) 
             std::fs::hard_link(from, at)
         }, |sources, to| Request::HardLink { sources, to }),
         Request::Rename(pairs) => job.rename(pairs),
+        Request::Sort(pairs) => job.sort(pairs),
         Request::NewFolder(path) => job.single(path, |job| {
             std::fs::create_dir(path)?;
             job.made(path.clone());
@@ -485,6 +545,7 @@ pub fn label(request: &Request) -> String {
         Request::Link { sources, .. } | Request::RelativeLink { sources, .. } | Request::HardLink { sources, .. } => format!("Link {}", what(sources)),
         Request::Duplicate(sources) => format!("Duplicate {}", what(sources)),
         Request::Rename(pairs) => format!("Rename {}", what(&pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>())),
+        Request::Sort(pairs) => format!("Sort {} into folders", what(&pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>())),
         Request::NewFolder(path) | Request::NewFile { path, .. } => format!("Create {}", one(path)),
         Request::Trash(paths) => format!("Move {} to trash", what(paths)),
         Request::Restore(paths) => format!("Restore {}", what(paths)),
@@ -760,6 +821,28 @@ impl Job<'_> {
             Ok(real) if real.is_dir() => self.transfer_pairs(sources.iter().map(|s| (s.clone(), real.join(sys::name(s)))).collect(), moving),
             Ok(_) => self.fail(to, &other("This is not a folder.")),
             Err(e) => self.fail(to, &e),
+        }
+    }
+
+    fn sort(&mut self, pairs: &[(PathBuf, PathBuf)]) {
+        let folders: std::collections::BTreeSet<&Path> = pairs.iter().filter_map(|p| p.1.parent()).collect();
+        let mut made = vec![];
+        for dir in folders {
+            match std::fs::create_dir(dir) {
+                Ok(()) => made.push(dir.to_owned()),
+                // A link to a folder may lead anywhere, and is not what was shown.
+                Err(e) if e.kind() == ErrorKind::AlreadyExists && std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) => {}
+                Err(e) => self.fail(dir, &e),
+            }
+        }
+        // The first steps are the last to be undone, and by then the folders are empty.
+        self.steps.extend(made.iter().map(|dir| Step::MadeDir(dir.clone())));
+        let there = |to: &Path| to.parent().is_some_and(|dir| std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()));
+        self.transfer_pairs(pairs.iter().filter(|p| there(&p.1)).cloned().collect(), true);
+        if self.report.retry.is_empty() {
+            // Nothing came after all: skipped, cancelled, or gone.
+            made.retain(|dir| std::fs::remove_dir(dir).is_ok());
+            self.steps.retain(|s| !matches!(s, Step::MadeDir(dir) if made.contains(dir)));
         }
     }
 

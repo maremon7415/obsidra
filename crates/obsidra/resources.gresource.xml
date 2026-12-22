@@ -161,6 +161,7 @@
     <file alias="icons/scalable/actions/object-select-symbolic.svg">object-select-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-admin-symbolic.svg">obsidra-admin-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-archive-test-symbolic.svg">obsidra-archive-test-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-arrange-symbolic.svg">obsidra-arrange-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-below-symbolic.svg">obsidra-below-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-bin-empty-symbolic.svg">obsidra-bin-empty-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-checksum-new-symbolic.svg">obsidra-checksum-new-symbolic.svg</file>

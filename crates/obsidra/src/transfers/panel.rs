@@ -2,11 +2,12 @@
 
 use super::parts::{icon_button, label};
 use super::queue;
+use crate::settings;
 use crate::window::Window;
 use adw::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use obsidra_core::format;
-use obsidra_core::ops::{Control, Progress};
+use obsidra_core::ops::{self, Control, Progress, Report};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -16,6 +17,8 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_millis(400);
 /// How long a finished row stays, so the panel does not blink.
 const FAREWELL: Duration = Duration::from_millis(1400);
+/// Who waited longer than this may have gone to do something else.
+const LONG: Duration = Duration::from_secs(10);
 const TICK: Duration = Duration::from_millis(120);
 
 pub struct Job {
@@ -95,6 +98,15 @@ pub fn is_busy() -> bool {
 }
 
 pub fn add(job: &Rc<Job>) {
+    thread_local!(static LISTENING: Cell<bool> = const { Cell::new(false) });
+    if !LISTENING.replace(true) {
+        settings::on_change(|s| {
+            ops::limit_speed(s.speed_limit);
+            JOBS.with_borrow(|jobs| jobs.iter().for_each(|j| j.control.verify_the_rest(s.verify_copies)));
+            true
+        });
+    }
+    ops::limit_speed(settings::get().speed_limit);
     JOBS.with_borrow_mut(|j| j.push(job.clone()));
     if !TICKING.replace(true) {
         glib::timeout_add_local(TICK, || {
@@ -123,6 +135,19 @@ pub fn stop_all() {
 
 pub fn end(job: &Job) {
     job.ended.set(Some(Instant::now()));
+}
+
+/// A word from the desktop when something long is over and none of our windows has the focus.
+pub fn tell_if_away(app: &gtk::Application, job: &Job, report: &Report) {
+    if job.started.elapsed() < LONG || report.cancelled || app.windows().iter().any(|w| w.is_active()) {
+        return;
+    }
+    let note = gio::Notification::new(&if report.failed.is_empty() { format!("Finished: {}", job.title) } else { format!("Not everything worked: {}", job.title) });
+    note.set_body(Some(&match report.failed.len() {
+        0 => job.places.clone(),
+        n => format!("{} could not be done. Obsidra says why.", format::count(n, "item", "items")),
+    }));
+    app.send_notification(Some("transfer"), &note);
 }
 
 struct Row {
@@ -299,6 +324,34 @@ fn time_left(seconds: f64) -> String {
     }
 }
 
+/// What holds for every copy, and can be changed while they run.
+fn foot() -> gtk::Box {
+    let now = settings::get();
+    let check = gtk::CheckButton::builder().label("Check copies").tooltip_text("Reads every copy back and compares it with the original").active(now.verify_copies).hexpand(true).build();
+    check.connect_toggled(|c| if settings::get().verify_copies != c.is_active() {
+        settings::update(|s| s.verify_copies = c.is_active());
+    });
+    let at = |s: &settings::Settings| super::SPEEDS.iter().position(|o| o.0 == s.speed_limit).unwrap_or(0) as u32;
+    let speed = gtk::DropDown::builder().model(&gtk::StringList::new(&super::SPEEDS.map(|s| s.1))).selected(at(&now)).tooltip_text("Speed limit for all copies together").build();
+    speed.update_property(&[gtk::accessible::Property::Label("Speed limit")]);
+    speed.connect_selected_notify(|d| {
+        let limit = super::SPEEDS[d.selected() as usize].0;
+        if settings::get().speed_limit != limit {
+            settings::update(|s| s.speed_limit = limit);
+        }
+    });
+    settings::on_change(glib::clone!(#[weak] check, #[weak] speed, #[upgrade_or] false, move |s| {
+        check.set_active(s.verify_copies);
+        speed.set_selected(at(s));
+        true
+    }));
+    let foot = gtk::Box::builder().spacing(12).css_classes(["ops-foot"]).build();
+    foot.append(&check);
+    foot.append(&label("Speed", &["soft"]));
+    foot.append(&speed);
+    foot
+}
+
 /// The transfers button. It slides in when there is work and leaves when that is done.
 pub fn indicator(_window: &Window) -> gtk::Widget {
     let goal = Rc::new(Cell::new(0.0));
@@ -312,7 +365,10 @@ pub fn indicator(_window: &Window) -> gtk::Widget {
 
     let rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["ops-jobs"]).build();
     let scroll = gtk::ScrolledWindow::builder().child(&rows).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(420).width_request(380).build();
-    let popover = gtk::Popover::builder().child(&scroll).css_classes(["ops-popover"]).build();
+    let whole = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    whole.append(&scroll);
+    whole.append(&foot());
+    let popover = gtk::Popover::builder().child(&whole).css_classes(["ops-popover"]).build();
     let button = gtk::MenuButton::builder().child(&face).popover(&popover).tooltip_text("Transfers").css_classes(["flat", "ops-indicator"]).build();
     button.update_property(&[gtk::accessible::Property::Label("Transfers")]);
     let root = gtk::Revealer::builder().child(&button).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(220).visible(false).build();

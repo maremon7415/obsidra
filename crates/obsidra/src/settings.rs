@@ -64,6 +64,8 @@ pub struct Settings {
     pub queue_transfers: bool,
     /// Read every copy back and compare it with the original.
     pub verify_copies: bool,
+    /// Bytes a second for all copies together; 0 is no limit.
+    pub speed_limit: u64,
     /// Pictures of what is inside, drawn on folders.
     pub folder_previews: bool,
     /// The pinned folders, in the order they are shown.
@@ -138,6 +140,7 @@ impl Default for Settings {
             confirm_trash: false,
             queue_transfers: true,
             verify_copies: false,
+            speed_limit: 0,
             folder_previews: true,
             bookmarks: crate::places::user_folders(),
             labels: BTreeMap::new(),

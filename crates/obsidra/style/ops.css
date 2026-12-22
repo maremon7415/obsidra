@@ -13,6 +13,8 @@
 /* The panel behind it */
 .ops-popover > contents { padding: 0; border-radius: 10px; }
 .ops-job { padding: 12px 10px 12px 14px; border-spacing: 8px; }
+.ops-foot { padding: 8px 12px 8px 14px; border-top: 1px solid @hairline; }
+.ops-foot dropdown > button { min-height: 28px; padding: 0 6px 0 12px; font-weight: 400; }
 .ops-job + .ops-job { border-top: 1px solid @hairline; }
 
 /* Old and new, side by side */

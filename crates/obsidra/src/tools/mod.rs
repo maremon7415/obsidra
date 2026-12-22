@@ -1,5 +1,6 @@
 //! Archives, disk usage, duplicates, tags and the terminal.
 
+mod arrange;
 mod cleanup;
 mod compress;
 mod convert;
@@ -49,6 +50,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "obsidra-usage-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "obsidra-twins-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "clean-up", label: "Clean up…", group: "Tools", icon: "obsidra-cleanup-symbolic", keys: &["<Ctrl><Alt>k"], run: cleanup::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "sort-into-folders", label: "Sort into folders…", group: "Tools", icon: "obsidra-arrange-symbolic", keys: &["<Ctrl><Alt>o"], run: arrange::open, enabled: Some(|w| folder(w).is_some() && !w.pane().is_admin()) },
     Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "obsidra-terminal-here-symbolic", keys: &["<Shift>F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
     tag("obsidra-tag-symbolic", "tag-red", "Red tag", &["<Ctrl><Alt>1"], |w| toggle_tag(w, 0)),
     tag("obsidra-tag-symbolic", "tag-orange", "Orange tag", &["<Ctrl><Alt>2"], |w| toggle_tag(w, 1)),

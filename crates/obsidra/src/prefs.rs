@@ -76,6 +76,7 @@ pub fn present_at(window: &Window, page: &str) {
     behaviour.add(&group("Copying", &[
         &switch("One big copy at a time", "On the same drive this is faster than several at once", |s| s.queue_transfers, |s, v| s.queue_transfers = v),
         &switch("Check copies", "Reads every copy back and compares it with the original. Takes about twice as long.", |s| s.verify_copies, |s, v| s.verify_copies = v),
+        &choice("Speed limit", &crate::transfers::SPEEDS, |s| s.speed_limit, |s, v| s.speed_limit = v),
     ]));
     behaviour.add(&group("Starting up", &[
         &switch("Bring back open tabs", "", |s| s.restore_session, |s, v| s.restore_session = v),

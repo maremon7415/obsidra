@@ -155,7 +155,8 @@ impl Order {
     }
 }
 
-fn kind(e: &Entry) -> (i64, String) {
+/// What sort of file it is, in the order the kinds are shown.
+pub fn kind(e: &Entry) -> (i64, String) {
     let titles = ["Folders", "Pictures", "Videos", "Music and sound", "Documents", "Code and text", "Archives", "Programs", "Fonts and disk images", "Everything else"];
     let at = match icons::file_type(e).icon {
         Icon::Folder(_) => 0,

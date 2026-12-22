@@ -403,6 +403,8 @@ fn verify(from: &File, to: &File, len: u64, cx: &Cx) -> io::Result<()> {
         }
         pos += n as u64;
         cx.ctl.advance(0, n as u64);
+        // The original is read a second time, which is as much work for its drive as the first.
+        cx.ctl.pace(n as u64)?;
     }
 }
 
@@ -458,7 +460,7 @@ fn copy_range(from: &File, to: &File, mut pos: u64, end: Option<u64>, len: u64, 
     while pos < stop && cx.range.load(Relaxed) {
         cx.check()?;
         let (mut read, mut write) = (pos as libc::loff_t, pos as libc::loff_t);
-        let chunk = (stop - pos).min(8 << 20) as usize;
+        let chunk = (stop - pos).min(Control::portion(8 << 20)) as usize;
         // SAFETY: open descriptors and two live offsets.
         let n = unsafe { libc::copy_file_range(from.as_raw_fd(), &mut read, to.as_raw_fd(), &mut write, chunk, 0) };
         match sys::check(n as i64) {
@@ -467,6 +469,7 @@ fn copy_range(from: &File, to: &File, mut pos: u64, end: Option<u64>, len: u64, 
             Ok(n) => {
                 pos += n as u64;
                 cx.ctl.advance(0, n as u64);
+                cx.ctl.pace(n as u64)?;
             }
             Err(e) if sys::is(&e, &[libc::ENOSPC, libc::EDQUOT, libc::EIO, libc::EFBIG]) => return Err(e),
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
@@ -482,7 +485,7 @@ fn copy_range(from: &File, to: &File, mut pos: u64, end: Option<u64>, len: u64, 
     let mut buffer = vec![0u8; (stop.saturating_sub(pos) + 1).clamp(4096, 1 << 20) as usize];
     loop {
         cx.check()?;
-        let want = end.map_or(buffer.len(), |end| buffer.len().min((end - pos) as usize));
+        let want = end.map_or(buffer.len(), |end| buffer.len().min((end - pos) as usize)).min(Control::portion(1 << 20) as usize);
         let n = match from.read_at(&mut buffer[..want], pos) {
             Ok(0) => return Ok(pos),
             Ok(n) => n,
@@ -492,6 +495,7 @@ fn copy_range(from: &File, to: &File, mut pos: u64, end: Option<u64>, len: u64, 
         to.write_all_at(&buffer[..n], pos)?;
         pos += n as u64;
         cx.ctl.advance(0, n as u64);
+        cx.ctl.pace(n as u64)?;
         if end == Some(pos) {
             return Ok(pos);
         }
