@@ -4,7 +4,7 @@ use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,10 +57,22 @@ pub fn possible(window: &Window) -> bool {
 }
 
 pub fn set(window: &Window) {
-    let (Some(desktop), Some(picture)) = (*DESKTOP, window.pane().selected().first().map(|e| e.path())) else { return };
+    if let Some(picture) = window.pane().selected().first().map(|e| e.path()) {
+        set_to(window.upcast_ref(), picture);
+    }
+}
+
+/// Whether this desktop can be told.
+pub fn known() -> bool {
+    DESKTOP.is_some()
+}
+
+/// Says how it went in this window.
+pub fn set_to(window: &gtk::Window, picture: PathBuf) {
+    let Some(desktop) = *DESKTOP else { return };
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let done = gio::spawn_blocking(move || run(desktop, &picture)).await;
-        window.toast(&match done {
+        crate::viewer::tell(&window, &match done {
             Ok(Ok(())) => "The picture is your wallpaper now".to_owned(),
             Ok(Err(why)) => format!("The wallpaper could not be set. {why}"),
             Err(_) => "The wallpaper could not be set.".to_owned(),

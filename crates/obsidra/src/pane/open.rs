@@ -110,7 +110,7 @@ impl Pane {
         if let (Some(entry), Some(window)) = (self.one_selected().filter(|e| !e.is_dir()), self.window()) {
             glib::spawn_future_local(async move {
                 let mime = content_type(entry.path()).await;
-                app_dialog(&window, vec![entry.path()], &mime);
+                app_dialog(window.upcast_ref(), vec![entry.path()], &mime);
             });
         }
     }
@@ -144,9 +144,15 @@ impl Pane {
             group.add_action(&action);
         };
         add("open-app", |pane, id| {
+            if id.is_empty() {
+                if let Some(app) = pane.window().and_then(|w| w.application()) {
+                    pane.selected().into_iter().take(30).for_each(|e| viewer::open_some(&app, e, vec![], true));
+                }
+                return;
+            }
             let Some(app) = gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|i| i == id)) else { return };
             if let Some(window) = pane.window() {
-                launch(&window, &app, pane.selected().iter().map(|e| e.path()).collect());
+                launch(window.upcast_ref(), &app, pane.selected().iter().map(|e| e.path()).collect());
             }
         });
         add("template", |pane, path| {
@@ -229,10 +235,17 @@ pub fn open_copy(window: &Window, path: &std::path::Path) {
         path,
         async move {
             let mime = content_type(path.clone()).await;
+            let read = path.clone();
+            if viewer::opens(&path.file_name().unwrap_or_default().to_string_lossy(), &mime).is_some()
+                && let Some(app) = window.application()
+                && let Ok(Some(entry)) = gio::spawn_blocking(move || obsidra_core::list::entry_for(&read)).await
+            {
+                return viewer::open_some(&app, Arc::new(entry), vec![], false);
+            }
             let app = gio::AppInfo::default_for_type(&mime, false).or_else(|| gio::AppInfo::default_for_type("text/plain", false));
             match app {
-                Some(app) => launch(&window, &app, vec![path]),
-                None => app_dialog(&window, vec![path], &mime),
+                Some(app) => launch(window.upcast_ref(), &app, vec![path]),
+                None => app_dialog(window.upcast_ref(), vec![path], &mime),
             }
         }
     ));
@@ -270,8 +283,8 @@ pub async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
     view(&window, here);
     for (mime, paths) in by_type {
         match gio::AppInfo::default_for_type(&mime, false) {
-            Some(app) => launch(&window, &app, paths),
-            None => app_dialog(&window, paths, &mime),
+            Some(app) => launch(window.upcast_ref(), &app, paths),
+            None => app_dialog(window.upcast_ref(), paths, &mime),
         }
     }
 }
@@ -294,7 +307,7 @@ fn view(window: &Window, files: Vec<(viewer::Group, Arc<Entry>)>) {
         } else {
             vec![]
         };
-        viewer::open(&app, entry.clone(), beside);
+        viewer::open_some(&app, entry.clone(), beside, one || !together);
     }
 }
 
@@ -319,11 +332,11 @@ fn run(window: &Window, entry: &Entry) {
     }
 }
 
-fn launch(window: &Window, app: &gio::AppInfo, paths: Vec<PathBuf>) {
+fn launch(window: &gtk::Window, app: &gio::AppInfo, paths: Vec<PathBuf>) {
     let (window, app) = (window.clone(), app.clone());
     glib::spawn_future_local(async move {
         if let Err(why) = start_app(&window, &app, paths).await {
-            window.toast(&why);
+            viewer::tell(&window, &why);
         }
     });
 }
@@ -338,22 +351,35 @@ pub async fn start_app(on: &impl IsA<gtk::Widget>, app: &gio::AppInfo, paths: Ve
     Ok(())
 }
 
-/// Every app, the fitting ones first.
-fn app_dialog(window: &Window, paths: Vec<PathBuf>, mime: &str) {
+/// Every app, the fitting ones first. Obsidra leads them for the kinds it knows, and for others shows their bytes.
+pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     let name = paths.first().and_then(|p| p.file_name()).unwrap_or(OsStr::new("")).to_string_lossy().into_owned();
     let kind = gio::content_type_get_description(mime);
+    let ours = |a: &gio::AppInfo| a.id().is_some_and(|id| id.starts_with(crate::APP_ID));
+    let known = viewer::knows(&name, mime);
     let mut apps = gio::AppInfo::recommended_for_type(mime);
-    apps.retain(|a| a.should_show());
+    apps.retain(|a| a.should_show() && !ours(a));
     let fitting = apps.len();
-    let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !apps.iter().any(|b| b.id() == a.id())).collect();
+    let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !ours(a) && !apps.iter().any(|b| b.id() == a.id())).collect();
     rest.sort_by_key(|a| a.display_name().to_lowercase());
     apps.extend(rest);
+    // None is Obsidra itself.
+    let mut apps: Vec<Option<gio::AppInfo>> = apps.into_iter().map(Some).collect();
+    apps.insert(if known { 0 } else { fitting }, None);
+    let fitting = fitting + usize::from(known);
 
     let search = gtk::SearchEntry::builder().placeholder_text("Search apps").hexpand(true).build();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::Single).build();
     for app in &apps {
-        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&app.display_name())).subtitle(glib::markup_escape_text(&app.description().unwrap_or_default())).subtitle_lines(1).title_lines(1).build();
-        row.add_prefix(&crate::icons::outside(app.icon().as_ref(), 32));
+        let (title, about) = match app {
+            Some(app) => (app.display_name(), app.description().unwrap_or_default()),
+            None => ("Obsidra".into(), if known { "Opens it in a window of its own" } else { "Shows its text or its bytes" }.into()),
+        };
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(glib::markup_escape_text(&about)).subtitle_lines(1).title_lines(1).build();
+        match app {
+            Some(app) => row.add_prefix(&crate::icons::outside(app.icon().as_ref(), 32)),
+            None => row.add_prefix(&gtk::Image::builder().pixel_size(32).icon_name(crate::APP_ID).build()),
+        }
         list.append(&row);
     }
     let headings = move |row: &gtk::ListBoxRow, _: Option<&gtk::ListBoxRow>| {
@@ -365,7 +391,7 @@ fn app_dialog(window: &Window, paths: Vec<PathBuf>, mime: &str) {
         row.set_header(Some(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["app-heading", "soft"]).build()));
     };
     list.set_header_func(headings);
-    let titles: Vec<String> = apps.iter().map(|a| a.display_name().to_lowercase()).collect();
+    let titles: Vec<String> = apps.iter().map(|a| a.as_ref().map_or_else(|| "obsidra".into(), |a| a.display_name().to_lowercase())).collect();
     list.set_filter_func(glib::clone!(
         #[weak]
         search,
@@ -412,11 +438,15 @@ fn app_dialog(window: &Window, paths: Vec<PathBuf>, mime: &str) {
         move || {
             let Some(app) = list.selected_row().and_then(|r| apps.get(r.index() as usize)) else { return };
             if always.is_active()
-                && let Err(e) = app.set_as_default_for_type(&mime)
+                && let Err(e) = viewer::always(&mime, app.as_ref())
             {
-                window.toast(&format!("Could not remember that choice: {}", e.message()));
+                viewer::tell(&window, &format!("Could not remember that choice: {}", e.message()));
             }
-            launch(&window, app, paths.clone());
+            match (app, window.application().and_downcast::<adw::Application>()) {
+                (Some(app), _) => launch(&window, app, paths.clone()),
+                (None, Some(app)) => viewer::open_paths(&app, paths.clone()),
+                _ => {}
+            }
             dialog.close();
         }
     ));

@@ -13,6 +13,8 @@ A file manager for Linux in Rust, GTK 4 and libadwaita. Fast, complete, and good
   (`git`, `pdftoppm`, `ffmpegthumbnailer`, a terminal) is optional: hide or explain the feature when it is missing.
 - **Look:** colours, radii and motion come from `style/base.css`; no hard-coded colours elsewhere.
   Light and dark both matter. Motion respects `gtk-enable-animations`. Every icon-only button has a tooltip and an accessible name.
+- **Idle means idle:** a window nobody touches uses no processor time. Endless animations run only while they are on screen (map and unmap), timers
+  only while something waits for them.
 - **Icons:** all ours, drawn in `crates/obsidra/icons/drawings.txt`. To add one: write its name and a few lines of path there
   (the rules of the family are at the top of that file), run `python3 crates/obsidra/icons/build.py`, which writes the SVG and
   lists it in `resources.gresource.xml`, look at it at 16 px, and commit all three. Two commands never share a picture. A test fails

@@ -2,6 +2,7 @@
 //!
 //! OBSIDRA_SCRIPT="wait 500; shot /tmp/a.png; act palette; wait 300; shot /tmp/b.png; quit"
 //!
+//! act GROUP.NAME [VALUE]   any action from the focus, with a value as text, like "act read.speed 2.0"
 //! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS, everywhere WORDS
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
@@ -24,6 +25,10 @@
 //! term WORDS     type them and Enter into the terminal      typed WORDS   the same without Enter, as from the keyboard
 //! termsay        print where the terminal is and what runs   insert A B    drop these files on the terminal
 //! view PATH      open a file in Obsidra itself, whatever the settings say
+//! on the file window, press KEY goes to the key handlers from the focus outwards, and typed WORDS into its text
+//! viewtime PATH  the same, and print how long until the window and then the file are drawn
+//! cursor L C [L C]  put the cursor there in the text, or select          clip   print the clipboard
+//! memory         print how much memory the app holds
 //! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
 //! pages WHAT     in the reader opened last: ready (waits for sharp pages), say, print FILE, extract NUMBERS FILE, or one of its actions
 //! audit          print every control and mark of all open windows that shows only an icon and does not say what it is,
@@ -51,6 +56,11 @@ pub fn run(window: &Window) {
             let (verb, rest) = step.split_once(' ').unwrap_or((step, ""));
             match verb {
                 "wait" => glib::timeout_future(Duration::from_millis(rest.parse().expect("milliseconds"))).await,
+                "act" if rest.contains('.') => {
+                    let (name, value) = rest.split_once(' ').map_or((rest, None), |(n, v)| (n, glib::Variant::parse(None, v).ok()));
+                    let from = gtk::prelude::GtkWindowExt::focus(&here).unwrap_or(here.clone().upcast());
+                    from.activate_action(name, value.as_ref()).unwrap_or_else(|e| eprintln!("script: {rest}: {e}"));
+                }
                 "act" => WidgetExt::activate_action(&here, &format!("{}.{rest}", if here == window { "win" } else { "view" }), None).unwrap_or_else(|e| eprintln!("script: {rest}: {e}")),
                 "go" => window.pane().navigate(&place(rest)),
                 "select" => {
@@ -89,7 +99,7 @@ pub fn run(window: &Window) {
                         _ => Request::Delete(paths),
                     });
                 }
-                "term" | "typed" | "insert" | "termsay" => match window.tab().console() {
+                "term" | "typed" | "insert" | "termsay" if here == window => match window.tab().console() {
                     Some(console) => console.act(verb, rest),
                     None => eprintln!("script: no terminal"),
                 },
@@ -112,6 +122,34 @@ pub fn run(window: &Window) {
                     let (x, y) = rest.split_once(' ').expect("X Y");
                     crate::menu::popup(&window.pane(), x.parse().unwrap(), y.parse().unwrap());
                 }
+                "press" if here != window => {
+                    let Some((key, mods)) = gtk::accelerator_parse(rest) else { continue };
+                    let chain = std::iter::successors(gtk::prelude::GtkWindowExt::focus(&here), |w| w.parent());
+                    let handlers = chain.flat_map(|w| w.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::EventControllerKey>().ok()).collect::<Vec<_>>());
+                    let taken = handlers.filter(|c| c.propagation_phase() != gtk::PropagationPhase::None).any(|c| c.emit_by_name::<bool>("key-pressed", &[&gtk::glib::translate::IntoGlib::into_glib(key), &0u32, &mods]));
+                    let bound = || std::iter::successors(gtk::prelude::GtkWindowExt::focus(&here), |w| w.parent()).any(|w| {
+                        let all = w.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::ShortcutController>().ok()).collect::<Vec<_>>();
+                        let run = all.iter().flat_map(|c| c.iter::<glib::Object>().flatten()).filter_map(|s| s.downcast::<gtk::Shortcut>().ok()).find(|s| s.trigger().is_some_and(|t| hits(&t, key, mods)));
+                        run.and_then(|s| s.action()).is_some_and(|a| a.activate(gtk::ShortcutActionFlags::empty(), &w, None))
+                    });
+                    if !taken && !bound() {
+                        let own = match rest { "<Control>z" => "text.undo", "<Control><Shift>z" => "text.redo", "<Control>c" => "clipboard.copy", "<Control>v" => "clipboard.paste", "<Control>a" => "selection.select-all", _ => "" };
+                        if gtk::prelude::GtkWindowExt::focus(&here).is_none_or(|w| w.activate_action(own, None).is_err()) {
+                            eprintln!("script: nobody took {rest}");
+                        }
+                    }
+                }
+                "typed" if here != window => match gtk::prelude::GtkWindowExt::focus(&here).and_downcast::<gtk::TextView>() {
+                    Some(text) => _ = text.buffer().insert_interactive_at_cursor(rest, text.is_editable()),
+                    None => eprintln!("script: no text has the focus"),
+                },
+                "cursor" => if let Some(text) = gtk::prelude::GtkWindowExt::focus(&here).and_downcast::<gtk::TextView>() {
+                    let at: Vec<i32> = rest.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+                    let place = |i: usize| text.buffer().iter_at_line_offset(at[i], at[i + 1]).expect("a place in the text");
+                    let from = place(0);
+                    text.buffer().select_range(&from, &if at.len() > 3 { place(2) } else { from });
+                },
+                "clip" => println!("clipboard: {:?}", here.clipboard().read_text_future().await),
                 "press" => match gtk::accelerator_parse(rest) {
                     Some((key, mods)) => _ = window.pane().board().key(key, mods),
                     None => eprintln!("script: bad key {rest}"),
@@ -214,6 +252,28 @@ pub fn run(window: &Window) {
                     Some(entry) => crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), window.pane().shown()),
                     None => eprintln!("script: no file {rest}"),
                 },
+                "viewtime" => {
+                    let start = std::time::Instant::now();
+                    let Some(entry) = obsidra_core::list::entry_for(std::path::Path::new(rest)) else { continue };
+                    crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), vec![]);
+                    let Some(frame) = crate::viewer::last() else { continue };
+                    let next = || async { glib::timeout_future(Duration::from_millis(1)).await };
+                    while frame.window.frame_clock().is_none_or(|c| c.frame_counter() < 1) || frame.window.width() == 0 {
+                        next().await;
+                    }
+                    let shown = start.elapsed();
+                    while !frame.has_contents() && start.elapsed() < Duration::from_secs(20) {
+                        next().await;
+                    }
+                    let read = start.elapsed();
+                    let drawn = frame.window.frame_clock().map(|c| c.frame_counter());
+                    frame.window.queue_draw();
+                    while frame.window.frame_clock().map(|c| c.frame_counter()) == drawn {
+                        next().await;
+                    }
+                    println!("{rest}: window {shown:?}, file read {read:?}, drawn {:?}", start.elapsed());
+                }
+                "memory" => println!("memory: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("RssAnon")).collect::<Vec<_>>().join(", ").replace(['\t', ' '], "")),
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),
                     // Any other window by its title, such as "Presentation".
@@ -230,6 +290,13 @@ pub fn run(window: &Window) {
             }
         }
     });
+}
+
+fn hits(trigger: &gtk::ShortcutTrigger, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+    if let Some(both) = trigger.downcast_ref::<gtk::AlternativeTrigger>() {
+        return hits(&both.first(), key, mods) || hits(&both.second(), key, mods);
+    }
+    trigger.downcast_ref::<gtk::KeyvalTrigger>().is_some_and(|t| t.keyval() == key && t.modifiers() == mods)
 }
 
 fn place(name: &str) -> Location {

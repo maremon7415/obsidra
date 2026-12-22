@@ -543,7 +543,7 @@ impl PathBar {
         }
         line.append(&self.chips);
         let both = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        both.append(&gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build());
+        both.append(&gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).css_classes(["filter-line"]).build());
         both.append(&self.note);
         self.filters.set_child(Some(&both));
         index::on_change(glib::clone!(#[weak(rename_to = bar)] self, #[upgrade_or] false, move |_| {
@@ -561,7 +561,11 @@ impl PathBar {
         let focus = gtk::EventControllerFocus::new();
         focus.connect_leave(glib::clone!(#[weak(rename_to = bar)] self, move |_| if bar.mode() == "search" { bar.remember() }));
         self.search.add_controller(focus);
-        self.search.connect_activate(glib::clone!(#[weak(rename_to = bar)] self, move |_| if let Some(w) = bar.window.upgrade() { w.pane().focus_list() }));
+        self.search.connect_activate(glib::clone!(#[weak(rename_to = bar)] self, move |_| if let Some(w) = bar.window.upgrade() {
+            // Enter goes to the first result, a second one opens it.
+            w.pane().focus_list();
+            w.pane().pick_cursor();
+        }));
         let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
         keys.connect_key_pressed(glib::clone!(#[weak(rename_to = bar)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, _| match key {
             gdk::Key::Escape => {

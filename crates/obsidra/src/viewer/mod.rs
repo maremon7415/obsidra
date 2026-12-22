@@ -1,12 +1,15 @@
 //! Files opened in Obsidra itself: a window around the reader that knows the kind.
 //! A reader is one module with its `KINDS`; the window brings the header, finding, zooming, saving and the way out.
 
-#![allow(dead_code)] // Until the readers of every kind are here.
-
+mod commands;
 mod glance;
+mod media;
 pub mod pdf;
+pub mod picture;
+pub mod syntax;
+pub mod text;
 
-use crate::pane::{content_type, start_app};
+use crate::pane::content_type;
 use crate::settings;
 use crate::ui;
 use adw::prelude::*;
@@ -14,12 +17,13 @@ use gtk::{gdk, gio, glib, pango};
 use obsidra_core::Entry;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
+    #[allow(dead_code)] // For the readers of documents.
     Documents,
     Text,
     Pictures,
@@ -34,11 +38,14 @@ pub struct Here {
     pub text: bool,
     pub pictures: bool,
     pub media: bool,
+    /// Content types that open here, or in another app, whatever the group says.
+    pub inside: Vec<String>,
+    pub outside: Vec<String>,
 }
 
 impl Default for Here {
     fn default() -> Self {
-        Here { documents: true, text: true, pictures: true, media: true }
+        Here { documents: true, text: true, pictures: true, media: true, inside: vec![], outside: vec![] }
     }
 }
 
@@ -53,6 +60,15 @@ impl Here {
     }
 }
 
+/// Keys go to the reader, whatever boxes it is wrapped in. A scrolled window would keep the focus for itself.
+pub fn focus_in(widget: &gtk::Widget) -> bool {
+    let own = widget.is_focusable() && !widget.is::<gtk::ScrolledWindow>() && widget.grab_focus();
+    own || std::iter::successors(widget.first_child(), |w| w.next_sibling()).any(|w| w.is_visible() && focus_in(&w))
+}
+
+/// What a notice offers to do.
+pub type Button<'a> = (&'a str, Box<dyn Fn(&Rc<Frame>)>);
+
 /// One kind of file and what shows it. The first that fits wins.
 pub struct Kind {
     pub group: Group,
@@ -63,9 +79,9 @@ pub struct Kind {
     pub make: fn(&Rc<Frame>, &Arc<Entry>) -> Rc<dyn Reader>,
 }
 
-/// Every reader adds its table here.
+/// Every reader adds its table here. Text comes last: by type it takes everything that is plain text underneath.
 fn kinds() -> impl Iterator<Item = &'static Kind> {
-    let all: [&'static [Kind]; 1] = [pdf::KINDS];
+    let all: [&'static [Kind]; 4] = [pdf::KINDS, picture::KINDS, media::KINDS, text::KINDS];
     all.into_iter().flatten()
 }
 
@@ -79,7 +95,28 @@ fn kind_of(name: &str, mime: &str) -> Option<&'static Kind> {
 
 /// The group a file opens in here, when the user wants that.
 pub fn opens(name: &str, mime: &str) -> Option<Group> {
-    kind_of(name, mime).map(|k| k.group).filter(|g| settings::get().open_here.has(*g))
+    let here = settings::get().open_here;
+    let said = |list: &[String]| list.iter().any(|m| m == mime);
+    kind_of(name, mime).map(|k| k.group).filter(|g| !said(&here.outside) && (here.has(*g) || said(&here.inside)))
+}
+
+/// Whether there is a reader for it, whatever the user chose.
+pub fn knows(name: &str, mime: &str) -> bool {
+    kind_of(name, mime).is_some()
+}
+
+/// From now on files of this type open here, or in the app.
+pub fn always(mime: &str, app: Option<&gio::AppInfo>) -> Result<(), glib::Error> {
+    if let Some(app) = app {
+        app.set_as_default_for_type(mime)?;
+    }
+    settings::update(|s| {
+        let here = &mut s.open_here;
+        here.inside.retain(|m| m != mime);
+        here.outside.retain(|m| m != mime);
+        if app.is_some() { &mut here.outside } else { &mut here.inside }.push(mime.to_owned());
+    });
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +137,17 @@ pub struct Can {
     /// Escape belongs to what is typed, so it does not close the window.
     pub type_in: bool,
 }
+
+/// What to look for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct How {
+    pub words: String,
+    pub case: bool,
+    pub whole: bool,
+    pub regex: bool,
+}
+
+pub type Done = Box<dyn FnOnce(bool)>;
 
 /// Shows one file. It is made on the interface thread, returns at once and loads in the background;
 /// `Frame::refresh` tells the window that something it asks here has changed, `Frame::fail` that there is nothing to show.
@@ -123,14 +171,47 @@ pub trait Reader {
     fn zoom(&self, _: Zoom) {}
     /// Goes to the first match for new words, and `step` matches on for the same ones. Answers through `Frame::found`.
     fn find(&self, _words: &str, _step: i32) {}
+    /// Knows upper and lower case, whole words, regular expressions, and how to replace what it found.
+    fn finds_more(&self) -> bool {
+        false
+    }
+    fn find_as(&self, how: &How, step: i32) {
+        self.find(&how.words, step);
+    }
+    fn replace(&self, _: &How, _with: &str, _all: bool) {}
+    /// What is selected, to look for it.
+    fn picked(&self) -> Option<String> {
+        None
+    }
+    /// Entries for the window's menu, and the actions behind them, which are called "read.…".
+    fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
+        None
+    }
+    /// Saves what is on the screen under another name. A reader that can't change anything hands `done` back,
+    /// and the window copies the file.
+    fn save_to(&self, _: PathBuf, done: Done) -> Option<Done> {
+        Some(done)
+    }
     fn unsaved(&self) -> bool {
         false
     }
     /// Saves and says whether that worked; it tells the user itself why not.
-    fn save(&self, _done: Box<dyn FnOnce(bool)>) {}
+    fn save(&self, _done: Done) {}
     fn print(&self) {}
     /// The file changed on the disk.
     fn changed(&self) {}
+    /// It was deleted or moved away.
+    fn gone(&self) {}
+    /// Goes on with this file in the same page. False when it needs a page of its own.
+    fn go_on(&self, _: &Arc<Entry>) -> bool {
+        false
+    }
+    /// The file has a new name, and what is not saved belongs to that one now.
+    fn renamed(&self, _old: &Path) {}
+    /// The files around this one changed.
+    fn neighbours(&self) {}
+    /// The user does not want the changes: no copy of them is kept.
+    fn forget(&self) {}
     /// The window closes or shows another file: stop work and sound, let go of memory.
     fn leave(&self) {}
 }
@@ -138,12 +219,24 @@ pub trait Reader {
 pub struct Frame {
     pub window: adw::ApplicationWindow,
     entry: RefCell<Arc<Entry>>,
+    mime: RefCell<glib::GString>,
     /// The files that "next" and "previous" lead to.
-    beside: Vec<Arc<Entry>>,
+    beside: RefCell<Vec<Arc<Entry>>>,
+    /// Where the file was among them, for when it is gone.
+    place: Cell<usize>,
+    /// New files of the folder join them.
+    grows: bool,
     reader: RefCell<Option<Rc<dyn Reader>>>,
     monitor: RefCell<Option<gio::FileMonitor>>,
+    folder: RefCell<Option<gio::FileMonitor>>,
+    /// Told more than once within a moment.
+    looking: Cell<bool>,
+    listing: Cell<bool>,
     title: adw::WindowTitle,
+    page: adw::ToolbarView,
+    slab: gtk::Box,
     stage: gtk::Stack,
+    notices: gtk::Box,
     tools: gtk::Box,
     foot: gtk::Box,
     before: gtk::Button,
@@ -151,14 +244,23 @@ pub struct Frame {
     find: gtk::ToggleButton,
     save: gtk::Button,
     print: gtk::Button,
+    menu: gtk::MenuButton,
     zooms: gtk::Box,
     bar: gtk::SearchBar,
     words: gtk::SearchEntry,
     count: gtk::Label,
+    /// Case, whole words, regular expression.
+    ways: [gtk::ToggleButton; 3],
+    replacing: gtk::Revealer,
+    replace: gtk::ToggleButton,
+    with: gtk::Entry,
     facts: gtk::Label,
     toasts: adw::ToastOverlay,
+    toast: glib::WeakRef<adw::Toast>,
     /// The user has said to close although something is not saved.
     closing: Cell<bool>,
+    /// What keeps the screen on, or 0.
+    awake: Cell<u32>,
 }
 
 thread_local! {
@@ -173,34 +275,112 @@ pub fn last() -> Option<Rc<Frame>> {
 
 /// Opens a file, or brings its window to the front. `beside` are the files "next" leads to, itself among them.
 pub fn open(app: &gtk::Application, entry: Arc<Entry>, beside: Vec<Arc<Entry>>) {
+    open_some(app, entry, beside, true);
+}
+
+/// The same for files that were picked one by one: others of their folder do not belong to them.
+pub fn open_some(app: &gtk::Application, entry: Arc<Entry>, beside: Vec<Arc<Entry>>, grows: bool) {
     if let Some(open) = OPEN.with_borrow(|all| all.iter().find(|f| f.entry.borrow().path() == entry.path()).cloned()) {
         return open.window.present();
     }
-    let frame = Frame::new(app, entry.clone(), beside);
+    let frame = Frame::new(app, entry.clone(), beside, grows);
     OPEN.with_borrow_mut(|all| all.push(frame.clone()));
     frame.show(entry);
     frame.window.present();
 }
 
+/// Opens files by their paths, for other apps and the command line. What is no file opens in the file manager.
+pub fn open_paths(app: &adw::Application, paths: Vec<PathBuf>) {
+    let app = app.clone();
+    // Without a window the app would end before the first step below is run.
+    let hold = app.hold();
+    glib::spawn_future_local(async move {
+        let _hold = hold;
+        for path in paths {
+            let looked = path.clone();
+            match gio::spawn_blocking(move || obsidra_core::list::entry_for(&looked)).await.ok().flatten() {
+                Some(entry) if entry.kind == obsidra_core::Kind::File && !entry.broken => open(app.upcast_ref(), Arc::new(entry), vec![]),
+                _ => crate::show(&app, vec![path], false),
+            }
+        }
+    });
+}
+
+/// Asks about everything that is not saved. False when the app must not quit.
+pub async fn may_quit() -> bool {
+    for frame in OPEN.with_borrow(Clone::clone) {
+        if frame.reader().is_some_and(|r| r.unsaved()) {
+            frame.window.present();
+            let (tell, told) = async_channel::bounded(1);
+            frame.ask_to_leave(move |_| _ = tell.try_send(()));
+            // Cancelled: the dialog drops the sender.
+            if told.recv().await.is_err() {
+                return false;
+            }
+        }
+    }
+    for frame in OPEN.take() {
+        frame.drop_reader();
+    }
+    true
+}
+
+/// The window of a file that is open here, to ask or tell something about it.
+pub fn window_of(path: &Path) -> Option<gtk::Window> {
+    OPEN.with_borrow(|all| all.iter().find(|f| f.entry.borrow().path() == path).map(|f| f.window.clone().upcast()))
+}
+
+/// Tells something in the window it is about, a file manager's or a file's.
+pub fn tell(window: &gtk::Window, text: &str) {
+    if let Some(window) = window.downcast_ref::<crate::window::Window>() {
+        window.toast(text);
+    } else if let Some(frame) = OPEN.with_borrow(|all| all.iter().find(|f| f.window.upcast_ref::<gtk::Window>() == window).cloned()) {
+        frame.toast(text);
+    }
+}
+
+fn group_of(entry: &Entry) -> Option<Group> {
+    let mime = gio::content_type_guess(Some(&entry.name), None::<&[u8]>).0;
+    kind_of(&entry.display_name(), &mime).map(|k| k.group)
+}
+
 impl Frame {
-    fn new(app: &gtk::Application, entry: Arc<Entry>, beside: Vec<Arc<Entry>>) -> Rc<Self> {
+    fn new(app: &gtk::Application, entry: Arc<Entry>, beside: Vec<Arc<Entry>>, grows: bool) -> Rc<Self> {
         let button = |icon: &str, name: &str, action: &str| {
             let button = ui::icon_button(icon, name);
             button.set_action_name(Some(action));
             button
         };
-        let find = gtk::ToggleButton::builder().icon_name("edit-find-symbolic").tooltip_text("Find (Ctrl+F)").css_classes(["flat"]).valign(gtk::Align::Center).build();
+        let toggle = |label: &str, name: &str| {
+            let button = gtk::ToggleButton::builder().label(label).tooltip_text(name).css_classes(["flat", "find-way"]).valign(gtk::Align::Center).focus_on_click(false).build();
+            button.update_property(&[gtk::accessible::Property::Label(name)]);
+            button
+        };
+        let find = gtk::ToggleButton::builder().icon_name("edit-find-symbolic").tooltip_text("Find (Ctrl+F)").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
         find.update_property(&[gtk::accessible::Property::Label("Find")]);
-        let count = gtk::Label::builder().css_classes(["soft", "caption"]).build();
-        let words = gtk::SearchEntry::builder().placeholder_text("Find in this file").width_request(280).build();
+        let replace = gtk::ToggleButton::builder().icon_name("edit-find-replace-symbolic").tooltip_text("Replace (Ctrl+H)").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
+        replace.update_property(&[gtk::accessible::Property::Label("Replace")]);
+        let menu = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("More (F10)").primary(true).css_classes(["flat"]).valign(gtk::Align::Center).build();
+        menu.update_property(&[gtk::accessible::Property::Label("More")]);
+        let look = settings::get();
+        let (wide, high) = look.viewer_size;
         let frame = Rc::new(Frame {
-            window: adw::ApplicationWindow::builder().application(app).default_width(980).default_height(760).width_request(360).height_request(300).build(),
+            window: adw::ApplicationWindow::builder().application(app).default_width(wide).default_height(high).maximized(look.viewer_maximized).width_request(360).height_request(300).icon_name(crate::APP_ID).build(),
             entry: RefCell::new(entry),
-            beside,
+            mime: RefCell::default(),
+            beside: RefCell::new(beside),
+            place: Cell::default(),
+            grows,
             reader: RefCell::default(),
             monitor: RefCell::default(),
+            folder: RefCell::default(),
+            looking: Cell::default(),
+            listing: Cell::default(),
             title: adw::WindowTitle::new("", ""),
+            page: adw::ToolbarView::new(),
+            slab: gtk::Box::builder().orientation(gtk::Orientation::Vertical).overflow(gtk::Overflow::Hidden).css_classes(["slab"]).build(),
             stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).build(),
+            notices: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
             tools: gtk::Box::builder().spacing(2).build(),
             foot: gtk::Box::builder().spacing(8).build(),
             before: button("go-previous-symbolic", "Previous file (Alt+Left)", "view.before"),
@@ -208,13 +388,20 @@ impl Frame {
             find,
             save: button("document-save-symbolic", "Save (Ctrl+S)", "view.save"),
             print: button("document-print-symbolic", "Print (Ctrl+P)", "view.print"),
+            menu,
             zooms: gtk::Box::builder().spacing(2).build(),
             bar: gtk::SearchBar::builder().build(),
-            words,
-            count,
+            words: gtk::SearchEntry::builder().placeholder_text("Find in this file").hexpand(true).search_delay(120).build(),
+            count: gtk::Label::builder().css_classes(["soft", "caption"]).width_chars(12).xalign(0.0).build(),
+            ways: [toggle("Aa", "Upper and lower case matter"), toggle("“W”", "Whole words only"), toggle(".*", "Regular expression")],
+            replacing: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideDown).transition_duration(150).build(),
+            replace,
+            with: gtk::Entry::builder().placeholder_text("Replace with").hexpand(true).build(),
             facts: gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).xalign(0.0).hexpand(true).css_classes(["soft", "caption"]).build(),
             toasts: adw::ToastOverlay::new(),
+            toast: glib::WeakRef::new(),
             closing: Cell::new(false),
+            awake: Cell::default(),
         });
         // Not through the builder: that would take away the classes the window has from GTK.
         frame.window.add_css_class("viewer-window");
@@ -225,22 +412,32 @@ impl Frame {
 
     fn build(&self, button: &dyn Fn(&str, &str, &str) -> gtk::Button) {
         let header = adw::HeaderBar::builder().title_widget(&self.title).build();
-        if self.beside.len() > 1 {
-            header.pack_start(&self.before);
-            header.pack_start(&self.after);
-        }
-        header.pack_end(&button("document-open-symbolic", "Open in another app (Ctrl+O)", "view.outside"));
+        header.pack_start(&self.before);
+        header.pack_start(&self.after);
+        header.pack_end(&self.menu);
         header.pack_end(&self.print);
         header.pack_end(&self.find);
         header.pack_end(&self.save);
         header.pack_end(&self.tools);
 
-        let line = gtk::Box::builder().spacing(6).build();
+        let line = gtk::Box::builder().spacing(4).build();
         line.append(&self.words);
+        self.ways.iter().for_each(|w| line.append(w));
         line.append(&button("go-up-symbolic", "Previous match (Shift+Enter)", "view.match-before"));
         line.append(&button("go-down-symbolic", "Next match (Enter)", "view.match-after"));
+        line.append(&self.replace);
         line.append(&self.count);
-        self.bar.set_child(Some(&line));
+        let second = gtk::Box::builder().spacing(4).css_classes(["find-replace"]).build();
+        second.append(&self.with);
+        for (label, action) in [("Replace", "view.replace-one"), ("Replace all", "view.replace-all")] {
+            second.append(&gtk::Button::builder().label(label).action_name(action).build());
+        }
+        self.replacing.set_child(Some(&second));
+        self.replace.bind_property("active", &self.replacing, "reveal-child").build();
+        let both = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        both.append(&line);
+        both.append(&self.replacing);
+        self.bar.set_child(Some(&adw::Clamp::builder().maximum_size(640).child(&both).build()));
         self.bar.connect_entry(&self.words);
 
         self.zooms.append(&button("zoom-out-symbolic", "Smaller (Ctrl+-)", "view.zoom-out"));
@@ -251,13 +448,13 @@ impl Frame {
         foot.append(&self.foot);
         foot.append(&self.zooms);
 
-        let slab = gtk::Box::builder().orientation(gtk::Orientation::Vertical).overflow(gtk::Overflow::Hidden).css_classes(["slab"]).build();
-        slab.append(&self.bar);
-        slab.append(&self.stage);
-        let page = adw::ToolbarView::builder().content(&slab).build();
-        page.add_top_bar(&header);
-        page.add_bottom_bar(&foot);
-        self.toasts.set_child(Some(&page));
+        self.slab.append(&self.bar);
+        self.slab.append(&self.notices);
+        self.slab.append(&self.stage);
+        self.page.set_content(Some(&self.slab));
+        self.page.add_top_bar(&header);
+        self.page.add_bottom_bar(&foot);
+        self.toasts.set_child(Some(&self.page));
         self.window.set_content(Some(&self.toasts));
     }
 
@@ -269,44 +466,82 @@ impl Frame {
             let action = gio::SimpleAction::new(name, None);
             action.connect_activate(glib::clone!(#[weak(rename_to = frame)] self, move |_, _| run(&frame)));
             actions.add_action(&action);
-            keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(key), Some(gtk::NamedAction::new(&format!("view.{name}")))));
+            if !key.is_empty() {
+                keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(key), Some(gtk::NamedAction::new(&format!("view.{name}")))));
+            }
         };
         add("before", "<Alt>Left", |f| f.step(-1));
         add("after", "<Alt>Right", |f| f.step(1));
-        add("find", "<Ctrl>f", |f| if f.can().find { f.find.set_active(true); _ = f.words.grab_focus(); });
-        add("match-before", "<Shift>F3", |f| f.look(-1));
+        add("find", "<Ctrl>f", |f| f.look_for(false));
+        add("replace", "<Ctrl>h", |f| f.look_for(true));
+        add("match-before", "<Shift>F3|<Ctrl><Shift>g", |f| f.look(-1));
         add("match-after", "F3", |f| f.look(1));
+        add("replace-one", "", |f| f.put(false));
+        add("replace-all", "", |f| f.put(true));
         add("zoom-in", "<Ctrl>plus|<Ctrl>equal|<Ctrl>KP_Add", |f| f.zoom(Zoom::In));
         add("zoom-out", "<Ctrl>minus|<Ctrl>KP_Subtract", |f| f.zoom(Zoom::Out));
         add("zoom-reset", "<Ctrl>0|<Ctrl>KP_0", |f| f.zoom(Zoom::Reset));
         add("save", "<Ctrl>s", |f| if let Some(r) = f.reader().filter(|r| r.can().save) { r.save(Box::new(|_| {})) });
         add("print", "<Ctrl>p", |f| if let Some(r) = f.reader().filter(|r| r.can().print) { r.print() });
-        add("outside", "<Ctrl>o", Frame::outside);
         add("fullscreen", "F11", |f| f.window.set_fullscreened(!f.window.is_fullscreen()));
         add("close", "<Ctrl>w", |f| f.window.close());
         self.window.insert_action_group("view", Some(&actions));
         self.window.add_controller(keys);
+        self.connect_commands(&actions);
 
         let escape = gtk::EventControllerKey::new();
         escape.connect_key_pressed(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, _| {
-            if key != gdk::Key::Escape || frame.can().type_in {
+            if key != gdk::Key::Escape {
                 return glib::Propagation::Proceed;
             }
-            if frame.window.is_fullscreen() { frame.window.set_fullscreened(false) } else { frame.window.close() }
+            if frame.window.is_fullscreen() {
+                frame.window.set_fullscreened(false);
+            } else if frame.can().type_in {
+                return glib::Propagation::Proceed;
+            } else {
+                frame.window.close();
+            }
             glib::Propagation::Stop
         }));
         self.window.add_controller(escape);
+        self.connect_fullscreen();
+
+        // A file that is dropped opens, also over the editor, which would write its name into the text.
+        let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+        drop.set_propagation_phase(gtk::PropagationPhase::Capture);
+        drop.connect_drop(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] false, move |_, value, _, _| {
+            let paths: Vec<PathBuf> = value.get::<gdk::FileList>().map(|l| l.files().iter().filter_map(|f| f.path()).collect()).unwrap_or_default();
+            let app = frame.window.application().and_downcast::<adw::Application>();
+            app.map(|app| open_paths(&app, paths)).is_some()
+        }));
+        self.window.add_controller(drop);
 
         self.find.bind_property("active", &self.bar, "search-mode-enabled").bidirectional().build();
         self.words.connect_search_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_| frame.look(0)));
         self.words.connect_activate(glib::clone!(#[weak(rename_to = frame)] self, move |_| frame.look(1)));
+        let back = gtk::EventControllerKey::new();
+        back.set_propagation_phase(gtk::PropagationPhase::Capture);
+        back.connect_key_pressed(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
+            if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) && mods.contains(gdk::ModifierType::SHIFT_MASK) {
+                frame.look(-1);
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        }));
+        self.words.add_controller(back);
+        self.with.connect_activate(glib::clone!(#[weak(rename_to = frame)] self, move |_| frame.put(false)));
+        for way in &self.ways {
+            way.connect_toggled(glib::clone!(#[weak(rename_to = frame)] self, move |_| frame.look(0)));
+        }
         self.bar.connect_search_mode_enabled_notify(glib::clone!(#[weak(rename_to = frame)] self, move |bar| if !bar.is_search_mode() {
             frame.words.set_text("");
+            frame.replace.set_active(false);
             if let Some(reader) = frame.reader() {
-                reader.widget().grab_focus();
+                reader.find_as(&How::default(), 0);
+                focus_in(&reader.widget());
             }
         }));
-        self.window.connect_close_request(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |_| {
+        self.window.connect_close_request(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |window| {
             if !frame.closing.get() && frame.reader().is_some_and(|r| r.unsaved()) {
                 frame.ask_to_leave(|f| {
                     f.closing.set(true);
@@ -314,10 +549,45 @@ impl Frame {
                 });
                 return glib::Propagation::Stop;
             }
+            settings::update(|s| {
+                s.viewer_maximized = window.is_maximized();
+                if !s.viewer_maximized && !window.is_fullscreen() {
+                    s.viewer_size = (window.width(), window.height());
+                }
+            });
             frame.drop_reader();
+            frame.folder.take();
             OPEN.with_borrow_mut(|all| all.retain(|f| !Rc::ptr_eq(f, &frame)));
+            give_back();
             glib::Propagation::Proceed
         }));
+    }
+
+    /// In full screen the bars are gone until the pointer goes to their edge.
+    fn connect_fullscreen(self: &Rc<Self>) {
+        self.window.connect_fullscreened_notify(glib::clone!(#[weak(rename_to = frame)] self, move |window| {
+            let full = window.is_fullscreen();
+            frame.page.set_reveal_top_bars(!full);
+            frame.page.set_reveal_bottom_bars(!full);
+            frame.page.set_extend_content_to_top_edge(full);
+            frame.page.set_extend_content_to_bottom_edge(full);
+            if full { frame.window.add_css_class("whole-screen") } else { frame.window.remove_css_class("whole-screen") }
+        }));
+        let motion = gtk::EventControllerMotion::new();
+        motion.set_propagation_phase(gtk::PropagationPhase::Capture);
+        motion.connect_motion(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, y| if frame.window.is_fullscreen() {
+            let (top, bottom) = (frame.page.top_bar_height() as f64, frame.page.bottom_bar_height() as f64);
+            let below = frame.window.height() as f64 - y;
+            frame.page.set_reveal_top_bars(y < if frame.page.reveals_top_bars() { top + 24.0 } else { 3.0 } || frame.menu.is_active());
+            frame.page.set_reveal_bottom_bars(below < if frame.page.reveals_bottom_bars() { bottom + 24.0 } else { 3.0 });
+        }));
+        self.window.add_controller(motion);
+    }
+
+    /// Whether the reader has something to say about its file. For the test script.
+    #[cfg(debug_assertions)]
+    pub fn has_contents(&self) -> bool {
+        !self.facts.label().is_empty()
     }
 
     fn reader(&self) -> Option<Rc<dyn Reader>> {
@@ -333,68 +603,204 @@ impl Frame {
         if let Some(old) = self.reader.take() {
             old.leave();
         }
-        for part in [&self.tools, &self.foot] {
-            while let Some(tool) = part.first_child() {
-                part.remove(&tool);
+        self.stay_awake(false);
+        for all in [&self.tools, &self.foot, &self.notices] {
+            while let Some(one) = all.first_child() {
+                all.remove(&one);
             }
         }
-        while let Some(page) = self.stage.first_child() {
-            self.stage.remove(&page);
-        }
+        self.window.insert_action_group("read", None::<&gio::ActionGroup>);
     }
 
     fn show(self: &Rc<Self>, entry: Arc<Entry>) {
-        self.drop_reader();
-        self.bar.set_search_mode(false);
         self.entry.replace(entry.clone());
-        self.title.set_title(&entry.display_name());
         self.title.set_subtitle(&crate::places::short(&entry.dir));
         self.window.set_title(Some(&entry.display_name()));
-        let at = self.at();
-        self.before.set_sensitive(at.is_some_and(|at| at > 0));
-        self.after.set_sensitive(at.is_some_and(|at| at + 1 < self.beside.len()));
+        self.title.set_title(&entry.display_name());
+        self.follow_folder();
+        self.show_neighbours();
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
             let mime = content_type(entry.path()).await;
             // Another file was asked for in the meantime.
             if *frame.entry.borrow() != entry {
                 return;
             }
-            let make = kind_of(&entry.display_name(), &mime).map_or(glance::make as fn(&Rc<Frame>, &Arc<Entry>) -> _, |k| k.make);
-            let reader = make(&frame, &entry);
-            let widget = reader.widget();
-            frame.stage.add_child(&widget);
-            frame.stage.set_visible_child(&widget);
-            reader.tools().iter().for_each(|t| frame.tools.append(t));
-            reader.foot().iter().for_each(|t| frame.foot.append(t));
-            frame.reader.replace(Some(reader));
-            frame.refresh();
-            frame.watch(&entry);
-            widget.grab_focus();
+            frame.mime.replace(mime.clone());
+            let name = entry.display_name();
+            // Whatever has neither a reader nor a preview is text, or bytes.
+            let other = if crate::preview::knows(&name, &mime) { glance::make as fn(&Rc<Frame>, &Arc<Entry>) -> _ } else { text::make };
+            frame.show_as(kind_of(&name, &mime).map_or(other, |k| k.make));
         }));
+    }
+
+    /// Shows the file with this reader: "Edit the source" and back.
+    pub fn show_as(self: &Rc<Self>, make: fn(&Rc<Frame>, &Arc<Entry>) -> Rc<dyn Reader>) {
+        let entry = self.entry.borrow().clone();
+        self.bar.set_search_mode(false);
+        self.drop_reader();
+        let reader = make(self, &entry);
+        let widget = reader.widget();
+        self.put_page(&widget);
+        reader.tools().iter().for_each(|t| self.tools.append(t));
+        reader.foot().iter().for_each(|t| self.foot.append(t));
+        self.reader.replace(Some(reader));
+        self.refresh();
+        self.make_menu();
+        self.watch(&entry);
+        focus_in(&widget);
+    }
+
+    /// The page before stays below until the new one has faded in.
+    fn put_page(&self, page: &impl IsA<gtk::Widget>) {
+        let old: Vec<_> = std::iter::successors(self.stage.first_child(), |w| w.next_sibling()).collect();
+        self.stage.add_child(page);
+        self.stage.set_visible_child(page);
+        let stage = self.stage.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(140), move || if let Some(stage) = stage.upgrade() {
+            old.iter().filter(|w| w.parent().as_ref() == Some(stage.upcast_ref())).for_each(|w| stage.remove(w));
+        });
     }
 
     fn watch(self: &Rc<Self>, entry: &Entry) {
         let Ok(monitor) = gio::File::for_path(entry.path()).monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
         monitor.connect_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, _, event| {
-            if matches!(event, gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::MovedIn | gio::FileMonitorEvent::Renamed)
-                && let Some(reader) = frame.reader()
-            {
-                reader.changed();
+            // Programs save in several steps, and some take the file away for a moment.
+            if matches!(event, gio::FileMonitorEvent::AttributeChanged | gio::FileMonitorEvent::PreUnmount) || frame.looking.replace(true) {
+                return;
             }
+            glib::spawn_future_local(async move {
+                let mut there = false;
+                for wait in [180, 700] {
+                    glib::timeout_future(std::time::Duration::from_millis(wait)).await;
+                    let path = frame.path();
+                    there = gio::spawn_blocking(move || path.exists()).await.unwrap_or_default();
+                    if there {
+                        break;
+                    }
+                }
+                frame.looking.set(false);
+                let Some(reader) = frame.reader() else { return };
+                if there {
+                    frame.unnotice("gone");
+                    reader.changed();
+                } else {
+                    reader.gone();
+                    frame.unnotice("changed");
+                    frame.notice("gone", "This file was deleted or moved away.", vec![("Save as…", Box::new(|f: &Rc<Frame>| f.save_as()))]);
+                }
+            });
         }));
         self.monitor.replace(Some(monitor));
     }
 
-    fn at(&self) -> Option<usize> {
-        self.beside.iter().position(|e| *e == *self.entry.borrow())
+    /// Keeps the neighbours up to date while the folder changes.
+    fn follow_folder(self: &Rc<Self>) {
+        let entry = self.entry.borrow().clone();
+        if self.folder.borrow().is_some() || !self.grows {
+            return;
+        }
+        if let Ok(monitor) = gio::File::for_path(&*entry.dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
+            monitor.connect_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, _, event| if !matches!(event, gio::FileMonitorEvent::AttributeChanged | gio::FileMonitorEvent::Changed) {
+                frame.read_folder(500);
+            }));
+            self.folder.replace(Some(monitor));
+        }
+        if self.beside.borrow().is_empty() {
+            self.read_folder(0);
+        }
+    }
+
+    fn read_folder(self: &Rc<Self>, wait: u64) {
+        if self.listing.replace(true) {
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
+            glib::timeout_future(std::time::Duration::from_millis(wait)).await;
+            frame.listing.set(false);
+            let entry = frame.entry.borrow().clone();
+            let Some(group) = group_of(&entry).or_else(|| kind_of(&entry.display_name(), &frame.mime.borrow()).map(|k| k.group)) else { return };
+            let dir = entry.dir.clone();
+            let hidden = entry.is_hidden() || settings::get().show_hidden;
+            let sort = settings::get().sort;
+            let Ok(Ok(all)) = gio::spawn_blocking(move || {
+                obsidra_core::list::list_dir(&dir).map(|mut all| {
+                    all.retain(|e| e.kind == obsidra_core::Kind::File && !e.broken && (hidden || !e.is_hidden()) && group_of(e) == Some(group));
+                    all.sort_by(|a, b| obsidra_core::sort::compare(a, b, sort));
+                    all
+                })
+            }).await else { return };
+            let all: Vec<Arc<Entry>> = all.into_iter().map(Arc::new).collect();
+            let mut beside = frame.beside.borrow_mut();
+            if beside.is_empty() {
+                *beside = all;
+            } else {
+                // The order the user came with stays; new files go to where their name belongs.
+                let there: std::collections::HashSet<_> = all.iter().map(|e| e.path()).collect();
+                let now = entry.path();
+                beside.retain(|e| e.path() == now || there.contains(&e.path()));
+                let known: std::collections::HashSet<_> = beside.iter().map(|e| e.path()).collect();
+                for new in all.into_iter().filter(|e| !known.contains(&e.path())) {
+                    let at = beside.iter().position(|e| obsidra_core::sort::compare(&new, e, sort).is_lt()).unwrap_or(beside.len());
+                    beside.insert(at, new);
+                }
+            }
+            drop(beside);
+            frame.show_neighbours();
+        }));
+    }
+
+    fn show_neighbours(&self) {
+        let path = self.path();
+        let beside = self.beside.borrow();
+        if let Some(at) = beside.iter().position(|e| e.path() == path) {
+            self.place.set(at);
+        }
+        for button in [&self.before, &self.after] {
+            button.set_visible(beside.len() > 1);
+        }
+        self.before.set_sensitive(self.place.get() > 0);
+        self.after.set_sensitive(self.place.get() + 1 < beside.len());
+        drop(beside);
+        if let Some(reader) = self.reader() {
+            reader.neighbours();
+        }
+    }
+
+    /// The files around this one, and which of them it is.
+    pub fn neighbours(&self) -> (Vec<Arc<Entry>>, usize) {
+        (self.beside.borrow().clone(), self.place.get())
     }
 
     fn step(self: &Rc<Self>, by: isize) {
-        let Some(next) = self.at().and_then(|at| at.checked_add_signed(by)).and_then(|at| self.beside.get(at)).cloned() else { return };
+        self.go_to(self.place.get().checked_add_signed(by));
+    }
+
+    /// Goes to one of the neighbours by its place.
+    pub fn go_to(self: &Rc<Self>, at: Option<usize>) {
+        let Some(next) = at.and_then(|at| self.beside.borrow().get(at).cloned()) else { return };
         if self.reader().is_some_and(|r| r.unsaved()) {
-            self.ask_to_leave(move |f| f.show(next));
-        } else {
-            self.show(next);
+            return self.ask_to_leave(move |f| f.show(next));
+        }
+        // The same reader may go on with the next file, without a gap in between.
+        if let Some(reader) = self.reader()
+            && reader.go_on(&next)
+        {
+            self.notices_away();
+            self.entry.replace(next.clone());
+            self.mime.replace(gio::content_type_guess(Some(&next.name), None::<&[u8]>).0);
+            self.title.set_subtitle(&crate::places::short(&next.dir));
+            self.window.set_title(Some(&next.display_name()));
+            self.watch(&next);
+            self.refresh();
+            self.make_menu();
+            return self.show_neighbours();
+        }
+        self.show(next);
+    }
+
+    fn notices_away(&self) {
+        while let Some(one) = self.notices.first_child() {
+            self.notices.remove(&one);
         }
     }
 
@@ -404,13 +810,40 @@ impl Frame {
         }
     }
 
+    fn look_for(&self, replace: bool) {
+        let Some(reader) = self.reader().filter(|r| r.can().find) else { return };
+        // A line at most: more is what to look in, not what to look for.
+        if let Some(words) = reader.picked().filter(|w| !w.is_empty() && !w.contains('\n') && w.len() < 200) {
+            self.words.set_text(&words);
+        }
+        self.find.set_active(true);
+        if replace && self.replace.is_visible() {
+            self.replace.set_active(true);
+        }
+        self.words.grab_focus();
+        self.words.select_region(0, -1);
+    }
+
+    fn how(&self) -> How {
+        let [case, whole, regex] = self.ways.each_ref().map(|w| w.is_visible() && w.is_active());
+        How { words: self.words.text().into(), case, whole, regex }
+    }
+
     fn look(&self, step: i32) {
         if let Some(reader) = self.reader() {
-            let words = self.words.text();
-            if words.is_empty() {
+            let how = self.how();
+            self.words.remove_css_class("error");
+            if how.words.is_empty() {
                 self.count.set_label("");
             }
-            reader.find(&words, step);
+            reader.find_as(&how, step);
+        }
+    }
+
+    fn put(&self, all: bool) {
+        let how = self.how();
+        if let Some(reader) = self.reader().filter(|r| r.finds_more() && !how.words.is_empty()) {
+            reader.replace(&how, &self.with.text(), all);
         }
     }
 
@@ -423,26 +856,16 @@ impl Frame {
         dialog.set_default_response(Some("save"));
         dialog.set_close_response("cancel");
         dialog.choose(Some(&self.window), gio::Cancellable::NONE, glib::clone!(#[weak(rename_to = frame)] self, move |answer| match answer.as_str() {
-            "drop" => then(&frame),
+            "drop" => {
+                if let Some(reader) = frame.reader() {
+                    reader.forget();
+                }
+                then(&frame);
+            }
             "save" => if let Some(reader) = frame.reader() {
                 reader.save(Box::new(move |done| if done { then(&frame) }));
             },
             _ => {}
-        }));
-    }
-
-    /// Hands the file to the app that would open it without us.
-    fn outside(self: &Rc<Self>) {
-        glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
-            let path = frame.entry.borrow().path();
-            let mime = content_type(path.clone()).await;
-            let ours = |app: &gio::AppInfo| app.id().is_some_and(|id| id.starts_with(crate::APP_ID));
-            let Some(app) = gio::AppInfo::default_for_type(&mime, false).into_iter().chain(gio::AppInfo::recommended_for_type(&mime)).find(|a| !ours(a)) else {
-                return frame.toast("No other app is installed for this kind of file");
-            };
-            if let Err(why) = start_app(&frame.window, &app, vec![path]).await {
-                frame.toast(&why);
-            }
         }));
     }
 
@@ -461,6 +884,9 @@ impl Frame {
         self.save.set_sensitive(reader.unsaved());
         self.print.set_visible(can.print);
         self.zooms.set_visible(can.zoom);
+        let more = reader.finds_more();
+        self.ways.iter().for_each(|w| w.set_visible(more));
+        self.replace.set_visible(more && can.save);
         self.facts.set_label(&reader.facts());
         let name = self.entry.borrow().display_name().into_owned();
         self.title.set_title(&if reader.unsaved() { format!("• {name}") } else { name });
@@ -475,18 +901,69 @@ impl Frame {
         });
     }
 
+    /// What was typed can't be looked for.
+    pub fn found_wrong(&self, why: &str) {
+        self.words.add_css_class("error");
+        self.count.set_label(why);
+    }
+
     /// Puts a message in place of the file.
     pub fn fail(&self, title: &str, why: &str) {
-        let page = adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(title).description(glib::markup_escape_text(why)).build();
+        let page = adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(glib::markup_escape_text(title)).description(glib::markup_escape_text(why)).build();
         let other = gtk::Button::builder().label("Open in another app").action_name("view.outside").halign(gtk::Align::Center).css_classes(["pill"]).build();
         page.set_child(Some(&other));
-        self.stage.add_child(&page);
-        self.stage.set_visible_child(&page);
+        self.put_page(&page);
+    }
+
+    /// A line above the file that stays until something is done about it. The same `key` replaces the line before.
+    pub fn notice(self: &Rc<Self>, key: &str, text: &str, buttons: Vec<Button>) {
+        self.unnotice(key);
+        let line = gtk::Box::builder().spacing(8).css_classes(["notice"]).name(key).build();
+        line.append(&gtk::Image::from_icon_name("dialog-information-symbolic"));
+        line.append(&gtk::Label::builder().label(text).wrap(true).xalign(0.0).hexpand(true).build());
+        for (label, run) in buttons {
+            let button = gtk::Button::builder().label(label).valign(gtk::Align::Center).build();
+            button.connect_clicked(glib::clone!(#[weak(rename_to = frame)] self, move |_| run(&frame)));
+            line.append(&button);
+        }
+        self.notices.append(&line);
+    }
+
+    pub fn unnotice(&self, key: &str) {
+        let old: Vec<_> = std::iter::successors(self.notices.first_child(), |w| w.next_sibling()).filter(|w| w.widget_name() == key).collect();
+        old.iter().for_each(|w| self.notices.remove(w));
+    }
+
+    /// Keeps the screen on while something plays.
+    pub fn stay_awake(&self, on: bool) {
+        let Some(app) = self.window.application() else { return };
+        let old = self.awake.replace(0);
+        if old != 0 {
+            app.uninhibit(old);
+        }
+        if on {
+            self.awake.set(app.inhibit(Some(&self.window), gtk::ApplicationInhibitFlags::IDLE, Some("Playing")));
+        }
     }
 
     pub fn toast(&self, text: &str) {
-        let toast = adw::Toast::new(text);
-        toast.set_use_markup(false);
+        self.show_toast(adw::Toast::builder().title(text).use_markup(false).build());
+    }
+
+    fn show_toast(&self, toast: adw::Toast) {
+        if let Some(old) = self.toast.upgrade() {
+            old.dismiss();
+        }
+        self.toast.set(Some(&toast));
         self.toasts.add_toast(toast);
     }
+}
+
+/// Hands memory that a big file took back to the system, once its last parts are gone.
+fn give_back() {
+    glib::timeout_add_local_once(std::time::Duration::from_millis(400), || {
+        // SAFETY: only looks at the allocator's own free lists. It takes a moment, so it is not done here.
+        #[cfg(target_env = "gnu")]
+        gio::spawn_blocking(|| unsafe { libc::malloc_trim(0) });
+    });
 }

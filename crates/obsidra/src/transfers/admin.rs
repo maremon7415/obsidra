@@ -191,11 +191,12 @@ fn follow(window: &Window, file: PathBuf, dir: PathBuf, copy: PathBuf, seen: Sta
     let Ok(monitor) = gio::File::for_path(&dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
     let changed = Rc::new(Cell::new(false));
     let (seen, last, busy) = (Rc::new(Cell::new(seen)), Rc::new(Cell::new(stamp(&copy))), Rc::new(Cell::new(false)));
-    monitor.connect_changed(glib::clone!(#[weak] window, #[strong] changed, #[strong] copy, move |_, _, _, _| {
+    let app = window.application().and_downcast::<adw::Application>();
+    monitor.connect_changed(glib::clone!(#[strong] changed, #[strong] copy, move |_, _, _, _| {
         if busy.replace(true) {
             return;
         }
-        glib::spawn_future_local(glib::clone!(#[weak] window, #[strong] file, #[strong] copy, #[strong] seen, #[strong] last, #[strong] busy, #[strong] changed, async move {
+        glib::spawn_future_local(glib::clone!(#[strong] app, #[strong] file, #[strong] copy, #[strong] seen, #[strong] last, #[strong] busy, #[strong] changed, async move {
             // Until the editor is done with it.
             loop {
                 glib::timeout_future(Duration::from_millis(400)).await;
@@ -206,7 +207,11 @@ fn follow(window: &Window, file: PathBuf, dir: PathBuf, copy: PathBuf, seen: Sta
                 }
                 last.set(now);
                 changed.set(true);
-                if ask_to_save(&window, &file).await {
+                let Some(app) = &app else { break };
+                // The window it was opened from may be closed by now.
+                let window = crate::working_window(app, file.parent().unwrap_or(Path::new("/")));
+                let on = crate::viewer::window_of(&copy).unwrap_or_else(|| window.clone().upcast());
+                if ask_to_save(&on, &file).await {
                     save(&window, &file, &copy, &seen, &changed).await;
                 }
             }
@@ -218,7 +223,7 @@ fn follow(window: &Window, file: PathBuf, dir: PathBuf, copy: PathBuf, seen: Sta
     window.toast("This is a private copy. You are asked before it replaces the original.");
 }
 
-async fn ask_to_save(window: &Window, file: &Path) -> bool {
+async fn ask_to_save(window: &gtk::Window, file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let dialog = adw::AlertDialog::new(Some(&format!("Save \u{201c}{name}\u{201d} as administrator?")), Some(&format!("You changed your copy. Saving replaces {} for everyone who uses this computer.", file.display())));
     dialog.add_responses(&[("no", "Not now"), ("yes", "Save as administrator")]);
@@ -243,7 +248,8 @@ async fn save(window: &Window, file: &Path, copy: &Path, seen: &Cell<Stamp>, cha
         Ok(Ok(Some(new))) => {
             seen.set(new);
             changed.set(false);
-            window.toast(&format!("Saved \u{201c}{name}\u{201d} as administrator"));
+            let on = crate::viewer::window_of(copy).unwrap_or_else(|| window.clone().upcast());
+            crate::viewer::tell(&on, &format!("Saved \u{201c}{name}\u{201d} as administrator"));
             window.panes().iter().for_each(Pane::reload);
         }
         Ok(Err(Trouble::Dismissed)) => window.toast("Not saved. Your copy is still open."),

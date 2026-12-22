@@ -97,8 +97,11 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         let with = gio::Menu::new();
         let (mime, _) = gio::content_type_guess(Some(&picked[0].name), None::<&[u8]>);
         let apps = gio::Menu::new();
+        if crate::viewer::knows(&picked[0].display_name(), &mime) {
+            choice(&apps, "Obsidra", "listing.open-app", "");
+        }
         for app in gio::AppInfo::recommended_for_type(&mime).iter().take(6) {
-            if let Some(id) = app.id() {
+            if let Some(id) = app.id().filter(|i| !i.starts_with(crate::APP_ID)) {
                 choice(&apps, &app.display_name(), "listing.open-app", &id);
             }
         }

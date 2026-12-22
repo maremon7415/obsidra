@@ -3,7 +3,7 @@
 use crate::actions;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::{glib, graphene, gsk};
+use gtk::{gdk, glib, graphene, gsk};
 use std::cell::Cell;
 
 /// A flat button that is only an icon, so it always carries its name.
@@ -129,6 +129,11 @@ pub fn keycaps(label: &str) -> gtk::Box {
         caps.append(&gtk::Label::builder().label(key).css_classes(["keycap"]).build());
     }
     caps
+}
+
+/// The keys held down while something is dropped on `widget`. The event itself doesn't know them on Wayland.
+pub fn held_keys(widget: &impl IsA<gtk::Widget>) -> gdk::ModifierType {
+    widget.display().default_seat().and_then(|s| s.keyboard()).map_or(gdk::ModifierType::empty(), |k| k.modifier_state())
 }
 
 pub fn animations() -> bool {

@@ -54,6 +54,12 @@ pub fn details(path: &Path) -> Vec<(&'static str, String)> {
     out
 }
 
+/// Which way is up, as cameras count it: 1 is as it lies in the file, above 4 width and height change places.
+pub fn upright(path: &Path) -> u32 {
+    let read = || exif::Reader::new().read_from_container(&mut BufReader::new(std::fs::File::open(path).ok()?)).ok()?.get_field(Tag::Orientation, In::PRIMARY)?.value.get_uint(0);
+    read().filter(|v| (1..=8).contains(v)).unwrap_or(1)
+}
+
 fn short(n: f64) -> String {
     format!("{n:.1}").trim_end_matches('0').trim_end_matches('.').into()
 }

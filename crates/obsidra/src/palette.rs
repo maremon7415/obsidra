@@ -70,7 +70,8 @@ fn items(window: &Window) -> Vec<Item> {
     for saved in settings::get().searches {
         all.push(go(saved.at, saved.name, "Saved search".into(), 4));
     }
-    for at in [Location::Home, Location::Recent, Location::Trash] {
+    // The home page is among the actions below, with its shortcut.
+    for at in [Location::Recent, Location::Trash] {
         let title = at.title();
         all.push(go(at, title, "Place".into(), 3));
     }
