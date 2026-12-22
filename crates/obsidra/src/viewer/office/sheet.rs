@@ -920,7 +920,7 @@ impl Sheets {
     #[allow(clippy::too_many_arguments)]
     fn heads(&self, canvas: &Canvas, view: (f64, f64), rows: &[(u32, u32)], columns: &[(u32, u32)], split: (f64, f64), faint: &gdk::RGBA) {
         let (side, head) = (self.side(), self.head());
-        let ink = self.plane.color();
+        let ink = self.named("view_fg_color");
         let accent = self.accent();
         let picked = self.range();
         let ground = self.ground_of_heads();

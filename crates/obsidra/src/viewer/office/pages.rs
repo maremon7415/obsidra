@@ -234,13 +234,13 @@ impl Pages {
     }
 
     fn fill_outline(&self, outline: Vec<(u8, String, u32)>, first: bool) {
-        let names: Vec<&str> = outline.iter().map(|o| o.1.as_str()).collect();
-        self.headings.set_model(Some(&gtk::NoSelection::new(Some(gtk::StringList::new(&names)))));
+        let names = gtk::StringList::new(&outline.iter().map(|o| o.1.as_str()).collect::<Vec<_>>());
         self.aside.set_visible(outline.len() > 1);
         if first || outline.len() < 2 {
             self.split.set_show_sidebar(outline.len() > 1 && settings::get().documents.contents);
         }
         self.outline.replace(outline);
+        self.headings.set_model(Some(&gtk::NoSelection::new(Some(names))));
     }
 
     fn sync(&self) {
@@ -272,7 +272,8 @@ impl Pages {
         if self.column.get() {
             return PIXEL;
         }
-        let widest = self.doc.borrow().as_ref().map_or(600.0, |d| d.sections.iter().map(|s| s.width).fold(72.0, f32::max)) as f64;
+        // Pages on their side may be wider than the view; the others are what is read.
+        let widest = self.doc.borrow().as_ref().map_or(600.0, |d| d.sections[0].width) as f64;
         ((view - PAD * 2.0) / widest).clamp(0.2, PIXEL)
     }
 

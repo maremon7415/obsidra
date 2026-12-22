@@ -1,6 +1,6 @@
 //! Slides: small ones down the side, one large, its notes below, and the whole screen for showing them.
 
-use super::draw::{Area, Canvas, rgba};
+use super::draw::{Area, Canvas};
 use super::gallery::Gallery;
 use super::pages::{Spot, Spots, marks, open_link, paint, print};
 use super::plane::{Plane, Scene};
@@ -548,8 +548,7 @@ impl Scene for Slides {
         shadow(snapshot, (deck.width as f64 * scale) as f32, (deck.height as f64 * scale) as f32, 12.0, 0.28);
         snapshot.scale(scale as f32, scale as f32);
         let marked = self.range().is_some() || !self.matches.borrow().is_empty();
-        let accent = adw::StyleManager::default();
-        let accent = if accent.is_dark() { rgba([53, 132, 228], 1.0) } else { rgba([28, 113, 216], 1.0) };
+        let accent = self.large.color();
         let paint = |para: u32| marks(para, &self.matches.borrow(), self.match_now.get(), self.range(), accent);
         self.paint(i, snapshot, marked.then_some(&paint));
         snapshot.restore();
@@ -574,8 +573,8 @@ impl Scene for Strip {
         let step = s.strip_step();
         let scale = ((step - PAD) / deck.height as f64) as f32;
         let (w, h) = (deck.width * scale, deck.height * scale);
-        let ink = s.small.color();
-        let accent = rgba([53, 132, 228], 1.0);
+        let ink = s.notes.color();
+        let accent = s.small.color();
         let first = (at.1 / step) as usize;
         for i in first..((at.1 + view.1) / step) as usize + 1 {
             let Some(slide) = deck.slides.get(i) else { break };
