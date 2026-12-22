@@ -1228,6 +1228,25 @@ impl Pane {
         })
     }
 
+    /// In words, what the small marks at a file's icon and name mean.
+    fn marks_say(&self, entry: &Entry) -> Vec<String> {
+        let mut all: Vec<String> = vec![];
+        let state = if entry.broken { Some("The file this link leads to is gone") } else if entry.is_link { Some("Link") } else { self.is_locked(entry).then_some("You are not allowed to read this") };
+        all.extend(state.map(Into::into));
+        all.extend(self.mark_of(entry).map(|m| m.says().into()));
+        let tags: Vec<&str> = self.tags_of(entry).iter().filter_map(|t| tags::TAGS.get(*t as usize).copied()).collect();
+        if !tags.is_empty() {
+            all.push(format!("Tags: {}", tags.join(", ")));
+        }
+        all.extend(self.git_mark(entry).map(|m| match m {
+            '?' => "Git: new, not added yet",
+            'A' => "Git: added for the next commit",
+            'M' => "Git: changed since the last commit",
+            _ => "Git: in conflict",
+        }.into()));
+        all
+    }
+
     fn tags_of(&self, entry: &Entry) -> Vec<u8> {
         let tags = self.imp().tags.borrow();
         if tags.is_empty() { vec![] } else { tags.get(&entry.path()).cloned().unwrap_or_default() }

@@ -188,6 +188,7 @@ pub const ACCENTS: [(&str, [&str; 3]); 7] = [
 fn load_style() {
     let display = gdk::Display::default().expect("a display");
     icons::only_ours(&display);
+    ui::name_toolkit_buttons();
     let add = |css: &gtk::CssProvider| gtk::style_context_add_provider_for_display(&display, css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     let (scheme, accent) = (gtk::CssProvider::new(), gtk::CssProvider::new());
     add(&scheme);
