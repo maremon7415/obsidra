@@ -1,6 +1,7 @@
 //! Archives, disk usage, duplicates, tags and the terminal.
 
 mod compress;
+mod convert;
 mod disc;
 mod dupes;
 mod extract;
@@ -30,6 +31,11 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "test-archive", label: "Test for damage", group: "Archives", icon: "object-select-symbolic", keys: &[], run: extract::test, enabled: Some(|w| !extract::wanted(w).is_empty()) },
     Action { name: "split-file", label: "Split file…", group: "Archives", icon: "edit-cut-symbolic", keys: &[], run: parts::split, enabled: Some(parts::can_split) },
     Action { name: "join-parts", label: "Join parts", group: "Archives", icon: "insert-link-symbolic", keys: &[], run: parts::join, enabled: Some(|w| parts::joinable(w).is_some()) },
+    Action { name: "convert", label: "Convert to…", group: "Tools", icon: "view-refresh-symbolic", keys: &["<Ctrl><Alt>v"], run: convert::open, enabled: Some(convert::can_convert) },
+    Action { name: "resize-picture", label: "Resize…", group: "Pictures", icon: "zoom-fit-best-symbolic", keys: &[], run: convert::resize, enabled: Some(convert::are_pictures) },
+    Action { name: "rotate-left", label: "Rotate left", group: "Pictures", icon: "object-rotate-left-symbolic", keys: &[], run: convert::turn_left, enabled: Some(convert::can_turn) },
+    Action { name: "rotate-right", label: "Rotate right", group: "Pictures", icon: "object-rotate-right-symbolic", keys: &[], run: convert::turn_right, enabled: Some(convert::can_turn) },
+    Action { name: "strip-details", label: "Remove details…", group: "Pictures", icon: "edit-clear-all-symbolic", keys: &[], run: convert::strip, enabled: Some(convert::can_strip) },
     Action { name: "mount-image", label: "Mount as a drive", group: "Tools", icon: "media-optical-symbolic", keys: &[], run: disc::mount, enabled: Some(|w| disc::picked(w).is_some()) },
     Action { name: "verify-checksums", label: "Verify checksums…", group: "Tools", icon: "security-high-symbolic", keys: &[], run: sums::verify, enabled: Some(only_files) },
     Action { name: "create-checksums", label: "Create checksum file", group: "Tools", icon: "document-new-symbolic", keys: &[], run: sums::create, enabled: Some(only_files) },

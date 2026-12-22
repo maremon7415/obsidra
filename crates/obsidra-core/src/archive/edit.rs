@@ -708,20 +708,21 @@ impl rarchive::Sink for Reader<'_> {
     }
 }
 
-fn put_in_place(part: &Path, file: &Path, before: &std::fs::Metadata) -> Result<Vec<Step>> {
+/// Gives `part` the owner, permissions and attributes of `file` and lets it take its place.
+pub(crate) fn put_in_place(part: &Path, file: &Path, before: &std::fs::Metadata) -> Result<Vec<Step>> {
     let (old, new) = (File::open(file)?, File::options().read(true).write(true).open(part)?);
     let mine = new.metadata()?;
     if (mine.uid(), mine.gid()) != (before.uid(), before.gid())
         && std::os::unix::fs::fchown(&new, Some(before.uid()), Some(before.gid())).is_err()
     {
-        bail!("This archive belongs to {}, and the changed one would belong to you. Copy it first, then change the copy.", ops::info::owner_name(before.uid(), false));
+        bail!("This file belongs to {}, and the changed one would belong to you. Copy it first, then change the copy.", ops::info::owner_name(before.uid(), false));
     }
     sys::copy_xattrs(&old, &new);
     new.set_permissions(PermissionsExt::from_mode(before.mode() & 0o7777))?;
     new.sync_all()?;
     let now = std::fs::metadata(file)?;
     if (now.modified()?, now.len(), now.ino()) != (before.modified()?, before.len(), before.ino()) {
-        bail!("The archive changed while it was being updated. Try again.");
+        bail!("The file changed while it was being updated. Try again.");
     }
     Ok(ops::replace(part, file, &Control::default())?)
 }

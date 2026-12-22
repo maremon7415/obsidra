@@ -64,6 +64,10 @@ pub struct Settings {
     pub pack_format: Format,
     pub pack_level: Level,
     pub pack_split: Option<u64>,
+    /// Formats files were converted to, newest first.
+    pub convert_to: Vec<String>,
+    pub convert_quality: Level,
+    pub convert_metadata: bool,
 }
 
 impl Default for Settings {
@@ -92,6 +96,9 @@ impl Default for Settings {
             pack_format: Format::default(),
             pack_level: Level::default(),
             pack_split: None,
+            convert_to: vec![],
+            convert_quality: Level::default(),
+            convert_metadata: true,
         }
     }
 }

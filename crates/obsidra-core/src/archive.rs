@@ -11,6 +11,7 @@ mod tests;
 
 pub use create::{Format, Level, Options, create};
 pub use edit::{Change, Clash, Tested, change, clashes, holds, may_change, test};
+pub(crate) use edit::put_in_place;
 pub use extract::{Extracted, cache_file, convert, extract, extract_to_own_folder, open_member, origin, take_out};
 pub use parts::{is_part, join, parts, split};
 
@@ -592,6 +593,14 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// New contents for `file`, in a hidden folder beside it.
+pub(crate) fn create_part(file: &Path, bytes: &[u8]) -> Result<(Scratch, PathBuf)> {
+    let scratch = Scratch::new(file.parent().context("Pick a file")?)?;
+    let part = scratch.0.join("part");
+    std::fs::write(&part, bytes)?;
+    Ok((scratch, part))
 }
 
 /// Moves `from` into `dir` as `name`, or "name (2)" and so on when that is taken. Never replaces.
