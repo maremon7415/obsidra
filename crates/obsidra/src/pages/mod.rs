@@ -138,6 +138,19 @@ impl Kind {
     }
 }
 
+/// The first page of a file our own way does not read, for a thumbnail. An error when a program for it is missing.
+pub fn first_by_tool(desk: &Desk, file: &Path, kind: Kind, px: i32) -> Result<Option<PathBuf>, ()> {
+    match kind {
+        Kind::Djvu => tools::djvu_first(desk, file, px),
+        Kind::Print => match tools::to_pdf(desk, file, true, &|| false) {
+            Ok(made) => Ok(Some(made)),
+            Err(Opened::Missing(_)) => Err(()),
+            Err(_) => Ok(None),
+        },
+        Kind::Pdf | Kind::Comic => Ok(None),
+    }
+}
+
 /// A page that takes longer is given to the other program, or up.
 const DRAW: Duration = Duration::from_secs(12);
 const OPEN: Duration = Duration::from_secs(30);
@@ -224,6 +237,18 @@ impl Book {
         }
     }
 
+    /// The same for a thread that may wait.
+    pub fn open_now(&self, gone: &dyn Fn() -> bool) -> Opened {
+        let job = self.ask(i32::MIN, Ask::Open { password: String::new() });
+        loop {
+            match job.done.try_recv() {
+                Ok((Answer::Opened(o), _)) => return o,
+                Err(async_channel::TryRecvError::Empty) if !gone() => std::thread::sleep(Duration::from_millis(5)),
+                _ => return Opened::Broken,
+            }
+        }
+    }
+
     pub async fn more(&self, rank: i32) -> More {
         match self.ask(rank, Ask::More).answer().await.0 {
             Answer::More(m) => m,
@@ -291,7 +316,7 @@ impl Shared {
         let Some(desk) = &self.desk else { return Opened::Broken };
         let opened = match kind {
             Kind::Djvu => tools::djvu_sizes(desk, &file, gone),
-            Kind::Print => match tools::to_pdf(desk, &file, gone) {
+            Kind::Print => match tools::to_pdf(desk, &file, false, gone) {
                 Ok(made) => {
                     let mut state = self.lock();
                     (state.file, state.kind) = (made, Kind::Pdf);

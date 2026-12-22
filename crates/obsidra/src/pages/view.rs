@@ -296,7 +296,10 @@ impl Sheets {
             timer.remove();
         }
         imp.book.take();
-        imp.pieces.take();
+        // It may still be fading out.
+        glib::timeout_add_local_once(Duration::from_millis(400), glib::clone!(#[weak(rename_to = view)] self, move || if view.imp().book.borrow().is_none() {
+            view.imp().pieces.take();
+        }));
     }
 
     fn forget(&self) {

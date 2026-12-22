@@ -52,15 +52,26 @@ pub fn djvu_sizes(desk: &Desk, file: &Path, gone: Gone) -> Opened {
     sizes(desk.said().lines().filter_map(|l| Some([number(l, "width=")?, number(l, "height=")?])).collect())
 }
 
-/// Makes a PDF of PostScript or XPS.
-pub fn to_pdf(desk: &Desk, file: &Path, gone: Gone) -> Result<PathBuf, Opened> {
+/// The first page as a picture.
+pub fn djvu_first(desk: &Desk, file: &Path, px: i32) -> Result<Option<PathBuf>, ()> {
+    let tool = glib::find_program_in_path("ddjvu").ok_or(())?;
+    let args = ["-format=ppm".into(), "-page=1".into(), format!("-size={px}x{px}").into(), file.into(), desk.at("first.ppm").into()];
+    Ok(desk.run(&tool, &args, file, &|| false).then(|| desk.made("first.ppm")).flatten())
+}
+
+/// Makes a PDF of PostScript or XPS, or of its first page only.
+pub fn to_pdf(desk: &Desk, file: &Path, first: bool, gone: Gone) -> Result<PathBuf, Opened> {
     let made = desk.at("made.pdf");
     let ending = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let done = if ending.ends_with("xps") {
         if let Some(tool) = glib::find_program_in_path("mutool") {
-            desk.run(&tool, &["convert".into(), "-o".into(), made.into(), file.into()], file, gone)
+            let mut args = vec!["convert".into(), "-o".into(), made.into(), file.into()];
+            args.extend(first.then(|| "1".into()));
+            desk.run(&tool, &args, file, gone)
         } else if let Some(tool) = glib::find_program_in_path("xpstopdf") {
-            desk.run(&tool, &[file.into(), made.into()], file, gone)
+            let mut args: Vec<OsString> = if first { vec!["-l".into(), "1".into()] } else { vec![] };
+            args.extend([file.into(), made.into()]);
+            desk.run(&tool, &args, file, gone)
         } else {
             return Err(Opened::Missing("Install MuPDF’s tools (mupdf-tools) or libgxps to read XPS files here.".into()));
         }
@@ -72,6 +83,7 @@ pub fn to_pdf(desk: &Desk, file: &Path, gone: Gone) -> Result<PathBuf, Opened> {
         if ending == "eps" {
             args.push("-dEPSCrop".into());
         }
+        args.extend(first.then(|| "-dLastPage=1".into()));
         args.extend([out, "-f".into(), file.into()]);
         desk.run(&tool, &args, file, gone)
     };

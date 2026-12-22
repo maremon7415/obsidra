@@ -1,9 +1,9 @@
 //! Reads a file into something that can be shown. Runs on a worker thread, and expects the worst:
 //! huge files, broken files, files made to hurt a decoder.
 
-use super::pager::Pages;
 use super::text::{self, Styled};
 use super::{table, words};
+use crate::pages::{self, Book, Opened};
 use crate::thumbs::{self, sandbox::Desk};
 use gtk::{gdk, gdk_pixbuf, gio, glib, prelude::*};
 use obsidra_core::{Cancel, Entry, Kind, archive, format, list, shot, sort, subtitles};
@@ -21,7 +21,10 @@ pub enum Shown {
     /// An animation: each frame and how long it stays.
     Frames(Vec<(gdk::Texture, Duration)>),
     Text(Styled),
-    Pages(Pages),
+    /// `whole` when a page is looked at as one, as in a comic.
+    Pages { book: Book, sizes: Vec<[f32; 2]>, whole: bool },
+    /// What to install to see this.
+    Missing(String),
     /// A book or a letter: its cover, its name and its words.
     Words { cover: Option<gdk::Texture>, title: Option<String>, words: Styled },
     Table(Vec<Vec<String>>),
@@ -68,8 +71,7 @@ pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) ->
 
 fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
     let ext = entry.extension();
-    // Comics and books are archives as well, but nobody wants to see them as such.
-    if archive::is_archive(&entry.display_name()) && !matches!(ext.as_str(), "epub" | "cbz") {
+    if archive::is_archive(&entry.display_name()) {
         return match archive::entries(path, Path::new("")) {
             Ok(all) => Some(names(all, send)),
             Err(_) => {
@@ -77,6 +79,9 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
                 None
             }
         };
+    }
+    if let Some(kind) = pages::Kind::of(&entry.display_name(), mime) {
+        return paged(path, kind, None, cancel, send);
     }
     if mime.starts_with("image/") {
         let facts = picture(path, mime, entry.size, cancel, send);
@@ -99,20 +104,11 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         });
         return None;
     }
-    if mime == "application/pdf" {
-        return Desk::new().and_then(|desk| pdf(path, desk, cancel, send));
-    }
     if ext == "epub"
         && let Some((title, words)) = words::book(path)
     {
         send(Shown::Words { cover: thumbs::cover(path).as_ref().map(texture), title, words });
         return None;
-    }
-    if ext == "cbz"
-        && let Some(cover) = thumbs::cover(path)
-    {
-        send(Shown::Picture(texture(&cover)));
-        return archive::entries(path, Path::new("")).ok().map(|all| format::count(all.len(), "page", "pages"));
     }
     if OFFICE.contains(&ext.as_str()) {
         return office(path, &ext, cancel, send);
@@ -177,7 +173,7 @@ fn office(path: &Path, ext: &str, cancel: &Cancel, send: &dyn Fn(Shown)) -> Opti
             && let Some(pdf) = made.and_then(|name| desk.made(&name))
         {
             desk.patient = false;
-            return self::pdf(&pdf, desk, cancel, send);
+            return paged(&pdf, pages::Kind::Pdf, Some(desk), cancel, send);
         }
         if cancel.is_cancelled() {
             return None;
@@ -272,20 +268,23 @@ fn frames(path: &Path, pixels: i64, cancel: &Cancel) -> Option<Vec<(gdk::Texture
     Some(out)
 }
 
-fn pdf(path: &Path, desk: Desk, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
-    match Pages::open(path, desk, cancel) {
-        Ok(pages) => {
-            let count = format::count(pages.count as usize, "page", "pages");
-            send(Shown::Pages(pages));
-            Some(count)
-        }
-        Err(why) => {
-            if !cancel.is_cancelled() {
-                send(Shown::Nothing(why));
-            }
-            None
-        }
+fn paged(path: &Path, kind: pages::Kind, desk: Option<Desk>, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
+    let book = Book::new(path, kind, desk);
+    let opened = book.open_now(&|| cancel.is_cancelled());
+    if cancel.is_cancelled() {
+        return None;
     }
+    match opened {
+        Opened::Ready(sizes) => {
+            let count = format::count(sizes.len(), "page", "pages");
+            send(Shown::Pages { book, sizes, whole: kind == pages::Kind::Comic });
+            return Some(count);
+        }
+        Opened::Locked { .. } => send(Shown::Nothing("This file needs a password. Open it to type the password.")),
+        Opened::Broken => send(Shown::Nothing("This file can’t be opened. It may be damaged or incomplete.")),
+        Opened::Missing(what) => send(Shown::Missing(what)),
+    }
+    None
 }
 
 /// One picture at a sensible size, for comparing. None when it is not a picture.
