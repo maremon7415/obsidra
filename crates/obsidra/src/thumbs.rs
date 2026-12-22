@@ -34,7 +34,7 @@ enum What {
     File,
     /// Drawn as a small sheet of paper, and never written to the shared cache: that would leave
     /// what private files say in a second place.
-    Text,
+    Text { dark: bool },
     /// The pictures inside.
     Folder,
 }
@@ -80,8 +80,8 @@ thread_local! {
     static LISTENERS: RefCell<Vec<Listener>> = const { RefCell::new(vec![]) };
 }
 
-/// What to ask for to show `entry` at `px` real pixels; None when it has no picture.
-pub fn want(entry: &Entry, px: i32) -> Option<Want> {
+/// What to ask for to show `entry` at `px` real pixels in the light or the dark look; None when it has no picture.
+pub fn want(entry: &Entry, px: i32, dark: bool) -> Option<Want> {
     if entry.broken || entry.kind == Kind::Special || (entry.size == 0 && !entry.is_dir()) {
         return None;
     }
@@ -92,9 +92,9 @@ pub fn want(entry: &Entry, px: i32) -> Option<Want> {
         Icon::Video if FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some() => What::File,
         Icon::Pdf if PDFTOPPM.is_some() && ext == "pdf" => What::File,
         Icon::Program if ext == "desktop" => What::File,
-        Icon::Text | Icon::Markdown | Icon::Log | Icon::Config | Icon::Code(_) | Icon::Web | Icon::Script => (px >= READABLE).then_some(What::Text)?,
+        Icon::Text | Icon::Markdown | Icon::Log | Icon::Config | Icon::Code(_) | Icon::Web | Icon::Script => (px >= READABLE).then_some(What::Text { dark })?,
         _ if covers::may_have(&ext) || system::may_show(&entry.display_name(), &ext) => What::File,
-        Icon::Sheet if px >= READABLE && matches!(ext.as_str(), "csv" | "tsv") => What::Text,
+        Icon::Sheet if px >= READABLE && matches!(ext.as_str(), "csv" | "tsv") => What::Text { dark },
         _ => return None,
     };
     let px = SIZES.iter().map(|s| s.0).find(|&s| s >= px).unwrap_or(1024);
@@ -206,7 +206,7 @@ fn make(want: &Want) -> Option<Image> {
     }
     raw(&match want.what {
         What::File => file(&want.path, want.modified, want.px)?,
-        What::Text => draw::page(&want.path, want.px)?,
+        What::Text { dark } => draw::page(&want.path, want.px, dark)?,
         What::Folder => draw::folder(&inside(&want.path), want.px)?,
     })
 }
@@ -426,9 +426,9 @@ mod tests {
     #[test]
     fn text_and_folders_only_when_large() {
         let entry = |name: &str, kind| Entry { name: name.into(), dir: Path::new("/nowhere").into(), kind, is_link: false, broken: false, size: 9, modified: 1, created: None, mode: 0o644, uid: 0, gid: 0 };
-        assert!(want(&entry("a.rs", Kind::File), 48).is_none());
-        assert_eq!(want(&entry("a.rs", Kind::File), 96).unwrap().what, What::Text);
-        assert_eq!(want(&entry("a.mp3", Kind::File), 24).unwrap().px, 128);
+        assert!(want(&entry("a.rs", Kind::File), 48, true).is_none());
+        assert_eq!(want(&entry("a.rs", Kind::File), 96, true).unwrap().what, What::Text { dark: true });
+        assert_eq!(want(&entry("a.mp3", Kind::File), 24, true).unwrap().px, 128);
         assert!(has_picture("x.PNG".as_ref()) && has_picture("x.flac".as_ref()) && !has_picture("x.rs".as_ref()));
     }
 }

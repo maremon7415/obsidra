@@ -185,7 +185,7 @@ impl Cell {
         if !pane.shows_thumbnails() {
             return None;
         }
-        thumbs::want(self.imp().entry.borrow().as_ref()?, self.icon_size(&pane) * self.scale_factor())
+        thumbs::want(self.imp().entry.borrow().as_ref()?, self.icon_size(&pane) * self.scale_factor(), adw::StyleManager::default().is_dark())
     }
 
     pub fn arrived(&self, want: &thumbs::Want, picture: &gdk::Texture) {

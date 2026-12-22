@@ -80,7 +80,9 @@ impl Pane {
             self,
             // After the new colours are in.
             move |_| _ = glib::idle_add_local_once(move || {
-                pane.cells(|c| c.restyle());
+                // Pages of text have a picture for each look.
+                pane.cells(|c| if let Some(entry) = c.entry() { c.show(&entry) });
+                pane.wake_thumbnails();
                 pane.show_state();
             })
         ));

@@ -148,7 +148,8 @@ fn guess(name: &str, ext: &str) -> FileType {
         let label = if name.len() > ext.len() { format!("{} file", ext.to_uppercase()) } else { "File".into() };
         return FileType { icon: known.unwrap_or(Icon::Unknown), label: label.into() };
     }
-    let text = gio::content_type_get_description(&mime);
+    // The system takes "ts" for a translation of a Qt program.
+    let text = if known == Some(Icon::Code("TS")) { "TypeScript source code".into() } else { gio::content_type_get_description(&mime) };
     let mut letters = text.chars();
     let label = letters.next().map_or_else(String::new, |c| c.to_uppercase().chain(letters).collect());
     let icon = known.unwrap_or_else(|| match mime.split('/').next().unwrap_or_default() {
@@ -177,7 +178,7 @@ const LANGUAGES: &[Language] = &[
     (&["rs"], "RS", "RS", [206, 112, 72]),
     (&["py", "pyw", "pyi"], "PY", "PY", [74, 134, 190]),
     (&["js", "mjs", "cjs", "jsx"], "JS", "JS", [206, 166, 42]),
-    (&["ts", "tsx", "mts"], "TS", "TS", [60, 124, 204]),
+    (&["ts", "tsx", "cts"], "TS", "TS", [60, 124, 204]),
     (&["go"], "GO", "GO", [46, 164, 190]),
     (&["c"], "C", "C", [100, 128, 180]),
     (&["h", "hh", "hpp", "hxx"], "H", "H", [140, 122, 188]),
@@ -238,7 +239,7 @@ fn by_extension(ext: &str) -> Option<Icon> {
         "iso" | "img" | "dmg" | "cue" | "nrg" => Icon::Disk,
         "qcow2" | "vdi" | "vmdk" | "vhd" | "vhdx" | "ova" | "ovf" | "vbox" => Icon::Machine,
         "srt" | "vtt" | "ass" | "ssa" | "sub" => Icon::Subtitles,
-        "ts2" | "mkv" | "mp4" | "webm" | "mov" | "avi" | "m4v" | "flv" | "wmv" | "mpg" | "mpeg" | "ogv" | "m2ts" => Icon::Video,
+        "ts2" | "mts" | "mkv" | "mp4" | "webm" | "mov" | "avi" | "m4v" | "flv" | "wmv" | "mpg" | "mpeg" | "ogv" | "m2ts" => Icon::Video,
         "svg" | "svgz" | "ai" | "eps" | "cdr" | "odg" => Icon::Vector,
         "xcf" | "psd" | "kra" => Icon::Image,
         _ => return None,
@@ -507,6 +508,32 @@ fn letter(c: char) -> &'static str {
         '}' => "M0.6 0 H1.6 L2.4 0.8 V2.2 L3.4 3 L2.4 3.8 V5.2 L1.6 6 H0.6",
         _ => "",
     }
+}
+
+/// The name of the language in the corner of a page of code, `w` by `h` pixels.
+pub fn stamp(cr: &cairo::Context, name: &str, w: f64, h: f64) {
+    let Icon::Code(label) = named(name) else { return };
+    let Some(&(_, text, _, color)) = LANGUAGES.iter().find(|l| l.1 == label) else { return };
+    // The letters are 4 by 6 units with 1.6 between them, in a field with 3 around them.
+    let unit = h * 0.0125;
+    let (wide, high) = ((text.len() as f64 * 5.6 - 1.6 + 6.0) * unit, 12.0 * unit);
+    let _ = cr.save();
+    cr.translate(w - wide, h - high);
+    ink(cr, color.map(|c| c as f64 / 255.0), 1.0);
+    cr.rectangle(0.0, 0.0, wide, high);
+    let _ = cr.fill();
+    ink(cr, WHITE, 1.0);
+    cr.scale(unit, unit);
+    cr.translate(3.0, 3.0);
+    cr.set_line_width(1.25);
+    cr.set_line_cap(cairo::LineCap::Round);
+    cr.set_line_join(cairo::LineJoin::Round);
+    for c in text.chars() {
+        path(cr, letter(c));
+        let _ = cr.stroke();
+        cr.translate(5.6, 0.0);
+    }
+    let _ = cr.restore();
 }
 
 /// Source code: lines of it and the name of the language; only the name where there is no room.

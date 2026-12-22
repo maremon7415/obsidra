@@ -1,5 +1,6 @@
 //! Pictures we draw ourselves: a page of text, a font, and the pictures inside a folder.
 
+use crate::icons;
 use crate::preview::text::{self, Look, Styled};
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
@@ -41,14 +42,15 @@ fn paint(w: i32, h: i32, draw: impl FnOnce(&cairo::Context)) -> Option<Pixbuf> {
     gtk::gdk::pixbuf_get_from_surface(&surface, 0, 0, w, h)
 }
 
-fn paper(cr: &cairo::Context) {
-    cr.set_source_rgb(0.988, 0.988, 0.98);
+fn paper(cr: &cairo::Context, dark: bool) {
+    let (sheet, ink) = if dark { ([0.145, 0.165, 0.184], [0.82, 0.84, 0.86]) } else { ([0.988, 0.988, 0.98], [0.106, 0.125, 0.133]) };
+    cr.set_source_rgb(sheet[0], sheet[1], sheet[2]);
     let _ = cr.paint();
-    cr.set_source_rgb(0.106, 0.125, 0.133);
+    cr.set_source_rgb(ink[0], ink[1], ink[2]);
 }
 
 /// The first lines of a text file as a small sheet of paper. None when it is not text after all.
-pub fn page(path: &Path, px: i32) -> Option<Pixbuf> {
+pub fn page(path: &Path, px: i32, dark: bool) -> Option<Pixbuf> {
     let mut start = vec![];
     std::fs::File::open(path).ok()?.take(6 << 10).read_to_end(&mut start).ok()?;
     if start.contains(&0) || start.iter().all(u8::is_ascii_whitespace) {
@@ -61,11 +63,12 @@ pub fn page(path: &Path, px: i32) -> Option<Pixbuf> {
     let styled = match ext.as_str() {
         "md" | "markdown" => text::markdown(&lines),
         "txt" | "" | "rst" | "org" | "nfo" => Styled { text: lines, runs: vec![], prose: true },
-        _ => text::code(&lines, &name, &ext, false, &Cancel::default()),
+        _ => text::code(&lines, &name, &ext, dark, &Cancel::default()),
     };
     let (w, h) = ((px as f64 * 0.76).round(), px as f64);
     paint(w as i32, px, |cr| {
-        paper(cr);
+        paper(cr, dark);
+        let _ = cr.save();
         let pad = (w * 0.095).round();
         cr.rectangle(pad, pad, w - pad * 1.5, h - pad * 2.0);
         cr.clip();
@@ -79,12 +82,14 @@ pub fn page(path: &Path, px: i32) -> Option<Pixbuf> {
         layout.set_width(((if styled.prose { w - pad * 2.0 } else { w * 6.0 }) * pango::SCALE as f64) as i32);
         layout.set_line_spacing(1.12);
         layout.set_text(&styled.text);
-        layout.set_attributes(Some(&attributes(&styled)));
+        layout.set_attributes(Some(&attributes(&styled, dark)));
         pangocairo::functions::show_layout(cr, &layout);
+        let _ = cr.restore();
+        icons::stamp(cr, &name, w, h);
     })
 }
 
-fn attributes(styled: &Styled) -> pango::AttrList {
+fn attributes(styled: &Styled, dark: bool) -> pango::AttrList {
     let list = pango::AttrList::new();
     // Runs count characters, pango counts bytes.
     let places: Vec<usize> = styled.text.char_indices().map(|(i, _)| i).chain([styled.text.len()]).collect();
@@ -101,6 +106,7 @@ fn attributes(styled: &Styled) -> pango::AttrList {
             }
             Look::Italic | Look::Quote => pango::AttrInt::new_style(pango::Style::Italic).into(),
             Look::Code => pango::AttrString::new_family("monospace").into(),
+            Look::Link if dark => pango::AttrColor::new_foreground(0x7a7a, 0xaeae, 0xe0e0).into(),
             Look::Link => pango::AttrColor::new_foreground(0x2828, 0x5f5f, 0x9797).into(),
         };
         made.set_start_index(places[*from as usize] as u32);
@@ -123,7 +129,7 @@ fn font(path: &Path, px: i32) -> Option<Pixbuf> {
     let letters: String = if has('A') && has('g') { "Ag".into() } else { ('\u{370}'..'\u{ffff}').chain('!'..'\u{370}').filter(|c| c.is_alphanumeric() && has(*c)).take(2).collect() };
     let size = px as f64;
     paint(px, (size * 0.8) as i32, |cr| {
-        paper(cr);
+        paper(cr, false);
         let layout = pango::Layout::new(&context);
         layout.set_font_description(Some(&look));
         layout.set_text(&letters);
@@ -195,14 +201,14 @@ mod tests {
         std::fs::create_dir_all(&t).unwrap();
         for (name, body) in [("a.rs", "fn é() {} // hi\n"), ("b.md", "# Tea\n\n**bold** `x` [l](y)\n"), ("c.txt", "\u{feff}plain")] {
             std::fs::write(t.join(name), body).unwrap();
-            let p = page(&t.join(name), 128).unwrap();
+            let p = page(&t.join(name), 128, false).unwrap();
             assert_eq!((p.width(), p.height()), (97, 128));
         }
         std::fs::write(t.join("d.txt"), b"ab\0cd").unwrap();
-        assert!(page(&t.join("d.txt"), 128).is_none());
+        assert!(page(&t.join("d.txt"), 128, false).is_none());
         std::fs::write(t.join("e.png"), "not a picture").unwrap();
         assert!(picture(&t.join("e.png"), 128).is_none());
-        let p = page(&t.join("a.rs"), 128).unwrap();
+        let p = page(&t.join("a.rs"), 128, false).unwrap();
         for n in 1..=5 {
             assert_eq!(folder(&vec![p.clone(); n], 96).unwrap().width(), 96);
         }
