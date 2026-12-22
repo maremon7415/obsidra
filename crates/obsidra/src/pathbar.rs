@@ -140,6 +140,11 @@ fn steps(at: &Location, drives: &[places::Drive]) -> Vec<Crumb> {
             }
             crumbs
         }
+        Location::Below(folder) => {
+            let mut crumbs = steps(&Location::Path(folder.clone()), drives);
+            crumbs.push(Crumb { label: "Everything below".into(), icon: themed(places::icon(at)), to: at.clone() });
+            crumbs
+        }
         Location::Archive { file, inner } => {
             // Above an archive in an archive is the outer one, not the private folder its copy is in.
             let above = Location::Archive { file: file.clone(), inner: PathBuf::new() }.parent();

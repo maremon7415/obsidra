@@ -35,7 +35,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "paste-relative-link", label: "Relative symbolic link", group: "Edit", icon: "obsidra-link-relative-symbolic", keys: &["<Ctrl><Shift><Alt>v"], run: |w| paste_links(w, |sources, to| Request::RelativeLink { sources, to }), enabled: Some(can_link) },
     Action { name: "paste-hard-link", label: "Hard link", group: "Edit", icon: "obsidra-link-hard-symbolic", keys: &["<Ctrl><Alt>v"], run: |w| paste_links(w, |sources, to| Request::HardLink { sources, to }), enabled: Some(can_link) },
     Action { name: "open-as-admin", label: "Open as administrator", group: "Files", icon: "obsidra-admin-symbolic", keys: &[], run: admin::open, enabled: Some(admin::can_open) },
-    Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(|w| new_in(w).is_some()) },
+    Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(|w| new_in(w).is_some() && !w.pane().is_flat()) },
     Action { name: "new-file", label: "New file", group: "Files", icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(|w| new_in(w).is_some()) },
     Action { name: "duplicate", label: "Duplicate", group: "Files", icon: "obsidra-duplicate-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
     Action { name: "bulk-rename", label: "Rename many", group: "Files", icon: "obsidra-rename-many-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(removable) },
@@ -80,7 +80,7 @@ fn picked(w: &Window) -> bool {
 
 /// The selection is real files in their usual places.
 fn on_disk(w: &Window) -> bool {
-    matches!(w.pane().location(), Location::Path(_) | Location::Search { .. } | Location::Tag(_) | Location::Recent) && picked(w)
+    matches!(w.pane().location(), Location::Path(_) | Location::Below(_) | Location::Search { .. } | Location::Tag(_) | Location::Recent) && picked(w)
 }
 
 fn selected(w: &Window) -> Vec<PathBuf> {

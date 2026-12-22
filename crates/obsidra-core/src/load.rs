@@ -6,6 +6,7 @@ pub fn load(at: &Location, cancel: &Cancel, batch: &(dyn Fn(Vec<Entry>) + Sync))
     match at {
         Location::Home => {}
         Location::Path(p) => batch(crate::list::list_dir(p)?),
+        Location::Below(p) => _ = crate::below::run(p, false, cancel, batch)?,
         Location::Archive { file, inner } => batch(crate::archive::entries(file, inner)?),
         Location::Search { root, query, contents } => crate::search::run(root, query, *contents, cancel, batch)?,
         Location::Tag(tag) => batch(crate::tags::entries(tag)?),

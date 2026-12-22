@@ -33,6 +33,7 @@ pub fn icon(at: &Location) -> &'static str {
         Location::Path(p) if p.parent().is_none() => "drive-harddisk-system-symbolic",
         Location::Path(p) => FOLDERS.iter().find(|(dir, _)| glib::user_special_dir(*dir).as_ref() == Some(p)).map_or("folder-symbolic", |(_, icon)| icon),
         Location::Archive { .. } => "package-x-generic-symbolic",
+        Location::Below(_) => "obsidra-below-symbolic",
         Location::Search { .. } => "system-search-symbolic",
         Location::Tag(_) => "obsidra-tag-symbolic",
         Location::Recent => "document-open-recent-symbolic",

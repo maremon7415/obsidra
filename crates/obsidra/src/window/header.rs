@@ -151,7 +151,9 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     let folders = gtk::CheckButton::with_label("Folders before files");
     let hidden = gtk::CheckButton::with_label("Hidden files");
     column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    [&down, &folders, &hidden].into_iter().for_each(|b| column.append(b));
+    let below = gtk::CheckButton::with_label("Everything below");
+    below.set_tooltip_text(Some("One list of all files in this folder and the folders in it"));
+    [&down, &folders, &hidden, &below].into_iter().for_each(|b| column.append(b));
     column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     column.append(&group_line);
     column.append(&heading("Icon size"));
@@ -160,7 +162,7 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     column.append(&size);
 
     let quiet = Rc::new(Cell::new(true));
-    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] groups, #[strong] other, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] size, move |pane: &Pane| {
+    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] groups, #[strong] other, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] below, #[strong] size, move |pane: &Pane| {
         let (s, order) = (settings::get(), pane.sort());
         quiet.set(true);
         let known = sorts.iter().any(|(_, by)| order.by == *by);
@@ -172,6 +174,8 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
         down.set_active(order.descending);
         folders.set_active(order.folders_first);
         hidden.set_active(s.show_hidden);
+        below.set_active(pane.is_flat());
+        below.set_sensitive(pane.location().folder().is_some() && !pane.is_admin());
         size.set_value(s.icon_size as f64);
         quiet.set(false);
     });
@@ -192,6 +196,7 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     hidden.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() {
         settings::update(|s| s.show_hidden = b.is_active());
     }));
+    below.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() { _ = b.activate_action("win.everything-below", None) }));
     groups.connect_selected_notify(glib::clone!(#[strong] quiet, move |g| if !quiet.get() && let Some(window) = g.root().and_downcast::<Window>() {
         let by = crate::pane::GROUPS[g.selected() as usize].0;
         settings::update(|s| s.group = by);
@@ -233,7 +238,7 @@ fn main_menu() -> gtk::MenuButton {
     let button = menu_button(
         "open-menu-symbolic",
         "Main menu",
-        &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates"], &["preferences", "shortcuts", "about", "quit"]],
+        &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates", "clean-up"], &["preferences", "shortcuts", "about", "quit"]],
     );
     button.set_primary(true);
     button.set_tooltip_text(Some("Main menu (F10)"));

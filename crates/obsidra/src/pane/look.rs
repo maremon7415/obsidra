@@ -31,6 +31,8 @@ thread_local! {
 fn key(at: &Location) -> Option<String> {
     match at {
         Location::Search { .. } => Some("search".into()),
+        // Turning "everything below" on and off keeps the look.
+        Location::Below(p) => key(&Location::Path(p.clone())),
         _ => serde_json::to_string(at).ok(),
     }
 }

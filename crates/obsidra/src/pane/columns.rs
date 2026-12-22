@@ -39,7 +39,7 @@ pub enum Column {
 type Facts = (Column, &'static str, Option<SortBy>, i32, bool, Need);
 
 const FACTS: [Facts; 20] = [
-    (Column::Folder, "Folder", None, 220, false, Need::NOTHING),
+    (Column::Folder, "Folder", Some(SortBy::Folder), 220, false, Need::NOTHING),
     (Column::Modified, "Modified", Some(SortBy::Modified), 132, false, Need::NOTHING),
     (Column::Kind, "Type", Some(SortBy::Type), 168, false, Need::NOTHING),
     (Column::Size, "Size", Some(SortBy::Size), 84, true, Need::NOTHING),
@@ -148,7 +148,7 @@ impl Pane {
     }
 
     pub fn lists_many_folders(&self) -> bool {
-        matches!(self.location(), Location::Search { .. } | Location::Tag(_) | Location::Recent | Location::Trash)
+        matches!(self.location(), Location::Search { .. } | Location::Below(_) | Location::Tag(_) | Location::Recent | Location::Trash)
     }
 
     /// Column, left edge and width, from left to right, in a row `width` wide.

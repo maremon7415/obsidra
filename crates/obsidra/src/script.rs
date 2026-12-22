@@ -217,7 +217,7 @@ pub fn run(window: &Window) {
                         let _ = done.try_send(start.elapsed());
                         None
                     });
-                    pane.navigate(&Location::Path(rest.into()));
+                    pane.navigate(&rest.strip_prefix("below ").map_or(Location::Path(rest.into()), |p| Location::Below(p.into())));
                     let rows = loaded.recv().await;
                     pane.disconnect(id);
                     glib::idle_add_local_full(glib::Priority::LOW, move || {
@@ -305,6 +305,7 @@ fn place(name: &str) -> Location {
         ("home", _) => Location::Home,
         ("trash", _) => Location::Trash,
         ("zip", file) => Location::Archive { file: file.into(), inner: "".into() },
+        ("below", _) => Location::Below(here),
         ("find", words) => Location::Search { root: here, query: words.into(), contents: false },
         _ => Location::Path(name.into()),
     }

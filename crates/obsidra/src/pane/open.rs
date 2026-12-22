@@ -208,7 +208,7 @@ pub fn column_action(c: Column) -> String {
     format!("column-{}", c.title(false).replace(' ', "-"))
 }
 
-pub const GROUPS: [(GroupBy, &str); 6] = [(GroupBy::Nothing, "No groups"), (GroupBy::Name, "First letter"), (GroupBy::Kind, "Kind"), (GroupBy::Date, "Date"), (GroupBy::Size, "Size"), (GroupBy::Tag, "Tag")];
+pub const GROUPS: [(GroupBy, &str); 7] = [(GroupBy::Nothing, "No groups"), (GroupBy::Name, "First letter"), (GroupBy::Kind, "Kind"), (GroupBy::Date, "Date"), (GroupBy::Size, "Size"), (GroupBy::Tag, "Tag"), (GroupBy::Folder, "Folder")];
 
 pub async fn content_type(path: PathBuf) -> glib::GString {
     let info = gio::File::for_path(&path).query_info_future("standard::content-type", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await;

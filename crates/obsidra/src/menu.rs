@@ -8,6 +8,7 @@ use crate::settings::ViewMode;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use obsidra_core::group::GroupBy;
 use obsidra_core::sort::SortBy;
 use obsidra_core::{Location, archive, tags};
 
@@ -92,7 +93,7 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
 
 fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_core::Entry>], outside: Option<&gio::Menu>) {
     icon_row(menu, &["cut", "copy", "paste", "rename", "trash"]);
-    let opening = group(menu, None, &["open", "*open-new-tab"]);
+    let opening = group(menu, None, &["open", "*open-new-tab", "*show-in-folder"]);
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
         let with = gio::Menu::new();
         let (mime, _) = gio::content_type_guess(Some(&picked[0].name), None::<&[u8]>);
@@ -160,7 +161,8 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     pane.refresh_choices();
     let by = gio::Menu::new();
     let rest = gio::Menu::new();
-    for name in std::iter::once("Name").chain(Column::all().filter_map(Column::sort).map(sort_name)) {
+    let mixed = pane.lists_many_folders();
+    for name in std::iter::once("Name").chain(Column::all().filter(|c| mixed || *c != Column::Folder).filter_map(Column::sort).map(sort_name)) {
         let usual = [SortBy::Name, SortBy::Modified, SortBy::Type, SortBy::Size].iter().any(|b| sort_name(*b) == name);
         choice(if usual { &by } else { &rest }, name, "listing.sort", name);
     }
@@ -178,11 +180,11 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     }
     places.append_submenu(Some("Sort by"), &sorting);
     let grouping = gio::Menu::new();
-    GROUPS.iter().for_each(|(_, name)| choice(&grouping, name, "listing.group", name));
+    GROUPS.iter().filter(|g| mixed || g.0 != GroupBy::Folder).for_each(|(_, name)| choice(&grouping, name, "listing.group", name));
     group(&grouping, None, &["*fold-groups"]);
     places.append_submenu(Some("Group by"), &grouping);
-    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "pin-folder"]);
+    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
+    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "pin-folder"]);
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }

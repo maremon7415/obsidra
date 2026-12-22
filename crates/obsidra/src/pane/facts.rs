@@ -1,7 +1,7 @@
 //! What a listing knows beyond names and dates: the text of the columns, the order and groups that
 //! follow from it, and the sizes of folders. Everything slow happens on worker threads.
 
-use super::{Column, Pane, columns};
+use super::{Column, Pane, columns, folder_name};
 use crate::icons::{self, Icon};
 use crate::settings::{self, ViewMode};
 use adw::prelude::*;
@@ -11,7 +11,7 @@ use obsidra_core::group::{self, Calendar, Group, GroupBy};
 use obsidra_core::meta::{self, Medium, Need};
 use obsidra_core::ops::info::owner_name;
 use obsidra_core::sort::{self, Sort, SortBy, Value};
-use obsidra_core::{Cancel, Entry, format, tags, usage};
+use obsidra_core::{Cancel, Entry, Location, format, tags, usage};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -54,12 +54,14 @@ fn permissions(mode: u32) -> String {
 }
 
 /// How a listing is put in order. Made on the interface thread, used on a worker.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Order {
     pub sort: Sort,
     pub group: GroupBy,
     /// Pictures and films only, by the day they were taken.
     pub photos: bool,
+    /// Folders are named from here on.
+    pub root: Option<PathBuf>,
 }
 
 impl Order {
@@ -93,6 +95,7 @@ impl Order {
             GroupBy::Name => self.sort.by == Name && !up,
             GroupBy::Date => matches!(self.sort.by, Modified | Created | Opened | Taken) && up,
             GroupBy::Size => self.sort.by == Size && up,
+            GroupBy::Folder => self.sort.by == Folder && !up,
             _ => false,
         };
         group::gather(shown, backwards, |e| match self.group {
@@ -101,6 +104,7 @@ impl Order {
             GroupBy::Date => calendar.group(self.date(e)),
             GroupBy::Size => size_of(e).map_or((-1, "Folders".into()), group::size),
             GroupBy::Tag => tags::of(&e.path()).first().map_or((99, "Not tagged".into()), |&t| (t.into(), tags::TAGS[usize::from(t)].into())),
+            GroupBy::Folder => (0, folder_name(&e.dir, self.root.as_deref())),
             GroupBy::Nothing => unreachable!("handled above"),
         })
     }
@@ -243,7 +247,14 @@ impl Pane {
         if photos && sort.by != SortBy::Taken {
             sort = Sort { by: SortBy::Taken, descending: true, folders_first: false };
         }
-        Order { sort, photos, group: if photos { GroupBy::Date } else { self.group() } }
+        let at = self.location();
+        let group = match self.group() {
+            _ if photos => GroupBy::Date,
+            GroupBy::Folder if !self.lists_many_folders() => GroupBy::Nothing,
+            by => by,
+        };
+        let root = if let Location::Search { root, .. } | Location::Below(root) = at { Some(root) } else { None };
+        Order { sort, photos, group, root }
     }
 
     pub(super) fn column_text(&self, column: Column, entry: &Entry) -> String {

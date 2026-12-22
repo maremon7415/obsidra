@@ -63,6 +63,12 @@ progressbar.share > trough > progress { min-height: 3px; border-radius: 3px; bac
 .twin.goes .badge { background: @hover; color: @ink_soft; }
 .tool-foot { padding: 14px 18px; border-top: 1px solid @hairline; }
 
+/* Clean up */
+.cleanup-head { padding: 6px 18px 8px; }
+.cleanup-list { background: none; padding: 0 12px 12px; }
+.cleanup-list > row { padding: 5px 6px 5px 10px; border-radius: 7px; transition: background 120ms ease-out; }
+.cleanup-list > row:hover { background: @hover; }
+
 /* Checksums */
 .sum-face.good, .sum-row .good { color: @success_color; }
 .sum-face.bad, .sum-row .bad { color: @error_color; }

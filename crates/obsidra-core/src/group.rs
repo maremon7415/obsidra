@@ -15,6 +15,8 @@ pub enum GroupBy {
     Date,
     Size,
     Tag,
+    /// Only in listings that mix folders.
+    Folder,
 }
 
 /// Rows `start` to `start + len` of the listing belong together.

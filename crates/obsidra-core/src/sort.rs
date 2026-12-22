@@ -27,6 +27,8 @@ pub enum SortBy {
     Title,
     Artist,
     Album,
+    /// The folder a file is in; only in listings that mix folders.
+    Folder,
 }
 
 impl SortBy {
@@ -92,12 +94,14 @@ pub fn compare(a: &Entry, b: &Entry, how: Sort) -> Ordering {
     if how.folders_first && a.is_dir() != b.is_dir() {
         return b.is_dir().cmp(&a.is_dir());
     }
-    let names = || natural(a.name.as_encoded_bytes(), b.name.as_encoded_bytes()).then_with(|| a.name.cmp(&b.name));
+    // Files from many folders can share a name; then the folder keeps the order the same every time.
+    let names = || natural(a.name.as_encoded_bytes(), b.name.as_encoded_bytes()).then_with(|| a.name.cmp(&b.name)).then_with(|| a.dir.cmp(&b.dir));
     let main = match how.by {
         SortBy::Size => a.size.cmp(&b.size),
         SortBy::Modified => a.modified.cmp(&b.modified),
         SortBy::Type | SortBy::Extension => a.extension().cmp(&b.extension()),
         SortBy::Created => a.created.cmp(&b.created),
+        SortBy::Folder if a.dir != b.dir => natural(a.dir.as_os_str().as_encoded_bytes(), b.dir.as_os_str().as_encoded_bytes()).then_with(|| a.dir.cmp(&b.dir)),
         SortBy::Permissions => (a.mode & 0o7777).cmp(&(b.mode & 0o7777)),
         _ => names(),
     };
