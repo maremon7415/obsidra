@@ -60,8 +60,8 @@ pub fn page(path: &Path, px: i32) -> Option<Pixbuf> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let styled = match ext.as_str() {
         "md" | "markdown" => text::markdown(&lines),
-        "txt" | "" | "rst" | "org" | "nfo" => Styled { text: lines, runs: vec![], prose: true },
-        _ => text::code(&lines, &name, &ext, false, &Cancel::default()),
+        "txt" | "" | "rst" | "org" | "nfo" => Styled { text: text::masked(&lines, &name), runs: vec![], prose: true },
+        _ => text::code(&lines, &name, false, &Cancel::default()),
     };
     let (w, h) = ((px as f64 * 0.76).round(), px as f64);
     paint(w as i32, px, |cr| {

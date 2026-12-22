@@ -261,16 +261,19 @@ pub fn watch(window: &Window, file: &Path, member: &Path, copy: &Path) {
             if now.is_none_or(|n| n.is_none()) || seen.replace(now) == now || asking.get() {
                 return;
             }
-            let Some(window) = app.and_then(|a| a.active_window()).and_downcast::<Window>() else { return };
+            let Some(app) = app.and_downcast::<adw::Application>() else { return };
+            let Some(on) = crate::viewer::window_of(&path).or_else(|| app.active_window()) else { return };
+            on.present();
             asking.set(true);
             let what = what(std::slice::from_ref(&path));
             let dialog = adw::AlertDialog::new(Some(&format!("{what} was changed")), Some(&format!("It was opened from {}. Save the new version into the archive?", name(&file))));
             dialog.add_responses(&[("no", "Not now"), ("yes", "Save into archive")]);
             dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
             dialog.set_default_response(Some("yes"));
-            let answer = dialog.choose_future(Some(&window)).await;
+            let answer = dialog.choose_future(Some(&on)).await;
             asking.set(false);
             if answer == "yes" {
+                let window = crate::working_window(&app, file.parent().unwrap_or(Path::new("/")));
                 let (done, undo) = (format!("Saved {what} into {}", name(&file)), format!("Save {what}"));
                 Work { file, change: Change::Update { member, with: path }, doing: format!("Saving {what}"), done, undo, made: vec![], originals: vec![] }.start(&window);
             }

@@ -66,6 +66,18 @@ pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) ->
     facts
 }
 
+/// What `contents` below has a view for, other than text.
+pub fn knows(name: &str, mime: &str) -> bool {
+    let ext = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
+    archive::is_archive(name)
+        || ["image/", "video/", "audio/", "font/"].iter().any(|m| mime.starts_with(m))
+        || mime == "application/pdf"
+        || mime.contains("opentype")
+        || mime.contains("x-font")
+        || OFFICE.contains(&ext.as_str())
+        || ["epub", "cbz", "csv", "tsv", "md", "markdown", "desktop", "appimage", "ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str())
+}
+
 fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
     let ext = entry.extension();
     // Comics and books are archives as well, but nobody wants to see them as such.
@@ -154,7 +166,7 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         send(Shown::Table(rows));
         return cut.then(|| "only the beginning is shown".into());
     }
-    send(Shown::Text(if ["md", "markdown"].contains(&ext.as_str()) { text::markdown(&text) } else { text::code(&text, &entry.display_name(), &ext, dark, cancel) }));
+    send(Shown::Text(if ["md", "markdown"].contains(&ext.as_str()) { text::markdown(&text) } else { text::code(&text, &entry.display_name(), dark, cancel) }));
     cut.then(|| "only the beginning is shown".into())
 }
 
