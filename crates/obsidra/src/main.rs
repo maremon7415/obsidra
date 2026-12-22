@@ -1,46 +1,147 @@
 mod actions;
+mod connect;
+mod dbus;
+mod home;
 mod model;
+mod palette;
 mod pane;
+mod pathbar;
+mod places;
+mod prefs;
+mod preview;
 #[cfg(debug_assertions)]
 mod script;
+mod session;
 mod settings;
+mod sidebar;
 mod tools;
 mod transfers;
+mod ui;
 mod window;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::Location;
+use std::path::PathBuf;
 
 pub const APP_ID: &str = "io.github.maremon7415.Obsidra";
 const RESOURCES: &str = "/io/github/maremon7415/Obsidra";
 
 fn main() -> glib::ExitCode {
     gio::resources_register_include!("obsidra.gresource").expect("the built-in resources are valid");
-    let mut flags = gio::ApplicationFlags::HANDLES_OPEN;
-    if std::env::var_os("OBSIDRA_NEW_INSTANCE").is_some() {
+    let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
+    let alone = std::env::var_os("OBSIDRA_NEW_INSTANCE").is_some();
+    if alone {
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
-    let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
-    app.connect_startup(|app| {
+    let app = adw::Application::builder().application_id(APP_ID).resource_base_path(RESOURCES).flags(flags).build();
+    let flag = |name: &str, kind, help: &str, value| app.add_main_option(name, glib::Char::from(0), glib::OptionFlags::NONE, kind, help, value);
+    flag("version", glib::OptionArg::None, "Print the version", None);
+    flag("new-window", glib::OptionArg::None, "Open in a new window", None);
+    flag("select", glib::OptionArg::Filename, "Open the folder of FILE with it selected", Some("FILE"));
+    flag("trash", glib::OptionArg::None, "Open the trash", None);
+    flag("home", glib::OptionArg::None, "Open the home folder", None);
+    flag(glib::OPTION_REMAINING, glib::OptionArg::FilenameArray, "Folders to open", Some("[FOLDER…]"));
+    app.connect_handle_local_options(|_, options| {
+        if options.contains("version") {
+            println!("obsidra {}", env!("CARGO_PKG_VERSION"));
+            return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
+        }
+        std::ops::ControlFlow::Continue(())
+    });
+    app.connect_startup(move |app| {
         load_style();
         actions::register(app);
+        let keys = std::cell::RefCell::new(settings::get().keys);
+        settings::on_change(glib::clone!(#[weak] app, #[upgrade_or] false, move |s| {
+            if keys.replace(s.keys.clone()) != s.keys {
+                actions::register(&app);
+            }
+            true
+        }));
+        if !alone {
+            dbus::serve(app);
+        }
     });
-    app.connect_activate(|app| open(app, vec![Location::Home]));
-    app.connect_open(|app, files, _| {
-        open(app, files.iter().filter_map(|f| f.path()).map(Location::Path).collect());
+    app.connect_activate(|app| start(app, false));
+    app.connect_open(|app, files, _| show(app, files.iter().filter_map(|f| f.path()).collect(), false));
+    app.connect_command_line(|app, line| {
+        let options = line.options_dict();
+        let fresh = options.contains("new-window");
+        // Relative names belong to the shell that asked, not to the instance already running.
+        let full = |p: &std::path::Path| line.create_file_for_arg(p).path();
+        let mut places: Vec<PathBuf> = options.lookup::<Vec<PathBuf>>(glib::OPTION_REMAINING).ok().flatten().unwrap_or_default().iter().filter_map(|p| full(p)).collect();
+        if options.contains("home") {
+            places.push(glib::home_dir());
+        }
+        if let Ok(Some(file)) = options.lookup::<PathBuf>("select") && let Some(file) = full(&file) {
+            let window = if fresh { window::Window::new(app) } else { front_window(app) };
+            dbus::reveal(&window, vec![file]);
+            window.present();
+        } else if options.contains("trash") {
+            let window = if fresh { window::Window::new(app) } else { front_window(app) };
+            window.open_tab(&Location::Trash);
+            window.present();
+        } else if places.is_empty() {
+            start(app, fresh);
+        } else {
+            show(app, places, fresh);
+        }
+        glib::ExitCode::SUCCESS
     });
     app.run()
 }
 
-fn open(app: &adw::Application, places: Vec<Location>) {
-    let window = window::Window::new(app);
-    for place in &places {
-        window.open_tab(place);
+/// The window used last, or a new, still empty one.
+pub fn front_window(app: &adw::Application) -> window::Window {
+    app.windows().into_iter().find_map(|w| w.downcast().ok()).unwrap_or_else(|| window::Window::new(app))
+}
+
+/// Started without a place: bring back the last session, or the window that is already there.
+fn start(app: &adw::Application, fresh: bool) {
+    let running = app.windows().into_iter().find_map(|w| w.downcast::<window::Window>().ok());
+    if let Some(window) = running.filter(|_| !fresh) {
+        return window.present();
     }
-    window.present();
+    let saved = if app.windows().is_empty() && !fresh && settings::get().restore_session { session::windows() } else { vec![] };
+    for tabs in &saved {
+        let window = window::Window::new(app);
+        window.restore(tabs);
+        window.present();
+        scripted(&window);
+    }
+    if saved.is_empty() {
+        let window = window::Window::new(app);
+        window.open_tab(&Location::Home);
+        window.present();
+        scripted(&window);
+    }
+}
+
+/// Opens a tab for each path; a file opens its folder with the file selected.
+fn show(app: &adw::Application, paths: Vec<PathBuf>, fresh: bool) {
+    let window = if fresh { window::Window::new(app) } else { front_window(app) };
+    let app = app.clone();
+    glib::spawn_future_local(async move {
+        // Held until the window is up: without one the app would end here.
+        let _hold = app.hold();
+        for path in paths {
+            let looked = path.clone();
+            match gio::spawn_blocking(move || window::place_of(&looked)).await {
+                Ok(Some((folder, None))) => window.open_tab(&Location::Path(folder)),
+                Ok(Some((_, Some(_)))) => dbus::reveal(&window, vec![path]),
+                // The pane says why it can't be shown.
+                _ => window.open_tab(&Location::Path(path)),
+            }
+        }
+        window.present();
+        scripted(&window);
+    });
+}
+
+fn scripted(_window: &window::Window) {
     #[cfg(debug_assertions)]
-    script::run(&window);
+    script::run(_window);
 }
 
 /// Accent swatches: background, then the readable text shade on dark and on light.
@@ -67,6 +168,9 @@ fn load_style() {
         css.load_from_resource(&format!("{RESOURCES}/{sheet}.css"));
         add(&css);
     }
+    let swatches = gtk::CssProvider::new();
+    swatches.load_from_string(&prefs::swatch_css());
+    add(&swatches);
     let style = adw::StyleManager::default();
     let apply = move |style: &adw::StyleManager| {
         let dark = style.is_dark();

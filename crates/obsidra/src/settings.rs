@@ -3,6 +3,7 @@
 use obsidra_core::sort::Sort;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +20,13 @@ pub enum Theme {
     System,
     Light,
     Dark,
+}
+
+/// A saved network place. Passwords stay in the desktop's keyring, never here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Server {
+    pub name: String,
+    pub uri: String,
 }
 
 /// Every field has a default, so an older or damaged file never loses the rest.
@@ -39,7 +47,16 @@ pub struct Settings {
     pub thumbnails: bool,
     pub restore_session: bool,
     pub confirm_trash: bool,
+    /// The pinned folders, in the order they are shown.
     pub bookmarks: Vec<PathBuf>,
+    /// Names the user gave to pinned folders.
+    pub labels: BTreeMap<PathBuf, String>,
+    pub servers: Vec<Server>,
+    /// Action name to its own keys, where they differ from the built-in ones.
+    pub keys: BTreeMap<String, Vec<String>>,
+    /// Sidebar sections folded shut.
+    pub folded: Vec<String>,
+    pub sidebar_width: i32,
     pub window_size: (i32, i32),
     pub maximized: bool,
 }
@@ -59,7 +76,12 @@ impl Default for Settings {
             thumbnails: true,
             restore_session: true,
             confirm_trash: false,
-            bookmarks: vec![],
+            bookmarks: crate::places::user_folders(),
+            labels: BTreeMap::new(),
+            servers: vec![],
+            keys: BTreeMap::new(),
+            folded: vec![],
+            sidebar_width: 224,
             window_size: (1180, 740),
             maximized: false,
         }
@@ -79,7 +101,24 @@ pub fn config_dir() -> PathBuf {
 }
 
 fn read() -> Settings {
-    std::fs::read(config_dir().join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let Ok(bytes) = std::fs::read(config_dir().join("settings.json")) else { return Settings::default() };
+    parse(&bytes)
+}
+
+/// One value of the wrong type costs that value, not the whole file.
+fn parse(bytes: &[u8]) -> Settings {
+    if let Ok(whole) = serde_json::from_slice(bytes) {
+        return whole;
+    }
+    let Ok(serde_json::Value::Object(found)) = serde_json::from_slice(bytes) else { return Settings::default() };
+    let mut good = serde_json::Map::new();
+    for (key, value) in found {
+        good.insert(key.clone(), value);
+        if serde_json::from_value::<Settings>(good.clone().into()).is_err() {
+            good.remove(&key);
+        }
+    }
+    serde_json::from_value(good.into()).unwrap_or_default()
 }
 
 pub fn get() -> Settings {
@@ -116,4 +155,16 @@ pub fn write_atomic(name: &str, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = dir.join(format!("{name}.{}.tmp", std::process::id()));
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(tmp, dir.join(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_damaged_value_keeps_the_rest() {
+        let s = parse(br#"{"icon_size": 64, "theme": "Neon", "show_hidden": true, "someday": 1}"#);
+        assert_eq!((s.icon_size, s.show_hidden, s.theme), (64, true, Theme::System));
+        assert_eq!(parse(b"{oops").icon_size, Settings::default().icon_size);
+    }
 }

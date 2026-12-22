@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.maremon7415.Obsidra</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Obsidra</name>
+  <summary>Browse and organise your files, fast</summary>
+  <description>
+    <p>Obsidra is a file manager for every Linux desktop. Large folders open at once, and everything is a key or two away.</p>
+    <ul>
+      <li>Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs</li>
+      <li>Quick look for pictures, PDF, video, code, fonts and archives</li>
+      <li>Browse, make and unpack archives</li>
+      <li>Search by name or inside files, with filters for type, size and date</li>
+      <li>Drives, phones and network servers in the sidebar</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.maremon7415.Obsidra.desktop</launchable>
+  <url type="homepage">https://github.com/maremon7415/obsidra</url>
+  <developer id="io.github.maremon7415">
+    <name>maremon7415</name>
+  </developer>
+  <provides>
+    <binary>obsidra</binary>
+    <dbus>org.freedesktop.FileManager1</dbus>
+  </provides>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-22">
+      <description><p>First version.</p></description>
+    </release>
+  </releases>
+</component>

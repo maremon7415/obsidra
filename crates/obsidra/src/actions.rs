@@ -22,9 +22,32 @@ pub fn all() -> impl Iterator<Item = &'static Action> {
     [crate::window::ACTIONS, crate::pane::ACTIONS, crate::transfers::ACTIONS, crate::tools::ACTIONS].into_iter().flatten()
 }
 
+impl Action {
+    /// The user's keys when they changed them, the built-in ones otherwise.
+    pub fn keys_now(&self) -> Vec<String> {
+        crate::settings::get().keys.get(self.name).cloned().unwrap_or_else(|| self.keys.iter().map(|k| k.to_string()).collect())
+    }
+
+    /// The first key as people read it: "Ctrl+Shift+P".
+    pub fn key_label(&self) -> Option<String> {
+        let (key, mods) = gtk::accelerator_parse(self.keys_now().first()?)?;
+        Some(key_label(key, mods))
+    }
+}
+
+/// GTK writes "Shift+Ctrl+T"; everyone else, and every keyboard, says "Ctrl+Shift+T".
+pub fn key_label(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> String {
+    use gtk::gdk::ModifierType as M;
+    let held = [(M::SUPER_MASK, "Super+"), (M::CONTROL_MASK, "Ctrl+"), (M::ALT_MASK, "Alt+"), (M::SHIFT_MASK, "Shift+")];
+    let mut label: String = held.into_iter().filter(|(m, _)| mods.contains(*m)).map(|(_, name)| name).collect();
+    label.push_str(&gtk::accelerator_get_label(key, M::empty()));
+    label
+}
+
 pub fn register(app: &adw::Application) {
     for action in all() {
-        app.set_accels_for_action(&format!("win.{}", action.name), action.keys);
+        let keys = action.keys_now();
+        app.set_accels_for_action(&format!("win.{}", action.name), &keys.iter().map(String::as_str).collect::<Vec<_>>());
     }
 }
 
