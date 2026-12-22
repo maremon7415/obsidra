@@ -43,16 +43,18 @@ pub fn present_at(window: &Window, page: &str) {
         &choice("Theme", &[(Theme::System, "Follow the desktop"), (Theme::Light, "Light"), (Theme::Dark, "Dark")], |s| s.theme, |s, v| s.theme = v),
         accents().upcast_ref(),
     ]));
-    let size = adw::ActionRow::builder().title("Icon size").subtitle("In the grid view").build();
+    let size = adw::ActionRow::builder().title("Icon size").subtitle("In the grid and photos views").build();
     let scale = gtk::Scale::builder().adjustment(&gtk::Adjustment::new(settings::get().icon_size as f64, 48.0, 256.0, 16.0, 32.0, 0.0)).width_request(180).valign(gtk::Align::Center).build();
     scale.update_property(&[gtk::accessible::Property::Label("Icon size")]);
     scale.connect_value_changed(|s| settings::update(|p| p.icon_size = s.value() as i32));
     size.add_suffix(&scale);
     looks.add(&group("Listing", &[
-        &choice("View", &[(ViewMode::Details, "Details"), (ViewMode::Grid, "Grid"), (ViewMode::Compact, "Compact")], |s| s.view, |s, v| s.view = v),
+        &choice("View", &[(ViewMode::Details, "Details"), (ViewMode::Grid, "Grid"), (ViewMode::Compact, "Compact"), (ViewMode::Columns, "Columns"), (ViewMode::Photos, "Photos")], |s| s.view, |s, v| s.view = v),
         &choice("Sort by", &[(SortBy::Name, "Name"), (SortBy::Modified, "Date modified"), (SortBy::Size, "Size"), (SortBy::Type, "Type")], |s| s.sort.by, |s, v| s.sort.by = v),
         &switch("Reverse the order", "Largest, newest or Z first", |s| s.sort.descending, |s, v| s.sort.descending = v),
         &switch("Folders before files", "", |s| s.sort.folders_first, |s, v| s.sort.folders_first = v),
+        &choice("Group by", &crate::pane::GROUPS, |s| s.group, |s, v| s.group = v),
+        &switch("Folder sizes", "Measures every folder you open in the details view", |s| s.folder_sizes, |s, v| s.folder_sizes = v),
         size.upcast_ref(),
         &switch("Picture and video thumbnails", "Turn off on a slow drive or network", |s| s.thumbnails, |s, v| s.thumbnails = v),
     ]));
@@ -60,6 +62,7 @@ pub fn present_at(window: &Window, page: &str) {
     let behaviour = make("general", "General", "preferences-system-symbolic");
     behaviour.add(&group("Files", &[
         &switch("Open with one click", "", |s| s.single_click, |s, v| s.single_click = v),
+        &switch("Check boxes for selecting", "Shown when you point at a file; handy with one click and on a touch screen", |s| s.check_boxes, |s, v| s.check_boxes = v),
         &switch("Show hidden files", "Names that start with a dot", |s| s.show_hidden, |s, v| s.show_hidden = v),
         &switch("Ask before moving to trash", "Undo brings files back either way", |s| s.confirm_trash, |s, v| s.confirm_trash = v),
     ]));

@@ -1,5 +1,7 @@
 //! Preferences: one JSON file, one copy in memory, and a call to everyone who cares when it changes.
 
+use crate::pane::{Columns, standard_columns};
+use obsidra_core::group::GroupBy;
 use obsidra_core::sort::Sort;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -12,6 +14,8 @@ pub enum ViewMode {
     Details,
     Grid,
     Compact,
+    Columns,
+    Photos,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +42,14 @@ pub struct Settings {
     pub accent: Option<usize>,
     pub view: ViewMode,
     pub sort: Sort,
+    pub group: GroupBy,
+    /// Of the details view, with their widths.
+    pub columns: Columns,
+    /// One column of the columns view.
+    pub column_width: i32,
+    /// Fill in the size of folders wherever the details view goes.
+    pub folder_sizes: bool,
+    pub check_boxes: bool,
     pub show_hidden: bool,
     pub single_click: bool,
     /// Icon edge in pixels in the grid view.
@@ -83,6 +95,11 @@ impl Default for Settings {
             accent: Some(0),
             view: ViewMode::Details,
             sort: Sort::default(),
+            group: GroupBy::Nothing,
+            columns: standard_columns(),
+            column_width: 240,
+            folder_sizes: false,
+            check_boxes: false,
             show_hidden: false,
             single_click: false,
             icon_size: 96,

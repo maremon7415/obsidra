@@ -72,18 +72,22 @@ impl Pane {
             self,
             #[upgrade_or]
             None,
-            move |_, x, y| {
+            move |source, x, y| {
                 let imp = pane.imp();
+                // Fingers scroll. In the columns view the column under the pointer has this too.
+                if source.current_sequence().is_some() || imp.strip.borrow().is_some() {
+                    return None;
+                }
                 if !pane.on_disk() || imp.renaming.borrow().is_some() || imp.arriving.get().is_some() {
                     return None;
                 }
                 let (cell, cx, cy) = pane.cell_at(x, y)?;
                 let at = cell.position()?;
-                // The empty part of a row starts a rubber band, unless the row is already picked.
+                // The empty part of a row starts a rubber band, unless the row was picked before.
+                if cell.on_check(cx, cy) || !cell.on_content(cx, cy) && !pane.board().pressed_picked() {
+                    return None;
+                }
                 if !imp.list.is_selected(at) {
-                    if !cell.on_content(cx, cy) {
-                        return None;
-                    }
                     pane.select_rows(&[at]);
                 }
                 let paths: Vec<_> = pane.selected().iter().map(|e| e.path()).collect();
@@ -133,7 +137,7 @@ impl Pane {
 
     /// The folder a drop at this point goes to, and whether it is a row of its own.
     fn drop_folder(&self, x: f64, y: f64) -> Option<(PathBuf, bool)> {
-        if !self.on_disk() || self.location() == Location::Trash {
+        if self.holds_columns() || !self.on_disk() || self.location() == Location::Trash {
             return None;
         }
         let row = self.cell_at(x, y).and_then(|(c, ..)| c.entry()).filter(|e| e.is_dir()).map(|e| (e.path(), true));
@@ -168,6 +172,11 @@ impl Pane {
         self.cells(|c| c.queue_draw());
     }
 
+    /// Every column takes drops of its own, the pane that holds them does not.
+    fn holds_columns(&self) -> bool {
+        self.imp().strip.borrow().is_some()
+    }
+
     pub(super) fn accept_drops(&self) {
         let target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK);
         target.set_preload(true);
@@ -177,6 +186,7 @@ impl Pane {
             #[upgrade_or]
             gdk::DragAction::empty(),
             move |target: &gtk::DropTarget, x: f64, y: f64| {
+                pane.board().near_edge(y);
                 let place = pane.drop_folder(x, y);
                 let files = files_in(target.value());
                 let offered = target.current_drop().map_or(target.actions(), |d| d.actions());
@@ -201,7 +211,10 @@ impl Pane {
         target.connect_leave(glib::clone!(
             #[weak(rename_to = pane)]
             self,
-            move |_| pane.hover(None)
+            move |_| {
+                pane.board().drift(0.0);
+                pane.hover(None);
+            }
         ));
         target.connect_drop(glib::clone!(
             #[weak(rename_to = pane)]
@@ -211,6 +224,7 @@ impl Pane {
             move |target, value, x, y| {
                 let files = files_in(Some(value.clone()));
                 let place = pane.drop_folder(x, y);
+                pane.board().drift(0.0);
                 pane.hover(None);
                 let (Some((to, _)), Some(window), false) = (place, pane.window(), files.is_empty()) else { return false };
                 let offered = target.current_drop().map_or(target.actions(), |d| d.actions());

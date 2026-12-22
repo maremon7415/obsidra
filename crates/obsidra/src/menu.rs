@@ -3,10 +3,12 @@
 
 use crate::actions;
 use crate::commands;
-use crate::pane::{Column, Pane, SORTS};
+use crate::pane::{Column, GROUPS, Pane, column_action, sort_name};
+use crate::settings::ViewMode;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use obsidra_core::sort::SortBy;
 use obsidra_core::{Location, archive, tags};
 
 /// A group of commands. `*` in front hides a command instead of greying it out.
@@ -125,7 +127,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
 }
 
 fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outside: Option<&gio::Menu>) {
-    icon_row(menu, &["paste", "view-details", "view-grid", "view-compact", "reload"]);
+    icon_row(menu, &["paste", "view-details", "view-grid", "view-compact", "view-columns", "view-photos", "reload"]);
     let places = gio::Menu::new();
     menu.append_section(None, &places);
     let new = gio::Menu::new();
@@ -140,16 +142,30 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     }
     pane.refresh_choices();
     let by = gio::Menu::new();
-    SORTS.iter().for_each(|(_, name)| choice(&by, name, "listing.sort", name));
+    let rest = gio::Menu::new();
+    for name in std::iter::once("Name").chain(Column::all().filter_map(Column::sort).map(sort_name)) {
+        let usual = [SortBy::Name, SortBy::Modified, SortBy::Type, SortBy::Size].iter().any(|b| sort_name(*b) == name);
+        choice(if usual { &by } else { &rest }, name, "listing.sort", name);
+    }
+    by.append_submenu(Some("More"), &rest);
     let order = gio::Menu::new();
     order.append(Some("Reverse order"), Some("listing.descending"));
     order.append(Some("Folders first"), Some("listing.folders-first"));
     let sorting = gio::Menu::new();
     sorting.append_section(None, &by);
     sorting.append_section(None, &order);
+    if pane.view() == ViewMode::Details {
+        let part = gio::Menu::new();
+        part.append_submenu(Some("Columns"), &column_menu(pane));
+        sorting.append_section(None, &part);
+    }
     places.append_submenu(Some("Sort by"), &sorting);
-    group(menu, None, &["filter", "select-all", "toggle-hidden", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "disk-usage", "find-duplicates", "pin-folder"]);
+    let grouping = gio::Menu::new();
+    GROUPS.iter().for_each(|(_, name)| choice(&grouping, name, "listing.group", name));
+    group(&grouping, None, &["*fold-groups"]);
+    places.append_submenu(Some("Group by"), &grouping);
+    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "copy-path"]);
+    group(menu, None, &["open-terminal-here", "folder-sizes", "disk-usage", "find-duplicates", "pin-folder"]);
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }
@@ -172,16 +188,32 @@ fn templates() -> Vec<(String, String)> {
     found
 }
 
+/// The columns to choose from, and what to do with the choice.
+fn column_menu(pane: &Pane) -> gio::Menu {
+    let menu = gio::Menu::new();
+    pane.refresh_choices();
+    let mut all = Column::all().filter(|c| *c != Column::Folder || pane.lists_many_folders());
+    // What every file has, what only some have, and what is written inside pictures and songs.
+    for last in [Some(Column::Extension), Some(Column::Target), None] {
+        let part = gio::Menu::new();
+        for c in all.by_ref() {
+            part.append(Some(c.title(false)), Some(&format!("listing.{}", column_action(c))));
+            if Some(c) == last {
+                break;
+            }
+        }
+        menu.append_section(None, &part);
+    }
+    let whole = gio::Menu::new();
+    choice(&whole, "Use these columns everywhere", "listing.columns-everywhere", "");
+    choice(&whole, "Back to the usual columns", "listing.columns-standard", "");
+    menu.append_section(None, &whole);
+    menu
+}
+
 /// Which columns the details view shows.
 pub fn columns(pane: &Pane, at: &gtk::Widget, x: f64, y: f64) {
-    let menu = gio::Menu::new();
-    let list = gio::Menu::new();
-    pane.refresh_choices();
-    for c in Column::ALL.into_iter().filter(|c| *c != Column::Folder) {
-        let title = c.title(false);
-        list.append(Some(title), Some(&format!("listing.column-{title}")));
-    }
-    menu.append_section(Some("Columns"), &list);
+    let menu = column_menu(pane);
     // The header is too low a widget to hold a popover: GTK would cut it to fit.
     let point = at.compute_point(pane, &gtk::graphene::Point::new(x as f32, y as f32)).map_or((x, y), |p| (p.x() as f64, p.y() as f64));
     present(pane.upcast_ref(), &menu, point.0, point.1, None);

@@ -14,6 +14,9 @@
 //! demo           a transfer that takes twelve seconds and touches nothing
 //! wait MS                                   quit
 //! menu X Y      right-click there
+//! press KEY     press KEY in the listing, like <Shift>Down   tap X Y [KEYS]   click there in the listing
+//! band X Y X Y  draw a rubber band            band end       let it go
+//! run NAME [V]  run listing.NAME with a value, like "run group Date"
 //! names A|B     select by name              filter TEXT   narrow the listing
 //! scroll N      scroll N pixels a frame, print frame times
 //! say            print the place and the selection  sh COMMAND  run a command
@@ -98,6 +101,33 @@ pub fn run(window: &Window) {
                 "menu" => {
                     let (x, y) = rest.split_once(' ').expect("X Y");
                     crate::menu::popup(&window.pane(), x.parse().unwrap(), y.parse().unwrap());
+                }
+                "press" => match gtk::accelerator_parse(rest) {
+                    Some((key, mods)) => _ = window.pane().board().key(key, mods),
+                    None => eprintln!("script: bad key {rest}"),
+                },
+                "tap" => {
+                    let at: Vec<&str> = rest.split_whitespace().collect();
+                    let mods = at.get(2).map_or(gdk::ModifierType::empty(), |m| gtk::accelerator_parse(format!("{m}a")).expect("modifiers").1);
+                    let board = window.pane().board().clone();
+                    board.press(1, at[0].parse().unwrap(), at[1].parse().unwrap(), mods, false);
+                    board.release();
+                }
+                "band" => {
+                    let at: Vec<f64> = rest.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+                    match at[..] {
+                        [x, y, to_x, to_y] => {
+                            window.pane().board().band_begin(x, y, false);
+                            window.pane().board().band_move(to_x, to_y);
+                        }
+                        _ => window.pane().board().band_end(),
+                    }
+                }
+                "run" => {
+                    let (name, value) = rest.split_once(' ').map_or((rest, None), |(n, v)| (n, Some(v.to_variant())));
+                    let pane = window.pane();
+                    pane.refresh_choices();
+                    WidgetExt::activate_action(&pane, &format!("listing.{name}"), value.as_ref()).unwrap_or_else(|e| eprintln!("script: {rest}: {e}"));
                 }
                 "names" => window.pane().select_names(&rest.split('|').map(Into::into).collect::<Vec<_>>()),
                 // How long the interface thread works for one frame while scrolling.

@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
@@ -185,6 +185,42 @@ pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Re
     Ok(Usage { root: with(inside), unreadable: scan.unreadable.into_inner() })
 }
 
+/// The size of what each folder holds, counted like the files of a listing: by length, not by blocks.
+/// `done` gets each one as soon as it is known. Folders on another file system than `root` are left out.
+pub fn folder_sizes(root: &Path, folders: &[PathBuf], cancel: &Cancel, done: &(dyn Fn(&Path, u64) + Sync)) -> Result<()> {
+    fn walk(scan: &Scan, dir: &Path, sum: &AtomicU64) {
+        let Ok(items) = std::fs::read_dir(dir) else { return };
+        let mut folders = vec![];
+        for item in items.flatten() {
+            if scan.cancel.is_cancelled() {
+                return;
+            }
+            let Ok(meta) = item.metadata() else { continue };
+            if !meta.is_dir() {
+                if meta.nlink() < 2 || scan.seen.lock().unwrap().insert(meta.ino()) {
+                    sum.fetch_add(meta.len(), Relaxed);
+                }
+            } else if meta.dev() == scan.device {
+                folders.push(item.path());
+            }
+        }
+        folders.par_iter().for_each(|d| walk(scan, d, sum));
+    }
+    let device = std::fs::metadata(root)?.dev();
+    search::walkers()?.install(|| {
+        folders.par_iter().filter(|f| f.symlink_metadata().is_ok_and(|m| m.is_dir() && m.dev() == device)).for_each(|folder| {
+            // Each folder counts for itself, so a file linked into two of them is part of both.
+            let scan = Scan { device, seen: Mutex::default(), cancel, unreadable: AtomicU64::new(0) };
+            let sum = AtomicU64::new(0);
+            walk(&scan, folder, &sum);
+            if !cancel.is_cancelled() {
+                done(folder, sum.into_inner());
+            }
+        })
+    });
+    Ok(())
+}
+
 /// Rectangles (x, y, w, h) for `sizes`, biggest first, filling the given one with shapes as square as they get.
 pub fn treemap(sizes: &[u64], (mut x, mut y, mut w, mut h): (f64, f64, f64, f64)) -> Vec<(f64, f64, f64, f64)> {
     let mut left = sizes.iter().map(|&s| s as f64).sum::<f64>();
@@ -262,6 +298,27 @@ mod tests {
         let gone = root.remove(&names).unwrap();
         assert_eq!(root.size, size - gone.size);
         assert!(root.at(&names).is_none() && root.remove(&names).is_none());
+    }
+
+    #[test]
+    fn folder_sizes_count_lengths() {
+        let t = tempfile::tempdir().unwrap();
+        let p = |n: &str| t.path().join(n);
+        fs::create_dir_all(p("a/b")).unwrap();
+        fs::create_dir(p("empty")).unwrap();
+        fs::write(p("a/one"), "12345").unwrap();
+        fs::write(p("a/b/two"), "123").unwrap();
+        fs::hard_link(p("a/one"), p("a/b/again")).unwrap();
+        std::os::unix::fs::symlink("a", p("link")).unwrap();
+        let found = Mutex::new(vec![]);
+        let all = [p("a"), p("empty"), p("link"), p("gone")];
+        folder_sizes(t.path(), &all, &Cancel::default(), &|f, n| found.lock().unwrap().push((f.to_owned(), n))).unwrap();
+        let mut found = found.into_inner().unwrap();
+        found.sort();
+        assert_eq!(found, [(p("a"), 8), (p("empty"), 0)]);
+        let stop = Cancel::default();
+        stop.cancel();
+        folder_sizes(t.path(), &all, &stop, &|_, _| panic!("cancelled")).unwrap();
     }
 
     #[test]

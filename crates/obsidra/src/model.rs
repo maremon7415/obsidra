@@ -1,163 +1,39 @@
-//! A list model over plain Rust entries. GTK only asks for the rows on screen, and only
-//! those become objects, so a folder of 100,000 files costs no more than one of 50.
+//! The rows of a pane in the order they are shown, and which of them are selected. Plain Rust
+//! entries: only what is on screen ever becomes a widget, so 100,000 files cost no more than 50.
 
-use gtk::prelude::*;
+use gtk::glib;
 use gtk::subclass::prelude::*;
-use gtk::{gio, glib};
+use gtk::prelude::*;
 use obsidra_core::Entry;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-mod item {
-    use super::*;
-
-    #[derive(Default)]
-    pub struct FileItem {
-        pub entry: RefCell<Option<Arc<Entry>>>,
-    }
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for FileItem {
-        const NAME: &'static str = "ObsidraFileItem";
-        type Type = super::FileItem;
-    }
-
-    impl ObjectImpl for FileItem {}
-}
-
-glib::wrapper! {
-    pub struct FileItem(ObjectSubclass<item::FileItem>);
-}
-
-impl FileItem {
-    fn new(entry: Arc<Entry>) -> Self {
-        let item: Self = glib::Object::new();
-        item.imp().entry.replace(Some(entry));
-        item
-    }
-
-    pub fn entry(&self) -> Arc<Entry> {
-        self.imp().entry.borrow().clone().expect("set in new")
-    }
-}
-
-mod list {
+mod imp {
     use super::*;
 
     #[derive(Default)]
     pub struct EntryList {
         pub entries: RefCell<Vec<Arc<Entry>>>,
-        /// GTK expects the same object for a position for as long as it holds it.
-        pub live: RefCell<HashMap<u32, glib::WeakRef<FileItem>>>,
-        /// The list is its own selection: GtkMultiSelection makes an object of every selected
-        /// row and walks all rows on a change, half a second for 100,000 files.
         pub picked: RefCell<Option<gtk::Bitset>>,
-    }
-
-    impl EntryList {
-        pub fn picked(&self) -> gtk::Bitset {
-            self.picked.borrow_mut().get_or_insert_with(gtk::Bitset::new_empty).clone()
-        }
-
-        pub fn all(&self) -> gtk::Bitset {
-            gtk::Bitset::new_range(0, self.entries.borrow().len() as u32)
-        }
     }
 
     #[glib::object_subclass]
     impl ObjectSubclass for EntryList {
         const NAME: &'static str = "ObsidraEntryList";
         type Type = super::EntryList;
-        type Interfaces = (gio::ListModel, gtk::SelectionModel);
     }
 
-    impl ObjectImpl for EntryList {}
-
-    impl ListModelImpl for EntryList {
-        fn item_type(&self) -> glib::Type {
-            FileItem::static_type()
-        }
-
-        fn n_items(&self) -> u32 {
-            self.entries.borrow().len() as u32
-        }
-
-        fn item(&self, position: u32) -> Option<glib::Object> {
-            let mut live = self.live.borrow_mut();
-            if let Some(item) = live.get(&position).and_then(|w| w.upgrade()) {
-                return Some(item.upcast());
-            }
-            let item = FileItem::new(self.entries.borrow().get(position as usize)?.clone());
-            if live.len() > 4096 {
-                live.retain(|_, w| w.upgrade().is_some());
-            }
-            live.insert(position, item.downgrade());
-            Some(item.upcast())
-        }
-    }
-}
-
-mod selection {
-    use super::list::EntryList;
-    use super::*;
-
-    // Everything comes down to `set_selection`: a new state for the rows in a mask.
-    impl SelectionModelImpl for EntryList {
-        fn selection_in_range(&self, _: u32, _: u32) -> gtk::Bitset {
-            self.picked().copy()
-        }
-
-        fn is_selected(&self, at: u32) -> bool {
-            self.picked().contains(at)
-        }
-
-        fn select_all(&self) -> bool {
-            let all = self.all();
-            self.set_selection(&all, &all)
-        }
-
-        fn unselect_all(&self) -> bool {
-            self.set_selection(&gtk::Bitset::new_empty(), &self.all())
-        }
-
-        fn select_item(&self, at: u32, alone: bool) -> bool {
-            self.select_range(at, 1, alone)
-        }
-
-        fn select_range(&self, at: u32, n: u32, alone: bool) -> bool {
-            let rows = gtk::Bitset::new_range(at, n);
-            self.set_selection(&rows, &if alone { self.all() } else { rows.copy() })
-        }
-
-        fn unselect_item(&self, at: u32) -> bool {
-            self.unselect_range(at, 1)
-        }
-
-        fn unselect_range(&self, at: u32, n: u32) -> bool {
-            self.set_selection(&gtk::Bitset::new_empty(), &gtk::Bitset::new_range(at, n))
-        }
-
-        fn set_selection(&self, selected: &gtk::Bitset, mask: &gtk::Bitset) -> bool {
-            let new = selected.copy();
-            new.intersect(mask);
-            new.intersect(&self.all());
-            let rest = self.picked();
-            let changed = rest.copy();
-            rest.subtract(mask);
-            new.union(&rest);
-            changed.difference(&new);
-            self.picked.replace(Some(new));
-            if !changed.is_empty() {
-                self.obj().selection_changed(changed.minimum(), changed.maximum() - changed.minimum() + 1);
-            }
-            true
+    impl ObjectImpl for EntryList {
+        fn signals() -> &'static [glib::subclass::Signal] {
+            static SIGNALS: OnceLock<Vec<glib::subclass::Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| vec![glib::subclass::Signal::builder("selection-changed").build()])
         }
     }
 }
 
 glib::wrapper! {
-    pub struct EntryList(ObjectSubclass<list::EntryList>) @implements gio::ListModel, gtk::SelectionModel;
+    pub struct EntryList(ObjectSubclass<imp::EntryList>);
 }
 
 impl Default for EntryList {
@@ -172,6 +48,14 @@ pub struct Edit {
     pub at: usize,
     pub removed: usize,
     pub added: usize,
+}
+
+impl Edit {
+    /// Where a row of the old listing is now; None when it went.
+    pub fn moves(self, row: u32) -> Option<u32> {
+        let (at, end) = (self.at as u32, (self.at + self.removed) as u32);
+        if row < at { Some(row) } else if row < end { None } else { Some(row - self.removed as u32 + self.added as u32) }
+    }
 }
 
 fn same_file(a: &Entry, b: &Entry) -> bool {
@@ -219,32 +103,56 @@ pub fn diff(old: &[Arc<Entry>], new: &[Arc<Entry>]) -> Vec<Edit> {
 impl EntryList {
     /// Moves to `new`; `edits` must come from `diff` between what is shown now and `new`.
     pub fn apply(&self, new: Vec<Arc<Entry>>, edits: &[Edit]) {
-        let imp = self.imp();
-        // GTK looks for each row that went among all that came, making an object of every one.
-        // For big changes "all gone" and then "all new" skips that.
-        let steps = edits.iter().flat_map(|e| if e.removed > 0 && e.added > 500 { [Edit { added: 0, ..*e }, Edit { removed: 0, ..*e }] } else { [*e, Edit { removed: 0, added: 0, ..*e }] });
-        for Edit { at, removed, added } in steps.filter(|e| e.removed + e.added > 0) {
-            imp.entries.borrow_mut().splice(at..at + removed, new[at..at + added].iter().cloned());
-            let live = imp.live.take();
-            imp.live.replace(
-                live.into_iter()
-                    .filter(|(p, w)| ((*p as usize) < at || *p as usize >= at + removed) && w.upgrade().is_some())
-                    .map(|(p, w)| (if (p as usize) < at { p } else { (p as usize - removed + added) as u32 }, w))
-                    .collect(),
-            );
-            imp.picked().splice(at as u32, removed as u32, added as u32);
-            self.items_changed(at as u32, removed as u32, added as u32);
+        let picked = self.selection();
+        for e in edits {
+            picked.splice(e.at as u32, e.removed as u32, e.added as u32);
         }
-        for (&at, item) in imp.live.borrow().iter() {
-            if let Some(item) = item.upgrade() {
-                item.imp().entry.replace(Some(new[at as usize].clone()));
-            }
-        }
-        imp.entries.replace(new);
+        self.imp().entries.replace(new);
     }
 
     pub fn entries(&self) -> std::cell::Ref<'_, Vec<Arc<Entry>>> {
         self.imp().entries.borrow()
+    }
+
+    pub fn n_items(&self) -> u32 {
+        self.entries().len() as u32
+    }
+
+    pub fn selection(&self) -> gtk::Bitset {
+        self.imp().picked.borrow_mut().get_or_insert_with(gtk::Bitset::new_empty).clone()
+    }
+
+    pub fn is_selected(&self, at: u32) -> bool {
+        self.selection().contains(at)
+    }
+
+    pub fn all(&self) -> gtk::Bitset {
+        gtk::Bitset::new_range(0, self.n_items())
+    }
+
+    pub fn select_all(&self) {
+        self.set_selection(&self.all());
+    }
+
+    pub fn unselect_all(&self) {
+        self.set_selection(&gtk::Bitset::new_empty());
+    }
+
+    /// Selects exactly these rows.
+    pub fn set_selection(&self, rows: &gtk::Bitset) {
+        let new = rows.copy();
+        new.intersect(&self.all());
+        if !new.equals(&self.selection()) {
+            self.imp().picked.replace(Some(new));
+            self.emit_by_name::<()>("selection-changed", &[]);
+        }
+    }
+
+    pub fn connect_selection_changed(&self, f: impl Fn() + 'static) {
+        self.connect_local("selection-changed", false, move |_| {
+            f();
+            None
+        });
     }
 }
 
@@ -264,49 +172,24 @@ mod tests {
             .collect()
     }
 
-    /// Applies the edits the way GTK sees them and checks they lead to the new listing.
+    /// Applies the edits and checks they lead to the new listing, with every row that stayed followed to its place.
     fn check(old: &str, new: &str, edits: usize) {
         let (old, new) = (listing(old), listing(new));
         let found = diff(&old, &new);
         assert_eq!(found.len(), edits, "{found:?}");
-        let list = EntryList::default();
-        list.apply(old.clone(), &diff(&[], &old));
-        let held = list.item(0);
-        list.select_all();
-        list.apply(new.clone(), &found);
-        assert_eq!(*list.entries(), new);
-        assert_eq!(list.n_items() as usize, new.len());
-        drop(held);
-        let fresh: usize = found.iter().map(|e| e.added).sum();
-        assert_eq!(list.selection().size() as usize, new.len() - fresh);
-        let mut plain = old;
-        for e in found {
+        let mut plain = old.clone();
+        for e in &found {
             plain.splice(e.at..e.at + e.removed, new[e.at..e.at + e.added].iter().cloned());
         }
         assert!(plain.iter().zip(&new).all(|(a, b)| same_file(a, b)) && plain.len() == new.len());
-    }
-
-    // One test, because GTK belongs to the thread that started it. Without a display there is nothing to test.
-    #[test]
-    fn list() {
-        if gtk::init().is_err() {
-            return eprintln!("skipped: no display");
+        for (row, was) in old.iter().enumerate() {
+            if let Some(now) = found.iter().try_fold(row as u32, |row, e| e.moves(row)) {
+                assert!(same_file(was, &new[now as usize]));
+            }
         }
-        edits_are_small();
-        selecting();
     }
 
-    fn selecting() {
-        let list = EntryList::default();
-        list.apply(listing("a b c d e"), &[Edit { at: 0, removed: 0, added: 5 }]);
-        list.select_range(1, 3, true);
-        list.unselect_item(2);
-        assert!(list.is_selected(1) && !list.is_selected(2) && list.is_selected(3));
-        list.select_item(9, false);
-        list.select_item(4, true);
-        assert_eq!((list.selection().size(), list.selection().minimum()), (1, 4));
-    }
-
+    #[test]
     fn edits_are_small() {
         check("a b c d", "a b c d", 0);
         check("a b=1 c d", "a b=2 c d", 0);
@@ -316,5 +199,20 @@ mod tests {
         check("a b c", "c b a", 1);
         check("a", "b", 1);
         check("a b", "", 1);
+    }
+
+    #[test]
+    fn selecting() {
+        if gtk::init().is_err() {
+            return eprintln!("skipped: no display");
+        }
+        let list = EntryList::default();
+        list.apply(listing("a b c d e"), &[Edit { at: 0, removed: 0, added: 5 }]);
+        list.set_selection(&gtk::Bitset::new_range(3, 9));
+        assert_eq!(list.selection().size(), 2);
+        list.apply(listing("a b x c d e"), &[Edit { at: 2, removed: 0, added: 1 }]);
+        assert!(!list.is_selected(3) && list.is_selected(4) && list.is_selected(5));
+        list.unselect_all();
+        assert!(list.selection().is_empty());
     }
 }

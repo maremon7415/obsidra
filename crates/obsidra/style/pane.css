@@ -20,20 +20,53 @@ columns { padding: 6px 8px 4px 8px; }
 .column-title.down image { -gtk-icon-transform: rotate(180deg); }
 
 /* Rows and tiles */
-.files { background: none; padding: 0 0 36px 0; }
-.files.tiles, .files.compact { padding-top: 8px; }
-listview.files > row, gridview.files > child {
-  padding: 0; margin: 0 8px; min-height: 0;
+files { background: none; outline: none; }
+files > filecell {
   border: 1px solid transparent; background-clip: padding-box; border-radius: 8px;
   outline: 0 solid transparent; outline-offset: -2px;
   transition: background-color 120ms ease-out;
 }
-gridview.files > child { margin: 0; border-width: 2px; border-radius: 10px; }
-listview.files > row:hover, gridview.files > child:hover { background-color: @hover; }
-listview.files > row:selected, gridview.files > child:selected { background-color: @picked; color: inherit; }
-listview.files > row:selected:hover, gridview.files > child:selected:hover { background-color: alpha(@accent_bg_color, 0.32); }
-listview.files > row:focus-visible, gridview.files > child:focus-visible { outline: 2px solid alpha(@accent_color, 0.75); }
-.files > rubberband, rubberband {
+files.tiles > filecell, files.compact > filecell { border-width: 2px; border-radius: 10px; }
+files > filecell:hover { background-color: @hover; }
+files > filecell:selected { background-color: @picked; }
+files > filecell:selected:hover { background-color: alpha(@accent_bg_color, 0.32); }
+files > filecell:focus-visible { outline: 2px solid alpha(@accent_color, 0.75); }
+files.wall > filecell { border: none; border-radius: 6px; background: none; }
+files.wall > filecell:focus-visible { outline-offset: 1px; }
+
+/* Titles over groups. They cover the rows that go under them. */
+.group-head { padding: 0 16px 0 14px; color: @view_fg_color; background-color: @view_bg_color; border-bottom: 1px solid transparent; }
+.group-head.stuck { border-bottom-color: @hairline; }
+.group-head > image {
+  -gtk-icon-size: 14px; margin-right: 6px; color: @ink_soft;
+  transition: -gtk-icon-transform 220ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.group-head.folded > image { -gtk-icon-transform: rotate(-90deg); }
+.group-head:hover > image { color: @view_fg_color; }
+.group-title { font-weight: 600; }
+.group-count { margin-left: 8px; font-size: 0.86em; color: @ink_soft; }
+.group-line { min-height: 1px; margin-left: 12px; background-color: @hairline; }
+
+/* Columns side by side */
+.strip, .strip viewport { background: none; }
+.strip .listing.column { background: none; border-radius: 0; }
+.trail files > filecell:selected { background-color: alpha(@view_fg_color, 0.1); }
+.column-grip { background-image: linear-gradient(90deg, transparent 3px, @hairline 3px, @hairline 4px, transparent 4px); }
+.column-grip:hover { background-image: linear-gradient(90deg, transparent 2px, @accent_color 2px, @accent_color 4px, transparent 4px); }
+.card-column { padding: 16px; }
+.card-column > .heading { margin-top: 14px; }
+.card-facts { margin-top: 10px; }
+
+/* Longer work at the foot of the listing */
+.work-bar { padding: 4px 8px 4px 14px; border-top: 1px solid @hairline; }
+.work-bar button { min-height: 26px; padding: 0 12px; }
+
+.pattern { padding: 8px; }
+.group-choice { margin: 4px 0 0 0; }
+.group-choice label.caption-heading { margin-top: 2px; }
+.group-choice dropdown > button { min-height: 28px; padding: 0 6px 0 12px; font-weight: 400; }
+
+rubberband {
   background-color: alpha(@accent_bg_color, 0.16); border: 1px solid alpha(@accent_color, 0.7); border-radius: 4px;
 }
 
