@@ -66,6 +66,9 @@ impl Pane {
             return;
         }
         if let Some(e) = files.iter().find(|e| self.is_locked(e)) {
+            if files.len() == 1 && self.location() != Location::Trash {
+                return crate::transfers::offer_to_edit(&window, e.path());
+            }
             return window.toast(&format!("You don’t have permission to read “{}”", e.display_name()));
         }
         match self.location() {
@@ -182,6 +185,24 @@ fn first_bytes(entry: &Entry) -> [u8; 4] {
     head
 }
 
+/// Opens a private copy of a file, never running it.
+pub fn open_copy(window: &Window, path: &std::path::Path) {
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        window,
+        #[to_owned]
+        path,
+        async move {
+            let mime = content_type(path.clone()).await;
+            let app = gio::AppInfo::default_for_type(&mime, false).or_else(|| gio::AppInfo::default_for_type("text/plain", false));
+            match app {
+                Some(app) => launch(&window, &app, vec![path]),
+                None => app_dialog(&window, vec![path], &mime),
+            }
+        }
+    ));
+}
+
 async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
     if let Some(e) = files.iter().find(|e| e.kind == obsidra_core::Kind::Special) {
         return window.toast(&format!("“{}” is a device or pipe, not a file", e.display_name()));
@@ -241,7 +262,8 @@ fn launch(window: &Window, app: &gio::AppInfo, paths: Vec<PathBuf>) {
     glib::spawn_future_local(async move {
         let list: Vec<&str> = uris.iter().map(|u| u.as_str()).collect();
         match app.launch_uris_future(&list, Some(&context)).await {
-            Ok(()) => list.iter().for_each(|u| _ = gtk::RecentManager::default().add_item(u)),
+            // Private copies of root's files are nobody's recent files.
+            Ok(()) => paths.iter().zip(&list).filter(|(p, _)| !p.starts_with(glib::user_runtime_dir())).for_each(|(_, u)| _ = gtk::RecentManager::default().add_item(u)),
             Err(e) => window.toast(&format!("{} did not start: {}", app.display_name(), e.message())),
         }
     });

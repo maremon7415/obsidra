@@ -1,6 +1,7 @@
 //! The transfers button in the header and the list behind it.
 
 use super::parts::{icon_button, label};
+use super::queue;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::glib;
@@ -18,7 +19,7 @@ const FAREWELL: Duration = Duration::from_millis(1400);
 const TICK: Duration = Duration::from_millis(120);
 
 pub struct Job {
-    id: u64,
+    pub id: u64,
     pub title: String,
     places: String,
     pub control: Control,
@@ -29,13 +30,30 @@ pub struct Job {
     ended: Cell<Option<Instant>>,
     /// Recent moments and how much was done by then, for the speed.
     pace: RefCell<VecDeque<(Instant, u64)>>,
+    speed: Cell<Option<f64>>,
+    /// How fast it was at each point of the way, for the graph.
+    curve: RefCell<Vec<(f64, f64)>>,
 }
 
 impl Job {
     pub fn new(title: String, places: String) -> Rc<Self> {
         thread_local!(static NEXT: Cell<u64> = const { Cell::new(0) });
         let id = NEXT.replace(NEXT.get() + 1);
-        Rc::new(Job { id, title, places, control: Control::default(), waiting: Cell::new(false), thread: RefCell::default(), started: Instant::now(), ended: Cell::new(None), pace: RefCell::default() })
+        Rc::new(Job { id, title, places, control: Control::default(), waiting: Cell::new(false), thread: RefCell::default(), started: Instant::now(), ended: Cell::new(None), pace: RefCell::default(), speed: Cell::new(None), curve: RefCell::default() })
+    }
+
+    /// Once a tick, however many windows look at it.
+    fn look(&self) {
+        let p = self.control.progress();
+        let speed = self.speed_at(if p.bytes_total > 0 { p.bytes } else { p.files });
+        self.speed.set(speed);
+        let mut curve = self.curve.borrow_mut();
+        if let Some(speed) = speed
+            && self.ended.get().is_none()
+            && curve.last().is_none_or(|l| p.fraction() - l.0 >= 0.004)
+        {
+            curve.push((p.fraction(), speed));
+        }
     }
 
     fn is_shown(&self) -> bool {
@@ -46,7 +64,7 @@ impl Job {
     }
 
     /// Bytes, or files when nothing has a size, per second over the last few seconds.
-    fn speed(&self, done: u64) -> Option<f64> {
+    fn speed_at(&self, done: u64) -> Option<f64> {
         let mut pace = self.pace.borrow_mut();
         if self.control.is_paused() || self.waiting.get() {
             pace.clear();
@@ -81,6 +99,7 @@ pub fn add(job: &Rc<Job>) {
     if !TICKING.replace(true) {
         glib::timeout_add_local(TICK, || {
             JOBS.with_borrow_mut(|jobs| jobs.retain(|j| j.ended.get().is_none() || j.is_shown()));
+            JOBS.with_borrow(|jobs| jobs.iter().for_each(|j| j.look()));
             VIEWS.with_borrow_mut(|views| views.retain(|refresh| refresh()));
             let more = JOBS.with_borrow(|j| !j.is_empty());
             TICKING.set(more);
@@ -111,6 +130,9 @@ struct Row {
     bar: gtk::ProgressBar,
     left: gtk::Label,
     right: gtk::Label,
+    now: gtk::Button,
+    sooner: gtk::Button,
+    graph: gtk::DrawingArea,
     pause: gtk::Button,
     cancel: gtk::Button,
     /// Where the bar is heading; the frame clock takes it there.
@@ -146,12 +168,19 @@ impl Row {
         if !job.places.is_empty() {
             text.append(&label(&job.places, &["soft", "caption"]));
         }
+        let id = job.id;
+        let sooner = icon_button("go-up-symbolic", "Move up in the queue");
+        sooner.connect_clicked(move |_| queue::sooner(id));
+        let now = gtk::Button::builder().label("Start now").tooltip_text("Do not wait for the other copy").valign(gtk::Align::Center).css_classes(["pill-small"]).build();
+        now.connect_clicked(move |_| queue::start_now(id));
         let pause = icon_button("media-playback-pause-symbolic", "Pause");
         pause.connect_clicked(glib::clone!(#[strong] job, move |_| job.control.pause(!job.control.is_paused())));
         let cancel = icon_button("window-close-symbolic", "Cancel");
         cancel.connect_clicked(glib::clone!(#[strong] job, move |_| job.control.cancel()));
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         top.append(&text);
+        top.append(&now);
+        top.append(&sooner);
         top.append(&pause);
         top.append(&cancel);
         let (left, right) = (label("", &["soft", "caption"]), label("", &["soft", "caption"]));
@@ -159,25 +188,30 @@ impl Row {
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         bottom.append(&left);
         bottom.append(&right);
+        let graph = graph(job);
         root.append(&top);
+        root.append(&graph);
         root.append(&bar);
         root.append(&bottom);
-        Row { root, bar, left, right, pause, cancel, goal }
+        Row { root, bar, left, right, now, sooner, graph, pause, cancel, goal }
     }
 
     fn refresh(&self, job: &Job) {
         let p = job.control.progress();
         let by_bytes = p.bytes_total > 0;
-        let speed = job.speed(if by_bytes { p.bytes } else { p.files });
+        let speed = job.speed.get();
+        let queued = queue::is_waiting(job.id);
         let ended = job.ended.get().is_some();
         let paused = job.control.is_paused();
         let cancelled = job.control.canceller().is_cancelled();
         self.goal.set(if ended && !cancelled { 1.0 } else { p.fraction() });
-        let amount = amount(&p);
+        // Every byte counts twice then, which would look like a file of twice the size.
+        let amount = if by_bytes && job.control.is_verifying() { format!("{:.0}% copied and checked", (p.fraction() * 100.0).floor()) } else { amount(&p) };
         let (left, right) = match () {
             _ if ended => (if cancelled { "Cancelled" } else { "Done" }.into(), String::new()),
             _ if cancelled => ("Stopping and cleaning up".into(), String::new()),
             _ if job.waiting.get() => ("Waiting for your answer".into(), String::new()),
+            _ if queued => ("Waiting for another copy on this drive".into(), String::new()),
             _ if paused => ("Paused".into(), amount),
             _ if p.finishing => ("Writing the last of it to the drive".into(), String::new()),
             _ if p.files_total == 0 => ("Looking at what there is to do".into(), String::new()),
@@ -196,10 +230,54 @@ impl Row {
         self.pause.set_icon_name(if paused { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
         self.pause.set_tooltip_text(Some(word));
         self.pause.update_property(&[gtk::accessible::Property::Label(word)]);
-        self.pause.set_visible(!ended && !cancelled);
+        self.now.set_visible(queued && !cancelled);
+        self.sooner.set_visible(queued && !cancelled && queue::can_be_sooner(job.id));
+        self.graph.set_visible(by_bytes && job.curve.borrow().len() > 3);
+        self.graph.queue_draw();
+        self.pause.set_visible(!ended && !cancelled && !queued);
         self.cancel.set_visible(!ended && !cancelled);
         if paused { self.bar.add_css_class("paused") } else { self.bar.remove_css_class("paused") }
     }
+}
+
+/// The speed over the whole way, from left to right as far as it has come.
+fn graph(job: &Rc<Job>) -> gtk::DrawingArea {
+    let area = gtk::DrawingArea::builder().content_height(44).visible(false).accessible_role(gtk::AccessibleRole::Presentation).build();
+    let job = job.clone();
+    #[allow(deprecated)] // Named colours have no other reader before GTK 4.16's variables.
+    area.set_draw_func(move |area, cr, w, h| {
+        let curve = job.curve.borrow();
+        let (Some(first), Some(last)) = (curve.first(), curve.last()) else { return };
+        let (w, h) = (w as f64, h as f64);
+        let top = curve.iter().map(|c| c.1).fold(0.0, f64::max) * 1.15;
+        let y = |speed: f64| h - 1.0 - (h - 2.0) * speed / top;
+        let color = |name: &str| area.style_context().lookup_color(name).unwrap_or(area.color());
+        let set = |c: gtk::gdk::RGBA, alpha: f64| cr.set_source_rgba(c.red() as f64, c.green() as f64, c.blue() as f64, alpha);
+        cr.move_to(first.0 * w, y(first.1));
+        for pair in curve.windows(2) {
+            let ((x0, s0), (x1, s1)) = (pair[0], pair[1]);
+            let middle = (x0 + x1) / 2.0 * w;
+            cr.curve_to(middle, y(s0), middle, y(s1), x1 * w, y(s1));
+        }
+        let Ok(line) = cr.copy_path() else { return };
+        cr.line_to(last.0 * w, h);
+        cr.line_to(first.0 * w, h);
+        cr.close_path();
+        set(color("sheen_b"), 0.18);
+        let _ = cr.fill();
+        cr.append_path(&line);
+        set(color("sheen_b"), 0.95);
+        cr.set_line_width(1.5);
+        let _ = cr.stroke();
+        // The speed now, level across what is still to come.
+        cr.set_dash(&[2.0, 3.0], 0.0);
+        cr.move_to(last.0 * w, y(last.1));
+        cr.line_to(w, y(last.1));
+        set(area.color(), 0.25);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
+    });
+    area
 }
 
 fn amount(p: &Progress) -> String {

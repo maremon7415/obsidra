@@ -1,27 +1,38 @@
 //! Runs file operations and shows them. `start` is the way in; `indicator` belongs in the header.
 
+mod access;
+mod admin;
 mod bulk;
 mod conflict;
+mod history;
 mod panel;
 mod parts;
 mod properties;
+mod queue;
 
 use crate::actions::{self, Action};
 use crate::settings;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
-use obsidra_core::ops::{self, Choice, Conflict, Control, Failure, Report, Request, Undo, names};
+use obsidra_core::admin as wire;
+use obsidra_core::ops::{self, Choice, Conflict, Control, Failure, Report, Request, Step, Undo, names};
 use obsidra_core::{Location, format, tags};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
 #[allow(unused_imports)] // For the header and the close button of the window.
 pub use panel::{indicator, is_busy};
+pub use admin::{Trouble, forget_copies, rows as rows_as_admin};
 
 pub const ACTIONS: &[Action] = &[
-    Action { name: "undo", label: "Undo", group: "Edit", icon: "edit-undo-symbolic", keys: &["<Ctrl>z"], run: |w| if !typing(w, "text.undo") { turn_back(w, Stack::Undo, None) }, enabled: Some(|_| Stack::Undo.with(|s| !s.is_empty())) },
-    Action { name: "redo", label: "Redo", group: "Edit", icon: "edit-redo-symbolic", keys: &["<Ctrl><Shift>z", "<Ctrl>y"], run: |w| if !typing(w, "text.redo") { turn_back(w, Stack::Redo, None) }, enabled: Some(|_| Stack::Redo.with(|s| !s.is_empty())) },
+    Action { name: "undo", label: "Undo", group: "Edit", icon: "edit-undo-symbolic", keys: &["<Ctrl>z"], run: |w| if !typing(w, "text.undo") { turn_back(w, Stack::Undo, None, 0) }, enabled: Some(|_| Stack::Undo.with(|s| !s.is_empty())) },
+    Action { name: "redo", label: "Redo", group: "Edit", icon: "edit-redo-symbolic", keys: &["<Ctrl><Shift>z", "<Ctrl>y"], run: |w| if !typing(w, "text.redo") { turn_back(w, Stack::Redo, None, 0) }, enabled: Some(|_| Stack::Redo.with(|s| !s.is_empty())) },
+    Action { name: "history", label: "History", group: "Edit", icon: "document-open-recent-symbolic", keys: &["<Ctrl><Alt>z"], run: history::show, enabled: None },
+    Action { name: "paste-link", label: "Symbolic link", group: "Edit", icon: "insert-link-symbolic", keys: &["<Ctrl><Shift>v"], run: |w| paste_links(w, |sources, to| Request::Link { sources, to }), enabled: Some(can_link) },
+    Action { name: "paste-relative-link", label: "Relative symbolic link", group: "Edit", icon: "insert-link-symbolic", keys: &["<Ctrl><Shift><Alt>v"], run: |w| paste_links(w, |sources, to| Request::RelativeLink { sources, to }), enabled: Some(can_link) },
+    Action { name: "paste-hard-link", label: "Hard link", group: "Edit", icon: "insert-link-symbolic", keys: &["<Ctrl><Alt>v"], run: |w| paste_links(w, |sources, to| Request::HardLink { sources, to }), enabled: Some(can_link) },
+    Action { name: "open-as-admin", label: "Open as administrator", group: "Files", icon: "security-high-symbolic", keys: &[], run: admin::open, enabled: Some(admin::can_open) },
     Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(in_folder) },
     Action { name: "new-file", label: "New file", group: "Files", icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(in_folder) },
     Action { name: "duplicate", label: "Duplicate", group: "Files", icon: "edit-copy-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
@@ -35,6 +46,16 @@ pub const ACTIONS: &[Action] = &[
 
 fn in_folder(w: &Window) -> bool {
     w.pane().location().folder().is_some()
+}
+
+fn can_link(w: &Window) -> bool {
+    in_folder(w) && !w.pane().is_admin() && crate::clipboard::has_files()
+}
+
+fn paste_links(w: &Window, make: fn(Vec<PathBuf>, PathBuf) -> Request) {
+    if let Some(to) = w.pane().location().folder() {
+        crate::clipboard::paste_links(w, to, make);
+    }
 }
 
 fn in_trash(w: &Window) -> bool {
@@ -86,7 +107,7 @@ fn trash(w: &Window) {
 /// The one way the interface changes files. Returns at once. Asks before anything that can't be undone.
 pub fn start(window: &Window, request: Request) {
     let empty = match &request {
-        Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Link { sources, .. } => sources.is_empty(),
+        Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Link { sources, .. } | Request::RelativeLink { sources, .. } | Request::HardLink { sources, .. } => sources.is_empty(),
         Request::Duplicate(p) | Request::Trash(p) | Request::Restore(p) | Request::Delete(p) => p.is_empty(),
         Request::Rename(p) => p.is_empty(),
         _ => false,
@@ -94,48 +115,61 @@ pub fn start(window: &Window, request: Request) {
     if empty {
         return;
     }
+    let admin = window.pane().is_admin();
+    let request = match request {
+        // The trash belongs to a person, and root's own is not where anyone would look.
+        Request::Trash(paths) if admin => Request::Delete(paths),
+        request => request,
+    };
     let question = match &request {
+        Request::Delete(paths) if admin => Some((format!("Delete {} as administrator?", what(paths)), "There is no trash for this, so it can not be undone. Deleting files of the system can stop it from working.", "Delete permanently")),
         Request::Delete(paths) => Some((format!("Delete {} permanently?", what(paths)), "This skips the trash and can not be undone.", "Delete permanently")),
         Request::EmptyTrash => Some(("Empty the trash?".into(), "Everything in it will be deleted permanently, on every connected drive. This can not be undone.", "Empty trash")),
         Request::Trash(paths) if settings::get().confirm_trash => Some((format!("Move {} to the trash?", what(paths)), "You can restore it from there.", "Move to trash")),
         _ => None,
     };
-    let Some((heading, body, yes)) = question else { return go(window, vec![request]) };
+    let Some((heading, body, yes)) = question else { return go(window, vec![request], admin) };
     let dialog = adw::AlertDialog::new(Some(&heading), Some(body));
     dialog.add_responses(&[("cancel", "Cancel"), ("yes", yes)]);
     dialog.set_response_appearance("yes", if matches!(request, Request::Trash(_)) { adw::ResponseAppearance::Suggested } else { adw::ResponseAppearance::Destructive });
     dialog.set_default_response(Some(if matches!(request, Request::Trash(_)) { "yes" } else { "cancel" }));
     dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| {
         if answer == "yes" {
-            go(&window, vec![request]);
+            go(&window, vec![request], admin);
         }
     }));
 }
 
-fn go(window: &Window, requests: Vec<Request>) {
+/// `admin`: through the helper that runs as root.
+fn go(window: &Window, requests: Vec<Request>, admin: bool) {
     let words = Words::of(&requests[0]);
     let many = requests.len() > 1 || matches!(&requests[0], Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Restore(sources) if sources.len() > 1);
+    let prefs = settings::get();
     let work = {
         let requests = requests.clone();
-        move |control: &Control, ask: &Ask| {
+        move |id: u64, control: &Control, ask: &Ask| {
+            control.verify(prefs.verify_copies);
             let mut all = Report::default();
             for request in &requests {
                 if !all.cancelled {
-                    all.absorb(ops::run(request, control, ask));
+                    all.absorb(if admin { admin::report(&wire::Job::Do(request.clone()), control, ask) } else { queue::run(id, request, control, ask, prefs.queue_transfers) });
                 }
             }
             all
         }
     };
-    run_job(window, format!("{} {}", words.doing, words.what), words.places.clone(), many, work, move |window, mut report| {
+    run_numbered(window, format!("{} {}", words.doing, words.what), words.places.clone(), many, work, move |window, mut report| {
         let undoable = report.undo.take().map(|undo| {
             Stack::Redo.with(Vec::clear);
-            ("Undo", Stack::Undo, Stack::Undo.push(undo))
+            ("Undo", Stack::Undo, Stack::Undo.push(undo, admin))
         });
         settle(window, &report.made);
         // A new or renamed item is its own message.
         let quiet = matches!(&requests[0], Request::NewFolder(_) | Request::NewFile { .. }) || matches!(&requests[0], Request::Rename(p) if p.len() == 1);
         if !report.failed.is_empty() {
+            if report.retry.is_empty() && report.made.is_empty() {
+                report.retry = requests;
+            }
             show_failures(window, &words, report);
         } else if report.cancelled {
             let text = if report.made.is_empty() { format!("{} cancelled", words.noun) } else { format!("{} cancelled, {} already done", words.noun, format::count(report.made.len(), "item", "items")) };
@@ -172,7 +206,7 @@ impl Words {
         let (noun, doing, done, what, target, places) = match request {
             Request::Copy { sources, to } => ("Copy", "Copying", "Copied", what(sources), into(to), way(sources, &name(to))),
             Request::Move { sources, to } => ("Move", "Moving", "Moved", what(sources), into(to), way(sources, &name(to))),
-            Request::Link { sources, to } => ("Link", "Linking", "Linked", what(sources), format!(" in {}", name(to)), way(sources, &name(to))),
+            Request::Link { sources, to } | Request::RelativeLink { sources, to } | Request::HardLink { sources, to } => ("Link", "Linking", "Linked", what(sources), format!(" in {}", name(to)), way(sources, &name(to))),
             Request::Duplicate(p) => ("Duplicate", "Duplicating", "Duplicated", what(p), String::new(), parent(p)),
             Request::Rename(p) => {
                 let olds: Vec<_> = p.iter().map(|p| p.0.clone()).collect();
@@ -207,12 +241,24 @@ pub fn run_job(
     work: impl FnOnce(&Control, &Ask) -> Report + Send + 'static,
     done: impl FnOnce(&Window, Report) + 'static,
 ) {
+    run_numbered(window, title, places, many, move |_, control, ask| work(control, ask), done);
+}
+
+/// `work` is told its number too, which is its place in the queue.
+fn run_numbered(
+    window: &Window,
+    title: String,
+    places: String,
+    many: bool,
+    work: impl FnOnce(u64, &Control, &Ask) -> Report + Send + 'static,
+    done: impl FnOnce(&Window, Report) + 'static,
+) {
     enum Event {
         Ask(Box<Conflict>, async_channel::Sender<Choice>),
         Done(Report),
     }
     let job = panel::Job::new(title, places);
-    let control = job.control.clone();
+    let (id, control) = (job.id, job.control.clone());
     let (tx, rx) = async_channel::unbounded();
     // Not the shared pool: a paused job would keep a thread from the folder listings.
     let spawned = std::thread::Builder::new().name("transfer".into()).spawn(move || {
@@ -221,7 +267,7 @@ pub fn run_job(
             let _ = tx.send_blocking(Event::Ask(Box::new(c.clone()), answer));
             wait.recv_blocking().unwrap_or(Choice { answer: ops::Answer::Cancel, for_all: false })
         };
-        let report = work(&control, &ask);
+        let report = work(id, &control, &ask);
         // Costs nothing for files without tags.
         for step in report.undo.iter().flat_map(|u| &u.steps) {
             if let ops::Step::Moved { from, to } = step {
@@ -238,7 +284,10 @@ pub fn run_job(
     let app = window.application();
     thread_local!(static WATCHED: Cell<bool> = const { Cell::new(false) });
     if let Some(app) = app.as_ref().filter(|_| !WATCHED.replace(true)) {
-        app.connect_shutdown(|_| panel::stop_all());
+        app.connect_shutdown(|_| {
+            panel::stop_all();
+            forget_copies();
+        });
     }
     let weak = window.downgrade();
     glib::spawn_future_local(async move {
@@ -267,7 +316,7 @@ pub fn run_job(
         }
         panel::end(&job);
         let report = report.unwrap_or_else(|| Report {
-            failed: vec![Failure { path: PathBuf::new(), why: "Obsidra ran into an unexpected problem. Check the files before you try again.".into(), no_trash: false }],
+            failed: vec![Failure { path: PathBuf::new(), why: "Obsidra ran into an unexpected problem. Check the files before you try again.".into(), denied: false, no_trash: false }],
             ..Report::default()
         });
         if let Some(window) = weak.upgrade() {
@@ -279,6 +328,10 @@ pub fn run_job(
 struct Entered {
     id: u64,
     undo: Undo,
+    /// Seconds since 1970.
+    when: i64,
+    /// Done by the helper that runs as root, so only that can turn it back.
+    admin: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -298,10 +351,10 @@ impl Stack {
         STACKS.with_borrow_mut(|s| f(&mut s[self as usize]))
     }
 
-    fn push(self, undo: Undo) -> u64 {
+    fn push(self, undo: Undo, admin: bool) -> u64 {
         let id = NEXT.replace(NEXT.get() + 1);
         self.with(|s| {
-            s.push(Entered { id, undo });
+            s.push(Entered { id, undo, when: glib::real_time() / 1_000_000, admin });
             let extra = s.len().saturating_sub(100);
             s.drain(..extra);
         });
@@ -314,36 +367,125 @@ impl Stack {
 pub fn remember(window: &Window, undo: Undo) {
     Stack::Redo.with(Vec::clear);
     let made: Vec<_> = undo.steps.iter().filter_map(|s| if let ops::Step::Made(p) = s { Some(p.clone()) } else { None }).collect();
-    Stack::Undo.push(undo);
+    Stack::Undo.push(undo, false);
     settle(window, &made);
 }
 
-/// Undoes or redoes the last entry of `stack`, or the one a toast was about.
-fn turn_back(window: &Window, stack: Stack, id: Option<u64>) {
-    let entry = stack.with(|s| match id {
-        Some(id) => s.iter().position(|e| e.id == id).map(|at| s.remove(at)),
-        None => s.pop(),
+/// Undoes or redoes the last entry of `stack`, or the one a toast was about, and `more` after that.
+fn turn_back(window: &Window, stack: Stack, id: Option<u64>, more: usize) {
+    let id = stack.with(|s| match id {
+        Some(id) => s.iter().find(|e| e.id == id).map(|e| e.id),
+        None => s.last().map(|e| e.id),
     });
-    let Some(Entered { undo, .. }) = entry else { return };
+    let Some(id) = id else { return };
+    // Root has no trash, so taking back a copy it made means deleting that.
+    let gone: Vec<PathBuf> = stack.with(|s| s.iter().filter(|e| e.id == id && e.admin).flat_map(|e| &e.undo.steps).filter_map(|s| if let Step::Made(p) = s { Some(p.clone()) } else { None }).collect());
+    if gone.is_empty() {
+        return turn_back_now(window, stack, id, more);
+    }
+    glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+        if crate::ui::confirm(&window, &format!("Delete {} as administrator?", what(&gone)), "Undoing this deletes what was made. There is no trash for it, so it can not be done again.", "Delete permanently").await {
+            turn_back_now(&window, stack, id, more);
+        }
+    }));
+}
+
+fn turn_back_now(window: &Window, stack: Stack, id: u64, more: usize) {
+    let entry = stack.with(|s| s.iter().position(|e| e.id == id).map(|at| s.remove(at)));
+    let Some(Entered { undo, admin, .. }) = entry else { return };
     settle(window, &[]);
     let undoing = stack == Stack::Undo;
     let label = undo.label.clone();
     let title = format!("{}: {label}", if undoing { "Undoing" } else { "Redoing" });
-    run_job(window, title, String::new(), false, move |control, _| ops::undo(&undo, control), move |window, mut report| {
+    let work = move |control: &Control, ask: &Ask| if admin { admin::report(&wire::Job::Undo(undo.clone()), control, ask).or_left(undo) } else { ops::undo(&undo, control) };
+    run_job(window, title, String::new(), false, work, move |window, mut report| {
         if let Some(left) = report.left.take() {
-            stack.push(left);
+            stack.push(left, admin);
         }
         let other = if undoing { Stack::Redo } else { Stack::Undo };
-        let id = report.undo.take().map(|back| other.push(back));
+        let id = report.undo.take().map(|back| other.push(back, admin));
         settle(window, &report.made);
-        if report.failed.is_empty() {
-            let text = format!("{}: {label}", if undoing { "Undone" } else { "Done again" });
-            toast(window, &text, id.map(|id| (if undoing { "Redo" } else { "Undo" }, other, id)));
-        } else {
+        if !report.failed.is_empty() {
             let words = Words { noun: "Undo", doing: "", done: if undoing { "undone" } else { "done again" }, what: String::new(), target: String::new(), places: String::new() };
             show_failures(window, &words, report);
+        } else if report.cancelled {
+            toast(window, if undoing { "Undo cancelled" } else { "Redo cancelled" }, None);
+        } else if more > 0 {
+            turn_back(window, stack, None, more - 1);
+        } else {
+            let text = format!("{}: {label}", if undoing { "Undone" } else { "Done again" });
+            toast(window, &text, id.map(|id| (if undoing { "Redo" } else { "Undo" }, other, id)));
         }
     });
+}
+
+trait OrLeft {
+    /// When nothing was done at all, everything is still to be undone.
+    fn or_left(self, undo: Undo) -> Self;
+}
+
+impl OrLeft for Report {
+    fn or_left(mut self, undo: Undo) -> Self {
+        let nothing = self.undo.is_none() && self.left.is_none() && (self.cancelled || self.failed.iter().any(|f| f.path.as_os_str().is_empty()));
+        if nothing {
+            self.left = Some(undo);
+        }
+        self
+    }
+}
+
+/// Someone opened a file they may not read.
+pub fn offer_to_edit(window: &Window, file: PathBuf) {
+    if window.pane().is_admin() {
+        return admin::edit(window, file);
+    }
+    let dialog = adw::AlertDialog::new(Some(&format!("You may not read {}", what(std::slice::from_ref(&file)))), Some("It belongs to someone else. An administrator can open a private copy of it, and you decide whether changes are saved back."));
+    dialog.add_responses(&[("cancel", "Cancel"), ("open", "Open as administrator")]);
+    dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
+    dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| if answer == "open" {
+        admin::edit(&window, file);
+    }));
+}
+
+/// A plain message that has to be read.
+fn say(window: &Window, heading: &str, body: &str) {
+    let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+    dialog.add_responses(&[("close", "Close")]);
+    dialog.present(Some(window));
+}
+
+/// Asked once after the start: copies that a crash cut off, and what they left behind.
+pub fn offer_unfinished(window: &Window) {
+    glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+        for (job, left) in gio::spawn_blocking(queue::unfinished).await.unwrap_or_default() {
+            let size = left.iter().map(|l| l.1).sum();
+            let transfer = job.transfer.clone();
+            let question = if transfer.moving { format!("Moving {} was interrupted", what(&transfer.sources)) } else { format!("Copying {} was interrupted", what(&transfer.sources)) };
+            let place = ops::name_of(&transfer.to).to_string_lossy().into_owned();
+            let body = format!("Obsidra or the computer stopped before it was done. Unfinished files that take up {} are still in {place}. The originals are untouched.", format::size(size));
+            let dialog = adw::AlertDialog::new(Some(&question), Some(&body));
+            dialog.add_responses(&[("later", "Not now"), ("remove", "Remove unfinished files"), ("continue", "Continue")]);
+            dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+            dialog.set_response_appearance("continue", adw::ResponseAppearance::Suggested);
+            dialog.set_default_response(Some("continue"));
+            dialog.set_close_response("later");
+            let answer = dialog.choose_future(Some(&window)).await;
+            if answer == "later" {
+                continue;
+            }
+            let go_on = answer == "continue";
+            let cleaned = gio::spawn_blocking(move || job.clean(&left, go_on)).await;
+            if let Ok(report) = cleaned
+                && let [first, ..] = &report.failed[..]
+            {
+                say(&window, "The unfinished files were not removed", &first.why);
+            } else if go_on {
+                start(&window, transfer.request());
+            } else {
+                toast(&window, "The unfinished files are removed", None);
+            }
+        }
+    }));
 }
 
 /// After a change: fresh listings, and undo and redo greyed out or not, in every window.
@@ -363,7 +505,7 @@ fn toast(window: &Window, text: &str, button: Option<(&str, Stack, u64)>) {
     let toast = adw::Toast::builder().title(text).use_markup(false).build();
     if let Some((label, stack, id)) = button {
         toast.set_button_label(Some(label));
-        toast.connect_button_clicked(glib::clone!(#[weak] window, move |_| turn_back(&window, stack, Some(id))));
+        toast.connect_button_clicked(glib::clone!(#[weak] window, move |_| turn_back(&window, stack, Some(id), 0)));
     }
     overlay.add_toast(toast);
 }
@@ -399,19 +541,36 @@ fn show_failures(window: &Window, words: &Words, report: Report) {
         }
     }
     dialog.add_responses(&[("close", "Close")]);
+    let denied = !window.pane().is_admin() && report.failed.iter().any(|f| f.denied);
+    let as_admin: Vec<Request> = report.retry.iter().filter(|r| denied && !matches!(r, Request::Trash(_) | Request::Restore(_) | Request::EmptyTrash | Request::Link { .. } | Request::RelativeLink { .. } | Request::HardLink { .. })).cloned().collect();
+    let trashless: Vec<PathBuf> = report.failed.iter().filter(|f| denied && f.denied && report.retry.iter().any(|r| matches!(r, Request::Trash(_)))).map(|f| f.path.clone()).collect();
     let no_trash: Vec<PathBuf> = report.failed.iter().filter(|f| f.no_trash).map(|f| f.path.clone()).collect();
     if !no_trash.is_empty() {
         dialog.add_response("delete", "Delete permanently");
         dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-    } else if !report.retry.is_empty() {
+    } else if !report.retry.is_empty() && as_admin.is_empty() && trashless.is_empty() {
         dialog.add_response("again", "Try again");
         dialog.set_response_appearance("again", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("again"));
     }
+    if !as_admin.is_empty() {
+        dialog.add_response("admin", "Continue as administrator");
+        dialog.set_response_appearance("admin", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("admin"));
+    } else if !trashless.is_empty() {
+        dialog.add_response("admin-delete", "Delete as administrator");
+        dialog.set_response_appearance("admin-delete", adw::ResponseAppearance::Destructive);
+    }
     dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| match answer.as_str() {
-        "again" => go(&window, report.retry),
+        "admin" => go(&window, as_admin, true),
+        "admin-delete" => _ = glib::spawn_future_local(async move {
+            if crate::ui::confirm(&window, &format!("Delete {} as administrator?", what(&trashless)), "There is no trash for this, so it can not be undone. Deleting files of the system can stop it from working.", "Delete permanently").await {
+                go(&window, vec![Request::Delete(trashless)], true);
+            }
+        }),
+        "again" => go(&window, report.retry, false),
         // The button named the consequence, so there is no second question.
-        "delete" => go(&window, vec![Request::Delete(no_trash)]),
+        "delete" => go(&window, vec![Request::Delete(no_trash)], false),
         _ => {}
     }));
 }

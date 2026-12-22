@@ -135,6 +135,10 @@ impl Control {
         self.0.verify.store(on, Relaxed);
     }
 
+    pub fn is_verifying(&self) -> bool {
+        self.0.verify.load(Relaxed)
+    }
+
     /// `gate` is called once a copy has asked all its questions and knows its size.
     pub fn hold_at(&self, gate: impl Fn(&Start) -> bool + Send + Sync + 'static) {
         *self.0.gate.lock().unwrap() = Some(Arc::new(gate));

@@ -1,14 +1,14 @@
 //! Everything about one item, or about many at once.
 
 use super::parts::{date, exact_size, label, picture};
-use super::{Ask, run_job, show_failures, toast, what};
+use super::{access, toast, what};
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::ops::info::{self, Sums, Usage};
 use obsidra_core::ops::Control;
 use obsidra_core::{Entry, format, list};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -16,13 +16,11 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 /// What only one file has, read off the interface thread.
-struct Details {
-    entry: Entry,
+pub struct Details {
+    pub entry: Entry,
     accessed: i64,
     target: Option<PathBuf>,
     kind: String,
-    owner: String,
-    group: String,
 }
 
 fn read(path: &Path) -> Option<Details> {
@@ -35,7 +33,7 @@ fn read(path: &Path) -> Option<Details> {
     if entry.name.is_empty() {
         entry.name = path.into();
     }
-    Some(Details { accessed, target: entry.is_link.then(|| std::fs::read_link(path).ok()).flatten(), kind, owner: info::owner_name(entry.uid, false), group: info::owner_name(entry.gid, true), entry })
+    Some(Details { accessed, target: entry.is_link.then(|| std::fs::read_link(path).ok()).flatten(), kind, entry })
 }
 
 pub fn show(window: &Window, paths: Vec<PathBuf>) {
@@ -69,19 +67,43 @@ fn build(window: &Window, paths: Vec<PathBuf>, items: Vec<Details>) {
     }
     stack.add_titled_with_icon(&general, Some("general"), "General", "document-properties-symbolic");
     if items.iter().any(|i| !i.entry.broken) {
-        stack.add_titled_with_icon(&permissions(window, &paths, &items), Some("permissions"), "Permissions", "system-users-symbolic");
+        stack.add_titled_with_icon(&access::page(window, &paths, &items), Some("permissions"), "Permissions", "system-users-symbolic");
     }
     if let Some(one) = single.filter(|i| i.entry.kind == obsidra_core::Kind::File && !i.entry.broken) {
         stack.add_titled_with_icon(&checksums(&one.entry.path(), &control), Some("checksums"), "Checksums", "security-high-symbolic");
+        let path = one.entry.path();
+        glib::spawn_future_local(glib::clone!(#[weak] stack, async move {
+            // Most files have none, and then there is no page for it.
+            if let Ok(Ok(all)) = gio::spawn_blocking(move || info::attributes(&path)).await
+                && !all.is_empty()
+            {
+                stack.add_titled_with_icon(&attributes(&all), Some("attributes"), "Attributes", "view-list-symbolic");
+            }
+        }));
     }
 
     let header = adw::HeaderBar::builder().title_widget(&adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build()).build();
     let page = adw::ToolbarView::builder().content(&stack).build();
     page.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title("Properties").content_width(500).content_height(640).css_classes(["ops-properties"]).child(&page).build();
+    let dialog = adw::Dialog::builder().title("Properties").content_width(560).content_height(640).css_classes(["ops-properties"]).child(&page).build();
     // Counting a big folder or a big file stops with the window.
     dialog.connect_closed(move |_| control.cancel());
     dialog.present(Some(window));
+}
+
+fn attributes(all: &[(String, String)]) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    let group = adw::PreferencesGroup::builder().description("Notes that programs and the system keep with this file. Copying to some drives loses them.").build();
+    for (name, value) in all {
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(name)).subtitle(glib::markup_escape_text(if value.is_empty() { "Empty" } else { value })).subtitle_selectable(true).css_classes(["property", "ops-sum"]).build();
+        let copy = super::parts::icon_button("edit-copy-symbolic", &format!("Copy the value of {name}"));
+        let value = value.clone();
+        copy.connect_clicked(move |b| b.clipboard().set_text(&value));
+        row.add_suffix(&copy);
+        group.add(&row);
+    }
+    page.add(&group);
+    page
 }
 
 fn hero(paths: &[PathBuf], items: &[Details]) -> adw::PreferencesGroup {
@@ -117,7 +139,7 @@ fn lower_first(text: &str) -> String {
 }
 
 /// A line that shows a value: caption left, selectable value right.
-fn line(title: &str, value: &str) -> adw::ActionRow {
+pub fn line(title: &str, value: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder().title(title).build();
     row.add_suffix(&gtk::Label::builder().label(value).selectable(true).can_focus(false).xalign(1.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).css_classes(["soft", "ops-value"]).build());
     row
@@ -223,137 +245,6 @@ fn opens_with(window: &Window, kind: &str) -> adw::PreferencesGroup {
     group
 }
 
-fn permissions(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::PreferencesPage {
-    let page = adw::PreferencesPage::new();
-    let mine = items.iter().all(|i| info::may_change(i.entry.uid));
-    let any_dir = items.iter().any(|i| i.entry.is_dir());
-    let modes: Vec<u32> = items.iter().filter(|i| !i.entry.broken).map(|i| i.entry.mode & 0o7777).collect();
-    // Bits that every item has, and bits that only some have.
-    let all = modes.iter().fold(0o7777, |a, m| a & m);
-    let mixed = modes.iter().fold(0, |a, m| a | m) & !all;
-
-    let owners = adw::PreferencesGroup::new();
-    let same = |of: fn(&Details) -> &String| if items.iter().all(|i| of(i) == of(&items[0])) { of(&items[0]).clone() } else { "Different".into() };
-    owners.add(&line("Owner", &same(|i| &i.owner)));
-    owners.add(&line("Group", &same(|i| &i.group)));
-    page.add(&owners);
-
-    let grid = gtk::Grid::builder().row_spacing(4).column_spacing(8).css_classes(["ops-slab", "ops-modes"]).sensitive(mine).build();
-    let run = if any_dir && items.iter().all(|i| i.entry.is_dir()) { "Enter" } else { "Run" };
-    for (col, (text, hint)) in [("Read", "See what is in it"), ("Write", "Change it"), (run, "Run a program, or enter a folder")].into_iter().enumerate() {
-        grid.attach(&gtk::Label::builder().label(text).tooltip_text(hint).hexpand(true).css_classes(["soft", "caption-heading"]).build(), col as i32 + 1, 0, 1, 1);
-    }
-    let set = Rc::new(Cell::new(all));
-    let unclear = Rc::new(Cell::new(mixed));
-    let octal = gtk::Entry::builder().max_length(4).width_chars(5).max_width_chars(5).valign(gtk::Align::Center).sensitive(mine).css_classes(["monospace"]).build();
-    octal.update_property(&[gtk::accessible::Property::Label("Permissions as a number")]);
-    let letters = adw::ActionRow::builder().title("As a number").build();
-    letters.add_suffix(&octal);
-
-    let whole = adw::SwitchRow::builder().title("Everything inside too").subtitle("Files only become programs if they already were").visible(any_dir).sensitive(mine).build();
-    let apply = gtk::Button::builder().label("Change permissions").halign(gtk::Align::Center).sensitive(false).css_classes(["suggested-action", "pill"]).build();
-
-    let mut boxes = vec![];
-    for (row, who) in ["Owner", "Group", "Others"].into_iter().enumerate() {
-        grid.attach(&gtk::Label::builder().label(who).xalign(0.0).width_chars(8).build(), 0, row as i32 + 1, 1, 1);
-        for (col, right) in ["read", "write", "run or enter"].into_iter().enumerate() {
-            let bit = 0o400 >> (row * 3 + col);
-            let check = gtk::CheckButton::builder().halign(gtk::Align::Center).build();
-            check.update_property(&[gtk::accessible::Property::Label(&format!("{who} can {right}"))]);
-            grid.attach(&check, col as i32 + 1, row as i32 + 1, 1, 1);
-            boxes.push((bit, check));
-        }
-    }
-    let boxes = Rc::new(boxes);
-    // The boxes and the number show the same thing; `busy` stops them from answering each other.
-    let busy = Rc::new(Cell::new(false));
-    let draw = Rc::new(glib::clone!(#[strong] boxes, #[strong] busy, #[strong] set, #[strong] unclear, #[weak] letters, #[weak] apply, #[weak] whole, #[weak] octal, move |typed: bool| {
-        busy.set(true);
-        for (bit, check) in boxes.iter() {
-            check.set_active(set.get() & bit != 0);
-            check.set_inconsistent(unclear.get() & bit != 0);
-        }
-        let (mode, vague) = (set.get(), unclear.get());
-        if !typed {
-            octal.set_text(&if vague != 0 { String::new() } else { format!("{mode:03o}") });
-            octal.set_placeholder_text(Some("mixed"));
-        }
-        octal.remove_css_class("error");
-        letters.set_subtitle(&if vague != 0 { "Different for these items".into() } else { symbols(mode) });
-        apply.set_sensitive(mine && ((mode, vague) != (all, mixed) || whole.is_active()));
-        busy.set(false);
-    }));
-    draw(false);
-    for (bit, check) in boxes.iter() {
-        let bit = *bit;
-        check.connect_toggled(glib::clone!(#[strong] draw, #[strong] busy, #[strong] set, #[strong] unclear, move |check| {
-            if !busy.get() {
-                unclear.set(unclear.get() & !bit);
-                set.set(if check.is_active() { set.get() | bit } else { set.get() & !bit });
-                draw(false);
-            }
-        }));
-    }
-    octal.connect_changed(glib::clone!(#[strong] draw, #[strong] busy, #[strong] set, #[strong] unclear, #[weak] apply, move |octal| {
-        if busy.get() {
-            return;
-        }
-        match u32::from_str_radix(&octal.text(), 8) {
-            Ok(mode) if octal.text_length() >= 3 => {
-                set.set(mode);
-                unclear.set(0);
-                draw(true);
-            }
-            _ => {
-                octal.add_css_class("error");
-                apply.set_sensitive(false);
-            }
-        }
-    }));
-    whole.connect_active_notify(glib::clone!(#[strong] draw, move |_| draw(true)));
-    let paths = paths.to_vec();
-    apply.connect_clicked(glib::clone!(#[weak] window, #[weak] whole, move |button| {
-        let (on, vague, inside) = (set.get(), unclear.get(), whole.is_active());
-        let off = 0o7777 & !on & !vague;
-        let (work_on, words) = (paths.clone(), super::Words { noun: "Change", doing: "", done: "changed", what: String::new(), target: String::new(), places: String::new() });
-        let text = format!("Changed permissions of {}", what(&paths));
-        button.set_sensitive(false);
-        let work = move |control: &Control, _: &Ask| info::set_mode(&work_on, on, off, inside, control);
-        run_job(&window, format!("Changing permissions of {}", what(&paths)), String::new(), false, work, move |window, report| {
-            super::settle(window, &[]);
-            if report.failed.is_empty() { toast(window, &text, None) } else { show_failures(window, &words, report) }
-        });
-    }));
-
-    let access = adw::PreferencesGroup::builder().title("Who can do what").build();
-    if !mine {
-        access.set_description(Some("Only the owner can change this."));
-    }
-    access.add(&grid);
-    page.add(&access);
-    let more = adw::PreferencesGroup::new();
-    more.add(&letters);
-    more.add(&whole);
-    page.add(&more);
-    if mine {
-        let end = adw::PreferencesGroup::new();
-        end.add(&apply);
-        page.add(&end);
-    }
-    page
-}
-
-/// 0o754 -> "rwxr-xr--"
-fn symbols(mode: u32) -> String {
-    let mut out: Vec<char> = (0..9).map(|i| if mode & (0o400 >> i) != 0 { ['r', 'w', 'x'][i % 3] } else { '-' }).collect();
-    for (bit, at, letter) in [(0o4000, 2, 's'), (0o2000, 5, 's'), (0o1000, 8, 't')] {
-        if mode & bit != 0 {
-            out[at] = if out[at] == 'x' { letter } else { letter.to_ascii_uppercase() };
-        }
-    }
-    out.into_iter().collect()
-}
-
 fn checksums(path: &Path, control: &Control) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let sums: Rc<RefCell<Option<Sums>>> = Rc::default();
@@ -446,10 +337,7 @@ fn checksums(path: &Path, control: &Control) -> adw::PreferencesPage {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn modes_read_like_ls() {
-        assert_eq!(super::symbols(0o754), "rwxr-xr--");
-        assert_eq!(super::symbols(0o4755), "rwsr-xr-x");
-        assert_eq!(super::symbols(0o1666), "rw-rw-rwT");
+    fn kinds_read_well_in_a_sentence() {
         assert_eq!(super::lower_first("Plain text"), "plain text");
         assert_eq!(super::lower_first("PDF document"), "PDF document");
     }

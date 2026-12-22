@@ -67,6 +67,15 @@ fn main() -> glib::ExitCode {
             dbus::serve(app);
         }
     });
+    app.connect_window_added(|_, window| {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        if let Some(window) = window.downcast_ref::<window::Window>() {
+            ONCE.call_once(|| {
+                // After the first folder is on the screen.
+                glib::timeout_add_seconds_local_once(1, glib::clone!(#[weak] window, move || transfers::offer_unfinished(&window)));
+            });
+        }
+    });
     app.connect_activate(|app| start(app, false));
     app.connect_open(|app, files, _| show(app, files.iter().filter_map(|f| f.path()).collect(), false));
     app.connect_command_line(|app, line| {

@@ -110,7 +110,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         menu.append_section(Some("Tags"), &row);
     }
     group(menu, None, &["*open-terminal-here", "*disk-usage"]);
-    group(menu, None, &["*delete-permanently", "properties"]);
+    group(menu, None, &["*open-as-admin", "*delete-permanently", "properties"]);
 }
 
 fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
@@ -127,6 +127,11 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
     if new.n_items() > 0 {
         places.append_submenu(Some("New"), &new);
     }
+    if crate::clipboard::has_files() {
+        let links = gio::Menu::new();
+        group(&links, None, &["paste-link", "paste-relative-link", "paste-hard-link"]);
+        places.append_submenu(Some("Paste as link"), &links);
+    }
     pane.refresh_choices();
     let by = gio::Menu::new();
     SORTS.iter().for_each(|(_, name)| choice(&by, name, "listing.sort", name));
@@ -138,7 +143,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
     sorting.append_section(None, &order);
     places.append_submenu(Some("Sort by"), &sorting);
     group(menu, None, &["filter", "select-all", "toggle-hidden", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "disk-usage", "find-duplicates", "pin-folder"]);
+    group(menu, None, &["open-terminal-here", "*open-as-admin", "disk-usage", "find-duplicates", "pin-folder"]);
     group(menu, None, &["properties"]);
 }
 

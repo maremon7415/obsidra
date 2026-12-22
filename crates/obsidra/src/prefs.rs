@@ -50,6 +50,7 @@ pub fn present(window: &Window) {
         &switch("Folders before files", "", |s| s.sort.folders_first, |s, v| s.sort.folders_first = v),
         size.upcast_ref(),
         &switch("Picture and video thumbnails", "Turn off on a slow drive or network", |s| s.thumbnails, |s, v| s.thumbnails = v),
+        &switch("Show what is inside on folders", "Up to four pictures on the folder icon", |s| s.folder_previews, |s, v| s.folder_previews = v),
         &switch("Preview pane", "Shows the selected file at the side", |s| s.show_preview, |s, v| s.show_preview = v),
     ]));
 
@@ -58,6 +59,10 @@ pub fn present(window: &Window) {
         &switch("Open with one click", "", |s| s.single_click, |s, v| s.single_click = v),
         &switch("Show hidden files", "Names that start with a dot", |s| s.show_hidden, |s, v| s.show_hidden = v),
         &switch("Ask before moving to trash", "Undo brings files back either way", |s| s.confirm_trash, |s, v| s.confirm_trash = v),
+    ]));
+    behaviour.add(&group("Copying", &[
+        &switch("One big copy at a time", "On the same drive this is faster than several at once", |s| s.queue_transfers, |s, v| s.queue_transfers = v),
+        &switch("Check copies", "Reads every copy back and compares it with the original. Takes about twice as long.", |s| s.verify_copies, |s, v| s.verify_copies = v),
     ]));
     behaviour.add(&group("Starting up", &[
         &switch("Bring back open tabs", "", |s| s.restore_session, |s, v| s.restore_session = v),

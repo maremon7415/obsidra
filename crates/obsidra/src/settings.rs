@@ -47,6 +47,12 @@ pub struct Settings {
     pub thumbnails: bool,
     pub restore_session: bool,
     pub confirm_trash: bool,
+    /// Big copies on one drive wait for each other.
+    pub queue_transfers: bool,
+    /// Read every copy back and compare it with the original.
+    pub verify_copies: bool,
+    /// Pictures of what is inside, drawn on folders.
+    pub folder_previews: bool,
     /// The pinned folders, in the order they are shown.
     pub bookmarks: Vec<PathBuf>,
     /// Names the user gave to pinned folders.
@@ -76,6 +82,9 @@ impl Default for Settings {
             thumbnails: true,
             restore_session: true,
             confirm_trash: false,
+            queue_transfers: true,
+            verify_copies: false,
+            folder_previews: true,
             bookmarks: crate::places::user_folders(),
             labels: BTreeMap::new(),
             servers: vec![],
