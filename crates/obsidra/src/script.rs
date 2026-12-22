@@ -2,6 +2,7 @@
 //!
 //! OBSIDRA_SCRIPT="wait 500; shot /tmp/a.png; act palette; wait 300; shot /tmp/b.png; quit"
 //!
+//! act GROUP.NAME [VALUE]   any action from the focus, with a value as text, like "act read.speed 2.0"
 //! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
@@ -51,6 +52,11 @@ pub fn run(window: &Window) {
             let (verb, rest) = step.split_once(' ').unwrap_or((step, ""));
             match verb {
                 "wait" => glib::timeout_future(Duration::from_millis(rest.parse().expect("milliseconds"))).await,
+                "act" if rest.contains('.') => {
+                    let (name, value) = rest.split_once(' ').map_or((rest, None), |(n, v)| (n, glib::Variant::parse(None, v).ok()));
+                    let from = gtk::prelude::GtkWindowExt::focus(&here).unwrap_or(here.clone().upcast());
+                    from.activate_action(name, value.as_ref()).unwrap_or_else(|e| eprintln!("script: {rest}: {e}"));
+                }
                 "act" => WidgetExt::activate_action(&here, &format!("{}.{rest}", if here == window { "win" } else { "view" }), None).unwrap_or_else(|e| eprintln!("script: {rest}: {e}")),
                 "go" => window.pane().navigate(&place(rest)),
                 "select" => {
