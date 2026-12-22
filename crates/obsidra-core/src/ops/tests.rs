@@ -110,7 +110,7 @@ fn copy_keeps_everything_about_a_tree() {
         fs::set_permissions(src.join("a/b"), PermissionsExt::from_mode(0o555)).unwrap();
         let r = good(go(Request::Copy { sources: vec![src.clone()], to: to.path().into() }, &never));
         let new = to.path().join("src");
-        assert_eq!(r.made, [new.clone()]);
+        assert_eq!(r.made, std::slice::from_ref(&new));
         assert_eq!(fs::read_link(new.join("a/loop")).unwrap(), Path::new(".."));
         assert_eq!(fs::read_link(new.join("dead")).unwrap(), Path::new("/nowhere/at all"));
         assert!(!fs::symlink_metadata(new.join("pipe")).unwrap().is_file());
@@ -252,7 +252,7 @@ fn what_can_not_be_read_stays_and_the_rest_is_copied() {
     let src = from.path().join("d");
     put(&src.join("ok"), "ok");
     let secret = put(&src.join("secret"), "s");
-    fs::set_permissions(&secret, PermissionsExt::from_mode(0)).unwrap();
+    fs::set_permissions(&secret, PermissionsExt::from_mode(0o0)).unwrap();
     let r = go(Request::Copy { sources: vec![src.clone()], to: to.path().into() }, &never);
     assert_eq!(r.failed.len(), 1);
     assert_eq!(r.failed[0].path, secret);
@@ -265,7 +265,7 @@ fn what_can_not_be_read_stays_and_the_rest_is_copied() {
 
     // A move is all or nothing.
     fs::remove_dir_all(to.path().join("d")).unwrap();
-    fs::set_permissions(&secret, PermissionsExt::from_mode(0)).unwrap();
+    fs::set_permissions(&secret, PermissionsExt::from_mode(0o0)).unwrap();
     let r = go(Request::Move { sources: vec![src.clone()], to: to.path().into() }, &never);
     assert_eq!(r.failed.len(), 1);
     assert!(r.undo.is_none());
@@ -477,4 +477,17 @@ fn the_middle_of_a_big_batch_can_fail() {
     let r = go(Request::Copy { sources, to: to.path().into() }, &never);
     assert_eq!((r.made.len(), r.failed.len()), (499, 1));
     assert_eq!(r.made[0], to.path().canonicalize().unwrap().join("000"));
+}
+
+#[test]
+fn a_cancelled_undo_can_go_on() {
+    let t = dir();
+    let files: Vec<_> = (0..3).map(|i| put(&t.path().join(i.to_string()), "x")).collect();
+    let r = good(go(Request::Trash(files), &never));
+    let ctl = Control::default();
+    ctl.cancel();
+    let stopped = undo(&r.undo.unwrap(), &ctl);
+    assert!(stopped.cancelled && stopped.undo.is_none());
+    good(undo(&stopped.left.unwrap(), &Control::default()));
+    assert_eq!(tree(t.path()).lines().count(), 3);
 }

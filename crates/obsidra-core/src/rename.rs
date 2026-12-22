@@ -6,8 +6,8 @@ use crate::{Entry, format};
 use regex::bytes::{NoExpand, Regex, RegexBuilder};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -174,6 +174,8 @@ fn recase(name: &[u8], case: Case) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::list::entry_for;
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
 
     fn names_in(files: &[&[u8]], rule: Rule) -> Vec<(String, bool)> {
         let t = tempfile::tempdir().unwrap();

@@ -212,6 +212,8 @@ pub struct Report {
     pub failed: Vec<Failure>,
     pub cancelled: bool,
     pub undo: Option<Undo>,
+    /// Set when an undo was cancelled: the steps it did not get to.
+    pub left: Option<Undo>,
     /// What "Try again" should run: only the parts that did not work.
     pub retry: Vec<Request>,
 }
@@ -330,8 +332,7 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
     let mut report = Report::default();
     let mut steps = vec![];
     ctl.add_total(undo.steps.len() as u64, 0);
-    let mut left = undo.steps.iter().rev();
-    for step in left.by_ref() {
+    for (at, step) in undo.steps.iter().enumerate().rev() {
         let path = match step {
             Step::Moved { to: p, .. } | Step::Made(p) | Step::MadeDir(p) | Step::Trashed { original: p, .. } | Step::RemovedDir { path: p, .. } => p,
         };
@@ -371,6 +372,7 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
             }
             Err(e) if copy::is_cancelled(&e) => {
                 report.cancelled = true;
+                report.left = Some(Undo { label: undo.label.clone(), steps: undo.steps[..=at].to_vec() });
                 break;
             }
             Err(e) => report.failed.push(Failure::new(path.clone(), &e)),
@@ -910,7 +912,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 fn has_room(items: &[Item], dir: &Path) -> io::Result<()> {
     let needed: u64 = items.iter().filter_map(|i| i.tree.as_ref()).map(Tree::disk_bytes).sum();
     let Some(fs) = sys::statfs(dir) else { return Ok(()) };
-    let free = fs.f_bavail as u64 * fs.f_bsize as u64;
+    let free = fs.f_bavail * fs.f_bsize as u64;
     // btrfs, xfs and bcachefs share the blocks of a copy on the same drive. Network drives may not know their size.
     let shares = [0x9123_683E, 0x5846_5342, 0xCA45_1A4E].contains(&(fs.f_type as u64 & 0xFFFF_FFFF));
     let dev = |p: &Path| std::fs::symlink_metadata(p).map(|m| m.dev()).ok();
