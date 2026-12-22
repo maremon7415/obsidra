@@ -244,6 +244,14 @@ impl Board {
         self.imp().cells.borrow().values().cloned().collect()
     }
 
+    /// Something was selected without the keyboard: Enter and the arrows go on from there.
+    pub fn follow(&self, picked: &gtk::Bitset) {
+        if !picked.is_empty() && !self.cursor().is_some_and(|c| picked.contains(c)) {
+            self.imp().cursor.set(Some(picked.minimum()));
+            self.imp().anchor.set(Some(picked.minimum()));
+        }
+    }
+
     pub fn cursor(&self) -> Option<u32> {
         self.imp().cursor.get()
     }

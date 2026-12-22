@@ -901,6 +901,7 @@ impl Pane {
 
     fn select_set(&self, set: &gtk::Bitset) {
         self.imp().list.set_selection(set);
+        self.board().follow(set);
     }
 
     /// Selects these files, now or when the rows come in, without the glow new files get.

@@ -158,7 +158,7 @@ impl Strip {
         pane.set_width_request(settings::get().column_width);
         let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         holder.append(&pane);
-        holder.append(&self.grip());
+        holder.append(&grip(&pane));
         self.line.insert_child_after(&holder, self.columns.borrow().last().map(|c| &c.holder));
         let index = |strip: &Strip, pane: &Pane| strip.columns.borrow().iter().position(|c| c.pane == *pane);
         pane.connect("selection-changed", glib::clone!(
@@ -187,30 +187,6 @@ impl Strip {
         ));
         pane.add_controller(focus);
         self.columns.borrow_mut().push(Column { pane, holder });
-    }
-
-    fn grip(self: &Rc<Self>) -> gtk::Box {
-        let grip = gtk::Box::builder().width_request(GRIP).css_classes(["column-grip"]).build();
-        grip.set_cursor_from_name(Some("col-resize"));
-        let drag = gtk::GestureDrag::new();
-        let width = Rc::new(Cell::new(0));
-        drag.connect_drag_update(glib::clone!(
-            #[weak(rename_to = strip)]
-            self,
-            #[strong]
-            width,
-            move |_, dx, _| {
-                // The grip moves with the edge it drags, so each offset adds to the width by now.
-                let now = strip.pane().map_or(240, |p| p.width_request());
-                width.set((now + dx as i32).clamp(150, 520));
-                strip.columns.borrow().iter().for_each(|c| c.pane.set_width_request(width.get()));
-            }
-        ));
-        drag.connect_drag_end(move |_, _, _| if width.get() > 0 {
-            settings::update(|s| s.column_width = width.get())
-        });
-        grip.add_controller(drag);
-        grip
     }
 
     fn tell(&self, signal: &str) {
@@ -416,6 +392,26 @@ impl Strip {
         self.show_card(None);
         self.truncate(0);
     }
+}
+
+/// The edge that makes a column wider. New columns get the width too.
+fn grip(pane: &Pane) -> gtk::Box {
+    let grip = gtk::Box::builder().width_request(GRIP).css_classes(["column-grip"]).build();
+    grip.set_cursor_from_name(Some("col-resize"));
+    let drag = gtk::GestureDrag::new();
+    drag.connect_drag_update(glib::clone!(
+        #[weak]
+        pane,
+        // The grip moves with the edge it drags, so each offset adds to the width it has by now.
+        move |_, dx, _| pane.set_width_request((pane.width_request() + dx as i32).clamp(150, 520))
+    ));
+    drag.connect_drag_end(glib::clone!(
+        #[weak]
+        pane,
+        move |_, _, _| settings::update(|s| s.column_width = pane.width_request())
+    ));
+    grip.add_controller(drag);
+    grip
 }
 
 #[cfg(test)]
