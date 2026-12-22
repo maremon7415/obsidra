@@ -61,7 +61,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
     let (view, small) = (Sheets::new(Look::default(), Fit::Auto), Sheets::new(Look { caption: 20.0, ..Look::default() }, Fit::Width));
     let side_button = gtk::ToggleButton::builder().icon_name("sidebar-show-symbolic").tooltip_text("Pages and contents (F9)").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
     side_button.update_property(&[gtk::accessible::Property::Label("Pages and contents")]);
-    let menu = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("Page options").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
+    let menu = gtk::MenuButton::builder().icon_name("obsidra-book-symbolic").tooltip_text("Page options").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
     menu.update_property(&[gtk::accessible::Property::Label("Page options")]);
     let page = gtk::Entry::builder().width_chars(4).max_width_chars(6).xalign(1.0).tooltip_text("Go to a page (Ctrl+G)").css_classes(["page-entry"]).build();
     page.update_property(&[gtk::accessible::Property::Label("Go to a page")]);

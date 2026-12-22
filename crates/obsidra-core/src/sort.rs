@@ -27,6 +27,8 @@ pub enum SortBy {
     Title,
     Artist,
     Album,
+    /// As a search over everything found them. Whoever has the rows keeps them in that order.
+    Match,
 }
 
 impl SortBy {

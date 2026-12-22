@@ -79,6 +79,7 @@ pub fn present_at(window: &Window, page: &str) {
     ]));
     behaviour.add(&group("Starting up", &[
         &switch("Bring back open tabs", "", |s| s.restore_session, |s, v| s.restore_session = v),
+        &switch("Stay ready after closing", "The next window opens at once. Ends by itself after ten minutes.", |s| s.stay_ready, |s, v| s.stay_ready = v),
         default_app().upcast_ref(),
     ]));
     let name = adw::EntryRow::builder().title("Name others see").text(crate::tools::own_name()).show_apply_button(true).build();
@@ -102,6 +103,7 @@ pub fn present_at(window: &Window, page: &str) {
         terminal_font().upcast_ref(),
     ]));
 
+    let search = crate::index::page::page();
     let keys = make("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic");
     for (title, commands) in groups() {
         let group = adw::PreferencesGroup::builder().title(title).build();
@@ -110,7 +112,7 @@ pub fn present_at(window: &Window, page: &str) {
         }
         keys.add(&group);
     }
-    [&behaviour, &looks, &panels, &crate::commands::page::page(&dialog), &keys].into_iter().for_each(|p| dialog.add(p));
+    [&behaviour, &looks, &panels, &search, &crate::commands::page::page(&dialog), &keys].into_iter().for_each(|p| dialog.add(p));
     dialog.set_visible_page_name(page);
     dialog.present(Some(window));
 }
@@ -121,6 +123,7 @@ fn sections() -> adw::PreferencesGroup {
     for title in sidebar::SECTIONS {
         let (name, about) = match title {
             "Pinned" => ("Pinned folders", ""),
+            "Searches" => ("Saved searches", "Shown once there is one"),
             "Folders" => ("Folder tree", "All folders as branches that open"),
             other => (other, ""),
         };

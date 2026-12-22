@@ -59,6 +59,8 @@ pub struct Settings {
     pub show_sidebar: bool,
     pub thumbnails: bool,
     pub restore_session: bool,
+    /// Waits a while after the last window closed, so that the next one opens at once.
+    pub stay_ready: bool,
     pub confirm_trash: bool,
     /// Big copies on one drive wait for each other.
     pub queue_transfers: bool,
@@ -116,6 +118,14 @@ pub struct Settings {
     pub foreign_commands: bool,
     /// How documents are shown in their own window.
     pub documents: crate::viewer::office::Shown,
+    /// Keep a list of all files, for searches over everything.
+    pub index: bool,
+    /// Drives that are listed although their kind usually is not, or the other way round.
+    pub index_places: BTreeMap<String, bool>,
+    /// What the list leaves out: the ends of paths.
+    pub index_skip: Vec<String>,
+    /// The saved searches, in the order they are shown.
+    pub searches: Vec<crate::searches::Saved>,
 }
 
 impl Default for Settings {
@@ -137,6 +147,7 @@ impl Default for Settings {
             show_sidebar: true,
             thumbnails: true,
             restore_session: true,
+            stay_ready: true,
             confirm_trash: false,
             queue_transfers: true,
             verify_copies: false,
@@ -174,6 +185,10 @@ impl Default for Settings {
             commands: vec![],
             foreign_commands: true,
             documents: Default::default(),
+            index: true,
+            index_places: BTreeMap::new(),
+            index_skip: obsidra_core::index::usual_skips(),
+            searches: vec![],
         }
     }
 }

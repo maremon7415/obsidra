@@ -9,6 +9,7 @@ mod console;
 mod dbus;
 mod folder_look;
 mod home;
+mod index;
 mod model;
 mod pages;
 mod palette;
@@ -19,6 +20,7 @@ mod prefs;
 mod preview;
 #[cfg(debug_assertions)]
 mod script;
+mod searches;
 mod session;
 mod settings;
 mod shelf;
@@ -48,6 +50,7 @@ fn main() -> glib::ExitCode {
         return if pages::worker::run() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
     gio::resources_register_include!("obsidra.gresource").expect("the built-in resources are valid");
+    let _ = obsidra_core::words::PDF.set(pages::words_of);
     let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
     let alone = std::env::var_os("OBSIDRA_NEW_INSTANCE").is_some();
     if alone {
@@ -86,6 +89,7 @@ fn main() -> glib::ExitCode {
         }));
         if !alone {
             dbus::serve(app);
+            stay_ready(app);
         }
         tools::begin_receiving(app);
     });
@@ -98,6 +102,7 @@ fn main() -> glib::ExitCode {
                     transfers::offer_unfinished(&window);
                     viewer::text::offer_unsaved(&window);
                 }));
+                index::begin();
             });
         }
     });
@@ -130,6 +135,27 @@ fn main() -> glib::ExitCode {
         glib::ExitCode::SUCCESS
     });
     app.run()
+}
+
+/// Without windows the app waits for ten minutes, at no cost but little memory: the next window is there at once.
+fn stay_ready(app: &adw::Application) {
+    let set = glib::clone!(#[weak] app, #[upgrade_or] false, move |s: &settings::Settings| {
+        app.set_inactivity_timeout(if s.stay_ready { 10 * 60 * 1000 } else { 0 });
+        true
+    });
+    set(&settings::get());
+    settings::on_change(set);
+    app.connect_window_removed(|app, _| {
+        if app.windows().is_empty() {
+            thumbs::forget();
+            pane::give_memory_back();
+        }
+    });
+    // After an update the new version is the one to open.
+    let Some(monitor) = std::env::current_exe().ok().and_then(|exe| gio::File::for_path(exe).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE).ok()) else { return };
+    monitor.connect_changed(glib::clone!(#[weak] app, move |_, _, _, _| if app.windows().is_empty() { app.quit() }));
+    // It watches for as long as the app runs.
+    std::mem::forget(monitor);
 }
 
 /// The window used last, or a new, still empty one.

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 const FILE: &str = "session.json";
 const FOLDERS: usize = 40;
+const SEARCHES: usize = 50;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tab {
@@ -37,6 +38,7 @@ pub struct Tabs {
 struct Session {
     windows: Vec<Tabs>,
     folders: Vec<PathBuf>,
+    searches: Vec<String>,
 }
 
 thread_local! {
@@ -63,6 +65,29 @@ pub fn visited(folder: &Path) {
         s.folders.insert(0, folder.into());
         s.folders.truncate(FOLDERS);
     });
+}
+
+/// What was searched for lately, newest first.
+pub fn searches() -> Vec<String> {
+    NOW.with_borrow(|s| s.searches.clone())
+}
+
+pub fn searched(words: &str) {
+    let words = words.trim();
+    if words.is_empty() || NOW.with_borrow(|s| s.searches.first().is_some_and(|w| w == words)) {
+        return;
+    }
+    NOW.with_borrow_mut(|s| {
+        s.searches.retain(|w| w != words);
+        s.searches.insert(0, words.into());
+        s.searches.truncate(SEARCHES);
+    });
+    save_soon();
+}
+
+pub fn forget_searches() {
+    NOW.with_borrow_mut(|s| s.searches.clear());
+    save();
 }
 
 /// Saves soon: a burst of tab changes writes the file once.
