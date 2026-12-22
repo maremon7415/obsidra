@@ -7,6 +7,7 @@ pub mod compare;
 pub mod convert;
 pub mod covers;
 pub mod diff;
+pub mod doc;
 pub mod dupes;
 pub mod entry;
 pub mod format;
