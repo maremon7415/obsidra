@@ -5,7 +5,7 @@ use super::book::{Book, weigh};
 use super::draw::Canvas;
 use super::gallery::{self, Gallery};
 use super::plane::{Plane, Scene};
-use super::setter::{Item, Page, Setter, Start, Tone};
+use super::setter::{Item, Page, Setter, Tone};
 use crate::preview::picture::Picture;
 use crate::preview::text;
 use crate::settings;
@@ -30,7 +30,9 @@ const GAP: f64 = 18.0;
 const COLUMN: f64 = 720.0;
 
 /// A place in the text: paragraph and byte.
-type Spot = (u32, u32);
+pub type Spot = (u32, u32);
+/// A match: paragraph, start and end.
+pub type Spots = (u32, u32, u32);
 
 pub struct Pages {
     me: OnceCell<Weak<Self>>,
@@ -715,21 +717,7 @@ impl Pages {
             }
             return;
         }
-        let known = ["http://", "https://", "mailto:"].iter().any(|s| link.to_lowercase().starts_with(s));
-        if !known {
-            return frame.toast(&format!("This link leads out of the document: {link}"));
-        }
-        let link = link.to_owned();
-        glib::spawn_future_local(async move {
-            let dialog = adw::AlertDialog::new(Some("Open this link?"), Some(&link));
-            dialog.add_responses(&[("no", "Cancel"), ("yes", "Open")]);
-            dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
-            dialog.set_default_response(Some("yes"));
-            dialog.set_close_response("no");
-            if dialog.choose_future(Some(&frame.window)).await == "yes" && gtk::UriLauncher::new(&link).launch_future(Some(&frame.window)).await.is_err() {
-                frame.toast("No app is installed that opens this link");
-            }
-        });
+        open_link(&frame, link);
     }
 
     fn show_note(&self, n: usize, x: f64, y: f64) {
@@ -761,20 +749,7 @@ impl Pages {
 
     /// Marks to paint under the letters of a paragraph.
     fn marks(&self, para: u32, accent: gdk::RGBA) -> Vec<(u32, u32, gdk::RGBA)> {
-        let mut out = vec![];
-        let matches = self.matches.borrow();
-        let from = matches.partition_point(|m| m.0 < para);
-        for (i, (_, a, b)) in matches[from..].iter().take_while(|m| m.0 == para).enumerate() {
-            let now = from + i == self.now.get();
-            out.push((*a, *b, if now { gdk::RGBA::new(1.0, 0.58, 0.1, 0.75) } else { gdk::RGBA::new(1.0, 0.82, 0.2, 0.42) }));
-        }
-        if let Some((a, b)) = self.range()
-            && para >= a.0
-            && para <= b.0
-        {
-            out.push((if para == a.0 { a.1 } else { 0 }, if para == b.0 { b.1 } else { u32::MAX }, accent.with_alpha(0.32)));
-        }
-        out
+        marks(para, &self.matches.borrow(), self.now.get(), self.range(), accent)
     }
 
     /// Lays out the pages around the seen ones while nothing else is to do.
@@ -970,7 +945,9 @@ impl Reader for Pages {
                 all
             });
             let Ok(starts) = starts.await else { return };
-            print(&frame, doc, starts);
+            let set = Setter::new(doc.clone(), Tone::Paper, None);
+            set.set_count(starts.len());
+            print(&frame, doc, starts.iter().map(|s| (s.1, s.2)).collect(), move |i| set.page(&starts[i].0, true));
         });
     }
 
@@ -1002,9 +979,43 @@ impl Pages {
     }
 }
 
+/// Asks before anything outside is opened.
+pub fn open_link(frame: &Rc<Frame>, link: &str) {
+    let known = ["http://", "https://", "mailto:"].iter().any(|s| link.to_lowercase().starts_with(s));
+    if !known {
+        return frame.toast(&format!("This link leads out of the document: {link}"));
+    }
+    let (frame, link) = (frame.clone(), link.to_owned());
+    glib::spawn_future_local(async move {
+        let dialog = adw::AlertDialog::new(Some("Open this link?"), Some(&link));
+        dialog.add_responses(&[("no", "Cancel"), ("yes", "Open")]);
+        dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("yes"));
+        dialog.set_close_response("no");
+        if dialog.choose_future(Some(&frame.window)).await == "yes" && gtk::UriLauncher::new(&link).launch_future(Some(&frame.window)).await.is_err() {
+            frame.toast("No app is installed that opens this link");
+        }
+    });
+}
+
+/// The marks to paint in a paragraph: matches of the search, and what is selected.
+pub fn marks(para: u32, matches: &[Spots], now: usize, range: Option<(Spot, Spot)>, accent: gdk::RGBA) -> Vec<(u32, u32, gdk::RGBA)> {
+    let mut out = vec![];
+    let from = matches.partition_point(|m| m.0 < para);
+    for (i, (_, a, b)) in matches[from..].iter().take_while(|m| m.0 == para).enumerate() {
+        out.push((*a, *b, if from + i == now { gdk::RGBA::new(1.0, 0.58, 0.1, 0.75) } else { gdk::RGBA::new(1.0, 0.82, 0.2, 0.42) }));
+    }
+    if let Some((a, b)) = range
+        && para >= a.0
+        && para <= b.0
+    {
+        out.push((if para == a.0 { a.1 } else { 0 }, if para == b.0 { b.1 } else { u32::MAX }, accent.with_alpha(0.32)));
+    }
+    out
+}
+
 /// The pictures a page needs, decoded.
-pub fn pictures(doc: &Doc, page: &Page) -> Vec<u32> {
-    let _ = doc;
+pub fn pictures(page: &Page) -> Vec<u32> {
     let mut out: Vec<u32> = page.items.iter().flat_map(|item| match item {
         Item::Shape(_, s) => [s.picture, if let doc::Fill::Picture(id) = s.fill { Some(id) } else { None }],
         _ => [None; 2],
@@ -1014,25 +1025,24 @@ pub fn pictures(doc: &Doc, page: &Page) -> Vec<u32> {
     out
 }
 
-fn print(frame: &Rc<Frame>, doc: Arc<Doc>, starts: Vec<(Start, f32, f32)>) {
+/// Prints pages of these sizes; `lay` makes each when its turn comes.
+pub fn print(frame: &Rc<Frame>, doc: Arc<Doc>, sizes: Vec<(f32, f32)>, lay: impl Fn(usize) -> Page + 'static) {
     let op = gtk::PrintOperation::new();
-    op.set_n_pages(starts.len() as i32);
+    op.set_n_pages(sizes.len() as i32);
     op.set_use_full_page(true);
     op.set_unit(gtk::Unit::Points);
     op.set_embed_page_setup(true);
     op.set_job_name(&doc.file.file_name().unwrap_or_default().to_string_lossy());
-    let set = Rc::new(Setter::new(doc.clone(), Tone::Paper, None));
-    set.set_count(starts.len());
-    let starts = Rc::new(starts);
-    op.connect_request_page_setup(glib::clone!(#[strong] starts, move |_, _, i, setup| {
-        let wide = starts.get(i as usize).is_some_and(|s| s.1 > s.2);
+    let sizes = Rc::new(sizes);
+    op.connect_request_page_setup(glib::clone!(#[strong] sizes, move |_, _, i, setup| {
+        let wide = sizes.get(i as usize).is_some_and(|s| s.0 > s.1);
         setup.set_orientation(if wide { gtk::PageOrientation::Landscape } else { gtk::PageOrientation::Portrait });
     }));
     op.connect_draw_page(move |op, context, i| {
-        let Some((start, w, h)) = starts.get(i as usize).copied() else { return };
-        let page = set.page(&start, true);
+        let Some((w, h)) = sizes.get(i as usize).copied() else { return };
+        let page = lay(i as usize);
         op.set_defer_drawing();
-        let ids = pictures(&doc, &page);
+        let ids = pictures(&page);
         let (doc, op, context) = (doc.clone(), op.clone(), context.clone());
         glib::spawn_future_local(async move {
             let mut ready = HashMap::new();
@@ -1068,8 +1078,12 @@ pub fn first_page(path: &std::path::Path, px: i32) -> Option<gtk::gdk_pixbuf::Pi
     let doc = Arc::new(doc::read(path).ok()?);
     let set = Setter::new(doc.clone(), Tone::Paper, None);
     let page = set.page(&set.start(), true);
+    paint(&doc, &page, px)
+}
+
+pub fn paint(doc: &Doc, page: &Page, px: i32) -> Option<gtk::gdk_pixbuf::Pixbuf> {
     let scale = px as f64 / page.width.max(page.height) as f64;
-    let ready: HashMap<u32, _> = pictures(&doc, &page).into_iter().filter_map(|id| Some((id, gallery::load(&doc, id)?))).collect();
+    let ready: HashMap<u32, _> = pictures(page).into_iter().filter_map(|id| Some((id, gallery::load(doc, id)?))).collect();
     crate::thumbs::draw::paint((page.width as f64 * scale) as i32, (page.height as f64 * scale) as i32, |cr| {
         cr.set_source_rgb(1.0, 1.0, 1.0);
         let _ = cr.paint();

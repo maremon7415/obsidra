@@ -471,6 +471,15 @@ pub fn scale(path: &mut [Seg], kx: f32, ky: f32, dx: f32, dy: f32) {
     }
 }
 
+/// Makes a shape larger with all that is drawn in it; its text keeps its size.
+pub fn stretch(s: &mut Shape, kx: f32, ky: f32) {
+    (s.x, s.y, s.w, s.h) = (s.x * kx, s.y * ky, s.w * kx, s.h * ky);
+    scale(&mut s.form, kx, ky, 0.0, 0.0);
+    for kid in &mut s.kids {
+        stretch(std::sync::Arc::make_mut(kid), kx, ky);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

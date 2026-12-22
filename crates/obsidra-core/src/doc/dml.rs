@@ -381,17 +381,8 @@ pub fn regroup(group: &Node, shape: &mut Shape, kids: &mut [Shape]) {
     let ratio = |real: f32, inner: Option<f32>| inner.filter(|i| *i > 0.0).map_or(1.0, |i| real / i);
     let (kx, ky) = (ratio(shape.w, get("chExt", "cx")), ratio(shape.h, get("chExt", "cy")));
     for kid in kids {
-        stretch(kid, kx, ky);
+        super::shape::stretch(kid, kx, ky);
         (kid.x, kid.y) = (kid.x - cx * kx, kid.y - cy * ky);
-    }
-}
-
-/// Makes a shape larger with all that is drawn in it; its text keeps its size.
-pub fn stretch(s: &mut Shape, kx: f32, ky: f32) {
-    (s.x, s.y, s.w, s.h) = (s.x * kx, s.y * ky, s.w * kx, s.h * ky);
-    shape::scale(&mut s.form, kx, ky, 0.0, 0.0);
-    for kid in &mut s.kids {
-        stretch(std::sync::Arc::make_mut(kid), kx, ky);
     }
 }
 

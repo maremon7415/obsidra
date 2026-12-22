@@ -367,7 +367,7 @@ impl Sheets {
         self.select(self.cursor.get(), false);
         self.told();
         if let Some(frame) = self.frame.upgrade()
-            && !frame.window.focus_widget().is_some_and(|w| w.is::<gtk::Text>())
+            && !gtk::prelude::GtkWindowExt::focus(&frame.window).is_some_and(|w| w.is::<gtk::Text>())
         {
             self.plane.grab_focus();
         }
@@ -996,7 +996,8 @@ impl Sheets {
                 let (w, h) = self.drawn_size(d);
                 let mut shape = (*d.shape).clone();
                 if shape.w > 0.1 && shape.h > 0.1 && d.to.is_some() {
-                    doc::stretch(&mut shape, w / shape.w, h / shape.h);
+                    let (kx, ky) = (w / shape.w, h / shape.h);
+                    doc::shape::stretch(&mut shape, kx, ky);
                 }
                 (shape.w, shape.h) = (w, h);
                 let mut flow = Flow::free(&set, w);
@@ -2032,6 +2033,24 @@ impl Reader for Sheets {
     fn save(&self, done: Done) {
         let Some(me) = self.me().upgrade() else { return done(false) };
         glib::spawn_future_local(async move { done(me.write_file(false).await) });
+    }
+
+    fn save_to(&self, to: PathBuf, done: Done) -> Option<Done> {
+        let Some(Table::Text(t)) = self.table.borrow().clone() else { return Some(done) };
+        let Some(me) = self.me().upgrade() else { return Some(done) };
+        me.end_edit(true);
+        glib::spawn_future_local(async move {
+            let saved = gio::spawn_blocking(move || {
+                let bytes = t.read().unwrap_or_else(|e| e.into_inner()).bytes()?;
+                obsidra_core::text::save(&to, &bytes, None, &|| Ok(())).map_err(|e| match e { Refused::Failed(e) => e, Refused::Changed => std::io::Error::other("The file changed meanwhile.") })
+            }).await;
+            let why = match saved { Ok(Ok(_)) => return done(true), Ok(Err(e)) => ops::explain(&e), Err(_) => "Something went wrong.".into() };
+            if let Some(frame) = me.frame.upgrade() {
+                frame.toast(&format!("The copy was not saved. {why}"));
+            }
+            done(false);
+        });
+        None
     }
 
     fn changed(&self) {

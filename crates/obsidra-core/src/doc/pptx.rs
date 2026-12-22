@@ -64,6 +64,8 @@ pub struct Tree<'a> {
     tables: Option<&'a Node>,
     number: usize,
     left: usize,
+    /// The parts of all slides, in the order they are shown.
+    order: &'a [String],
 }
 
 fn is_placeholder(sp: &Node) -> Option<&Node> {
@@ -78,7 +80,19 @@ fn same_place(ph: &Node, other: &Node, by_kind: bool) -> bool {
 impl<'a> Tree<'a> {
     /// For drawings that stand alone, without masters.
     pub fn plain(doc: &'a mut Doc, looks: &'a mut Looks, pack: &'a mut Pack, theme: &'a Theme, links: &'a Links) -> Self {
-        Tree { doc, looks, pack, theme, links, above: &[], styles: None, basic: None, tables: None, number: 0, left: MOST }
+        Tree { doc, looks, pack, theme, links, above: &[], styles: None, basic: None, tables: None, number: 0, left: MOST, order: &[] }
+    }
+
+    /// Out of the file, or "#next", "#slide3" in it.
+    fn link(&self, click: &Node) -> Option<Arc<str>> {
+        let id = click.attr("r:id").unwrap_or_default();
+        if let Some(jump) = click.attr("action").and_then(|a| a.split_once("jump=")) {
+            return Some(format!("#{}", jump.1.trim_end_matches("slide")).into());
+        }
+        if let Some(at) = self.links.part(id).and_then(|p| self.order.iter().position(|o| o == p)) {
+            return Some(format!("#slide{}", at + 1).into());
+        }
+        self.links.outside(id).map(Into::into)
     }
 
     fn dml(&self) -> Dml<'a> {
@@ -164,7 +178,7 @@ impl<'a> Tree<'a> {
                 return None;
             }
             out.alt = p.attr("descr").or(p.attr("name")).unwrap_or_default().chars().take(500).collect();
-            out.link = p.kid("hlinkClick").and_then(|h| self.links.outside(h.attr("id")?)).map(Into::into);
+            out.link = p.kid("hlinkClick").and_then(|h| self.link(h));
         }
         if let Some(body) = node.kid("txBody") {
             let kind = ph.map(|p| p.attr("type").unwrap_or("obj"));
@@ -209,7 +223,7 @@ impl<'a> Tree<'a> {
         let part = self.links.part(data.find("dataModelExt")?.attr("relId")?)?.to_owned();
         let tree = self.pack.tree(&part)?;
         let links = self.pack.links(&part);
-        let mut inner = Tree { doc: self.doc, looks: self.looks, pack: self.pack, theme: self.theme, links: &links, above: &[], styles: None, basic: self.basic, tables: None, number: 0, left: self.left };
+        let mut inner = Tree { doc: self.doc, looks: self.looks, pack: self.pack, theme: self.theme, links: &links, above: &[], styles: None, basic: self.basic, tables: None, number: 0, left: self.left, order: &[] };
         let kids = inner.shapes(&tree.kid("spTree")?.kids, 1);
         out.kids = kids.into_iter().map(Arc::new).collect();
         Some(out)
@@ -402,8 +416,8 @@ impl<'a> Tree<'a> {
         if let Some(font) = props.kid("latin").and_then(|f| f.attr("typeface")).filter(|f| !f.is_empty()) {
             look.font = self.theme.font(font).into();
         }
-        if let Some(link) = props.kid("hlinkClick").and_then(|h| h.attr("id")).and_then(|id| self.links.outside(id)) {
-            look.link = Some(link.into());
+        if let Some(link) = props.kid("hlinkClick").and_then(|h| self.link(h)) {
+            look.link = Some(link);
             look.under = Under::Single;
             look.colour = self.theme.colour("hlink").or(look.colour);
         }
@@ -579,7 +593,7 @@ pub fn read(path: &Path) -> Read<Deck> {
             }
         }
         for (from, own) in order.iter().rev() {
-            let mut tree = Tree { doc: &mut deck.doc, looks: &mut looks, pack: &mut pack, theme: &theme, links: &from.links, above: if *own { &above } else { &[] }, styles, basic: main.kid("defaultTextStyle"), tables: tables.as_ref(), number: at + 1, left: MOST };
+            let mut tree = Tree { doc: &mut deck.doc, looks: &mut looks, pack: &mut pack, theme: &theme, links: &from.links, above: if *own { &above } else { &[] }, styles, basic: main.kid("defaultTextStyle"), tables: tables.as_ref(), number: at + 1, left: MOST, order: &ids };
             let Some(nodes) = from.tree.at(&["cSld", "spTree"]) else { continue };
             for node in &nodes.kids {
                 // Places for text on layouts and masters are only patterns.

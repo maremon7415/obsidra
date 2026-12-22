@@ -391,7 +391,7 @@ fn extras(pack: &mut Pack, part: &str, sheet: &Sheet, theme: &Theme) {
 /// Gives a shape another size, with all its parts.
 fn resize(shape: &mut Shape, w: f32, h: f32) {
     if shape.w > 0.1 && shape.h > 0.1 && w > 0.0 && h > 0.0 {
-        dml::stretch(shape, w / shape.w, h / shape.h);
+        super::shape::stretch(shape, w / shape.w, h / shape.h);
     } else {
         (shape.w, shape.h) = (w.max(0.0), h.max(0.0));
     }

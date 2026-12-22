@@ -8,6 +8,8 @@ mod gallery;
 mod pages;
 mod plane;
 mod setter;
+mod sheet;
+mod slides;
 
 use super::{Group, Kind};
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,16 @@ pub const KINDS: &[Kind] = &[Kind {
     ends: obsidra_core::doc::DOCUMENTS,
     mimes: &["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/msword", "application/rtf", "application/epub+zip", "text/html", "text/markdown"],
     make: pages::make,
+}, Kind {
+    group: Group::Documents,
+    ends: obsidra_core::doc::SHEETS,
+    mimes: &["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "application/vnd.oasis.opendocument.spreadsheet", "text/csv", "text/tab-separated-values"],
+    make: sheet::make,
+}, Kind {
+    group: Group::Documents,
+    ends: obsidra_core::doc::DECKS,
+    mimes: &["application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.ms-powerpoint", "application/vnd.oasis.opendocument.presentation"],
+    make: slides::make,
 }];
 
 /// How the user likes to read.
