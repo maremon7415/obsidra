@@ -1,0 +1,195 @@
+//! The one row at the top.
+
+use super::Window;
+use crate::actions;
+use crate::settings::{self, ViewMode};
+use crate::ui;
+use crate::window::PaneExt;
+use adw::prelude::*;
+use gtk::{gio, glib};
+use obsidra_core::sort::SortBy;
+use std::cell::Cell;
+use std::rc::Rc;
+
+const VIEWS: [(ViewMode, &str, &str); 3] = [
+    (ViewMode::Details, "Details", "view-list-symbolic"),
+    (ViewMode::Grid, "Grid", "view-grid-symbolic"),
+    (ViewMode::Compact, "Compact", "view-continuous-symbolic"),
+];
+const SORTS: [(SortBy, &str); 4] = [(SortBy::Name, "Name"), (SortBy::Modified, "Date modified"), (SortBy::Size, "Size"), (SortBy::Type, "Type")];
+
+/// The header, and what rearranges it: a small window gives the path bar a row of its own.
+pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
+    let row = gtk::Box::builder().spacing(4).css_classes(["header"]).build();
+    let controls = |side| {
+        let controls = gtk::WindowControls::new(side);
+        controls.bind_property("empty", &controls, "visible").invert_boolean().sync_create().build();
+        controls
+    };
+    row.append(&controls(gtk::PackType::Start));
+    row.append(&ui::action_button("sidebar"));
+    let steps = gtk::Box::builder().css_classes(["steps"]).build();
+    steps.append(&ui::action_button("back"));
+    let more = ["forward", "up"].map(ui::action_button);
+    more.iter().for_each(|b| steps.append(b));
+    row.append(&steps);
+    let path = window.pathbar().widget.clone();
+    row.append(&path);
+    let gap = gtk::Box::builder().hexpand(true).visible(false).build();
+    row.append(&gap);
+    row.append(&ui::action_button("search"));
+    let views = views();
+    row.append(&views);
+    row.append(&view_menu());
+    row.append(&new_menu());
+    // transfers::indicator(window) goes here.
+    row.append(&main_menu());
+    row.append(&controls(gtk::PackType::End));
+    let second = gtk::Box::builder().css_classes(["header", "second"]).visible(false).build();
+    let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    rows.append(&row);
+    rows.append(&second);
+    let arrange = move |small: bool| {
+        if small == second.is_visible() {
+            return;
+        }
+        path.unparent();
+        if small { second.append(&path) } else { row.insert_child_after(&path, Some(&steps)) }
+        second.set_visible(small);
+        gap.set_visible(small);
+        views.set_visible(!small);
+        more[0].set_visible(!small);
+    };
+    (gtk::WindowHandle::builder().child(&rows).build(), arrange)
+}
+
+fn set_view(from: &gtk::Widget, view: ViewMode) {
+    settings::update(|s| s.view = view);
+    if let Some(window) = from.root().and_downcast::<Window>() {
+        window.pane().set_view(view);
+    }
+}
+
+/// The three looks as joined buttons, always showing the one in use.
+fn views() -> gtk::Box {
+    let group = gtk::Box::builder().css_classes(["linked", "views"]).valign(gtk::Align::Center).build();
+    let quiet = Rc::new(Cell::new(false));
+    let mut buttons: Vec<gtk::ToggleButton> = vec![];
+    for (view, label, icon) in VIEWS {
+        let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(label).active(settings::get().view == view).css_classes(["flat"]).build();
+        button.update_property(&[gtk::accessible::Property::Label(label)]);
+        button.set_group(buttons.first());
+        button.connect_toggled(glib::clone!(#[strong] quiet, move |b| if b.is_active() && !quiet.get() { set_view(b.upcast_ref(), view) }));
+        group.append(&button);
+        buttons.push(button);
+    }
+    settings::on_change(glib::clone!(#[weak] group, #[upgrade_or] false, move |s| {
+        let _ = &group;
+        quiet.set(true);
+        for (button, (view, ..)) in buttons.iter().zip(VIEWS) {
+            button.set_active(s.view == view);
+        }
+        quiet.set(false);
+        true
+    }));
+    group
+}
+
+fn view_menu() -> gtk::MenuButton {
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["view-menu"]).build();
+    let heading = |text: &str| gtk::Label::builder().label(text).xalign(0.0).css_classes(["soft", "caption-heading"]).build();
+    column.append(&views());
+    column.append(&heading("Sort by"));
+    let mut first: Option<gtk::CheckButton> = None;
+    let mut sorts = vec![];
+    for (by, label) in SORTS {
+        let radio = gtk::CheckButton::builder().label(label).build();
+        radio.set_group(first.as_ref());
+        first.get_or_insert(radio.clone());
+        column.append(&radio);
+        sorts.push((radio, by));
+    }
+    let down = gtk::CheckButton::with_label("Largest, newest, Z first");
+    let folders = gtk::CheckButton::with_label("Folders before files");
+    let hidden = gtk::CheckButton::with_label("Hidden files");
+    column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    [&down, &folders, &hidden].into_iter().for_each(|b| column.append(b));
+    column.append(&heading("Icon size"));
+    let size = gtk::Scale::builder().adjustment(&gtk::Adjustment::new(96.0, 48.0, 256.0, 16.0, 32.0, 0.0)).round_digits(0).width_request(200).build();
+    size.update_property(&[gtk::accessible::Property::Label("Icon size")]);
+    column.append(&size);
+
+    let quiet = Rc::new(Cell::new(true));
+    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] size, move |s: &settings::Settings| {
+        quiet.set(true);
+        sorts.iter().for_each(|(radio, by)| radio.set_active(s.sort.by == *by));
+        down.set_active(s.sort.descending);
+        folders.set_active(s.sort.folders_first);
+        hidden.set_active(s.show_hidden);
+        size.set_value(s.icon_size as f64);
+        quiet.set(false);
+    });
+    show(&settings::get());
+    let sort = move |from: &gtk::CheckButton, change: &dyn Fn(&mut obsidra_core::sort::Sort)| {
+        settings::update(|s| change(&mut s.sort));
+        if let Some(window) = from.root().and_downcast::<Window>() {
+            window.pane().set_sort(settings::get().sort);
+        }
+    };
+    for (radio, by) in sorts {
+        radio.connect_toggled(glib::clone!(#[strong] quiet, move |r| if r.is_active() && !quiet.get() { sort(r, &|s| s.by = by) }));
+    }
+    down.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() { sort(b, &|s| s.descending = b.is_active()) }));
+    folders.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() { sort(b, &|s| s.folders_first = b.is_active()) }));
+    hidden.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() {
+        settings::update(|s| s.show_hidden = b.is_active());
+        if let Some(window) = b.root().and_downcast::<Window>() {
+            window.pane().reload();
+        }
+    }));
+    size.connect_value_changed(move |s| if !quiet.get() { settings::update(|p| p.icon_size = s.value() as i32) });
+
+    let button = gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").tooltip_text("Sort and view").css_classes(["flat"]).valign(gtk::Align::Center).popover(&gtk::Popover::builder().child(&column).build()).build();
+    button.update_property(&[gtk::accessible::Property::Label("Sort and view")]);
+    settings::on_change(glib::clone!(#[weak] button, #[upgrade_or] false, move |s| {
+        let _ = &button;
+        show(s);
+        true
+    }));
+    button
+}
+
+/// Commands by name, leaving out any that this build does not have.
+fn menu(sections: &[&[&str]]) -> gio::Menu {
+    let menu = gio::Menu::new();
+    for names in sections {
+        let part = gio::Menu::new();
+        for action in names.iter().filter_map(|n| actions::all().find(|a| a.name == *n)) {
+            part.append(Some(action.label), Some(&format!("win.{}", action.name)));
+        }
+        if part.n_items() > 0 {
+            menu.append_section(None, &part);
+        }
+    }
+    menu
+}
+
+fn menu_button(icon: &str, name: &str, sections: &[&[&str]]) -> gtk::MenuButton {
+    let button = gtk::MenuButton::builder().icon_name(icon).tooltip_text(name).menu_model(&menu(sections)).css_classes(["flat"]).valign(gtk::Align::Center).build();
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
+    button
+}
+
+fn new_menu() -> gtk::MenuButton {
+    menu_button("list-add-symbolic", "New", &[&["new-folder", "new-file", "new-from-template", "new-link"], &["new-tab", "new-window", "connect"]])
+}
+
+fn main_menu() -> gtk::MenuButton {
+    let button = menu_button(
+        "open-menu-symbolic",
+        "Main menu",
+        &[&["palette", "undo", "redo"], &["split", "side-preview", "fullscreen"], &["disk-usage", "duplicates"], &["preferences", "shortcuts", "about", "quit"]],
+    );
+    button.set_primary(true);
+    button
+}

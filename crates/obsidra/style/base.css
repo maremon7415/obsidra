@@ -5,9 +5,6 @@
    alpha(@name, 0.5) and mix(@a, @b, 0.5). Radii: 10px surfaces, 7px controls and rows.
    Motion: 120ms ease-out for hover, 220ms cubic-bezier(0.2, 0.9, 0.25, 1) for things that move. */
 
-@define-color sheen_a #a9c46c;
-@define-color sheen_b #5fc4ae;
-@define-color sheen_c #a67fc4;
 @define-color ink_soft alpha(@window_fg_color, 0.62);
 @define-color hairline alpha(@window_fg_color, 0.09);
 @define-color hover alpha(@window_fg_color, 0.06);
@@ -16,3 +13,32 @@
 window { font-feature-settings: "tnum"; }
 .soft { color: @ink_soft; }
 .sheen { background-image: linear-gradient(90deg, @sheen_a, @sheen_b 45%, @sheen_c); }
+
+@define-color tag_red #e0604f;
+@define-color tag_orange #e08a3c;
+@define-color tag_yellow #d9b23c;
+@define-color tag_green #6fae4e;
+@define-color tag_blue #4d8fd1;
+@define-color tag_purple #9a6cc0;
+@define-color tag_gray #87929a;
+
+/* A surface: glass with light along its top edge. */
+.slab {
+  background-color: @view_bg_color;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 @glass_top, inset 0 0 0 1px @glass_edge, 0 1px 3px @glass_shade;
+}
+
+button, entry, menubutton > button, row { transition: background-color 120ms ease-out, box-shadow 120ms ease-out, color 120ms ease-out; }
+button:focus-visible, row:focus-visible, checkbutton:focus-visible { outline: 2px solid alpha(@accent_color, 0.75); outline-offset: -2px; }
+
+.keycap {
+  font-size: 0.82em;
+  font-weight: 500;
+  padding: 1px 6px;
+  min-width: 10px;
+  border-radius: 5px;
+  color: @ink_soft;
+  background-color: @hover;
+  box-shadow: inset 0 -1px 0 @hairline;
+}

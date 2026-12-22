@@ -1,0 +1,314 @@
+//! Preferences, the shortcuts overview and the about page. Every change applies at once.
+
+use crate::actions::{self, Action};
+use crate::places;
+use crate::settings::{self, Settings, Theme, ViewMode};
+use crate::ui;
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
+use obsidra_core::{Location, sort::SortBy};
+
+fn group(title: &str, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder().title(title).build();
+    rows.iter().for_each(|r| group.add(*r));
+    group
+}
+
+fn switch(title: &str, subtitle: &str, get: fn(&Settings) -> bool, set: fn(&mut Settings, bool)) -> gtk::Widget {
+    let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).active(get(&settings::get())).build();
+    row.connect_active_notify(move |r| settings::update(|s| set(s, r.is_active())));
+    row.upcast()
+}
+
+fn choice<T: Copy + PartialEq + 'static>(title: &str, options: &'static [(T, &'static str)], get: fn(&Settings) -> T, set: fn(&mut Settings, T)) -> gtk::Widget {
+    let names: Vec<&str> = options.iter().map(|o| o.1).collect();
+    let now = get(&settings::get());
+    let row = adw::ComboRow::builder().title(title).model(&gtk::StringList::new(&names)).selected(options.iter().position(|o| o.0 == now).unwrap_or(0) as u32).build();
+    row.connect_selected_notify(move |r| settings::update(|s| set(s, options[r.selected() as usize].0)));
+    row.upcast()
+}
+
+pub fn present(window: &Window) {
+    let dialog = adw::PreferencesDialog::builder().title("Preferences").search_enabled(true).content_width(640).build();
+    let page = |title: &str, icon: &str| adw::PreferencesPage::builder().title(title).icon_name(icon).build();
+
+    let looks = page("Look", "preferences-desktop-appearance-symbolic");
+    looks.add(&group("Colours", &[
+        &choice("Theme", &[(Theme::System, "Follow the desktop"), (Theme::Light, "Light"), (Theme::Dark, "Dark")], |s| s.theme, |s, v| s.theme = v),
+        accents().upcast_ref(),
+    ]));
+    let size = adw::ActionRow::builder().title("Icon size").subtitle("In the grid view").build();
+    let scale = gtk::Scale::builder().adjustment(&gtk::Adjustment::new(settings::get().icon_size as f64, 48.0, 256.0, 16.0, 32.0, 0.0)).width_request(180).valign(gtk::Align::Center).build();
+    scale.update_property(&[gtk::accessible::Property::Label("Icon size")]);
+    scale.connect_value_changed(|s| settings::update(|p| p.icon_size = s.value() as i32));
+    size.add_suffix(&scale);
+    looks.add(&group("Listing", &[
+        &choice("View", &[(ViewMode::Details, "Details"), (ViewMode::Grid, "Grid"), (ViewMode::Compact, "Compact")], |s| s.view, |s, v| s.view = v),
+        &choice("Sort by", &[(SortBy::Name, "Name"), (SortBy::Modified, "Date modified"), (SortBy::Size, "Size"), (SortBy::Type, "Type")], |s| s.sort.by, |s, v| s.sort.by = v),
+        &switch("Reverse the order", "Largest, newest or Z first", |s| s.sort.descending, |s, v| s.sort.descending = v),
+        &switch("Folders before files", "", |s| s.sort.folders_first, |s, v| s.sort.folders_first = v),
+        size.upcast_ref(),
+        &switch("Picture and video thumbnails", "Turn off on a slow drive or network", |s| s.thumbnails, |s, v| s.thumbnails = v),
+        &switch("Preview pane", "Shows the selected file at the side", |s| s.show_preview, |s, v| s.show_preview = v),
+    ]));
+
+    let behaviour = page("Behaviour", "preferences-system-symbolic");
+    behaviour.add(&group("Files", &[
+        &switch("Open with one click", "", |s| s.single_click, |s, v| s.single_click = v),
+        &switch("Show hidden files", "Names that start with a dot", |s| s.show_hidden, |s, v| s.show_hidden = v),
+        &switch("Ask before moving to trash", "Undo brings files back either way", |s| s.confirm_trash, |s, v| s.confirm_trash = v),
+    ]));
+    behaviour.add(&group("Starting up", &[
+        &switch("Bring back open tabs", "", |s| s.restore_session, |s, v| s.restore_session = v),
+        default_app().upcast_ref(),
+    ]));
+    behaviour.add(&pins());
+
+    let keys = page("Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic");
+    for (title, commands) in groups() {
+        let group = adw::PreferencesGroup::builder().title(title).build();
+        for action in commands {
+            group.add(&key_row(&dialog, action));
+        }
+        keys.add(&group);
+    }
+    [&looks, &behaviour, &keys].into_iter().for_each(|p| dialog.add(p));
+    dialog.present(Some(window));
+}
+
+fn accents() -> adw::PreferencesRow {
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).css_classes(["accents"]).build();
+    let name = gtk::Label::builder().xalign(0.0).css_classes(["soft", "caption"]).build();
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    head.append(&gtk::Label::builder().label("Accent").xalign(0.0).hexpand(true).build());
+    head.append(&name);
+    column.append(&head);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let now = settings::get().accent;
+    let mut first: Option<gtk::ToggleButton> = None;
+    let choices = std::iter::once((None, "Desktop's own")).chain(crate::ACCENTS.iter().enumerate().map(|(i, (n, _))| (Some(i), *n)));
+    for (index, label) in choices {
+        let dot = gtk::ToggleButton::builder().tooltip_text(label).css_classes(["swatch", &format!("swatch-{}", index.map_or("desktop".into(), |i| i.to_string()))]).build();
+        dot.update_property(&[gtk::accessible::Property::Label(label)]);
+        dot.set_group(first.as_ref());
+        first.get_or_insert(dot.clone());
+        dot.connect_toggled(glib::clone!(#[weak] name, move |d| if d.is_active() {
+            name.set_label(label);
+            settings::update(|s| s.accent = index);
+        }));
+        dot.set_active(index == now);
+        line.append(&dot);
+    }
+    column.append(&line);
+    adw::PreferencesRow::builder().title("Accent").child(&column).activatable(false).build()
+}
+
+/// The rules for the swatches come from the one table of accents.
+pub fn swatch_css() -> String {
+    crate::ACCENTS.iter().enumerate().map(|(i, (_, c))| format!(".swatch-{i} {{ background: {}; }}\n", c[0])).collect()
+}
+
+fn default_app() -> adw::ActionRow {
+    const FOLDER: &str = "inode/directory";
+    let id = format!("{}.desktop", crate::APP_ID);
+    let row = adw::ActionRow::builder().title("Default file manager").build();
+    let button = gtk::Button::builder().label("Make default").valign(gtk::Align::Center).build();
+    row.add_suffix(&button);
+    let show = glib::clone!(#[weak] row, #[weak] button, #[strong] id, move || {
+        let now = gio::AppInfo::default_for_type(FOLDER, false);
+        let ours = now.as_ref().and_then(|a| a.id()).is_some_and(|i| i == id);
+        row.set_subtitle(&if ours { "Folders open in Obsidra".into() } else { now.map_or("None is set".into(), |a| format!("Folders open in {}", a.display_name())) });
+        button.set_visible(!ours);
+    });
+    show();
+    button.connect_clicked(move |button| {
+        let done = match gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|i| i == id)) {
+            Some(app) => app.set_as_default_for_type(FOLDER).map_err(|e| e.message().to_string()),
+            None => Err("Install Obsidra first: its launcher file is not in your applications folder.".into()),
+        };
+        match done {
+            Ok(()) => show(),
+            Err(why) => if let Some(row) = button.ancestor(adw::ActionRow::static_type()).and_downcast::<adw::ActionRow>() { row.set_subtitle(&why) },
+        }
+    });
+    row
+}
+
+fn pins() -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder().title("Pinned folders").build();
+    let add = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("Pin a folder").css_classes(["flat"]).build();
+    add.update_property(&[gtk::accessible::Property::Label("Pin a folder")]);
+    add.connect_clicked(|button| {
+        let window = button.root().and_downcast::<gtk::Window>();
+        gtk::FileDialog::builder().title("Pin a folder").build().select_folder(window.as_ref(), gio::Cancellable::NONE, |picked| {
+            let Some(path) = picked.ok().and_then(|f| f.path()).filter(|p| p.to_str().is_some()) else { return };
+            settings::update(|s| if !s.bookmarks.contains(&path) { s.bookmarks.push(path) });
+        });
+    });
+    group.set_header_suffix(Some(&add));
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    group.add(&list);
+    let fill = glib::clone!(#[weak] list, #[upgrade_or] false, move |s: &Settings| {
+        ui::clear(&list);
+        for path in &s.bookmarks {
+            let row = adw::ActionRow::builder().title(glib::markup_escape_text(&places::label(path))).subtitle(glib::markup_escape_text(&places::short(path))).build();
+            row.add_prefix(&gtk::Image::from_icon_name(places::icon(&Location::Path(path.clone()))));
+            let remove = ui::icon_button("list-remove-symbolic", &format!("Unpin {}", places::label(path)));
+            let gone = path.clone();
+            remove.connect_clicked(move |_| settings::update(|s| s.bookmarks.retain(|b| *b != gone)));
+            row.add_suffix(&remove);
+            list.append(&row);
+        }
+        list.set_visible(!s.bookmarks.is_empty());
+        list.root().is_some()
+    });
+    fill(&settings::get());
+    settings::on_change(fill);
+    group
+}
+
+// ---- keys
+
+/// Commands under their headings, in the order they are defined.
+fn groups() -> Vec<(&'static str, Vec<&'static Action>)> {
+    let mut all: Vec<(&str, Vec<&Action>)> = vec![];
+    for action in actions::all() {
+        match all.iter_mut().find(|(name, _)| *name == action.group) {
+            Some((_, list)) => list.push(action),
+            None => all.push((action.group, vec![action])),
+        }
+    }
+    all
+}
+
+/// The other command that already answers to `key`.
+fn taken(key: &str, by_other_than: &str) -> Option<&'static Action> {
+    let wanted = gtk::accelerator_parse(key)?;
+    actions::all().find(|a| a.name != by_other_than && a.keys_now().iter().any(|k| gtk::accelerator_parse(k) == Some(wanted)))
+}
+
+fn set_keys(name: &str, keys: Vec<String>) {
+    let built_in = actions::all().find(|a| a.name == name).map(|a| a.keys.to_vec()).unwrap_or_default();
+    settings::update(|s| if keys == built_in { s.keys.remove(name); } else { s.keys.insert(name.into(), keys); });
+}
+
+fn key_row(dialog: &adw::PreferencesDialog, action: &'static Action) -> adw::ActionRow {
+    let row = adw::ActionRow::builder().title(action.label).activatable(true).build();
+    let keys = adw::Bin::builder().valign(gtk::Align::Center).build();
+    let reset = ui::icon_button("edit-undo-symbolic", "Back to the built-in keys");
+    row.add_suffix(&keys);
+    row.add_suffix(&reset);
+    let show = glib::clone!(#[weak] keys, #[weak] reset, #[upgrade_or] false, move |s: &Settings| {
+        match action.key_label() {
+            Some(label) => keys.set_child(Some(&ui::keycaps(&label))),
+            None => keys.set_child(Some(&gtk::Label::builder().label("None").css_classes(["soft"]).build())),
+        }
+        reset.set_visible(s.keys.contains_key(action.name));
+        keys.root().is_some()
+    });
+    show(&settings::get());
+    settings::on_change(show);
+    reset.connect_clicked(|_| settings::update(|s| _ = s.keys.remove(action.name)));
+    row.connect_activated(glib::clone!(#[weak] dialog, move |_| ask_key(&dialog, action)));
+    row
+}
+
+fn ask_key(parent: &adw::PreferencesDialog, action: &'static Action) {
+    let caps = adw::Bin::builder().height_request(40).halign(gtk::Align::Center).build();
+    let dialog = adw::AlertDialog::builder().heading(action.label).body("Press the new keys. Backspace removes them.").extra_child(&caps).close_response("cancel").build();
+    dialog.add_responses(&[("cancel", "Cancel"), ("set", "Set")]);
+    dialog.set_response_appearance("set", adw::ResponseAppearance::Suggested);
+    dialog.set_response_enabled("set", false);
+    let picked: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+    let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+    keys.connect_key_pressed(glib::clone!(#[weak] dialog, #[weak] caps, #[strong] picked, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
+        let mods = mods & gtk::accelerator_get_default_mod_mask();
+        let bare = mods.is_empty();
+        // Escape, Tab and Enter keep working the dialog.
+        if bare && [gdk::Key::Escape, gdk::Key::Tab, gdk::Key::Return, gdk::Key::KP_Enter].contains(&key) {
+            return glib::Propagation::Proceed;
+        }
+        if bare && key == gdk::Key::BackSpace {
+            picked.take();
+            caps.set_child(Some(&gtk::Label::new(Some("No keys"))));
+            dialog.set_body("The command stays in the menus.");
+            dialog.set_response_enabled("set", true);
+            return glib::Propagation::Stop;
+        }
+        let key = key.to_lower();
+        if !gtk::accelerator_valid(key, mods) {
+            return glib::Propagation::Stop;
+        }
+        let name = gtk::accelerator_name(key, mods).to_string();
+        caps.set_child(Some(&ui::keycaps(&gtk::accelerator_get_label(key, mods))));
+        let letter = (bare || mods == gdk::ModifierType::SHIFT_MASK) && key.to_unicode().is_some_and(|c| c.is_alphanumeric());
+        dialog.set_body(&if letter {
+            "Letters alone jump to a file by its name. Add Ctrl or Alt.".into()
+        } else if let Some(other) = taken(&name, action.name) {
+            format!("\u{201c}{}\u{201d} uses these keys now. Setting them here takes them away from it.", other.label)
+        } else {
+            "These keys are free.".into()
+        });
+        dialog.set_response_enabled("set", !letter);
+        picked.replace(vec![name]);
+        glib::Propagation::Stop
+    }));
+    dialog.add_controller(keys);
+    dialog.connect_response(Some("set"), move |_, _| {
+        let new = picked.take();
+        if let Some(key) = new.first() && let Some(other) = taken(key, action.name) {
+            let wanted = gtk::accelerator_parse(key);
+            set_keys(other.name, other.keys_now().into_iter().filter(|k| gtk::accelerator_parse(k) != wanted).collect());
+        }
+        set_keys(action.name, new);
+    });
+    dialog.present(Some(parent));
+}
+
+/// Every command and its keys, for looking up rather than changing.
+pub fn shortcuts(window: &Window) {
+    let flow = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(1).max_children_per_line(2).column_spacing(40).row_spacing(24).css_classes(["shortcuts"]).build();
+    let tabs = [("Next tab", "Ctrl+Tab"), ("Previous tab", "Ctrl+Shift+Tab"), ("Go to tab 1 to 9", "Alt+1")];
+    for (title, commands) in groups() {
+        let mut lines: Vec<(&str, String)> = commands.iter().filter_map(|a| Some((a.label, a.key_label()?))).collect();
+        if title == "Tabs and windows" {
+            lines.extend(tabs.map(|(label, key)| (label, key.to_owned())));
+        }
+        if lines.is_empty() {
+            continue;
+        }
+        let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).width_request(270).build();
+        column.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["heading"]).build());
+        for (label, keys) in lines {
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            line.append(&gtk::Label::builder().label(label).xalign(0.0).hexpand(true).wrap(true).build());
+            line.append(&ui::keycaps(&keys));
+            column.append(&line);
+        }
+        flow.append(&gtk::FlowBoxChild::builder().child(&column).focusable(false).build());
+    }
+    let view = adw::ToolbarView::new();
+    let head = adw::HeaderBar::new();
+    let change = gtk::Button::builder().label("Change…").css_classes(["flat"]).build();
+    head.pack_start(&change);
+    view.add_top_bar(&head);
+    view.set_content(Some(&gtk::ScrolledWindow::builder().child(&flow).hscrollbar_policy(gtk::PolicyType::Never).build()));
+    let dialog = adw::Dialog::builder().title("Keyboard shortcuts").child(&view).content_width(720).content_height(620).build();
+    change.connect_clicked(glib::clone!(#[weak] dialog, #[weak] window, move |_| {
+        dialog.close();
+        present(&window);
+    }));
+    dialog.present(Some(window));
+}
+
+pub fn about(window: &Window) {
+    adw::AboutDialog::builder()
+        .application_name("Obsidra")
+        .application_icon(crate::APP_ID)
+        .version(env!("CARGO_PKG_VERSION"))
+        .comments("A fast file manager for Linux")
+        .license_type(gtk::License::MitX11)
+        .build()
+        .present(Some(window));
+}

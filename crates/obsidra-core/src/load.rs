@@ -9,7 +9,7 @@ pub fn load(at: &Location, cancel: &Cancel, batch: &(dyn Fn(Vec<Entry>) + Sync))
         Location::Archive { file, inner } => batch(crate::archive::entries(file, inner)?),
         Location::Search { root, query, contents } => crate::search::run(root, query, *contents, cancel, batch)?,
         Location::Tag(tag) => batch(crate::tags::entries(tag)?),
-        Location::Recent => {}
+        Location::Recent => batch(crate::recent::files(500).into_iter().map(|(e, _)| e).collect()),
         Location::Trash => batch(crate::trash::entries()?),
     }
     Ok(())
