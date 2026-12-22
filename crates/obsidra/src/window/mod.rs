@@ -1,0 +1,647 @@
+//! The window: header, sidebar, tabs, panes, status.
+
+mod header;
+mod pane_ext;
+mod tab;
+
+pub use pane_ext::PaneExt;
+use tab::Tab;
+
+use crate::actions::{self, Action};
+use crate::pane::Pane;
+use crate::pathbar::PathBar;
+use crate::places;
+use crate::preview::{Quick, SidePreview};
+use crate::session;
+use crate::settings;
+use crate::sidebar::Sidebar;
+use crate::transfers;
+use crate::ui::{self, Meter};
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gtk::{gdk, gio, glib};
+use obsidra_core::{Location, format, list, ops::Request};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+pub const ACTIONS: &[Action] = &[
+    Action { name: "home", label: "Home", group: "Go", icon: "user-home-symbolic", keys: &["<Alt>Home"], run: |w| w.go(&Location::Home), enabled: None },
+    Action { name: "edit-path", label: "Type a path", group: "Go", icon: "document-edit-symbolic", keys: &["<Ctrl>l"], run: |w| w.pathbar().edit(), enabled: None },
+    Action { name: "search", label: "Search", group: "Go", icon: "system-search-symbolic", keys: &["<Ctrl>f"], run: |w| w.pathbar().toggle_search(), enabled: None },
+    Action { name: "palette", label: "Find a command or place", group: "Go", icon: "view-list-bullet-symbolic", keys: &["<Ctrl>k", "<Ctrl><Shift>p"], run: crate::palette::present, enabled: None },
+    Action { name: "connect", label: "Connect to server", group: "Go", icon: "network-server-symbolic", keys: &[], run: crate::connect::present, enabled: None },
+    Action { name: "new-window", label: "New window", group: "Tabs and windows", icon: "window-new-symbolic", keys: &["<Ctrl>n"], run: |w| w.new_window(), enabled: None },
+    Action { name: "new-tab", label: "New tab", group: "Tabs and windows", icon: "tab-new-symbolic", keys: &["<Ctrl>t"], run: |w| w.open_tab(&w.pane().location()), enabled: None },
+    Action { name: "close-tab", label: "Close tab", group: "Tabs and windows", icon: "window-close-symbolic", keys: &["<Ctrl>w"], run: |w| w.with_page(|tabs, page| tabs.close_page(page)), enabled: None },
+    Action { name: "close-other-tabs", label: "Close other tabs", group: "Tabs and windows", icon: "window-close-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.close_other_pages(page)), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
+    Action { name: "reopen-tab", label: "Reopen closed tab", group: "Tabs and windows", icon: "edit-undo-symbolic", keys: &["<Ctrl><Shift>t"], run: |w| w.reopen_tab(), enabled: Some(|w| !w.imp().closed.borrow().is_empty()) },
+    Action { name: "duplicate-tab", label: "Duplicate tab", group: "Tabs and windows", icon: "edit-copy-symbolic", keys: &[], run: |w| w.duplicate_tab(), enabled: None },
+    Action { name: "pin-tab", label: "Pin or unpin tab", group: "Tabs and windows", icon: "view-pin-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.set_page_pinned(page, !page.is_pinned())), enabled: None },
+    Action { name: "tab-to-window", label: "Move tab to a new window", group: "Tabs and windows", icon: "window-new-symbolic", keys: &[], run: |w| w.tab_to_window(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
+    Action { name: "split", label: "Split view", group: "Two panes", icon: "view-dual-symbolic", keys: &["F3"], run: |w| w.split(), enabled: None },
+    Action { name: "switch-pane", label: "Switch to the other pane", group: "Two panes", icon: "go-next-symbolic", keys: &["F6"], run: |w| { w.tab().switch(); w.arrived() }, enabled: Some(|w| w.other_folder().is_some() || w.tab().other().is_some()) },
+    Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "edit-copy-symbolic", keys: &["F7"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
+    Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
+    Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
+    Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
+    Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
+    Action { name: "preferences", label: "Preferences", group: "Obsidra", icon: "emblem-system-symbolic", keys: &["<Ctrl>comma"], run: crate::prefs::present, enabled: None },
+    Action { name: "shortcuts", label: "Keyboard shortcuts", group: "Obsidra", icon: "preferences-desktop-keyboard-shortcuts-symbolic", keys: &["<Ctrl>question"], run: crate::prefs::shortcuts, enabled: None },
+    Action { name: "about", label: "About Obsidra", group: "Obsidra", icon: "help-about-symbolic", keys: &[], run: crate::prefs::about, enabled: None },
+    Action { name: "quit", label: "Quit", group: "Obsidra", icon: "application-exit-symbolic", keys: &["<Ctrl>q"], run: |w| w.quit(), enabled: None },
+];
+
+#[derive(Default)]
+struct Status {
+    left: gtk::Label,
+    right: gtk::Label,
+    meter: OnceCell<Meter>,
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Window {
+        pub tabs: adw::TabView,
+        pub toasts: adw::ToastOverlay,
+        pub split: adw::OverlaySplitView,
+        /// Sits over everything: the quick look lives here.
+        pub over: gtk::Overlay,
+        pub(super) status: Status,
+        pub sidebar: OnceCell<Rc<Sidebar>>,
+        pub pathbar: OnceCell<Rc<PathBar>>,
+        pub quick: OnceCell<Rc<Quick>>,
+        pub side_preview: OnceCell<Rc<SidePreview>>,
+        /// Tabs closed in this window, newest last.
+        pub closed: RefCell<Vec<session::Tab>>,
+        /// The tab whose menu is open; commands on tabs act on it.
+        pub menu_page: RefCell<Option<adw::TabPage>>,
+        pub status_due: Cell<bool>,
+        pub narrow: Cell<bool>,
+        pub arrange: OnceCell<Box<dyn Fn(bool)>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Window {
+        const NAME: &'static str = "ObsidraWindow";
+        type Type = super::Window;
+        type ParentType = adw::ApplicationWindow;
+    }
+
+    impl ObjectImpl for Window {}
+    impl WidgetImpl for Window {}
+    impl WindowImpl for Window {
+        fn close_request(&self) -> glib::Propagation {
+            let window = self.obj();
+            if transfers::is_busy() && window.application().is_some_and(|a| a.windows().iter().filter(|w| w.is::<super::Window>()).count() == 1) {
+                window.quit();
+                return glib::Propagation::Stop;
+            }
+            settings::update(|s| {
+                s.maximized = window.is_maximized();
+                if !s.maximized && !window.is_fullscreen() {
+                    s.window_size = (window.width(), window.height());
+                }
+            });
+            session::save();
+            self.parent_close_request()
+        }
+    }
+    impl ApplicationWindowImpl for Window {}
+    impl AdwApplicationWindowImpl for Window {}
+}
+
+glib::wrapper! {
+    pub struct Window(ObjectSubclass<imp::Window>)
+        @extends adw::ApplicationWindow, gtk::ApplicationWindow, gtk::Window, gtk::Widget,
+        @implements gio::ActionGroup, gio::ActionMap, gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
+}
+
+impl Window {
+    pub fn new(app: &adw::Application) -> Self {
+        let s = settings::get();
+        let window: Self = glib::Object::builder()
+            .property("application", app)
+            .property("default-width", s.window_size.0)
+            .property("default-height", s.window_size.1)
+            .property("maximized", s.maximized)
+            .property("width-request", 360)
+            .property("height-request", 320)
+            .property("title", "Obsidra")
+            .property("icon-name", crate::APP_ID)
+            .build();
+        actions::install(&window);
+        window.build();
+        window
+    }
+
+    fn build(&self) {
+        let imp = self.imp();
+        let _ = imp.pathbar.set(PathBar::new(self));
+        let _ = imp.sidebar.set(Sidebar::new(self));
+        let _ = imp.quick.set(Quick::new(self));
+        let _ = imp.side_preview.set(SidePreview::new(self));
+        let _ = imp.status.meter.set(Meter::new(64));
+
+        let bar = adw::TabBar::builder().view(&imp.tabs).autohide(true).expand_tabs(false).build();
+        self.build_tabs();
+        let listing = gtk::Box::builder().hexpand(true).vexpand(true).build();
+        imp.tabs.set_hexpand(true);
+        listing.append(&imp.tabs);
+        listing.append(&imp.side_preview.get().unwrap().widget);
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["content"]).build();
+        content.append(&bar);
+        content.append(&self.pathbar().filters);
+        content.append(&listing);
+        content.append(&self.build_status());
+
+        let split = &imp.split;
+        split.set_content(Some(&content));
+        split.set_sidebar(Some(&self.build_side()));
+        split.set_show_sidebar(settings::get().show_sidebar);
+        split.set_vexpand(true);
+        self.sidebar_width(settings::get().sidebar_width);
+
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let (header, arrange) = header::build(self);
+        let _ = imp.arrange.set(Box::new(arrange));
+        page.append(&header);
+        page.append(split);
+        imp.toasts.set_child(Some(&page));
+        imp.over.set_child(Some(&imp.toasts));
+        imp.over.add_overlay(&imp.quick.get().unwrap().widget);
+        self.set_content(Some(&imp.over));
+        self.breakpoints();
+        self.typing_first();
+        self.connect_is_active_notify(|w| if w.is_active() { w.queue_status() });
+        self.connect_fullscreened_notify(|w| if w.is_fullscreen() { w.add_css_class("fullscreen") } else { w.remove_css_class("fullscreen") });
+    }
+
+    fn build_side(&self) -> gtk::Box {
+        let side = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        side.append(&self.sidebar().widget);
+        self.sidebar().widget.set_hexpand(true);
+        let grip = gtk::Box::builder().css_classes(["grip"]).width_request(6).build();
+        grip.set_cursor_from_name(Some("col-resize"));
+        let drag = gtk::GestureDrag::new();
+        // The grip moves with the edge it drags, so each offset adds to the width it has by now.
+        drag.connect_drag_update(glib::clone!(#[weak(rename_to = window)] self, move |_, x, _| {
+            let now = window.imp().split.max_sidebar_width() as i32;
+            window.sidebar_width((now + x as i32).clamp(170, 400));
+        }));
+        drag.connect_drag_end(glib::clone!(#[weak(rename_to = window)] self, move |_, _, _| settings::update(|s| s.sidebar_width = window.imp().split.max_sidebar_width() as i32)));
+        grip.add_controller(drag);
+        side.append(&grip);
+        side
+    }
+
+    fn sidebar_width(&self, width: i32) {
+        // Both ends pinned to one width: the split view would otherwise scale it with the window.
+        let split = &self.imp().split;
+        split.set_min_sidebar_width(width.min(split.max_sidebar_width() as i32) as f64);
+        split.set_max_sidebar_width(width as f64);
+        split.set_min_sidebar_width(width as f64);
+    }
+
+    fn build_status(&self) -> gtk::Box {
+        let status = &self.imp().status;
+        let bar = gtk::Box::builder().spacing(10).css_classes(["status"]).build();
+        status.left.set_hexpand(true);
+        status.left.set_xalign(0.0);
+        status.left.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        bar.append(&status.left);
+        bar.append(&status.right);
+        bar.append(status.meter.get().unwrap());
+        bar
+    }
+
+    fn breakpoints(&self) {
+        let imp = self.imp();
+        let parse = |s: &str| adw::BreakpointCondition::parse(s).expect("a valid condition");
+        for (condition, small) in [("max-width: 880px", false), ("max-width: 620px", true)] {
+            let point = adw::Breakpoint::new(parse(condition));
+            point.add_setter(&imp.split, "collapsed", Some(&true.to_value()));
+            point.add_setter(&imp.split, "show-sidebar", Some(&false.to_value()));
+            point.connect_apply(glib::clone!(#[weak(rename_to = window)] self, move |_| window.set_narrow(true, small)));
+            point.connect_unapply(glib::clone!(#[weak(rename_to = window)] self, move |_| window.set_narrow(false, false)));
+            self.add_breakpoint(point);
+        }
+    }
+
+    fn set_narrow(&self, narrow: bool, small: bool) {
+        self.imp().narrow.set(narrow);
+        if small { self.add_css_class("small") } else { self.remove_css_class("small") }
+        for tab in self.all_tabs() {
+            tab.stack_halves(small);
+        }
+        self.imp().side_preview.get().unwrap().show(settings::get().show_preview && !narrow);
+        if let Some(arrange) = self.imp().arrange.get() {
+            arrange(small);
+        }
+    }
+
+    pub fn is_narrow(&self) -> bool {
+        self.imp().narrow.get()
+    }
+
+    /// Commands have single keys such as Space, and GTK runs them before a text field sees the key.
+    /// So the focused widget is asked first whenever the key could mean something to it.
+    fn typing_first(&self) {
+        let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+        keys.connect_key_pressed(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] glib::Propagation::Proceed, move |keys, _, _, mods| {
+            let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return glib::Propagation::Proceed };
+            let text = focus.is::<gtk::Text>() || focus.is::<gtk::TextView>();
+            let plain = !mods.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK);
+            let outside = plain && focus.ancestor(Pane::static_type()).is_none();
+            if (text || outside) && keys.forward(&focus) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        }));
+        self.add_controller(keys);
+    }
+
+    // ---- tabs
+
+    fn build_tabs(&self) {
+        let tabs = &self.imp().tabs;
+        let menu = gio::Menu::new();
+        for names in [&["duplicate-tab", "pin-tab", "tab-to-window"][..], &["reopen-tab"], &["close-other-tabs", "close-tab"]] {
+            let part = gio::Menu::new();
+            for name in names {
+                let action = actions::all().find(|a| a.name == *name).unwrap();
+                part.append(Some(action.label), Some(&format!("win.{name}")));
+            }
+            menu.append_section(None, &part);
+        }
+        tabs.set_menu_model(Some(&menu));
+        tabs.connect_setup_menu(glib::clone!(#[weak(rename_to = window)] self, move |_, page| match page {
+            Some(page) => _ = window.imp().menu_page.replace(Some(page.clone())),
+            // The menu closes before its command runs.
+            None => {
+                glib::idle_add_local_once(glib::clone!(#[weak] window, move || _ = window.imp().menu_page.take()));
+            }
+        }));
+        tabs.connect_selected_page_notify(glib::clone!(#[weak(rename_to = window)] self, move |_| window.arrived()));
+        tabs.connect_close_page(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] glib::Propagation::Proceed, move |tabs, page| {
+            if let Some(tab) = page.child().downcast_ref::<Tab>() {
+                window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
+            }
+            if tabs.n_pages() == 1 {
+                // Closing the last tab closes the window, with the tab still in it so the session keeps it.
+                tabs.close_page_finish(page, false);
+                window.close();
+                return glib::Propagation::Stop;
+            }
+            tabs.close_page_finish(page, true);
+            session::save_soon();
+            glib::Propagation::Stop
+        }));
+        tabs.connect_page_detached(glib::clone!(#[weak(rename_to = window)] self, move |tabs, _, _| if tabs.n_pages() == 0 && tabs.is_transferring_page() { window.close() }));
+        tabs.connect_page_attached(|_, page, _| {
+            if let Some(tab) = page.child().downcast_ref::<Tab>() {
+                page.set_title(&tab.pane().location().title());
+            }
+        });
+        tabs.connect_create_window(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] None, move |_| {
+            let new = Window::new(&window.application()?.downcast().ok()?);
+            new.present();
+            Some(new.imp().tabs.clone())
+        }));
+    }
+
+    fn all_tabs(&self) -> Vec<Tab> {
+        let tabs = &self.imp().tabs;
+        (0..tabs.n_pages()).filter_map(|i| tabs.nth_page(i).child().downcast().ok()).collect()
+    }
+
+    pub fn open_tab(&self, at: &Location) {
+        self.open_saved(&session::Tab::from(at), true);
+    }
+
+    fn open_saved(&self, saved: &session::Tab, select: bool) {
+        let tabs = &self.imp().tabs;
+        let tab = Tab::new(saved);
+        tab.stack_halves(self.has_css_class("small"));
+        let page = if saved.pinned { tabs.append_pinned(&tab) } else { tabs.append(&tab) };
+        page.set_title(&tab.pane().location().title());
+        if select {
+            tabs.set_selected_page(&page);
+            // Arrow keys belong to the files from the start, not to the first button of the header.
+            glib::idle_add_local_once(glib::clone!(#[weak] tab, move || tab.focus_content()));
+        }
+        session::save_soon();
+    }
+
+    pub fn tabs(&self) -> session::Tabs {
+        let tabs = &self.imp().tabs;
+        let all = (0..tabs.n_pages()).map(|i| tabs.nth_page(i)).filter_map(|p| Some(p.child().downcast_ref::<Tab>()?.save(p.is_pinned()))).collect();
+        session::Tabs { tabs: all, selected: tabs.selected_page().map_or(0, |p| tabs.page_position(&p) as usize) }
+    }
+
+    pub fn restore(&self, saved: &session::Tabs) {
+        for tab in &saved.tabs {
+            self.open_saved(tab, false);
+        }
+        let tabs = &self.imp().tabs;
+        if saved.selected < tabs.n_pages() as usize {
+            tabs.set_selected_page(&tabs.nth_page(saved.selected as i32));
+        }
+    }
+
+    pub fn select_tab(&self, index: usize) {
+        let tabs = &self.imp().tabs;
+        if index < tabs.n_pages() as usize {
+            tabs.set_selected_page(&tabs.nth_page(index as i32));
+        }
+    }
+
+    fn with_page(&self, f: impl Fn(&adw::TabView, &adw::TabPage)) {
+        let page = self.imp().menu_page.take().or_else(|| self.imp().tabs.selected_page());
+        if let Some(page) = page {
+            f(&self.imp().tabs, &page);
+        }
+    }
+
+    fn duplicate_tab(&self) {
+        self.with_page(|_, page| if let Some(tab) = page.child().downcast_ref::<Tab>() {
+            self.open_saved(&tab.save(false), true);
+        });
+    }
+
+    fn reopen_tab(&self) {
+        let last = self.imp().closed.borrow_mut().pop();
+        if let Some(tab) = last {
+            self.open_saved(&tab, true);
+        }
+    }
+
+    fn tab_to_window(&self) {
+        self.with_page(|tabs, page| {
+            let new = Window::new(&self.application().unwrap().downcast().unwrap());
+            tabs.transfer_page(page, &new.imp().tabs, 0);
+            new.present();
+        });
+    }
+
+    fn new_window(&self) {
+        let new = Window::new(&self.application().unwrap().downcast().unwrap());
+        new.open_tab(&self.pane().location());
+        new.present();
+    }
+
+    fn quit(&self) {
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
+            if !transfers::is_busy() || window.stop_transfers().await {
+                session::save();
+                if let Some(app) = window.application() {
+                    app.quit();
+                }
+            }
+        }));
+    }
+
+    async fn stop_transfers(&self) -> bool {
+        ui::confirm(self, "Quit while files are being transferred?", "What is not finished yet stays undone.", "Quit").await
+    }
+
+    fn tab(&self) -> Tab {
+        self.imp().tabs.selected_page().and_then(|p| p.child().downcast().ok()).expect("a window always has a tab")
+    }
+
+    pub fn focus_files(&self) {
+        self.tab().focus_content();
+    }
+
+    /// The pane that commands act on.
+    pub fn pane(&self) -> Pane {
+        self.tab().pane()
+    }
+
+    /// None only while a window is being put together or taken apart.
+    pub fn try_pane(&self) -> Option<Pane> {
+        self.imp().tabs.selected_page().and_then(|p| p.child().downcast::<Tab>().ok()).map(|t| t.pane())
+    }
+
+    // ---- two panes
+
+    fn split(&self) {
+        let at = self.pane().location();
+        self.tab().toggle_split(&at);
+        self.arrived();
+    }
+
+    fn other_folder(&self) -> Option<PathBuf> {
+        self.tab().other()?.location().folder().map(Path::to_owned)
+    }
+
+    fn can_cross(&self) -> bool {
+        self.other_folder().is_some() && !self.pane().selected().is_empty()
+    }
+
+    fn across(&self, request: fn(Vec<PathBuf>, PathBuf) -> Request) {
+        if let Some(to) = self.other_folder() {
+            transfers::start(self, request(self.pane().selected().iter().map(|e| e.path()).collect(), to));
+        }
+    }
+
+    // ---- going places
+
+    /// Shows a place in the active pane, and the pane itself when the sidebar covers it.
+    pub fn go(&self, to: &Location) {
+        self.pane().navigate(to);
+        self.close_overlay_sidebar();
+    }
+
+    pub fn close_overlay_sidebar(&self) {
+        if self.imp().split.is_collapsed() {
+            self.imp().split.set_show_sidebar(false);
+        }
+    }
+
+    /// A folder opens; a file is shown selected in its folder. False when there is nothing there.
+    pub async fn go_path(&self, path: &Path) -> bool {
+        let path = path.to_owned();
+        let Ok(Some((folder, name))) = gio::spawn_blocking(move || place_of(&path)).await else { return false };
+        self.go(&Location::Path(folder));
+        if let Some(name) = name {
+            self.select_when_loaded(vec![name]);
+        }
+        true
+    }
+
+    /// Selects files as soon as the folder being opened has been read.
+    pub fn select_when_loaded(&self, names: Vec<std::ffi::OsString>) {
+        let once = Cell::new(Some(names));
+        self.pane().connect("loaded", move |pane| if let Some(names) = once.take() {
+            pane.select_names(&names);
+            pane.focus_list();
+        });
+    }
+
+    pub fn toast(&self, text: &str) {
+        let toast = adw::Toast::new(text);
+        toast.set_use_markup(false);
+        self.imp().toasts.add_toast(toast);
+    }
+
+    pub fn pathbar(&self) -> &Rc<PathBar> {
+        self.imp().pathbar.get().expect("built with the window")
+    }
+
+    pub fn sidebar(&self) -> &Rc<Sidebar> {
+        self.imp().sidebar.get().expect("built with the window")
+    }
+
+    pub fn quick(&self) -> &Rc<Quick> {
+        self.imp().quick.get().expect("built with the window")
+    }
+
+    fn toggle_sidebar(&self) {
+        let split = &self.imp().split;
+        let show = !split.shows_sidebar();
+        split.set_show_sidebar(show);
+        if !split.is_collapsed() {
+            settings::update(|s| s.show_sidebar = show);
+        }
+    }
+
+    fn pin_folder(&self) {
+        let Some(folder) = self.pane().location().folder().map(Path::to_owned) else { return };
+        if folder.to_str().is_none() {
+            return self.toast("This folder's name can't be saved because it is not valid text");
+        }
+        if settings::get().bookmarks.contains(&folder) {
+            return self.toast("Already pinned");
+        }
+        self.toast(&format!("Pinned {}", places::label(&folder)));
+        settings::update(|s| s.bookmarks.push(folder));
+    }
+
+    pub fn empty_trash(&self) {
+        transfers::start(self, Request::EmptyTrash);
+    }
+
+    // ---- keeping the shell in step with the pane
+
+    /// The active pane shows another place, or another pane became active.
+    pub fn arrived(&self) {
+        let imp = self.imp();
+        let (Some(page), Some(pane)) = (imp.tabs.selected_page(), self.try_pane()) else { return };
+        let at = pane.location();
+        page.set_title(&at.title());
+        page.set_tooltip(&match &at {
+            Location::Path(p) => glib::markup_escape_text(&places::short(p)),
+            _ => at.title().into(),
+        });
+        self.set_title(Some(&format!("{} - Obsidra", at.title())));
+        self.pathbar().follow();
+        self.sidebar().follow();
+        if let Location::Path(p) = &at {
+            session::visited(p);
+        }
+        self.show_space(&at);
+        self.queue_status();
+        session::save_soon();
+    }
+
+    fn loaded(&self) {
+        if let Some(pane) = self.try_pane() {
+            self.show_space(&pane.location());
+        }
+        self.queue_status();
+    }
+
+    /// Selecting with the mouse can fire hundreds of times a second; one update per frame is plenty.
+    pub fn queue_status(&self) {
+        if !self.imp().status_due.replace(true) {
+            glib::idle_add_local_once(glib::clone!(#[weak(rename_to = window)] self, move || window.refresh_status()));
+        }
+    }
+
+    fn refresh_status(&self) {
+        let imp = self.imp();
+        imp.status_due.set(false);
+        let Some(pane) = self.try_pane() else { return };
+        let picked = pane.selected();
+        let text = if pane.location() == Location::Home {
+            String::new()
+        } else if picked.is_empty() {
+            format::count(pane.entry_count(), "item", "items")
+        } else {
+            let size: u64 = picked.iter().map(|e| e.size).sum();
+            let what = match &picked[..] {
+                [one] => format!("\u{201c}{}\u{201d} selected", one.display_name()),
+                many => format!("{} selected", format::count(many.len(), "item", "items")),
+            };
+            if size > 0 { format!("{what}, {}", format::size(size)) } else { what }
+        };
+        imp.status.left.set_label(&text);
+        imp.side_preview.get().unwrap().follow(&picked);
+        self.quick().follow(&picked);
+        actions::refresh(self);
+    }
+
+    fn show_space(&self, at: &Location) {
+        let folder = at.folder().map(Path::to_owned);
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
+            let space = match &folder {
+                Some(folder) => places::space(folder).await,
+                None => None,
+            };
+            // Another folder may have been opened while a slow drive was answering.
+            if window.try_pane().is_none_or(|p| p.location().folder() != folder.as_deref()) {
+                return;
+            }
+            let status = &window.imp().status;
+            let meter = status.meter.get().unwrap();
+            meter.set_visible(space.is_some());
+            status.right.set_visible(space.is_some());
+            if let Some(space) = space {
+                meter.set(space.used());
+                meter.set_tooltip_text(Some(&format!("{} free of {}", format::size(space.free), format::size(space.total))));
+                status.right.set_label(&format!("{} free", format::size(space.free)));
+            }
+        }));
+    }
+}
+
+/// The folder to show for a path, and the file to select in it.
+pub fn place_of(path: &Path) -> Option<(PathBuf, Option<std::ffi::OsString>)> {
+    if path.parent().is_none() {
+        return Some((path.into(), None));
+    }
+    // "a/.." and a trailing slash have no name of their own.
+    let path = if path.components().any(|c| c == std::path::Component::ParentDir) || path.file_name().is_none() { path.canonicalize().ok()? } else { path.into() };
+    if path.parent().is_none() {
+        return Some((path, None));
+    }
+    let entry = list::entry_for(&path)?;
+    if entry.is_dir() { Some((path, None)) } else { Some((path.parent()?.into(), Some(entry.name))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_opens_its_folder() {
+        assert_eq!(place_of(Path::new("/")), Some(("/".into(), None)));
+        assert_eq!(place_of(Path::new("/usr/../usr/")), Some(("/usr".into(), None)));
+        assert_eq!(place_of(Path::new("/etc/passwd")), Some(("/etc".into(), Some("passwd".into()))));
+        assert_eq!(place_of(Path::new("/nope/nope")), None);
+    }
+
+    #[test]
+    fn no_two_commands_share_a_key_or_a_name() {
+        let mut seen = std::collections::HashMap::new();
+        for action in actions::all() {
+            assert!(seen.insert(action.name.to_string(), action.name).is_none(), "{} is defined twice", action.name);
+            for key in action.keys {
+                let other = seen.insert(key.to_lowercase(), action.name);
+                assert!(other.is_none(), "{key} is used by {other:?} and {}", action.name);
+            }
+        }
+    }
+}

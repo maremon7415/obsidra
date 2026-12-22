@@ -6,6 +6,8 @@
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
+//! enter         press Enter in it
+//! key ACCEL     do what the key does
 //! click LABEL   press the button that shows, or is called, LABEL
 //! op copy|move|trash|delete A B..           start a file operation; the last path of copy and move is the target
 //! pop FILE       save the open popover, which is a surface of its own and not part of "shot"
@@ -23,6 +25,10 @@ pub fn run(window: &Window) {
     let Ok(script) = std::env::var("OBSIDRA_SCRIPT") else { return };
     let window = window.clone();
     glib::spawn_future_local(async move {
+        // Steps are timed from the first frame, however busy the machine is.
+        while window.width() == 0 {
+            glib::timeout_future(Duration::from_millis(20)).await;
+        }
         for step in script.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             let (verb, rest) = step.split_once(' ').unwrap_or((step, ""));
             match verb {
@@ -37,6 +43,7 @@ pub fn run(window: &Window) {
                     Some(field) => field.set_text(rest),
                     None => eprintln!("script: no text field has the focus"),
                 },
+                "enter" => _ = gtk::prelude::GtkWindowExt::focus(&window).inspect(|w| if let Some(t) = w.downcast_ref::<gtk::Text>() { t.emit_activate() } else { _ = w.activate() }),
                 "click" => match find_button(window.upcast_ref(), rest) {
                     Some(button) if button.is_sensitive() => _ = button.activate(),
                     _ => eprintln!("script: no button {rest}"),
@@ -69,6 +76,14 @@ pub fn run(window: &Window) {
                 "dark" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark),
                 "light" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight),
                 "shot" => shot(window.upcast_ref(), rest).await,
+                "key" => match gtk::accelerator_parse(rest) {
+                    // Runs what a key is bound to, as the window's shortcuts would.
+                    Some(wanted) => match crate::actions::all().find(|a| a.keys_now().iter().any(|k| gtk::accelerator_parse(k) == Some(wanted))) {
+                        Some(a) => _ = WidgetExt::activate_action(&window, &format!("win.{}", a.name), None),
+                        None => eprintln!("script: nothing on {rest}"),
+                    },
+                    None => eprintln!("script: bad key {rest}"),
+                },
                 "pop" => match find_popover(window.upcast_ref()) {
                     Some(popover) => shot(&popover, rest).await,
                     None => eprintln!("script: no popover is open"),

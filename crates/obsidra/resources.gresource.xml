@@ -8,5 +8,7 @@
     <file>shell.css</file>
     <file>ops.css</file>
     <file>tools.css</file>
+    <file alias="icons/scalable/apps/io.github.maremon7415.Obsidra.svg">icons/hicolor/scalable/apps/io.github.maremon7415.Obsidra.svg</file>
+    <file alias="icons/symbolic/apps/io.github.maremon7415.Obsidra-symbolic.svg">icons/hicolor/symbolic/apps/io.github.maremon7415.Obsidra-symbolic.svg</file>
   </gresource>
 </gresources>
