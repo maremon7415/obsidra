@@ -226,7 +226,9 @@ impl Canvas {
     }
 
     pub fn zoom_by(&self, by: f64) {
-        self.glide(self.scale() * by, self.middle());
+        // Steps that come quickly add up.
+        let going = self.imp().moving.borrow().as_ref().filter(|m| m.state() == adw::AnimationState::Playing).map(|m| m.value_to().exp());
+        self.glide(going.unwrap_or(self.scale()) * by, self.middle());
     }
 
     pub fn glide_to_fit(&self) {

@@ -241,7 +241,6 @@ pub fn run(window: &Window) {
                     let Some(entry) = obsidra_core::list::entry_for(std::path::Path::new(rest)) else { continue };
                     crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), vec![]);
                     let Some(frame) = crate::viewer::last() else { continue };
-                    let clock = frame.window.frame_clock();
                     let next = || async { glib::timeout_future(Duration::from_millis(1)).await };
                     while frame.window.frame_clock().is_none_or(|c| c.frame_counter() < 1) || frame.window.width() == 0 {
                         next().await;
@@ -256,7 +255,7 @@ pub fn run(window: &Window) {
                     while frame.window.frame_clock().map(|c| c.frame_counter()) == drawn {
                         next().await;
                     }
-                    println!("{rest}: window {shown:?}, file read {read:?}, drawn {:?}{}", start.elapsed(), if clock.is_none() { "" } else { " (window was there)" });
+                    println!("{rest}: window {shown:?}, file read {read:?}, drawn {:?}", start.elapsed());
                 }
                 "memory" => println!("memory: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("RssAnon")).collect::<Vec<_>>().join(", ").replace(['\t', ' '], "")),
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
