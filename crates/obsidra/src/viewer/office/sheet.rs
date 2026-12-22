@@ -1471,6 +1471,15 @@ impl Sheets {
     }
 
     /// Reads the same text with another separator.
+    fn turn_head(&self) {
+        self.headed.set(!self.headed.get());
+        self.order.take();
+        self.rows.replace(Axis::default());
+        self.painted.borrow_mut().clear();
+        self.measure_axes();
+        self.plane.queue_draw();
+    }
+
     fn split_at(self: &Rc<Self>, mark: u8) {
         if self.unsaved() {
             if let Some(frame) = self.frame.upgrade() {
@@ -2011,14 +2020,12 @@ impl Reader for Sheets {
             action.connect_activate(move |_, _| if let Some(s) = me.upgrade() { run(&s) });
             actions.add_action(&action);
         };
-        add(&menu, "First row has the names", "headed", Box::new(|s| {
-            s.headed.set(!s.headed.get());
-            s.order.take();
-            s.rows.replace(Axis::default());
-            s.painted.borrow_mut().clear();
-            s.measure_axes();
-            s.plane.queue_draw();
-        }));
+        menu.append(Some("First row has the names"), Some("read.headed"));
+        // The menu is made anew each time it opens, so that the mark is true.
+        let headed = gio::SimpleAction::new_stateful("headed", None, &self.headed.get().to_variant());
+        let me = self.me();
+        headed.connect_activate(move |_, _| if let Some(s) = me.upgrade() { s.turn_head() });
+        actions.add_action(&headed);
         add(&menu, "Show as text", "source", Box::new(|s| if let Some(frame) = s.frame.upgrade() {
             // With changes that are not saved the window asks first.
             if s.unsaved() { frame.ask_to_leave(|f| f.show_as(crate::viewer::text::make)) } else { frame.show_as(crate::viewer::text::make) }
