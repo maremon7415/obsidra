@@ -56,7 +56,7 @@ pub fn name_toolkit_buttons() {
     }
     fn name(widget: &gtk::Widget) {
         // The icons in the top row of a menu, where the words and the key are left out.
-        if widget.css_name() == "modelbutton" && widget.property::<bool>("iconic") {
+        if widget.type_().name() == "GtkModelButton" && widget.property::<bool>("iconic") {
             let says: Option<String> = widget.property("text");
             let key = actions::all().find(|a| Some(a.label) == says.as_deref()).and_then(|a| a.key_label());
             if let Some(says) = &says {

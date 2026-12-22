@@ -277,7 +277,7 @@ fn audit(w: &gtk::Widget, at: &str, told: bool) -> usize {
         found += 1;
         println!("audit: {what}: {}", at.chars().rev().take(260).collect::<Vec<_>>().into_iter().rev().collect::<String>());
     };
-    let control = w.is::<gtk::Button>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>() || w.is::<gtk::FlowBoxChild>() || w.css_name() == "modelbutton";
+    let control = w.is::<gtk::Button>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>() || w.is::<gtk::FlowBoxChild>() || w.type_().name() == "GtkModelButton";
     let tip = w.tooltip_text().is_some_and(|t| !t.is_empty());
     let mut told = told || tip;
     // What is not on the screen now gets its words from `ui::name_toolkit_buttons` when it appears.
