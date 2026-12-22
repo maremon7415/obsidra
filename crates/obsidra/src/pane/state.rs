@@ -16,6 +16,8 @@ pub struct Failure {
     title: String,
     text: String,
     pub missing: bool,
+    /// An archive that needs its password first.
+    pub locked: bool,
     /// The nearest folder above that still exists.
     pub parent: Option<PathBuf>,
 }
@@ -25,7 +27,9 @@ impl Failure {
     pub fn new(at: &Location, error: &anyhow::Error) -> Self {
         let kind = error.downcast_ref::<std::io::Error>().map(|e| e.kind());
         let parent = at.folder().and_then(|p| p.ancestors().skip(1).find(|a| a.is_dir())).map(Path::to_owned);
+        let locked = error.is::<obsidra_core::archive::Locked>();
         let (icon, title, text) = match kind {
+            _ if locked => (Icon::Locked, format!("“{}” is locked", at.title()), "Its password shows what is inside.".into()),
             Some(std::io::ErrorKind::PermissionDenied) => {
                 (Icon::Locked, "You can’t look inside this folder".into(), "It belongs to someone else, or its permissions keep you out. Its owner can give you access.".into())
             }
@@ -33,11 +37,11 @@ impl Failure {
             Some(std::io::ErrorKind::NotADirectory) => (Icon::Unknown, "This is not a folder".into(), "Open the folder it is in to get to it.".into()),
             _ => (Icon::Broken, format!("“{}” can’t be opened", at.title()), format!("{error:#}")),
         };
-        Failure { icon, title, text, missing: kind == Some(std::io::ErrorKind::NotFound), parent }
+        Failure { icon, title, text, missing: kind == Some(std::io::ErrorKind::NotFound), locked, parent }
     }
 
     pub fn crash() -> Self {
-        Failure { icon: Icon::Broken, title: "This place can’t be shown".into(), text: "Reading it failed unexpectedly. Try again.".into(), missing: false, parent: None }
+        Failure { icon: Icon::Broken, title: "This place can’t be shown".into(), text: "Reading it failed unexpectedly. Try again.".into(), missing: false, locked: false, parent: None }
     }
 }
 
@@ -67,7 +71,11 @@ impl Pane {
         let mut buttons: Vec<(&str, bool, Press)> = vec![];
         let at = self.location();
         let (icon, title, text) = if let Some(f) = &*imp.failure.borrow() {
-            buttons.push(("Try again", true, Box::new(|p| p.reload())));
+            if f.locked {
+                buttons.push(("Enter password", true, Box::new(|p| p.unlock())));
+            } else {
+                buttons.push(("Try again", true, Box::new(|p| p.reload())));
+            }
             if let Some(parent) = f.parent.clone() {
                 buttons.push(("Go to the folder above", false, Box::new(move |p| p.navigate(&Location::Path(parent.clone())))));
             }
@@ -164,5 +172,6 @@ pub fn skeleton() -> gtk::Widget {
         }
         page.append(&row);
     }
-    page.upcast()
+    // Cut off at the edges: it must not keep a pane from getting narrow.
+    gtk::ScrolledWindow::builder().child(&page).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::External).can_target(false).build().upcast()
 }

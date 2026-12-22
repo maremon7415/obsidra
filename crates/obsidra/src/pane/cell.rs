@@ -309,7 +309,7 @@ impl Cell {
                 (area.x() + tw as f32 + 10.0, height / 2.0)
             };
             for tag in &tags {
-                dot(snapshot, x + 4.0, mid, 4.0, &tag_color(*tag));
+                dot(snapshot, x + 4.0, mid, 4.0, &pane.tag_color(*tag));
                 x += 11.0;
             }
             if let Some(mark) = badge {
@@ -455,12 +455,6 @@ fn play_mark(snapshot: &gtk::Snapshot, at: &graphene::Rect) {
     b.line_to(x - r * 0.3, y + r * 0.45);
     b.close();
     snapshot.append_fill(&b.to_path(), gsk::FillRule::Winding, &gdk::RGBA::WHITE);
-}
-
-/// In the order of `obsidra_core::tags::TAGS`; the menu uses the same classes in pane.css.
-fn tag_color(tag: u8) -> gdk::RGBA {
-    let hex = ["#e0604c", "#e58e3f", "#dcb53c", "#6aa84f", "#4a90d9", "#9a6fc4", "#8b959d"];
-    gdk::RGBA::parse(hex[tag as usize % hex.len()]).expect("a colour")
 }
 
 fn git_color(mark: char) -> gdk::RGBA {

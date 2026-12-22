@@ -63,7 +63,7 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
         return show(pane, &menu, x, y);
     }
     if !pane.on_disk() {
-        group(&menu, None, &["extract-all", "extract-here", "extract-to", "select-all"]);
+        group(&menu, None, &["extract-here", "extract-to", "select-all"]);
         return show(pane, &menu, x, y);
     }
     // The templates folder is on disk; reading it takes no noticeable time but is never done here.
@@ -95,12 +95,12 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*paste-into", "duplicate", "copy-to", "move-to", "copy-path", "create-link"]);
+    group(menu, None, &["*paste-into", "duplicate", "*copy-across", "*move-across", "copy-path"]);
     let packed = one.is_some_and(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
-        group(menu, Some("Archive"), &["extract-here", "extract-to", "test-archive"]);
+        group(menu, Some("Archive"), &["extract-here", "extract-to"]);
     } else {
-        group(menu, None, &["compress", "checksums"]);
+        group(menu, None, &["compress"]);
     }
     if actions::all().any(|a| a.name == "tag-red") {
         let row = gio::Menu::new();
@@ -109,7 +109,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         row.append_item(&holder);
         menu.append_section(Some("Tags"), &row);
     }
-    group(menu, None, &["bookmark", "open-terminal", "disk-usage"]);
+    group(menu, None, &["*open-terminal-here", "*disk-usage"]);
     group(menu, None, &["*delete-permanently", "properties"]);
 }
 
@@ -138,7 +138,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
     sorting.append_section(None, &order);
     places.append_submenu(Some("Sort by"), &sorting);
     group(menu, None, &["filter", "select-all", "toggle-hidden", "copy-path"]);
-    group(menu, None, &["open-terminal", "disk-usage", "find-duplicates"]);
+    group(menu, None, &["open-terminal-here", "disk-usage", "find-duplicates", "pin-folder"]);
     group(menu, None, &["properties"]);
 }
 

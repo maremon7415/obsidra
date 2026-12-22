@@ -70,9 +70,17 @@ impl Pane {
         }
         match self.location() {
             Location::Trash => window.toast("Restore this file from the trash to open it"),
-            // Hook: extract to a temporary folder and open the copy.
-            Location::Archive { .. } => window.toast("Extract this file to open it"),
             _ if files.len() > 30 => window.toast("That is too many files to open at once"),
+            Location::Archive { file, .. } => {
+                for e in files {
+                    let Ok(inner) = e.path().strip_prefix(&file).map(PathBuf::from) else { continue };
+                    crate::tools::open_member(&window, &file, &inner, |window, copy| {
+                        if let Some(entry) = obsidra_core::list::entry_for(&copy) {
+                            glib::spawn_future_local(open_files(window.clone(), vec![Arc::new(entry)]));
+                        }
+                    });
+                }
+            }
             _ => _ = glib::spawn_future_local(open_files(window, files)),
         }
     }

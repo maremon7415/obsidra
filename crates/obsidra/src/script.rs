@@ -2,11 +2,13 @@
 //!
 //! OBSIDRA_SCRIPT="wait 500; shot /tmp/a.png; act palette; wait 300; shot /tmp/b.png; quit"
 //!
-//! act NAME      activate win.NAME          go PATH|trash  navigate the active pane
+//! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
-//! click LABEL   press the button that shows, or is called, LABEL
+//! enter         press Enter in it
+//! key ACCEL     do what the key does
+//! click LABEL   press the button or row that shows, or is called, LABEL
 //! op copy|move|trash|delete A B..           start a file operation; the last path of copy and move is the target
 //! pop FILE       save the open popover, which is a surface of its own and not part of "shot"
 //! demo           a transfer that takes twelve seconds and touches nothing
@@ -15,7 +17,6 @@
 //! names A|B     select by name              filter TEXT   narrow the listing
 //! scroll N      scroll N pixels a frame, print frame times
 //! say            print the place and the selection  sh COMMAND  run a command
-//! git Mname|?name   mark files as git would
 //! time PATH     navigate and print how long until the rows are in and drawn
 
 use crate::window::Window;
@@ -29,12 +30,16 @@ pub fn run(window: &Window) {
     let Ok(script) = std::env::var("OBSIDRA_SCRIPT") else { return };
     let window = window.clone();
     glib::spawn_future_local(async move {
+        // Steps are timed from the first frame, however busy the machine is.
+        while window.width() == 0 {
+            glib::timeout_future(Duration::from_millis(20)).await;
+        }
         for step in script.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             let (verb, rest) = step.split_once(' ').unwrap_or((step, ""));
             match verb {
                 "wait" => glib::timeout_future(Duration::from_millis(rest.parse().expect("milliseconds"))).await,
                 "act" => WidgetExt::activate_action(&window, &format!("win.{rest}"), None).unwrap_or_else(|e| eprintln!("script: {rest}: {e}")),
-                "go" => window.pane().navigate(&if rest == "trash" { Location::Trash } else { Location::Path(rest.into()) }),
+                "go" => window.pane().navigate(&place(rest)),
                 "select" => {
                     let rows: Vec<u32> = rest.split_whitespace().map(|n| n.parse().expect("row")).collect();
                     window.pane().select_rows(&rows);
@@ -43,6 +48,7 @@ pub fn run(window: &Window) {
                     Some(field) => field.set_text(rest),
                     None => eprintln!("script: no text field has the focus"),
                 },
+                "enter" => _ = gtk::prelude::GtkWindowExt::focus(&window).inspect(|w| if let Some(t) = w.downcast_ref::<gtk::Text>() { t.emit_activate() } else { _ = w.activate() }),
                 "click" => match find_button(window.upcast_ref(), rest) {
                     Some(button) if button.is_sensitive() => _ = button.activate(),
                     _ => eprintln!("script: no button {rest}"),
@@ -107,7 +113,6 @@ pub fn run(window: &Window) {
                     println!("{:?}, {} rows, selected {picked:?}", pane.location(), pane.entry_count());
                 }
                 "sh" => _ = std::process::Command::new("sh").args(["-c", rest]).status(),
-                "git" => window.pane().set_git_status(rest.split('|').filter_map(|m| Some((m.get(1..)?.into(), m.chars().next()?))).collect()),
                 "filter" => window.pane().set_filter(rest),
                 "time" => {
                     let (done, loaded) = async_channel::bounded(1);
@@ -128,6 +133,14 @@ pub fn run(window: &Window) {
                 "dark" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark),
                 "light" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight),
                 "shot" => shot(window.upcast_ref(), rest).await,
+                "key" => match gtk::accelerator_parse(rest) {
+                    // Runs what a key is bound to, as the window's shortcuts would.
+                    Some(wanted) => match crate::actions::all().find(|a| a.keys_now().iter().any(|k| gtk::accelerator_parse(k) == Some(wanted))) {
+                        Some(a) => _ = WidgetExt::activate_action(&window, &format!("win.{}", a.name), None),
+                        None => eprintln!("script: nothing on {rest}"),
+                    },
+                    None => eprintln!("script: bad key {rest}"),
+                },
                 "pop" => match find_popover(window.upcast_ref()) {
                     Some(popover) => shot(&popover, rest).await,
                     None => eprintln!("script: no popover is open"),
@@ -139,12 +152,23 @@ pub fn run(window: &Window) {
     });
 }
 
+fn place(name: &str) -> Location {
+    let here = std::env::args_os().nth(1).unwrap_or_default().into();
+    match name.split_once(' ').unwrap_or((name, "")) {
+        ("home", _) => Location::Home,
+        ("trash", _) => Location::Trash,
+        ("zip", file) => Location::Archive { file: file.into(), inner: "".into() },
+        ("find", words) => Location::Search { root: here, query: words.into(), contents: false },
+        _ => Location::Path(name.into()),
+    }
+}
+
 /// The last match wins: dialogs come after the window below them.
 fn find_button(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     fn says(w: &gtk::Widget, name: &str) -> bool {
         w.downcast_ref::<gtk::Label>().is_some_and(|l| l.label() == name) || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| says(&c, name))
     }
-    let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>();
+    let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>();
     let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_button(&c, name));
     below.or_else(|| (is_button && w.is_mapped() && (w.tooltip_text().as_deref() == Some(name) || says(w, name))).then(|| w.clone()))
 }

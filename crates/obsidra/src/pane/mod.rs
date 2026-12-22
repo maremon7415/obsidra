@@ -23,6 +23,7 @@ use adw::subclass::prelude::*;
 use cell::Cell as FileCell;
 use gtk::{gdk, gio, glib};
 use obsidra_core::sort::{self, Sort, SortBy};
+use obsidra_core::git::{self, Status};
 use obsidra_core::{Cancel, Entry, Location, load, ops, tags, trash};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -114,14 +115,20 @@ mod imp {
         pub filter: RefCell<String>,
         pub icon_size: Cell<i32>,
         pub thumbnails: Cell<bool>,
+        pub shows_hidden: Cell<bool>,
+        /// The view and order from the preferences, to notice when they change.
+        pub defaults: Cell<(ViewMode, Sort)>,
         pub line: Cell<i32>,
         pub cells: RefCell<Vec<glib::WeakRef<FileCell>>>,
         pub thumbs_due: Cell<bool>,
         pub cut: RefCell<std::rc::Rc<HashSet<PathBuf>>>,
         pub tags: RefCell<HashMap<PathBuf, Vec<u8>>>,
+        /// Files whose tags were read since the last load.
+        pub tags_read: RefCell<HashSet<PathBuf>>,
         /// Trash only: where each file came from.
         pub origins: RefCell<HashMap<PathBuf, PathBuf>>,
-        pub git: RefCell<HashMap<OsString, char>>,
+        pub git: RefCell<HashMap<OsString, Status>>,
+        pub git_busy: Cell<bool>,
         pub board: RefCell<Option<(gdk::Clipboard, glib::SignalHandlerId)>>,
 
         pub header: RefCell<Option<header::Header>>,
@@ -164,13 +171,17 @@ mod imp {
                 filter: RefCell::default(),
                 icon_size: Cell::new(prefs.icon_size),
                 thumbnails: Cell::new(prefs.thumbnails),
+                shows_hidden: Cell::new(prefs.show_hidden),
+                defaults: Cell::new((prefs.view, prefs.sort)),
                 line: Cell::new(18),
                 cells: RefCell::default(),
                 thumbs_due: Cell::default(),
                 cut: RefCell::new(clipboard::cut_files()),
                 tags: RefCell::default(),
+                tags_read: RefCell::default(),
                 origins: RefCell::default(),
                 git: RefCell::default(),
+                git_busy: Cell::default(),
                 board: RefCell::default(),
                 header: RefCell::default(),
                 stage: gtk::Stack::new(),
@@ -366,6 +377,7 @@ impl Pane {
             async move {
                 let found = Arc::new(Mutex::new(Vec::<Arc<Entry>>::new()));
                 let origins = Arc::new(Mutex::new(HashMap::new()));
+                let asked = as_asked(&at);
                 let mut task = gio::spawn_blocking(glib::clone!(
                     #[strong]
                     found,
@@ -377,7 +389,7 @@ impl Pane {
                     origins,
                     move || {
                         let stamp = at.folder().and_then(changed_at);
-                        let done = load::load(&at, &cancel, &|mut batch| {
+                        let done = load::load(&asked, &cancel, &|mut batch| {
                             // Unfinished copies are nobody's business, shown hidden files or not.
                             batch.retain(|e| !e.name.as_encoded_bytes().starts_with(ops::TEMP.as_bytes()));
                             if at == Location::Trash {
@@ -426,13 +438,18 @@ impl Pane {
                     return pane.navigate(&Location::Path(parent.clone()));
                 }
                 let stamp = read.as_ref().ok().copied().flatten();
+                let locked = imp.arriving.get().is_some() && read.as_ref().is_err_and(|f| f.locked);
                 imp.failure.replace(read.err());
                 imp.all.replace(Arc::new(std::mem::take(&mut *found.lock().unwrap())));
                 imp.origins.replace(std::mem::take(&mut *origins.lock().unwrap()));
                 imp.announce.set(true);
                 pane.publish();
                 pane.watch(&at, stamp);
-                pane.read_tags(cancel);
+                imp.tags_read.take();
+                pane.read_git();
+                if locked {
+                    pane.unlock();
+                }
             }
         ));
     }
@@ -450,7 +467,7 @@ impl Pane {
         let arriving = imp.arriving.get();
         let sort = imp.sort.get();
         let filter = imp.filter.borrow().to_lowercase();
-        let hidden = settings::get().show_hidden || *imp.at.borrow() == Location::Trash;
+        let hidden = settings::get().show_hidden || *imp.at.borrow() == Location::Trash || matches!(&*imp.at.borrow(), Location::Search { query, .. } if query.split_whitespace().any(|w| w == "hidden:yes" || w.starts_with('.')));
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
             self,
@@ -481,6 +498,8 @@ impl Pane {
         let cursor = if lost { self.cursor().and_then(|at| imp.list.entries().get(at as usize).map(|e| e.path())) } else { None };
         if arriving.is_some() {
             self.take_look();
+            // A search has a column more than a folder.
+            self.columns_changed();
         }
         imp.list.apply(shown, edits);
         if !kept.is_empty() {
@@ -573,34 +592,64 @@ impl Pane {
         imp.live.replace(Some(timer));
     }
 
-    fn read_tags(&self, cancel: Cancel) {
-        let all = self.imp().all.borrow().clone();
+    /// Tags of these files, unless they were read since the last load.
+    fn read_tags(&self, mut paths: Vec<PathBuf>) {
+        let imp = self.imp();
+        paths.retain(|p| imp.tags_read.borrow_mut().insert(p.clone()));
+        if paths.is_empty() || !self.on_disk() {
+            return;
+        }
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
             self,
             async move {
-                let stop = cancel.clone();
-                let found = gio::spawn_blocking(move || {
-                    let mut found = HashMap::new();
-                    for e in all.iter().take_while(|_| !stop.is_cancelled()) {
-                        let path = e.path();
-                        let tags = tags::of(&path);
-                        if !tags.is_empty() {
-                            found.insert(path, tags);
-                        }
-                    }
-                    found
-                })
-                .await;
-                if !cancel.is_cancelled()
-                    && let Ok(found) = found
-                    && *pane.imp().tags.borrow() != found
+                let Ok(found) = gio::spawn_blocking(move || paths.into_iter().map(|p| (tags::of(&p), p)).collect::<Vec<_>>()).await else { return };
+                let mut changed = false;
                 {
-                    pane.imp().tags.replace(found);
+                    let mut known = pane.imp().tags.borrow_mut();
+                    for (tags, path) in found {
+                        changed |= if tags.is_empty() { known.remove(&path).is_some() } else { known.insert(path, tags.clone()) != Some(tags) };
+                    }
+                }
+                if changed {
                     pane.cells(|c| c.queue_draw());
                 }
             }
         ));
+    }
+
+    /// One git at a time: in a busy folder the next load asks again.
+    fn read_git(&self) {
+        let Some(dir) = self.location().folder().map(Path::to_owned) else { return };
+        if self.imp().git_busy.replace(true) {
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                let asked = dir.clone();
+                let found = gio::spawn_blocking(move || git::status(&asked)).await.ok().flatten().unwrap_or_default().files;
+                let imp = pane.imp();
+                imp.git_busy.set(false);
+                if pane.location().folder() != Some(&dir) {
+                    return pane.read_git(); // Someone moved on in the meantime.
+                }
+                if *imp.git.borrow() != found {
+                    imp.git.replace(found);
+                    pane.cells(|c| c.queue_draw());
+                }
+            }
+        ));
+    }
+
+    /// Asks for the password of the archive on screen, then reads it.
+    fn unlock(&self) {
+        let (Some(window), Location::Archive { file, .. }) = (self.window(), self.location()) else { return };
+        let pane = self.downgrade();
+        crate::tools::ask_password(&window, &file, move |_| if let Some(pane) = pane.upgrade() {
+            pane.reload()
+        });
     }
 
     pub fn connect(&self, signal: &str, f: impl Fn(&Self) + 'static) {
@@ -608,6 +657,14 @@ impl Pane {
             f(&v[0].get::<Self>().unwrap());
             None
         });
+    }
+}
+
+/// The search is told about hidden folders in its own words, which the search field need not show.
+fn as_asked(at: &Location) -> Location {
+    match at {
+        Location::Search { root, query, contents } if settings::get().show_hidden => Location::Search { root: root.clone(), query: format!("{query} hidden:yes"), contents: *contents },
+        _ => at.clone(),
     }
 }
 
@@ -805,8 +862,20 @@ impl Pane {
         if imp.icon_size.replace(now.icon_size) != now.icon_size || imp.thumbnails.replace(now.thumbnails) != now.thumbnails {
             self.resized();
         }
+        // A new choice counts for what is on screen, even in a folder that had a look of its own.
+        let (view, sort) = imp.defaults.replace((now.view, now.sort));
+        if self.is_mapped() && view != now.view {
+            self.set_view(now.view);
+        }
+        if self.is_mapped() && sort != now.sort {
+            self.set_sort(now.sort);
+        }
         self.take_look();
         self.cells(|c| c.restyle());
+        // A search only looks into hidden folders when told to.
+        if imp.shows_hidden.replace(now.show_hidden) != now.show_hidden && matches!(self.location(), Location::Search { .. }) {
+            self.load();
+        }
         self.publish();
     }
 
@@ -828,15 +897,15 @@ impl Pane {
         self.imp().thumbnails.get() && self.on_disk()
     }
 
-    /// Letters like git's own (M, A, D, R, U, ?) shown behind the names; cleared on leaving the folder.
-    #[allow(dead_code)] // Called by the git part of the app.
-    pub fn set_git_status(&self, marks: HashMap<OsString, char>) {
-        self.imp().git.replace(marks);
-        self.cells(|c| c.queue_draw());
-    }
-
+    /// Letters like git's own, shown behind the names.
     fn git_mark(&self, entry: &Entry) -> Option<char> {
-        self.imp().git.borrow().get(&entry.name).copied()
+        Some(match self.imp().git.borrow().get(&entry.name)? {
+            Status::Ignored => return None,
+            Status::New => '?',
+            Status::Staged => 'A',
+            Status::Modified => 'M',
+            Status::Conflict => 'U',
+        })
     }
 
     fn tags_of(&self, entry: &Entry) -> Vec<u8> {
@@ -876,6 +945,12 @@ impl Pane {
     #[allow(deprecated)] // The replacement needs a newer GTK than our floor.
     fn accent(&self) -> gdk::RGBA {
         self.style_context().lookup_color("accent_bg_color").unwrap_or(gdk::RGBA::WHITE)
+    }
+
+    #[allow(deprecated)] // As above. The colours are named in tools.css.
+    fn tag_color(&self, tag: u8) -> gdk::RGBA {
+        let name = tags::TAGS.get(tag as usize).map_or("Gray".into(), |t| t.to_lowercase());
+        self.style_context().lookup_color(&format!("tag_{name}")).unwrap_or(gdk::RGBA::WHITE)
     }
 
     fn date(&self, seconds: i64) -> String {

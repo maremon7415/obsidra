@@ -1,0 +1,53 @@
+//! Archive work in the transfers panel.
+
+use crate::transfers;
+use crate::window::Window;
+use adw::prelude::*;
+use obsidra_core::Cancel;
+use obsidra_core::archive::OnProgress;
+use obsidra_core::ops::{Control, Report, Step, Undo};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+
+/// Runs `work` as a transfer, then `done` here. `done` is not called for a job that was cancelled.
+pub fn start<T: Send + 'static>(window: &Window, title: String, places: String, work: impl FnOnce(&Cancel, OnProgress) -> anyhow::Result<T> + Send + 'static, done: impl FnOnce(&Window, anyhow::Result<T>) + 'static) {
+    let slot = Arc::new(Mutex::new(None));
+    let result = slot.clone();
+    let run = move |control: &Control, _: &transfers::Ask| {
+        let (seen, total) = (AtomicU64::new(0), AtomicU64::new(0));
+        let out = work(control.canceller(), &|p| {
+            // Archives count from the start, transfers add up steps.
+            let before = total.fetch_max(p.total, Relaxed);
+            if p.total > before {
+                control.add_total(u64::from(before == 0), p.total - before);
+            }
+            control.advance(0, p.done.saturating_sub(seen.fetch_max(p.done, Relaxed)));
+            control.set_current(Path::new(&p.name));
+            // Waits here while paused. A cancel is noticed by the work itself.
+            let _ = control.check();
+        });
+        let cancelled = out.is_err() && control.canceller().is_cancelled();
+        *slot.lock().unwrap() = Some(out);
+        Report { cancelled, ..Report::default() }
+    };
+    transfers::run_job(window, title, places, false, run, move |window, report| {
+        if report.cancelled {
+            return window.toast("Cancelled");
+        }
+        // Empty only when the work panicked.
+        let out = result.lock().ok().and_then(|mut r| r.take());
+        done(window, out.unwrap_or_else(|| Err(anyhow::anyhow!("Obsidra ran into an unexpected problem."))));
+    });
+}
+
+/// Lets Ctrl+Z move what a job made to the trash.
+pub fn made(window: &Window, label: String, items: &[PathBuf]) {
+    transfers::remember(window, Undo { label, steps: items.iter().cloned().map(Step::Made).collect() });
+}
+
+pub fn failed(window: &Window, heading: &str, error: &anyhow::Error) {
+    let dialog = adw::AlertDialog::new(Some(heading), Some(&format!("{error:#}")));
+    dialog.add_response("close", "Close");
+    dialog.present(Some(window));
+}

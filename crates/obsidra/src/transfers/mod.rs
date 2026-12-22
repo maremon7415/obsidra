@@ -12,7 +12,7 @@ use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::ops::{self, Choice, Conflict, Control, Failure, Report, Request, Undo, names};
-use obsidra_core::{Location, format};
+use obsidra_core::{Location, format, tags};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
@@ -222,6 +222,12 @@ pub fn run_job(
             wait.recv_blocking().unwrap_or(Choice { answer: ops::Answer::Cancel, for_all: false })
         };
         let report = work(&control, &ask);
+        // Costs nothing for files without tags.
+        for step in report.undo.iter().flat_map(|u| &u.steps) {
+            if let ops::Step::Moved { from, to } = step {
+                tags::moved(from, to);
+            }
+        }
         let _ = tx.send_blocking(Event::Done(report));
     });
     match spawned {
@@ -307,8 +313,9 @@ impl Stack {
 #[allow(dead_code)] // Called from `tools`.
 pub fn remember(window: &Window, undo: Undo) {
     Stack::Redo.with(Vec::clear);
+    let made: Vec<_> = undo.steps.iter().filter_map(|s| if let ops::Step::Made(p) = s { Some(p.clone()) } else { None }).collect();
     Stack::Undo.push(undo);
-    settle(window, &[]);
+    settle(window, &made);
 }
 
 /// Undoes or redoes the last entry of `stack`, or the one a toast was about.
@@ -344,8 +351,10 @@ fn turn_back(window: &Window, stack: Stack, id: Option<u64>) {
 fn settle(window: &Window, made: &[PathBuf]) {
     for window in window.application().iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast::<Window>().ok()) {
         actions::refresh(&window);
-        window.pane().select_made(made);
-        window.pane().reload();
+        for pane in window.panes() {
+            pane.select_made(made);
+            pane.reload();
+        }
     }
 }
 

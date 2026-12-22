@@ -256,7 +256,7 @@ impl Pane {
 
     /// Asks for the missing pictures of what is on screen, nearest to the middle first.
     pub(super) fn wake_thumbnails(&self) {
-        if !self.is_mapped() || !self.shows_thumbnails() || self.imp().thumbs_due.replace(true) {
+        if !self.is_mapped() || self.imp().thumbs_due.replace(true) {
             return;
         }
         glib::timeout_add_local_once(
@@ -269,16 +269,21 @@ impl Pane {
                     let scroller = &pane.imp().scroller;
                     let high = scroller.height() as f32;
                     let mut wants = vec![];
+                    let mut near = vec![];
                     pane.cells(|c| {
                         if let Some(area) = c.compute_bounds(scroller).filter(|_| c.is_mapped()) {
                             let away = (area.y() + area.height() / 2.0 - high / 2.0).abs();
-                            if away < high * 1.2
-                                && let Some(want) = c.missing()
-                            {
-                                wants.push((away, want));
+                            if away < high * 1.2 {
+                                near.extend(c.entry().map(|e| e.path()));
+                                if pane.shows_thumbnails()
+                                    && let Some(want) = c.missing()
+                                {
+                                    wants.push((away, want));
+                                }
                             }
                         }
                     });
+                    pane.read_tags(near);
                     wants.sort_by(|a, b| b.0.total_cmp(&a.0));
                     if pane.is_mapped() {
                         thumbs::request(pane.owner(), wants.into_iter().map(|w| w.1).collect());

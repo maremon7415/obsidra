@@ -14,3 +14,12 @@
 @define-color popover_fg_color #e8ebe9;
 @define-color dialog_bg_color #171a1e;
 @define-color dialog_fg_color #e8ebe9;
+/* Light caught along the top edge of a slab, the seam around it, and what dims the window. */
+@define-color glass_top rgba(232, 240, 238, 0.10);
+@define-color glass_edge rgba(255, 255, 255, 0.035);
+@define-color glass_shade rgba(0, 0, 0, 0.35);
+@define-color well rgba(255, 255, 255, 0.045);
+@define-color scrim rgba(5, 6, 8, 0.66);
+@define-color sheen_a #a9c46c;
+@define-color sheen_b #5fc4ae;
+@define-color sheen_c #a67fc4;

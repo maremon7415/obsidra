@@ -82,13 +82,13 @@ entry.rename.error { box-shadow: inset 0 0 0 2px @error_color; }
 .tag-row { padding: 2px 6px 4px 6px; }
 .tag-dot { min-width: 24px; min-height: 24px; padding: 0; border-radius: 99px; }
 .tag-dot { background-image: radial-gradient(circle at center, currentColor 0, currentColor 7px, transparent 8px); }
-.tag-red { color: #e0604c; }
-.tag-orange { color: #e58e3f; }
-.tag-yellow { color: #dcb53c; }
-.tag-green { color: #6aa84f; }
-.tag-blue { color: #4a90d9; }
-.tag-purple { color: #9a6fc4; }
-.tag-gray { color: #8b959d; }
+.tag-red { color: @tag_red; }
+.tag-orange { color: @tag_orange; }
+.tag-yellow { color: @tag_yellow; }
+.tag-green { color: @tag_green; }
+.tag-blue { color: @tag_blue; }
+.tag-purple { color: @tag_purple; }
+.tag-gray { color: @tag_gray; }
 
 /* Dragging */
 .drag-icon { background: none; padding: 4px; }
