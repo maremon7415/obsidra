@@ -9,7 +9,7 @@
 //! enter         press Enter in it
 //! key ACCEL     do what the key does
 //! click LABEL   press the button or row that shows, or is called, LABEL
-//! op copy|move|trash|delete A B..           start a file operation; the last path of copy and move is the target
+//! op copy|move|trash|delete|rename|mkdir A B..  start a file operation; the last path of copy and move is the target
 //! pop FILE       save the open popover, which is a surface of its own and not part of "shot"
 //! demo           a transfer that takes twelve seconds and touches nothing
 //! wait MS                                   quit
@@ -80,6 +80,8 @@ pub fn run(window: &Window) {
                         "copy" => { let to = paths.pop().unwrap(); Request::Copy { sources: paths, to } }
                         "move" => { let to = paths.pop().unwrap(); Request::Move { sources: paths, to } }
                         "trash" => Request::Trash(paths),
+                        "rename" => { let to = paths.pop().unwrap(); Request::Rename(vec![(paths.pop().unwrap(), to)]) }
+                        "mkdir" => Request::NewFolder(paths.pop().unwrap()),
                         _ => Request::Delete(paths),
                     });
                 }

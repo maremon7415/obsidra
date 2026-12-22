@@ -12,8 +12,11 @@ A fast, good-looking file manager for every Linux distro. Written in Rust with G
 
 - **Browse:** details, grid, compact, columns and photos views, groups, twenty columns to choose from and sort by, folder sizes, tabs, split view, breadcrumbs you can type in, a home page, pinned folders, drives, network servers, colour tags, git status.
 - **Look:** quick look on <kbd>Space</kbd> and a preview pane for pictures, code, text, Markdown, PDF, sound, video, fonts, folders and archives. Light and dark, seven accents.
-- **Change:** copy, move, link and trash with pause, cancel, conflict questions, "Try again" and undo/redo. Bulk rename with a live preview. Properties, permissions and checksums.
-- **Archives:** zip, 7z, rar and tar open like folders. Create zip, 7z, tar.gz, tar.xz and tar.zst, with a password for zip and 7z.
+- **Change:** copy, move, link and trash with a queue, pause, resume after a crash, conflict questions, "Try again", undo, redo and a history to go back in. Bulk rename with a live preview. Properties, permissions, access lists and checksums. Compare two files or two folders and bring them in step.
+- **As administrator:** a folder can be opened with a password, in the same window. Only a small helper runs as root, never the app.
+- **Archives:** zip, 7z, rar and tar open like folders, and files can be added, renamed and removed in them. Create zip, 7z, tar.gz, tar.xz and tar.zst, with a password for zip and 7z, in parts if needed. Disc images mount with a click.
+- **Convert and send:** pictures, sound, video, documents and archives into other formats; to phones and computers nearby through LocalSend, KDE Connect, Bluetooth or e-mail, and from them.
+- **Terminal** in the window that follows the folder, a folder tree, a shelf to collect files on, your own menu commands and those of KDE and other file managers.
 - **Find:** search as you type by name or inside files, with filters such as `type:image size:>10mb modified:<7d`.
 - **Clean up:** a disk usage map and a duplicate finder.
 - **Command palette** on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, and every shortcut can be changed.

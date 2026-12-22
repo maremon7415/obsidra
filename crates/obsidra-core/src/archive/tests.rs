@@ -30,7 +30,7 @@ fn sample(at: &Path) -> PathBuf {
     src
 }
 
-const FORMATS: [Format; 5] = [Format::Zip, Format::SevenZ, Format::TarGz, Format::TarXz, Format::TarZst];
+const FORMATS: [Format; 7] = [Format::Zip, Format::SevenZ, Format::Tar, Format::TarGz, Format::TarBz2, Format::TarXz, Format::TarZst];
 
 #[test]
 fn round_trips() {
@@ -38,7 +38,7 @@ fn round_trips() {
     let src = sample(t.path());
     for format in FORMATS {
         for level in [Level::Fast, Level::Normal, Level::Small] {
-            let options = Options { format, level, password: None };
+            let options = Options { format, level, password: None, split: None };
             let made = create(&t.path().join(format!("a.{}", format.extension())), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
             let out = tempfile::tempdir().unwrap();
             let got = go(&made, out.path()).unwrap();
@@ -62,7 +62,7 @@ fn browses_and_picks() {
     let t = tempfile::tempdir().unwrap();
     let src = sample(t.path());
     for format in FORMATS {
-        let options = Options { format, level: Level::Fast, password: None };
+        let options = Options { format, level: Level::Fast, password: None, split: None };
         let file = create(&t.path().join(format!("b.{}", format.extension())), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
         let top = entries(&file, Path::new("")).unwrap();
         assert_eq!(top.len(), 1);
@@ -88,7 +88,7 @@ fn passwords() {
     let t = tempfile::tempdir().unwrap();
     let src = sample(t.path());
     for format in [Format::Zip, Format::SevenZ] {
-        let options = Options { format, level: Level::Fast, password: Some("pässword".into()) };
+        let options = Options { format, level: Level::Fast, password: Some("pässword".into()), split: None };
         let file = create(&t.path().join(format!("p.{}", format.extension())), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
         let out = tempfile::tempdir().unwrap();
         let why = |r: Result<Extracted>| r.err().unwrap().downcast::<Locked>().unwrap();
@@ -217,7 +217,7 @@ fn endless_names_and_cut_files_fail_cleanly() {
 
     let src = sample(t.path());
     for format in FORMATS {
-        let options = Options { format, level: Level::Fast, password: None };
+        let options = Options { format, level: Level::Fast, password: None, split: None };
         let file = create(&t.path().join(format!("cut.{}", format.extension())), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
         let bytes = fs::read(&file).unwrap();
         fs::write(&file, &bytes[..bytes.len() / 2]).unwrap();
@@ -265,7 +265,7 @@ fn cancel_leaves_nothing() {
         fs::write(src.join(format!("{i}")), vec![i as u8; 200_000]).unwrap();
     }
     for format in FORMATS {
-        let options = Options { format, level: Level::Fast, password: None };
+        let options = Options { format, level: Level::Fast, password: None, split: None };
         let to = t.path().join(format!("c.{}", format.extension()));
         let stop = Cancel::default();
         let err = create(&to, std::slice::from_ref(&src), &options, &stop, &|_| stop.cancel()).unwrap_err();
@@ -289,7 +289,7 @@ fn progress_reaches_the_end() {
     for format in FORMATS {
         let last = Mutex::new(Progress::default());
         let keep: OnProgress = &|p| *last.lock().unwrap() = p;
-        let options = Options { format, level: Level::Fast, password: None };
+        let options = Options { format, level: Level::Fast, password: None, split: None };
         let file = create(&t.path().join(format!("p.{}", format.extension())), &[t.path().join("x")], &options, &Cancel::default(), keep).unwrap();
         let p = last.lock().unwrap().clone();
         assert!(p.total == 5_000_000 && p.done <= p.total && p.name == "x", "{format:?} {p:?}");
@@ -303,7 +303,7 @@ fn smart_folder_and_names() {
     let t = tempfile::tempdir().unwrap();
     fs::write(t.path().join("a.txt"), "a").unwrap();
     fs::write(t.path().join("b.txt"), "b").unwrap();
-    let options = Options { format: Format::TarGz, level: Level::Normal, password: None };
+    let options = Options { format: Format::TarGz, level: Level::Normal, password: None, split: None };
     let both = [t.path().join("a.txt"), t.path().join("b.txt")];
     let file = create(&t.path().join("two.tar.gz"), &both, &options, &Cancel::default(), QUIET).unwrap();
     for name in ["two", "two (2)"] {
@@ -333,27 +333,6 @@ fn single_compressed_file() {
     assert_eq!((inside.len(), inside[0].name.to_str(), inside[0].size), (1, Some("notes.txt"), 8));
     go(&file, t.path()).unwrap();
     assert_eq!(fs::read_to_string(t.path().join("notes.txt")).unwrap(), "remember");
-}
-
-#[test]
-fn zips_change_in_place() {
-    let t = tempfile::tempdir().unwrap();
-    let src = sample(t.path());
-    let options = Options { format: Format::Zip, level: Level::Normal, password: None };
-    let file = create(&t.path().join("z.zip"), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
-    fs::write(t.path().join("new.txt"), "new").unwrap();
-    let new = [t.path().join("new.txt")];
-    add(&file, &new, Path::new("My stuff/sub"), &Cancel::default(), QUIET).unwrap();
-    assert!(add(&file, &new, Path::new("My stuff/sub"), &Cancel::default(), QUIET).is_err());
-    remove(&file, &["My stuff/sub/deeper".into(), "My stuff/run.sh".into()], &Cancel::default()).unwrap();
-    let names = |inner: &str| {
-        let mut n: Vec<_> = entries(&file, Path::new(inner)).unwrap().into_iter().map(|e| e.name.into_string().unwrap()).collect();
-        n.sort();
-        n
-    };
-    assert_eq!(names("My stuff"), ["empty", "link", "nothing here", "sub"]);
-    assert_eq!(names("My stuff/sub"), ["big.txt", "new.txt"]);
-    go(&file, &t.path().join("nothing here/..").canonicalize().unwrap_or(t.path().into())).unwrap();
 }
 
 /// Rar can't be written here, but a stored member is only a few headers.
@@ -408,20 +387,20 @@ fn reads_rar() {
     if let Some(keep) = std::env::var_os("OBSIDRA_KEEP_RAR") {
         fs::copy(&file, keep).unwrap();
     }
-    assert!(remove(&file, &["tool".into()], &Cancel::default()).is_err());
+    assert!(change(&file, &Change::Remove(vec!["tool".into()]), &Cancel::default(), QUIET).is_err());
 }
 
 #[test]
 fn opens_one_member_and_foreign_kinds() {
     let t = tempfile::tempdir().unwrap();
     let src = sample(t.path());
-    let options = Options { format: Format::SevenZ, level: Level::Fast, password: None };
+    let options = Options { format: Format::SevenZ, level: Level::Fast, password: None, split: None };
     let file = create(&t.path().join("o.7z"), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
     // SAFETY: no other test reads this variable.
     unsafe { std::env::set_var("XDG_CACHE_HOME", t.path().join("cache")) };
     let opened = open_member(&file, Path::new("My stuff/sub/deeper/größe.txt"), &Cancel::default(), QUIET).unwrap();
     assert_eq!(fs::read_to_string(&opened).unwrap(), "hello");
-    assert!(opened.ends_with("größe.txt") && fs::metadata(&opened).unwrap().mode() & 0o777 == 0o400);
+    assert!(opened.ends_with("größe.txt") && fs::metadata(&opened).unwrap().mode() & 0o777 == 0o600);
     assert!(open_member(&file, Path::new("My stuff/link"), &Cancel::default(), QUIET).is_err());
 
     if !has_bsdtar() {
@@ -434,4 +413,320 @@ fn opens_one_member_and_foreign_kinds() {
     let out = tempfile::tempdir().unwrap();
     go(&iso, out.path()).unwrap();
     assert_eq!(listing(&out.path().join("disc")), ["run.sh", "sub"]);
+}
+
+/// Everything in an archive: path, contents or link target, and permissions.
+fn contents(file: &Path) -> Vec<(String, Vec<u8>, u32)> {
+    let out = tempfile::tempdir().unwrap();
+    let root = extract_to_own_folder(file, out.path(), &Cancel::default(), QUIET).unwrap();
+    assert!(root.skipped.is_empty(), "{:?}", root.skipped);
+    let (mut all, mut left) = (vec![], vec![root.items[0].clone()]);
+    while let Some(dir) = left.pop() {
+        for e in fs::read_dir(dir).unwrap().flatten() {
+            let (meta, path) = (e.metadata().unwrap(), e.path());
+            let name = path.strip_prefix(&root.items[0]).unwrap().to_str().unwrap().to_string();
+            if meta.is_dir() {
+                all.push((name + "/", vec![], meta.mode() & 0o777));
+                left.push(path);
+            } else if meta.is_symlink() {
+                all.push((name, fs::read_link(path).unwrap().into_os_string().into_vec(), 0));
+            } else {
+                all.push((name, fs::read(path).unwrap(), meta.mode() & 0o777));
+            }
+        }
+    }
+    all.sort();
+    all
+}
+
+fn have(file: &Path) -> Vec<String> {
+    contents(file).into_iter().map(|(name, ..)| name).collect()
+}
+
+fn text(file: &Path, name: &str) -> String {
+    String::from_utf8(contents(file).into_iter().find(|(n, ..)| n == name).unwrap_or_else(|| panic!("{name}")).1).unwrap()
+}
+
+fn edit(file: &Path, what: Change) -> Result<Vec<crate::ops::Step>> {
+    change(file, &what, &Cancel::default(), QUIET)
+}
+
+#[test]
+fn changes_every_kind() {
+    let t = crate::ops::tests::dir();
+    let src = sample(t.path());
+    let new = t.path().join("new.txt");
+    fs::write(&new, "new").unwrap();
+    for (format, password) in FORMATS.iter().map(|f| (*f, None)).chain([(Format::Zip, Some("s3cret")), (Format::SevenZ, Some("s3cret"))]) {
+        let how = Options { format, level: Level::Fast, password: password.map(Into::into), split: None };
+        let file = create(&t.path().join(format!("e.{}", format.extension())), std::slice::from_ref(&src), &how, &Cancel::default(), QUIET).unwrap();
+        let add = |into: &str, clash| Change::Add { sources: vec![new.clone()], into: into.into(), clash };
+        if let Some(p) = password {
+            let why = edit(&file, add("My stuff", Clash::Refuse)).unwrap_err();
+            assert_eq!(why.downcast::<Locked>().unwrap(), Locked::Needed);
+            unlock(&file, p).unwrap();
+        }
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+        let (first, bytes) = (contents(&file), fs::read(&file).unwrap());
+
+        let steps = edit(&file, add("My stuff/sub", Clash::Refuse)).unwrap();
+        assert_eq!(text(&file, "My stuff/sub/new.txt"), "new", "{format:?}");
+        assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o640);
+        assert_eq!(contents(&file).len(), first.len() + 1);
+        let report = crate::ops::undo(&crate::ops::Undo { label: String::new(), steps }, &crate::ops::Control::default());
+        assert!(report.failed.is_empty(), "{report:?}");
+        assert_eq!(fs::read(&file).unwrap(), bytes, "undo brings back the very same archive");
+
+        edit(&file, add("My stuff/sub", Clash::Refuse)).unwrap();
+        assert_eq!(clashes(&file, std::slice::from_ref(&new), Path::new("My stuff/sub")).unwrap(), ["new.txt"]);
+        let before = fs::read(&file).unwrap();
+        assert!(edit(&file, add("My stuff/sub", Clash::Refuse)).unwrap_err().to_string().contains("already in this archive"));
+        assert_eq!(fs::read(&file).unwrap(), before, "a refusal changes nothing");
+        edit(&file, add("My stuff/sub", Clash::KeepBoth)).unwrap();
+        fs::write(&new, "newer").unwrap();
+        edit(&file, add("My stuff/sub", Clash::Replace)).unwrap();
+        assert_eq!((text(&file, "My stuff/sub/new.txt"), text(&file, "My stuff/sub/new (2).txt")), ("newer".into(), "new".into()));
+        fs::write(&new, "new").unwrap();
+
+        edit(&file, Change::NewFolder("My stuff/sub/Fresh".into())).unwrap();
+        edit(&file, Change::Rename(vec![("My stuff/sub".into(), "My stuff/Über".into()), ("My stuff/run.sh".into(), "go.sh".into())])).unwrap();
+        assert!(edit(&file, Change::Rename(vec![("My stuff".into(), "My stuff/in/itself".into())])).is_err());
+        assert!(edit(&file, Change::Rename(vec![("go.sh".into(), "../go.sh".into())])).is_err());
+        let swap = [("go.sh", "My stuff/empty"), ("My stuff/empty", "go.sh")];
+        for _ in 0..2 {
+            edit(&file, Change::Rename(swap.iter().map(|(a, b)| (a.into(), b.into())).collect())).unwrap();
+            assert!(holds(&file, Path::new("go.sh")) && !holds(&file, Path::new("run.sh")));
+        }
+        let kept = contents(&file).into_iter().find(|(n, ..)| n == "go.sh").unwrap();
+        assert_eq!((kept.1.as_slice(), kept.2), (&b"#!/bin/sh"[..], 0o700));
+        edit(&file, Change::Remove(vec!["My stuff/Über/new.txt".into(), "My stuff/Über/new (2).txt".into(), "My stuff/nothing here".into()])).unwrap();
+        edit(&file, Change::Update { member: "go.sh".into(), with: new.clone() }).unwrap();
+        let updated = contents(&file).into_iter().find(|(n, ..)| n == "go.sh").unwrap();
+        assert_eq!((updated.1.as_slice(), updated.2), (&b"new"[..], 0o700), "{format:?}");
+        let want = ["My stuff/", "My stuff/empty", "My stuff/link", "My stuff/Über/", "My stuff/Über/Fresh/", "My stuff/Über/big.txt", "My stuff/Über/deeper/", "My stuff/Über/deeper/größe.txt", "go.sh"];
+        assert_eq!(have(&file), want, "{format:?}");
+        assert_eq!(test(&file, &Cancel::default(), QUIET).unwrap().files, 4 + u64::from(format.can_encrypt()), "{format:?}");
+
+        if password.is_some() {
+            // Still locked, new files too. A second name knows no password yet.
+            let copy = t.path().join("copy").with_extension(format.extension());
+            fs::copy(&file, &copy).unwrap();
+            assert_eq!(go(&copy, t.path()).err().unwrap().downcast::<Locked>().unwrap(), Locked::Needed);
+            assert_eq!(entries(&copy, Path::new("")).is_err(), format == Format::SevenZ);
+            fs::remove_file(copy).unwrap();
+        }
+        // Another program agrees.
+        if Command::new("7z").stdout(Stdio::null()).status().is_ok() {
+            let ok = Command::new("7z").args(["t", &format!("-p{}", password.unwrap_or_default())]).arg(&file).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
+            assert!(ok.success(), "{format:?}");
+        }
+        assert!(!listing(t.path()).iter().any(|n| n.starts_with(".obsidra")));
+        fs::remove_file(file).unwrap();
+    }
+}
+
+#[test]
+fn unchanged_members_are_copied_as_they_are() {
+    let t = crate::ops::tests::dir();
+    let new = t.path().join("n.txt");
+    fs::write(&new, "n").unwrap();
+    let file = t.path().join("raw.zip");
+    let mut z = zip::ZipWriter::new(File::create(&file).unwrap());
+    let packed = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).compression_level(Some(1));
+    z.set_comment("about this").unwrap();
+    z.start_file("a.txt", packed).unwrap();
+    z.write_all("words ".repeat(5000).as_bytes()).unwrap();
+    z.finish().unwrap();
+    let raw = |file: &Path, name: &str| {
+        let mut z = zip::ZipArchive::new(File::open(file).unwrap()).unwrap();
+        let at = z.index_for_name(name).unwrap();
+        let mut out = vec![];
+        z.by_index_raw(at).unwrap().read_to_end(&mut out).unwrap();
+        (out, z.comment().to_vec())
+    };
+    let before = raw(&file, "a.txt");
+    edit(&file, Change::Add { sources: vec![new], into: "".into(), clash: Clash::Refuse }).unwrap();
+    edit(&file, Change::Rename(vec![("a.txt".into(), "b.txt".into())])).unwrap();
+    assert_eq!(raw(&file, "b.txt"), before);
+}
+
+#[test]
+fn what_can_not_be_written_is_refused() {
+    let t = crate::ops::tests::dir();
+    let new = t.path().join("n.txt");
+    fs::write(&new, "n").unwrap();
+    let make = |name: &str, members: &[&str]| {
+        let file = t.path().join(name);
+        let mut z = zip::ZipWriter::new(File::create(&file).unwrap());
+        for m in members {
+            z.start_file(*m, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"x").unwrap();
+        }
+        z.finish().unwrap();
+        file
+    };
+    let why = |file: &Path| {
+        let before = fs::read(file).unwrap();
+        let e = edit(file, Change::Add { sources: vec![new.clone()], into: "".into(), clash: Clash::Refuse }).unwrap_err().to_string();
+        assert_eq!(fs::read(file).unwrap(), before);
+        e
+    };
+    assert!(why(&make("signed.jar", &["META-INF/MANIFEST.MF", "META-INF/CERT.SF", "a"])).contains("signed"));
+    assert!(why(&make("doc.zip", &["_xmlsignatures/sig1.xml", "a"])).contains("signed"));
+    let plain = make("plain.zip", &["a", "b"]);
+    let bytes = fs::read(&plain).unwrap();
+
+    let sfx = t.path().join("sfx.zip");
+    fs::write(&sfx, [b"#!/bin/sh\nexit\n".to_vec(), bytes.clone()].concat()).unwrap();
+    assert!(why(&sfx).contains("program in front"));
+
+    // An APK signing block sits before the directory.
+    let central = bytes.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+    let block = b"12345678APK Sig Block 42";
+    let mut apk = [&bytes[..central], block, &bytes[central..]].concat();
+    let end = apk.windows(4).rposition(|w| w == b"PK\x05\x06").unwrap();
+    apk[end + 16..end + 20].copy_from_slice(&((central + block.len()) as u32).to_le_bytes());
+    let file = t.path().join("app.zip");
+    fs::write(&file, apk).unwrap();
+    assert!(why(&file).contains("signed"));
+
+    let twice = t.path().join("twice.zip");
+    // Both files are called "a" now.
+    fs::write(&twice, bytes.iter().map(|&b| if b == b'b' { b'a' } else { b }).collect::<Vec<_>>()).unwrap();
+    let said = why(&twice);
+    assert!(said.contains("same name"), "{said}");
+
+    let how = Options { format: Format::SevenZ, split: Some(200), ..Options::default() };
+    let parts_of = create(&t.path().join("cut.7z"), &[plain.clone(), sfx], &how, &Cancel::default(), QUIET).unwrap();
+    assert!(why(&parts_of).contains("split into parts"));
+    for (name, yes) in [("a.zip", true), ("a.tar.zst", true), ("a.rar", false), ("a.7z.001", false), ("a.iso", false), ("a.txt", false)] {
+        assert_eq!(may_change(Path::new(name)), yes, "{name}");
+    }
+}
+
+#[test]
+fn tar_headers_survive_a_change() {
+    use tar::EntryType as T;
+    let t = crate::ops::tests::dir();
+    let mut b = vec![];
+    // An attribute and an owner no part of Obsidra understands.
+    let record = b"30 SCHILY.xattr.user.x=colour\n";
+    tar_member(&mut b, "PaxHeaders/a", T::XHeader, "", record, 0o644);
+    tar_member(&mut b, "dir/a", T::Regular, "", b"alpha", 0o4711);
+    tar_member(&mut b, "dir/twin", T::Link, "dir/a", b"", 0o644);
+    tar_member(&mut b, "pipe", T::Fifo, "", b"", 0o600);
+    tar_member(&mut b, "../odd", T::Regular, "", b"odd", 0o600);
+    b.resize(b.len() + 1024, 0);
+    let file = t.path().join("t.tar");
+    fs::write(&file, b).unwrap();
+    let long = format!("{}/ü", "long ".repeat(30).trim_end());
+    edit(&file, Change::NewFolder("long".into())).unwrap();
+    edit(&file, Change::Rename(vec![("long".into(), "x".into()), ("dir".into(), long.split('/').next().unwrap().into())])).unwrap();
+    let renamed = long.split('/').next().unwrap();
+    let mut seen = vec![];
+    let mut tar = tar::Archive::new(File::open(&file).unwrap());
+    for e in tar.entries().unwrap() {
+        let mut e = e.unwrap();
+        let link = e.link_name_bytes().map(|l| String::from_utf8(l.into_owned()).unwrap());
+        let xattr = e.pax_extensions().unwrap().is_some_and(|mut p| p.any(|p| p.unwrap().key() == Ok("SCHILY.xattr.user.x")));
+        seen.push((String::from_utf8(e.path_bytes().into_owned()).unwrap(), link.unwrap_or_default(), e.header().mode().unwrap() & 0o7777, xattr));
+    }
+    let want = [(format!("{renamed}/a"), String::new(), 0o4711, true), (format!("{renamed}/twin"), format!("{renamed}/a"), 0o644, false), ("pipe".into(), String::new(), 0o600, false), ("../odd".into(), String::new(), 0o600, false)];
+    assert_eq!(seen[..4], want);
+    // The twin has no contents of its own.
+    assert!(edit(&file, Change::Remove(vec![format!("{renamed}/a").into()])).unwrap_err().to_string().contains("second name"));
+    edit(&file, Change::Remove(vec![renamed.into()])).unwrap();
+    assert_eq!(entries(&file, Path::new("")).unwrap().len(), 1);
+}
+
+#[test]
+fn a_failed_change_leaves_the_archive() {
+    let t = crate::ops::tests::dir();
+    let src = sample(t.path());
+    for format in FORMATS {
+        let how = Options { format, ..Options::default() };
+        let file = create(&t.path().join(format!("k.{}", format.extension())), std::slice::from_ref(&src), &how, &Cancel::default(), QUIET).unwrap();
+        let before = fs::read(&file).unwrap();
+        let stop = Cancel::default();
+        let add = Change::Add { sources: vec![src.join("sub/big.txt")], into: "".into(), clash: Clash::Refuse };
+        assert_eq!(change(&file, &add, &stop, &|_| stop.cancel()).unwrap_err().to_string(), "Cancelled", "{format:?}");
+        assert_eq!(fs::read(&file).unwrap(), before);
+        // Damage in the middle is found, by a change where it matters and by the test always.
+        let mut bad = before.clone();
+        let middle = bad.len() / 3;
+        bad[middle..middle + 40].iter_mut().for_each(|b| *b ^= 0x5a);
+        if format != Format::Tar {
+            fs::write(&file, &bad).unwrap();
+            assert!(test(&file, &Cancel::default(), QUIET).is_err(), "{format:?}");
+        }
+        fs::remove_file(file).unwrap();
+        assert!(!listing(t.path()).iter().any(|n| n.starts_with(".obsidra")));
+    }
+}
+
+#[test]
+fn split_and_joined() {
+    let t = tempfile::tempdir().unwrap();
+    let mut noise = vec![0u8; 1_000_000];
+    File::open("/dev/urandom").unwrap().read_exact(&mut noise).unwrap();
+    let whole = t.path().join("film.mkv");
+    fs::write(&whole, &noise).unwrap();
+    let made = split(&whole, 300_000, &Cancel::default(), QUIET).unwrap();
+    assert_eq!(made.iter().map(|p| fs::metadata(p).unwrap().len()).collect::<Vec<_>>(), [300_000, 300_000, 300_000, 100_000]);
+    let joined = join(&made[2], &Cancel::default(), QUIET).unwrap();
+    assert_eq!(joined, t.path().join("film (2).mkv"));
+    assert_eq!(fs::read(&joined).unwrap(), noise);
+    // The second set gets a name of its own, all of it.
+    let again = split(&whole, 600_000, &Cancel::default(), QUIET).unwrap();
+    assert_eq!(again[1], t.path().join("film (2).mkv.002"));
+    fs::remove_file(&made[1]).unwrap();
+    assert!(join(&made[0], &Cancel::default(), QUIET).unwrap_err().to_string().starts_with("Part 002"));
+    assert!(split(&whole, 1, &Cancel::default(), QUIET).is_err() && split(&whole, 2_000_000, &Cancel::default(), QUIET).is_err());
+    assert!(is_part("a.001") && !is_part("a.000") && !is_part(".001") && !is_part("a.01") && !is_part("ü"));
+
+    for format in [Format::Zip, Format::SevenZ] {
+        let how = Options { format, level: Level::Fast, password: Some("p".into()), split: Some(400_000) };
+        let first = create(&t.path().join(format!("v.{}", format.extension())), std::slice::from_ref(&whole), &how, &Cancel::default(), QUIET).unwrap();
+        assert_eq!((first.extension().unwrap().to_str(), parts(&first).unwrap().len()), (Some("001"), 3), "{format:?}");
+        unlock(&first, "p").unwrap();
+        assert_eq!(contents(&first)[0].1, noise);
+        let small = create(&t.path().join(format!("s.{}", format.extension())), std::slice::from_ref(&made[3]), &how, &Cancel::default(), QUIET).unwrap();
+        assert_eq!(small.extension().unwrap().to_str(), Some(format.extension()), "one part needs no number");
+    }
+}
+
+#[test]
+fn between_kinds() {
+    let t = tempfile::tempdir().unwrap();
+    let src = sample(t.path());
+    let how = |format| Options { format, level: Level::Fast, ..Options::default() };
+    let zip = create(&t.path().join("a.zip"), std::slice::from_ref(&src), &how(Format::Zip), &Cancel::default(), QUIET).unwrap();
+    let want = contents(&zip);
+    let mut from = zip;
+    for format in [Format::SevenZ, Format::TarGz, Format::TarXz, Format::Tar, Format::TarZst, Format::TarBz2, Format::Zip] {
+        let made = convert(&from, &t.path().join(format!("c.{}", format.extension())), &how(format), &Cancel::default(), QUIET).unwrap();
+        from = made.items[0].clone();
+        assert_eq!(contents(&from), want, "{format:?}");
+    }
+}
+
+#[test]
+fn old_zip_encryption_stays() {
+    use zip::unstable::write::FileOptionsExt;
+    let t = crate::ops::tests::dir();
+    let file = t.path().join("old.zip");
+    let mut z = zip::ZipWriter::new(File::create(&file).unwrap());
+    z.start_file("a", zip::write::SimpleFileOptions::default().with_deprecated_encryption(b"pw").unwrap()).unwrap();
+    z.write_all(b"alpha").unwrap();
+    z.finish().unwrap();
+    fs::write(t.path().join("b"), "beta").unwrap();
+    // Taking out and renaming need no password, adding does.
+    edit(&file, Change::Rename(vec![("a".into(), "c".into())])).unwrap();
+    unlock(&file, "pw").unwrap();
+    edit(&file, Change::Add { sources: vec![t.path().join("b")], into: "".into(), clash: Clash::Refuse }).unwrap();
+    assert_eq!((text(&file, "c"), text(&file, "b")), ("alpha".into(), "beta".into()));
+    let mut z = zip::ZipArchive::new(File::open(&file).unwrap()).unwrap();
+    for i in 0..2 {
+        assert!(z.by_index_raw(i).unwrap().encrypted() && z.get_aes_verification_key_and_salt(i).unwrap().is_none());
+    }
 }

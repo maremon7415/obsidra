@@ -1,6 +1,7 @@
 //! Preferences: one JSON file, one copy in memory, and a call to everyone who cares when it changes.
 
 use crate::pane::{Columns, standard_columns};
+use obsidra_core::archive::{Format, Level};
 use obsidra_core::group::GroupBy;
 use obsidra_core::sort::Sort;
 use serde::{Deserialize, Serialize};
@@ -79,6 +80,18 @@ pub struct Settings {
     pub maximized: bool,
     /// Kinds of files that open in Obsidra itself.
     pub open_here: crate::viewer::Here,
+    /// How the last archive was made. Never its password.
+    pub pack_format: Format,
+    pub pack_level: Level,
+    pub pack_split: Option<u64>,
+    /// Formats files were converted to, newest first.
+    pub convert_to: Vec<String>,
+    pub convert_quality: Level,
+    pub convert_metadata: bool,
+    /// Whether nearby LocalSend devices may ask to send files here.
+    pub receive: bool,
+    /// What other devices see; empty means the name of the computer.
+    pub share_name: String,
     pub terminal_height: i32,
     /// "Hack 11"; None is the desktop's monospace font.
     pub terminal_font: Option<String>,
@@ -128,6 +141,14 @@ impl Default for Settings {
             window_size: (1180, 740),
             maximized: false,
             open_here: Default::default(),
+            pack_format: Format::default(),
+            pack_level: Level::default(),
+            pack_split: None,
+            convert_to: vec![],
+            convert_quality: Level::default(),
+            convert_metadata: true,
+            receive: false,
+            share_name: String::new(),
             terminal_height: 230,
             terminal_font: None,
             terminal_follows_pane: true,

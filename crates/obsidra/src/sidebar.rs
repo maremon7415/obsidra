@@ -352,6 +352,11 @@ impl Sidebar {
         }));
     }
 
+    /// For mounts the monitor may not know about.
+    pub fn drives_changed(self: &Rc<Self>) {
+        self.fill_drives_soon();
+    }
+
     /// Plugging in one stick sends a burst of signals; they become one refill.
     fn fill_drives_soon(self: &Rc<Self>) {
         if !self.refill.replace(true) {
@@ -378,7 +383,7 @@ impl Sidebar {
             let to = path.clone();
             places::accept_files(&row, move || Some(Location::Path(to.clone())));
             let removable = drive.network || drive.mount.as_ref().is_some_and(|m| m.can_eject()) || drive.volume.as_ref().is_some_and(|v| v.can_eject());
-            if drive.mount.is_some() && removable {
+            if drive.image.is_some() || drive.mount.is_some() && removable {
                 let eject = ui::icon_button("media-eject-symbolic", &if drive.network { format!("Disconnect from {}", drive.name) } else { format!("Eject {}", drive.name) });
                 eject.add_css_class("eject");
                 eject.connect_clicked(glib::clone!(#[weak(rename_to = window)] self.window.upgrade().unwrap(), #[strong] drive, move |_| {
@@ -491,7 +496,7 @@ impl Sidebar {
                     s.labels.remove(&gone);
                 }))));
             }
-            Target::Drive(drive) if drive.mount.is_some() => {
+            Target::Drive(drive) if drive.mount.is_some() || drive.image.is_some() => {
                 let d = drive.clone();
                 items.push((if d.network { "Disconnect" } else { "Unmount and eject" }, Box::new(glib::clone!(#[weak] window, move || {
                     glib::spawn_future_local(glib::clone!(#[strong] d, async move { places::eject(&window, &d).await }));

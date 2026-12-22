@@ -1,0 +1,180 @@
+//! The link to LocalSend devices on the same network, and receiving from them.
+
+use super::{job, short};
+use crate::settings;
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::{gio, glib, pango};
+use obsidra_core::format;
+use obsidra_core::localsend::{Device, Event, Identity, Me, Net, Offer, Station};
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::Duration;
+
+type Listener = Box<dyn Fn(&Device) -> bool>;
+
+thread_local! {
+    /// The one in use, by a dialog or for receiving.
+    static LIVE: RefCell<Weak<Station>> = const { RefCell::new(Weak::new()) };
+    /// Kept while receiving is on.
+    static RECEIVING: RefCell<Option<Rc<Station>>> = const { RefCell::new(None) };
+    static LISTENERS: RefCell<Vec<Listener>> = const { RefCell::new(vec![]) };
+}
+
+pub fn own_name() -> String {
+    Some(settings::get().share_name).filter(|n| !n.is_empty()).unwrap_or_else(|| glib::host_name().into())
+}
+
+fn downloads() -> PathBuf {
+    glib::user_special_dir(glib::UserDirectory::Downloads).unwrap_or_else(glib::home_dir)
+}
+
+/// Joins the network, unless that is done already. The connection ends with the last one who holds it.
+pub async fn station() -> anyhow::Result<Rc<Station>> {
+    let name = own_name();
+    let live = |name: &str| LIVE.with_borrow(Weak::upgrade).filter(|s| s.me().name == name);
+    if let Some(station) = live(&name) {
+        return Ok(station);
+    }
+    let (tx, rx) = async_channel::unbounded();
+    let (wanted, file, into) = (name.clone(), settings::config_dir().join("localsend-identity"), downloads());
+    let started = gio::spawn_blocking(move || {
+        let me = Arc::new(Me { name: wanted, identity: Identity::load(&file)? });
+        Station::start(me, Net::from_env(), into, move |event| _ = tx.send_blocking(event))
+    });
+    let station = Rc::new(started.await.map_err(|_| anyhow::anyhow!("Obsidra ran into an unexpected problem."))??);
+    if let Some(other) = live(&name) {
+        return Ok(other);
+    }
+    LIVE.set(Rc::downgrade(&station));
+    glib::spawn_future_local(async move {
+        while let Ok(event) = rx.recv().await {
+            match event {
+                Event::Found(device) => {
+                    let mut all = LISTENERS.take();
+                    all.retain(|l| l(&device));
+                    LISTENERS.with_borrow_mut(|l| l.append(&mut all));
+                }
+                Event::Offered(offer) => _ = glib::spawn_future_local(ask(offer)),
+            }
+        }
+    });
+    Ok(station)
+}
+
+/// Called for every device that shows up, until it returns false.
+pub fn on_found(listener: impl Fn(&Device) -> bool + 'static) {
+    LISTENERS.with_borrow_mut(|l| l.push(Box::new(listener)));
+}
+
+/// Follows the setting from the start of the app on.
+pub fn begin(_: &adw::Application) {
+    let last = RefCell::new((false, String::new()));
+    let follow = move |s: &settings::Settings| {
+        let now = (s.receive, s.share_name.clone());
+        if last.replace(now.clone()) != now {
+            glib::spawn_future_local(receive(now.0));
+        }
+        true
+    };
+    follow(&settings::get());
+    settings::on_change(follow);
+}
+
+async fn receive(on: bool) {
+    if let Some(old) = RECEIVING.take() {
+        old.set_receiving(false);
+    }
+    if !on {
+        return;
+    }
+    match station().await {
+        // It may have been turned off again meanwhile.
+        Ok(station) if settings::get().receive => {
+            station.set_receiving(true);
+            RECEIVING.set(Some(station));
+        }
+        Ok(_) => {}
+        Err(e) => {
+            // Not at the start without a network: nobody asked for anything then.
+            if let Some(window) = front().filter(|w| w.visible_dialog().is_some()) {
+                window.toast(&format!("Receiving is not possible now: {e:#}"));
+            } else {
+                eprintln!("obsidra: receiving is not possible now: {e:#}");
+            }
+        }
+    }
+}
+
+fn front() -> Option<Window> {
+    let app = gio::Application::default().and_downcast::<gtk::Application>()?;
+    app.active_window().and_downcast::<Window>().or_else(|| app.windows().into_iter().find_map(|w| w.downcast().ok()))
+}
+
+async fn ask(offer: Offer) {
+    // Without a window there is no one to ask, and dropping the offer says no.
+    let Some(window) = front() else { return };
+    let from = offer.from.clone();
+    let what = format::count(offer.files.len(), "file", "files");
+    let heading = format!("{from} wants to send you {what}");
+    let folder = downloads();
+    let body = format!("{} in all, from {}. Saved in {}.", format::size(offer.total()), offer.address, short(&folder));
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    const SHOWN: usize = 4;
+    for (path, size) in offer.files.iter().take(SHOWN) {
+        let row = gtk::Box::builder().spacing(10).css_classes(["sum-row"]).build();
+        let (kind, _) = gio::content_type_guess(Some(path), None::<&[u8]>);
+        row.append(&gtk::Image::from_gicon(&gio::content_type_get_symbolic_icon(&kind)));
+        row.append(&gtk::Label::builder().label(path.to_string_lossy()).tooltip_text(path.to_string_lossy()).ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).build());
+        row.append(&gtk::Label::builder().label(format::size(*size)).css_classes(["soft", "caption"]).build());
+        list.append(&gtk::ListBoxRow::builder().child(&row).activatable(false).build());
+    }
+    if offer.files.len() > SHOWN {
+        let more = format!("and {} more", offer.files.len() - SHOWN);
+        list.append(&gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(more).css_classes(["soft", "caption", "sum-row"]).build()).activatable(false).build());
+    }
+    let dialog = adw::AlertDialog::builder().heading(&heading).body(&body).extra_child(&list).default_response("no").close_response("no").build();
+    dialog.add_responses(&[("no", "Refuse"), ("yes", "Accept")]);
+    dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
+    let app = window.application();
+    if !window.is_active() && let Some(app) = &app {
+        let note = gio::Notification::new(&heading);
+        note.set_body(Some("Open Obsidra to accept or refuse."));
+        app.send_notification(Some("offer"), &note);
+    }
+    let offer = Rc::new(RefCell::new(Some(offer)));
+    glib::spawn_future_local(glib::clone!(#[weak] dialog, #[strong] offer, async move {
+        while offer.borrow().as_ref().is_some_and(|o| !o.withdrawn()) {
+            glib::timeout_future(Duration::from_millis(500)).await;
+        }
+        // Still there means that nobody answered in time.
+        if offer.take().is_some() {
+            dialog.force_close();
+        }
+    }));
+    let answer = dialog.choose_future(Some(&window)).await;
+    let offer = offer.take();
+    if let Some(app) = &app {
+        app.withdraw_notification("offer");
+    }
+    let Some(offer) = offer else { return window.toast(&format!("{from} took the offer back")) };
+    if answer != "yes" {
+        return;
+    }
+    let title = format!("Receiving {what} from {from}");
+    job::start(&window, title, format!("To {}", short(&folder)), move |cancel, tell| offer.accept(cancel, tell), move |window, done| match done {
+        Ok(got) if got.files == 0 => job::failed(window, "Nothing arrived", &anyhow::anyhow!("{from} stopped sending.")),
+        Ok(got) => {
+            let files = format::count(got.files, "file", "files");
+            window.toast(&format!("Received {files} from {from}"));
+            job::made(window, "Receive".into(), &got.items);
+            if got.files < got.expected {
+                let missing = format!("{} of {} files arrived whole and were kept. Ask {from} to send the others again.", got.files, got.expected);
+                job::failed(window, "Some files did not arrive", &anyhow::anyhow!(missing));
+            }
+        }
+        Err(e) => job::failed(window, "The files were not received", &e),
+    });
+}

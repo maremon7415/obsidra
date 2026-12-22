@@ -82,6 +82,7 @@ fn main() -> glib::ExitCode {
         if !alone {
             dbus::serve(app);
         }
+        tools::begin_receiving(app);
     });
     app.connect_window_added(|_, window| {
         static ONCE: std::sync::Once = std::sync::Once::new();

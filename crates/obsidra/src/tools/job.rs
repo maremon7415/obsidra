@@ -12,11 +12,9 @@ use std::sync::{Arc, Mutex};
 
 /// Runs `work` as a transfer, then `done` here. `done` is not called for a job that was cancelled.
 pub fn start<T: Send + 'static>(window: &Window, title: String, places: String, work: impl FnOnce(&Cancel, OnProgress) -> anyhow::Result<T> + Send + 'static, done: impl FnOnce(&Window, anyhow::Result<T>) + 'static) {
-    let slot = Arc::new(Mutex::new(None));
-    let result = slot.clone();
-    let run = move |control: &Control, _: &transfers::Ask| {
+    let run = move |control: &Control| {
         let (seen, total) = (AtomicU64::new(0), AtomicU64::new(0));
-        let out = work(control.canceller(), &|p| {
+        work(control.canceller(), &|p| {
             // Archives count from the start, transfers add up steps.
             let before = total.fetch_max(p.total, Relaxed);
             if p.total > before {
@@ -26,7 +24,17 @@ pub fn start<T: Send + 'static>(window: &Window, title: String, places: String, 
             control.set_current(Path::new(&p.name));
             // Waits here while paused. A cancel is noticed by the work itself.
             let _ = control.check();
-        });
+        })
+    };
+    start_with(window, title, places, run, done);
+}
+
+/// The same for work that counts its files and bytes itself.
+pub fn start_with<T: Send + 'static>(window: &Window, title: String, places: String, work: impl FnOnce(&Control) -> anyhow::Result<T> + Send + 'static, done: impl FnOnce(&Window, anyhow::Result<T>) + 'static) {
+    let slot = Arc::new(Mutex::new(None));
+    let result = slot.clone();
+    let run = move |control: &Control, _: &transfers::Ask| {
+        let out = work(control);
         let cancelled = out.is_err() && control.canceller().is_cancelled();
         *slot.lock().unwrap() = Some(out);
         Report { cancelled, ..Report::default() }

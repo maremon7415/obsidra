@@ -4,9 +4,10 @@
 mod copy;
 pub mod info;
 pub mod names;
+pub mod sums;
 pub mod sys;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::{Cancel, Entry, trash, wire};
 use copy::{Cx, Tree};
@@ -460,6 +461,16 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
     }
     report.undo = (!steps.is_empty()).then(|| Undo { label: undo.label.clone(), steps });
     report
+}
+
+/// Puts `ready` in the place of `old`, which goes to the trash, and returns the steps that undo it.
+/// There are none when the drive has no trash. `ready` must be on the same drive.
+pub fn replace(ready: &Path, old: &Path, ctl: &Control) -> io::Result<Vec<Step>> {
+    let mut steps: Vec<Step> = Cx::new(ctl).swap_in(ready, old)?.into_iter().collect();
+    if !steps.is_empty() {
+        steps.push(Step::Made(old.into()));
+    }
+    Ok(steps)
 }
 
 pub fn label(request: &Request) -> String {

@@ -67,7 +67,9 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
             for_items(pane, &menu, &picked, None);
             return show(pane, &menu, x, y);
         }
-        group(&menu, None, &["extract-here", "extract-to", "select-all"]);
+        group(&menu, None, &["*new-folder", "*new-file", "*paste"]);
+        group(&menu, None, &["extract-here", "extract-to", "test-archive"]);
+        group(&menu, None, &["filter", "select-all"]);
         return show(pane, &menu, x, y);
     }
     // The templates folder is on disk; reading it takes no noticeable time but is never done here.
@@ -91,7 +93,6 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
 fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_core::Entry>], outside: Option<&gio::Menu>) {
     icon_row(menu, &["cut", "copy", "paste", "rename", "trash"]);
     let opening = group(menu, None, &["open", "*open-new-tab"]);
-    let one = if let [one] = picked { Some(one) } else { None };
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
         let with = gio::Menu::new();
         let (mime, _) = gio::content_type_guess(Some(&picked[0].name), None::<&[u8]>);
@@ -105,12 +106,14 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path"]);
-    let packed = one.is_some_and(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
+    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*send-to"]);
+    let packed = picked.iter().all(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
-        group(menu, Some("Archive"), &["extract-here", "extract-to"]);
+        // One archive already gets a folder when it needs one.
+        let own = if picked.len() > 1 { "*extract-own" } else { "" };
+        group(menu, Some("Archive"), &["extract-here", own, "extract-to", "*test-archive", "*join-parts"]);
     } else {
-        group(menu, None, &["compress"]);
+        group(menu, None, &["compress", "*convert", "*join-parts"]);
     }
     if actions::all().any(|a| a.name == "tag-red") {
         let row = gio::Menu::new();
@@ -119,7 +122,13 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         row.append_item(&holder);
         menu.append_section(Some("Tags"), &row);
     }
-    group(menu, None, &["*open-terminal-here", "*disk-usage", "*wallpaper"]);
+    let more = gio::Menu::new();
+    group(&more, None, &["*rotate-left", "*rotate-right", "*resize-picture", "*strip-details"]);
+    group(&more, None, &["*split-file", "*verify-checksums", "*create-checksums"]);
+    let tools = group(menu, None, &["*mount-image", "*open-terminal-here", "*disk-usage", "*wallpaper"]);
+    if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
+        tools.append_submenu(Some("Tools"), &more);
+    }
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }

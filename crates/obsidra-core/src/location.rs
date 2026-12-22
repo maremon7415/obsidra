@@ -33,10 +33,22 @@ impl Location {
             Location::Path(p) => p.parent().map(|p| Location::Path(p.into())),
             Location::Archive { file, inner } => Some(match inner.parent() {
                 Some(up) => Location::Archive { file: file.clone(), inner: up.into() },
-                None => Location::Path(file.parent()?.into()),
+                // An archive opened from inside another one leads back there.
+                None => match crate::archive::origin(file) {
+                    Some((outer, member)) => Location::Archive { file: outer, inner: member.parent()?.into() },
+                    None => Location::Path(file.parent()?.into()),
+                },
             }),
             Location::Search { root, .. } => Some(Location::Path(root.clone())),
             _ => None,
+        }
+    }
+
+    /// The same place in a form that means something after a restart: copies of nested archives are private and short-lived.
+    pub fn lasting(self) -> Location {
+        match &self {
+            Location::Archive { file, .. } if let Some((outer, member)) = crate::archive::origin(file) => Location::Archive { file: outer, inner: member.parent().map(Into::into).unwrap_or_default() }.lasting(),
+            _ => self,
         }
     }
 

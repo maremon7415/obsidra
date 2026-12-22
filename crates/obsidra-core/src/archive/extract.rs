@@ -15,7 +15,7 @@ pub struct Extracted {
 }
 
 /// Leaves this much of the disk free.
-const KEEP_FREE: u64 = 64 << 20;
+pub(super) const KEEP_FREE: u64 = 64 << 20;
 
 enum Link {
     Symbolic(PathBuf),
@@ -227,17 +227,23 @@ fn shown(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
-fn copy(job: &Job, from: &mut dyn Read, to: &mut File, path: &Path, count: bool) -> Result<()> {
-    let mut buf = vec![0; 256 << 10];
+fn copy(job: &Job, from: &mut dyn Read, to: &mut File, path: &Path, size: Option<u64>) -> Result<()> {
+    let (mut buf, mut done) = (vec![0; 256 << 10], 0);
     loop {
         let n = from.read(&mut buf).map_err(damaged)?;
         if n == 0 {
-            return Ok(());
+            return whole(done, size);
         }
+        done += n as u64;
         job.room(n as u64)?;
         to.write_all(&buf[..n])?;
-        job.meter.add(if count { n as u64 } else { 0 }, || shown(path))?;
+        job.meter.add(0, || shown(path))?;
     }
+}
+
+/// A tar that was cut off just ends early.
+pub(super) fn whole(done: u64, size: Option<u64>) -> Result<()> {
+    if size.is_some_and(|size| size != done) { Err(damaged(io::ErrorKind::UnexpectedEof.into())) } else { Ok(()) }
 }
 
 fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
@@ -281,7 +287,8 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
                     std::fs::remove_file(&full)?;
                 }
                 if let Some(mut out) = job.file(&path, mode)? {
-                    copy(job, e, &mut out, &path, false)?;
+                    let size = e.size();
+                    copy(job, e, &mut out, &path, Some(size))?;
                     if let Some(t) = modified {
                         let _ = out.set_modified(t);
                     }
@@ -307,7 +314,7 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
             if let Some(path) = job.target(name.as_bytes())
                 && let Some(mut out) = job.file(&path, None)?
             {
-                copy(job, &mut *unpack(file, packing, &at)?, &mut out, &path, false)?;
+                copy(job, &mut *unpack(file, packing, &at)?, &mut out, &path, None)?;
                 if let Ok(t) = std::fs::metadata(file)?.modified() {
                     let _ = out.set_modified(t);
                 }
@@ -342,7 +349,7 @@ fn run(file: &Path, members: Option<&[PathBuf]>, scratch: &Scratch, cancel: &Can
 pub fn extract(file: &Path, members: Option<&[PathBuf]>, dest: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Extracted> {
     let scratch = Scratch::new(dest)?;
     let (root, skipped) = run(file, members, &scratch, cancel, tell)?;
-    let top = std::fs::read_dir(&root)?.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>()?;
+    let top = names(&root)?;
     if top.is_empty() && !skipped.is_empty() {
         bail!("Nothing in this archive is safe to extract");
     }
@@ -354,9 +361,57 @@ pub fn extract(file: &Path, members: Option<&[PathBuf]>, dest: &Path, cancel: &C
     Ok(Extracted { items, skipped })
 }
 
-/// Unpacks one file to a private temporary folder, read-only, so it can be opened. Copies older
-/// than a day are cleared on the way.
-pub fn open_member(file: &Path, inner: &Path, cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
+/// Unpacks everything into a new folder named after the archive, whatever is in it.
+pub fn extract_to_own_folder(file: &Path, dest: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Extracted> {
+    let scratch = Scratch::new(dest)?;
+    let (root, skipped) = run(file, None, &scratch, cancel, tell)?;
+    Ok(Extracted { items: vec![place(&root, dest, &stem(file))?], skipped })
+}
+
+fn names(dir: &Path) -> io::Result<Vec<OsString>> {
+    std::fs::read_dir(dir)?.map(|e| e.map(|e| e.file_name())).collect()
+}
+
+/// Makes an archive of another kind out of this one, beside whatever is there. The password goes
+/// along when the new kind can have one. `skipped` is as in `extract`.
+pub fn convert(file: &Path, to: &Path, how: &Options, cancel: &Cancel, tell: OnProgress) -> Result<Extracted> {
+    if let Some(made) = edit::repack_tar(file, to, how, cancel, tell)? {
+        return Ok(Extracted { items: vec![made], skipped: vec![] });
+    }
+    let scratch = Scratch::new(to.parent().context("Pick a folder for the archive")?)?;
+    let (root, skipped) = run(file, None, &scratch, cancel, tell)?;
+    let sources: Vec<PathBuf> = names(&root)?.iter().map(|n| root.join(n)).collect();
+    let password = how.password.clone().or_else(|| password(file)).filter(|_| how.format.can_encrypt());
+    Ok(Extracted { items: vec![create(to, &sources, &Options { password, ..how.clone() }, cancel, tell)?], skipped })
+}
+
+/// What was unpacked to be opened: each copy with the archive and the member it came from.
+static OPENED: Mutex<Vec<(PathBuf, (PathBuf, PathBuf))>> = Mutex::new(vec![]);
+
+/// The archive and the path inside it that a copy made by `open_member` came from.
+pub fn origin(copy: &Path) -> Option<(PathBuf, PathBuf)> {
+    OPENED.lock().unwrap().iter().find(|(c, _)| c == copy).map(|(_, from)| from.clone())
+}
+
+/// Unpacks members to a new private folder in the cache.
+fn to_cache(file: &Path, members: &[PathBuf], cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
+    let dir = cache()?;
+    let scratch = Scratch::new(&dir)?;
+    let (root, _) = run(file, Some(members), &scratch, cancel, tell)?;
+    place(&root, &dir, OsStr::new("file"))
+}
+
+/// A new private file, for contents on their way into an archive.
+pub fn cache_file(name: &str, contents: &[u8]) -> Result<PathBuf> {
+    let dir = cache()?;
+    let scratch = Scratch::new(&dir)?;
+    std::fs::write(scratch.0.join(name), contents)?;
+    Ok(place(&scratch.0, &dir, OsStr::new("file"))?.join(name))
+}
+
+/// The private folder for all of these. Copies older than a day are cleared on the way, except those
+/// this process still knows.
+fn cache() -> Result<PathBuf> {
     let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
     let cache = cache.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".cache"))).unwrap_or_else(std::env::temp_dir);
     let dir = cache.join("obsidra/opened");
@@ -364,17 +419,39 @@ pub fn open_member(file: &Path, inner: &Path, cancel: &Cancel, tell: OnProgress)
     std::fs::set_permissions(&dir, PermissionsExt::from_mode(0o700))?;
     let day = std::time::Duration::from_secs(86400);
     for old in std::fs::read_dir(&dir)?.flatten() {
-        if old.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day)) {
+        let known = OPENED.lock().unwrap().iter().any(|(copy, _)| copy.starts_with(old.path()));
+        if !known && old.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day)) {
             let _ = std::fs::remove_dir_all(old.path());
         }
     }
-    let scratch = Scratch::new(&dir)?;
-    let (root, _) = run(file, Some(&[inner.into()]), &scratch, cancel, tell)?;
+    Ok(dir)
+}
+
+/// Copies of members, to be copied or dragged on to somewhere else.
+pub fn take_out(file: &Path, members: &[PathBuf], cancel: &Cancel, tell: OnProgress) -> Result<Vec<PathBuf>> {
+    let dir = to_cache(file, members, cancel, tell)?;
+    Ok(names(&dir)?.iter().map(|n| dir.join(n)).collect())
+}
+
+/// Unpacks one file to a private temporary folder, so it can be opened. It can be written only where
+/// `change` can put it back, and never run. An archive in an archive opens in place this way.
+pub fn open_member(file: &Path, inner: &Path, cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
+    let from = (file.to_path_buf(), inner.to_path_buf());
+    let nested = is_archive(&shown(inner));
+    if nested
+        && let Some((copy, _)) = OPENED.lock().unwrap().iter().find(|(copy, f)| *f == from && copy.exists())
+        && copy.metadata()?.modified()? >= std::fs::metadata(file)?.modified()?
+    {
+        return Ok(copy.clone());
+    }
+    let dir = to_cache(file, &[inner.into()], cancel, tell)?;
     let name = inner.file_name().context("Pick a file")?;
-    if !root.join(name).symlink_metadata().is_ok_and(|m| m.is_file()) {
+    let out = dir.join(name);
+    if !out.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        let _ = std::fs::remove_dir_all(dir);
         bail!("{} can't be opened from inside the archive. Extract it first.", name.to_string_lossy());
     }
-    let out = place(&root, &dir, OsStr::new("file"))?.join(name);
-    std::fs::set_permissions(&out, PermissionsExt::from_mode(0o400))?;
+    std::fs::set_permissions(&out, PermissionsExt::from_mode(if edit::may_change(file) { 0o600 } else { 0o400 }))?;
+    OPENED.lock().unwrap().push((out.clone(), from));
     Ok(out)
 }

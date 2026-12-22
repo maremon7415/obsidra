@@ -16,7 +16,11 @@ opt-level = 2
 debug = false
 
 [profile.dev.package.obsidra-core]
-opt-level = 2
+opt-level = 1
+
+# The tests of the core would be built with the setting above, which takes minutes and saves them seconds.
+[profile.test.package.obsidra-core]
+opt-level = 0
 
 [profile.release]
 lto = "thin"

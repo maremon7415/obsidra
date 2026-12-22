@@ -13,7 +13,7 @@ static CAN: LazyLock<tempfile::TempDir> = LazyLock::new(|| {
     dir
 });
 
-fn dir() -> tempfile::TempDir {
+pub(crate) fn dir() -> tempfile::TempDir {
     LazyLock::force(&CAN);
     tempfile::tempdir().unwrap()
 }
