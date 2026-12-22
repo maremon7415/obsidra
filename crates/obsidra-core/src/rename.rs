@@ -2,6 +2,7 @@
 //! shows, and its lines become an `ops::Request::Rename`.
 
 use crate::ops::{names, sys};
+use crate::meta::{self, Meta, Need};
 use crate::{Entry, format};
 use regex::bytes::{NoExpand, Regex, RegexBuilder};
 use std::borrow::Cow;
@@ -25,7 +26,8 @@ pub enum Case {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
-    /// `{name}`, `{n}` (`{nnn}` for 001), `{date}` (last change), `{ext}`. Empty: keep the name.
+    /// `{name}`, `{n}` (`{nnn}` for 001), `{date}` (last change), `{ext}`, `{folder}`, `{size}`, and what is
+    /// written inside: `WORDS`. Empty: keep the name.
     pub template: String,
     pub find: String,
     pub replace: String,
@@ -37,6 +39,15 @@ pub struct Rule {
     /// Drop spaces at the ends and double ones inside.
     pub trim: bool,
     pub start: u64,
+}
+
+/// What only a look into the file tells. `meta::learn` has to have read it before `plan`.
+pub const WORDS: [&str; 9] = ["taken", "camera", "width", "height", "artist", "album", "title", "track", "year"];
+
+impl Rule {
+    pub fn reads_files(&self) -> bool {
+        WORDS.iter().any(|w| self.template.contains(&format!("{{{w}}}")))
+    }
 }
 
 impl Default for Rule {
@@ -51,6 +62,8 @@ pub struct Line {
     /// The new name only: a bad one, with a slash in it, would be a different place as a path.
     pub name: OsString,
     pub problem: Option<&'static str>,
+    /// The file does not say everything the name asks for, so something general stands in its place.
+    pub stand_in: bool,
 }
 
 impl Line {
@@ -74,8 +87,8 @@ pub fn plan(entries: &[Arc<Entry>], rule: &Rule) -> Result<Vec<Line>, String> {
         }
     };
     let named = |(i, e): (usize, &Arc<Entry>)| {
-        let name = rename(e, rule, find.as_ref(), rule.start + i as u64);
-        Line { old: e.path(), problem: names::problem(&name), name }
+        let (name, stand_in) = rename(e, rule, find.as_ref(), rule.start + i as u64);
+        Line { old: e.path(), problem: names::problem(&name), name, stand_in }
     };
     let mut lines: Vec<Line> = entries.iter().enumerate().map(named).collect();
     let mut wanted: HashMap<PathBuf, usize> = HashMap::new();
@@ -93,12 +106,15 @@ pub fn plan(entries: &[Arc<Entry>], rule: &Rule) -> Result<Vec<Line>, String> {
     Ok(lines)
 }
 
-fn rename(entry: &Entry, rule: &Rule, find: Option<&Regex>, number: u64) -> OsString {
+fn rename(entry: &Entry, rule: &Rule, find: Option<&Regex>, number: u64) -> (OsString, bool) {
     let (stem, ext) = names::split(&entry.name, entry.is_dir());
     let mut ext = Cow::Borrowed(ext);
     let mut stem = Cow::Borrowed(stem);
+    let mut stand_in = false;
     if !rule.template.is_empty() {
-        stem = fill(&rule.template, &stem, &ext, entry.modified, number).into();
+        let filled = fill(&rule.template, &stem, &ext, entry, number);
+        stand_in = filled.1;
+        stem = filled.0.into();
         if rule.template.contains("{ext}") {
             ext = Cow::Borrowed(b"");
         }
@@ -119,10 +135,39 @@ fn rename(entry: &Entry, rule: &Rule, find: Option<&Regex>, number: u64) -> OsSt
     if rule.case != Case::Keep {
         stem = recase(&stem, rule.case).into();
     }
-    OsString::from_vec([&stem[..], &ext[..]].concat())
+    (OsString::from_vec([&stem[..], &ext[..]].concat()), stand_in)
 }
 
-fn fill(template: &str, name: &[u8], ext: &[u8], modified: i64, number: u64) -> Vec<u8> {
+/// A word for what the file says about itself, and whether it does not say it.
+fn told(word: &str, meta: &Meta, entry: &Entry, name: &[u8]) -> Option<(Vec<u8>, bool)> {
+    let text = |t: &Option<Box<str>>, other: &str| (t.as_deref().unwrap_or(other).replace('/', "-").into_bytes(), t.is_none());
+    let number = |n: Option<u32>| (n.unwrap_or(0).to_string().into_bytes(), n.is_none());
+    Some(match word {
+        "taken" => (day(meta.taken.unwrap_or(entry.modified)).into_bytes(), meta.taken.is_none()),
+        "camera" => text(&meta.camera, "Unknown camera"),
+        "width" => number(meta.pixels.map(|p| p.0)),
+        "height" => number(meta.pixels.map(|p| p.1)),
+        "artist" => text(&meta.artist, "Unknown artist"),
+        "album" => text(&meta.album, "Unknown album"),
+        "title" if meta.title.is_none() => (name.to_vec(), true),
+        "title" => text(&meta.title, ""),
+        "track" => (format!("{:02}", meta.track.unwrap_or(0)).into_bytes(), meta.track.is_none()),
+        "year" => {
+            let own = meta.year.map(i32::from).or(meta.taken.map(|t| format::local_time(t).tm_year + 1900));
+            (format!("{:04}", own.unwrap_or(format::local_time(entry.modified).tm_year + 1900)).into_bytes(), own.is_none())
+        }
+        _ => return None,
+    })
+}
+
+fn day(at: i64) -> String {
+    let t = format::local_time(at);
+    format!("{:04}-{:02}-{:02}", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday)
+}
+
+fn fill(template: &str, name: &[u8], ext: &[u8], entry: &Entry, number: u64) -> (Vec<u8>, bool) {
+    let meta = if WORDS.iter().any(|w| template.contains(w)) { meta::known(entry, Need::MEDIA) } else { None }.unwrap_or_default();
+    let mut stand_in = false;
     let mut out = vec![];
     let mut rest = template;
     while let Some(open) = rest.find('{') {
@@ -132,17 +177,23 @@ fn fill(template: &str, name: &[u8], ext: &[u8], modified: i64, number: u64) -> 
         match &rest[1..close] {
             "name" => out.extend_from_slice(name),
             "ext" => out.extend_from_slice(ext.strip_prefix(b".").unwrap_or(ext)),
-            "date" => {
-                let t = format::local_time(modified);
-                out.extend_from_slice(format!("{:04}-{:02}-{:02}", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday).as_bytes());
-            }
+            "date" => out.extend_from_slice(day(entry.modified).as_bytes()),
+            "folder" => out.extend_from_slice(entry.dir.file_name().unwrap_or_default().as_encoded_bytes()),
+            "size" if !entry.is_dir() => out.extend_from_slice(format::size(entry.size).as_bytes()),
+            "size" => stand_in = true,
             n if !n.is_empty() && n.bytes().all(|b| b == b'n') => out.extend_from_slice(format!("{number:0width$}", width = n.len()).as_bytes()),
-            _ => out.extend_from_slice(&rest.as_bytes()[..=close]),
+            word => match told(word, &meta, entry, name) {
+                Some((text, general)) => {
+                    out.extend_from_slice(&text);
+                    stand_in |= general;
+                }
+                None => out.extend_from_slice(&rest.as_bytes()[..=close]),
+            },
         }
         rest = &rest[close + 1..];
     }
     out.extend_from_slice(rest.as_bytes());
-    out
+    (out, stand_in)
 }
 
 /// Bytes that are not text pass through unchanged.
@@ -207,6 +258,30 @@ mod tests {
         assert_eq!(one("DON'T stop.txt", Rule { case: Case::Title, ..d() }), "Don't Stop.txt");
         assert_eq!(names_in(&[b"A\xffB.txt"], Rule { case: Case::Lower, ..d() })[0].0, r"a\xffb.txt");
         assert!(plan(&[], &Rule { find: text("("), regex: true, ..d() }).is_err());
+    }
+
+    #[test]
+    fn words_from_inside() {
+        let song = Meta { artist: Some("AC/DC".into()), title: Some("T.N.T.".into()), track: Some(3), year: Some(1975), ..Meta::default() };
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("Loud");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("a.mp3"), "12345").unwrap();
+        let entry = entry_for(&dir.join("a.mp3")).unwrap();
+        let say = |word: &str, meta: &Meta| told(word, meta, &entry, b"a").map(|(text, general)| (String::from_utf8(text).unwrap(), general));
+        assert_eq!(say("artist", &song), Some((text("AC-DC"), false)));
+        assert_eq!(say("track", &song), Some((text("03"), false)));
+        assert_eq!(say("year", &song), Some((text("1975"), false)));
+        assert_eq!(say("album", &song), Some((text("Unknown album"), true)));
+        assert_eq!(say("title", &Meta::default()), Some((text("a"), true)));
+        assert_eq!(say("taken", &Meta::default()), Some((day(entry.modified), true)));
+        assert_eq!(say("nonsense", &song), None);
+        assert!(WORDS.iter().all(|w| say(w, &song).is_some()));
+        // A file that was never read gets the stand-ins, and says so.
+        let rule = Rule { template: text("{folder} {size} {artist}"), ..Rule::default() };
+        let line = plan(&[Arc::new(entry)], &rule).unwrap().remove(0);
+        assert_eq!((line.name.to_str().unwrap(), line.stand_in), ("Loud 5 B Unknown artist.mp3", true));
+        assert!(rule.reads_files() && !Rule { template: text("{name} title"), ..rule }.reads_files());
     }
 
     #[test]

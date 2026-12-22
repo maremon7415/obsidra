@@ -27,7 +27,8 @@
 .ops-bulk { padding: 4px 18px 16px; }
 .ops-preview { background: none; padding: 4px; }
 .ops-preview > row { padding: 6px 10px; border-radius: 7px; }
-.ops-token { padding: 2px 10px; min-height: 24px; border-radius: 7px; font-weight: 500; }
+.ops-words { padding: 6px; }
+.ops-token, .ops-more > button { padding: 2px 10px; min-height: 24px; border-radius: 7px; font-weight: 500; }
 
 .ops-failures { background: none; }
 .ops-failures > row { padding: 9px 12px; }
