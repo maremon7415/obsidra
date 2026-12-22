@@ -107,6 +107,7 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
             let lines = subtitles::read(&String::from_utf8_lossy(&self::head(&file, 4 << 20)));
             (!lines.is_empty()).then_some((label, lines))
         };
+        crate::viewer::media::engine::prepare();
         send(Shown::Media {
             video,
             cover: if video { None } else { thumbs::cover(path).as_ref().map(texture) },

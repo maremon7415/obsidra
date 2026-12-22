@@ -1,6 +1,6 @@
 //! Sound and films, with controls of our own, and the other files of the folder as what comes next.
 
-mod engine;
+pub mod engine;
 
 use super::{Can, Frame, Group, Kind, Reader, kind_of};
 use crate::{settings, thumbs, ui};
@@ -231,7 +231,53 @@ impl Player {
         self.note.set_visible(true);
         self.stage.set_visible_child_name(if film { "film" } else { "song" });
         self.set_kind(film);
+        if engine::ready() {
+            self.start(&entry, film);
+        } else {
+            glib::spawn_future_local(glib::clone!(#[weak(rename_to = player)] self, #[strong] entry, async move {
+                _ = gio::spawn_blocking(engine::prepare).await;
+                if player.turn.get() == turn {
+                    player.start(&entry, film);
+                }
+            }));
+        }
 
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = player)] self, async move {
+            let read = gio::spawn_blocking(move || {
+                let path = entry.path();
+                let said: Vec<_> = if film { subtitles::beside(&path).into_iter().take(20).filter_map(|(label, file)| {
+                    let lines = subtitles::read(&words_of(&file));
+                    (!lines.is_empty()).then_some((label, lines))
+                }).collect() } else { vec![] };
+                let cover = if film { None } else { thumbs::cover(&path).as_ref().map(super::picture::texture) };
+                let known = if film { None } else {
+                    meta::learn(std::slice::from_ref(&entry), meta::Need::MEDIA, None, &Cancel::default());
+                    meta::known(&entry, meta::Need::MEDIA)
+                };
+                (said, cover, known)
+            }).await;
+            let Ok((said, cover, meta)) = read else { return };
+            if player.turn.get() != turn {
+                return;
+            }
+            player.saying.set((!said.is_empty()).then_some(0));
+            player.said.replace(said);
+            player.fill_tracks();
+            if let Some(cover) = cover {
+                player.cover.set_paintable(Some(&cover));
+                player.cover.set_visible(true);
+                player.note.set_visible(false);
+            }
+            if let Some(meta) = meta {
+                if let Some(title) = &meta.title {
+                    player.title.set_label(title);
+                }
+                player.artist.set_label(&[&meta.artist, &meta.album].into_iter().flatten().map(|s| &**s).collect::<Vec<_>>().join("  ·  "));
+            }
+        }));
+    }
+
+    fn start(self: &Rc<Self>, entry: &Entry, film: bool) {
         let media = gtk::MediaFile::for_filename(entry.path());
         media.set_volume(cubic(self.louder.value()));
         media.set_loop(self.again.is_active());
@@ -273,40 +319,6 @@ impl Player {
         self.fill_tracks();
         self.playing();
         self.moved();
-
-        glib::spawn_future_local(glib::clone!(#[weak(rename_to = player)] self, async move {
-            let read = gio::spawn_blocking(move || {
-                let path = entry.path();
-                let said: Vec<_> = if film { subtitles::beside(&path).into_iter().take(20).filter_map(|(label, file)| {
-                    let lines = subtitles::read(&words_of(&file));
-                    (!lines.is_empty()).then_some((label, lines))
-                }).collect() } else { vec![] };
-                let cover = if film { None } else { thumbs::cover(&path).as_ref().map(super::picture::texture) };
-                let known = if film { None } else {
-                    meta::learn(std::slice::from_ref(&entry), meta::Need::MEDIA, None, &Cancel::default());
-                    meta::known(&entry, meta::Need::MEDIA)
-                };
-                (said, cover, known)
-            }).await;
-            let Ok((said, cover, meta)) = read else { return };
-            if player.turn.get() != turn {
-                return;
-            }
-            player.saying.set((!said.is_empty()).then_some(0));
-            player.said.replace(said);
-            player.fill_tracks();
-            if let Some(cover) = cover {
-                player.cover.set_paintable(Some(&cover));
-                player.cover.set_visible(true);
-                player.note.set_visible(false);
-            }
-            if let Some(meta) = meta {
-                if let Some(title) = &meta.title {
-                    player.title.set_label(title);
-                }
-                player.artist.set_label(&[&meta.artist, &meta.album].into_iter().flatten().map(|s| &**s).collect::<Vec<_>>().join("  ·  "));
-            }
-        }));
     }
 
     /// Over a film the controls float and go away; below a song they stay.

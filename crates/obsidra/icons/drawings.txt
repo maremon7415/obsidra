@@ -413,6 +413,9 @@ obsidra-palette-symbolic
 view-paged-symbolic
   use @sheet
   line M5.5 6.5 H8 M5.5 8.5 H10.5 M5.5 10.5 H10.5 M5.5 12.5 H9
+obsidra-book-symbolic
+  line M7.5 4 L1.5 2.5 V12.5 L7.5 14 L13.5 12.5 V2.5 Z M7.5 4 V14
+  face M8 4.4 L13 3.1 V12.1 L8 13.4 Z
 view-dual-symbolic
   line M1.5 2.5 H13.5 V11.5 L11.5 13.5 H1.5 Z M7.5 2.5 V13.5
   face M8 3 H13 V11.3 L11.3 13 H8 Z
