@@ -1079,6 +1079,7 @@ dependencies = [
  "rayon",
  "regex",
  "serde",
+ "serde_json",
  "sevenz-rust2",
  "sha2 0.11.3",
  "tar",

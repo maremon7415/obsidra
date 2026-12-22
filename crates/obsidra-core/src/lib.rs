@@ -17,6 +17,7 @@ pub mod sort;
 pub mod tags;
 pub mod trash;
 pub mod usage;
+pub mod wire;
 
 pub use entry::{Entry, Kind};
 pub use location::Location;

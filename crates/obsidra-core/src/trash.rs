@@ -3,6 +3,7 @@
 
 use crate::Entry;
 use crate::ops::{names, sys};
+use crate::wire::{decode, encode};
 use anyhow::Result;
 use std::ffi::OsString;
 use std::fs::{DirBuilder, OpenOptions};
@@ -224,25 +225,6 @@ pub(crate) fn sweep() {
             }
         }
     }
-}
-
-fn encode(path: &[u8]) -> String {
-    let mut out = String::with_capacity(path.len());
-    for &b in path {
-        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) { out.push(b as char) } else { out.push_str(&format!("%{b:02X}")) }
-    }
-    out
-}
-
-fn decode(text: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    let mut i = 0;
-    while i < text.len() {
-        let hex = text.get(i + 1..i + 3).filter(|_| text[i] == b'%').and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
-        out.push(hex.unwrap_or(text[i]));
-        i += if hex.is_some() { 3 } else { 1 };
-    }
-    out
 }
 
 fn now() -> String {

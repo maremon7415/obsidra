@@ -4,13 +4,14 @@
 mod copy;
 pub mod info;
 pub mod names;
-pub(crate) mod sys;
+pub mod sys;
 #[cfg(test)]
 mod tests;
 
-use crate::{Cancel, Entry, trash};
+use crate::{Cancel, Entry, trash, wire};
 use copy::{Cx, Tree};
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::{self, ErrorKind, Write};
@@ -20,28 +21,43 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub use copy::TEMP;
+pub use copy::{TEMP, leftovers};
 
 /// A change to the disk the user asked for. Every one of them goes through the engine,
 /// so every one has progress, conflicts and undo.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Request {
-    Copy { sources: Vec<PathBuf>, to: PathBuf },
-    Move { sources: Vec<PathBuf>, to: PathBuf },
-    Link { sources: Vec<PathBuf>, to: PathBuf },
+    Copy { #[serde(with = "wire::list")] sources: Vec<PathBuf>, #[serde(with = "wire")] to: PathBuf },
+    Move { #[serde(with = "wire::list")] sources: Vec<PathBuf>, #[serde(with = "wire")] to: PathBuf },
+    /// Symbolic links that name the full path.
+    Link { #[serde(with = "wire::list")] sources: Vec<PathBuf>, #[serde(with = "wire")] to: PathBuf },
+    /// Symbolic links that keep working when both sides move together.
+    RelativeLink { #[serde(with = "wire::list")] sources: Vec<PathBuf>, #[serde(with = "wire")] to: PathBuf },
+    /// Second names for the same files.
+    HardLink { #[serde(with = "wire::list")] sources: Vec<PathBuf>, #[serde(with = "wire")] to: PathBuf },
     /// Copies next to the originals.
-    Duplicate(Vec<PathBuf>),
+    Duplicate(#[serde(with = "wire::list")] Vec<PathBuf>),
     /// Old and new full paths.
-    Rename(Vec<(PathBuf, PathBuf)>),
-    NewFolder(PathBuf),
-    NewFile { path: PathBuf, contents: Vec<u8> },
-    Trash(Vec<PathBuf>),
+    Rename(#[serde(with = "wire::pairs")] Vec<(PathBuf, PathBuf)>),
+    NewFolder(#[serde(with = "wire")] PathBuf),
+    NewFile { #[serde(with = "wire")] path: PathBuf, contents: Vec<u8> },
+    Trash(#[serde(with = "wire::list")] Vec<PathBuf>),
     /// Paths inside a trash can, back to where they came from.
-    Restore(Vec<PathBuf>),
+    Restore(#[serde(with = "wire::list")] Vec<PathBuf>),
     /// For good. The interface asks first.
-    Delete(Vec<PathBuf>),
+    Delete(#[serde(with = "wire::list")] Vec<PathBuf>),
     EmptyTrash,
 }
+
+/// What a copy is about to do, for whoever decides when it may begin.
+pub struct Start<'a> {
+    pub bytes: u64,
+    pub from: &'a Path,
+    pub to: &'a Path,
+}
+
+/// Blocks until the copy may begin; true when it had to wait.
+type Gate = dyn Fn(&Start) -> bool + Send + Sync;
 
 /// Shared between a job and whoever watches it. Clones are the same control.
 #[derive(Clone, Default)]
@@ -56,15 +72,18 @@ struct State {
     bytes: AtomicU64,
     bytes_total: AtomicU64,
     finishing: AtomicBool,
+    verify: AtomicBool,
     current: Mutex<PathBuf>,
+    gate: Mutex<Option<Arc<Gate>>>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Progress {
     pub files: u64,
     pub files_total: u64,
     pub bytes: u64,
     pub bytes_total: u64,
+    #[serde(with = "wire")]
     pub current: PathBuf,
     /// Everything is copied, and the drive is still writing.
     pub finishing: bool,
@@ -106,6 +125,27 @@ impl Control {
         self.0.paused.load(Relaxed)
     }
 
+    /// Reads every copied file back and compares it with the original.
+    pub fn verify(&self, on: bool) {
+        self.0.verify.store(on, Relaxed);
+    }
+
+    /// `gate` is called once a copy has asked all its questions and knows its size.
+    pub fn hold_at(&self, gate: impl Fn(&Start) -> bool + Send + Sync + 'static) {
+        *self.0.gate.lock().unwrap() = Some(Arc::new(gate));
+    }
+
+    /// Takes over what another process says about its progress.
+    pub fn mirror(&self, p: &Progress) {
+        let s = &self.0;
+        s.files.store(p.files, Relaxed);
+        s.files_total.store(p.files_total, Relaxed);
+        s.bytes.store(p.bytes, Relaxed);
+        s.bytes_total.store(p.bytes_total, Relaxed);
+        s.finishing.store(p.finishing, Relaxed);
+        self.set_current(&p.current);
+    }
+
     /// Call this between small pieces of work: it waits while paused and fails once cancelled.
     pub fn check(&self) -> io::Result<()> {
         loop {
@@ -139,7 +179,7 @@ impl Control {
 }
 
 /// Something is already where `new` should go.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Conflict {
     pub new: Entry,
     pub old: Entry,
@@ -153,7 +193,7 @@ impl Conflict {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Answer {
     /// The old one goes to the trash when its drive has one.
     Replace,
@@ -164,39 +204,59 @@ pub enum Answer {
     Cancel,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Choice {
     pub answer: Answer,
     /// Folders and files are remembered apart, so "merge all" never decides about a file.
     pub for_all: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Failure {
+    #[serde(with = "wire")]
     pub path: PathBuf,
     pub why: String,
+    /// An administrator could do it.
+    pub denied: bool,
     /// It could not be trashed because its drive has no trash; deleting it would work.
     pub no_trash: bool,
 }
 
 impl Failure {
-    fn new(path: PathBuf, e: &io::Error) -> Self {
-        Failure { path, why: explain(e), no_trash: trash::is_no_trash(e) }
+    pub fn new(path: PathBuf, e: &io::Error) -> Self {
+        Failure { path, why: explain(e), denied: is_denied(e), no_trash: trash::is_no_trash(e) }
     }
 }
 
-/// One finished step, precise enough to be turned around.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step {
-    Moved { from: PathBuf, to: PathBuf },
-    Made(PathBuf),
-    Trashed { original: PathBuf, file: PathBuf },
-    /// Folders emptied by a merge.
-    RemovedDir { path: PathBuf, mode: u32 },
-    MadeDir(PathBuf),
+fn is_denied(e: &io::Error) -> bool {
+    // Errors with words of their own carry the kind along.
+    sys::is(e, &[libc::EACCES, libc::EPERM]) || e.kind() == ErrorKind::PermissionDenied
 }
 
-#[derive(Clone, Debug)]
+/// One finished step, precise enough to be turned around.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Step {
+    Moved { #[serde(with = "wire")] from: PathBuf, #[serde(with = "wire")] to: PathBuf },
+    Made(#[serde(with = "wire")] PathBuf),
+    Trashed { #[serde(with = "wire")] original: PathBuf, #[serde(with = "wire")] file: PathBuf },
+    /// Folders emptied by a merge.
+    RemovedDir { #[serde(with = "wire")] path: PathBuf, mode: u32 },
+    MadeDir(#[serde(with = "wire")] PathBuf),
+    /// The mode, owner and group something had before.
+    Access { #[serde(with = "wire")] path: PathBuf, mode: u32, uid: u32, gid: u32 },
+    /// The access list something had before, as `getfacl` writes it.
+    Acl { #[serde(with = "wire")] path: PathBuf, list: String },
+}
+
+impl Step {
+    pub fn path(&self) -> &Path {
+        match self {
+            Step::Moved { to: p, .. } | Step::Made(p) | Step::MadeDir(p) | Step::Trashed { original: p, .. } | Step::RemovedDir { path: p, .. } | Step::Access { path: p, .. } | Step::Acl { path: p, .. } => p,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Undo {
     /// "Copy 3 items"
     pub label: String,
@@ -204,9 +264,10 @@ pub struct Undo {
     pub steps: Vec<Step>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Report {
     /// The new paths, to be selected and scrolled to.
+    #[serde(with = "wire::list")]
     pub made: Vec<PathBuf>,
     pub skipped: usize,
     pub failed: Vec<Failure>,
@@ -246,6 +307,7 @@ pub fn explain(e: &io::Error) -> String {
         Some(libc::EINVAL | libc::EILSEQ) => "The drive does not accept this name.",
         Some(libc::ENOENT) => "It is no longer there.",
         Some(libc::EEXIST | libc::ENOTEMPTY) => "Something else with this name is already there.",
+        Some(libc::EXDEV) => "A hard link only works on the drive the file is on. Use a symbolic link instead.",
         Some(libc::EIO) => "The drive reported an error. It may be damaged or unplugged.",
         Some(libc::EBUSY | libc::ETXTBSY) => "It is being used by another program.",
         Some(libc::ENODEV | libc::ENOTCONN | libc::ESTALE | libc::EHOSTDOWN | libc::ETIMEDOUT) => "The connection to the drive was lost.",
@@ -270,26 +332,14 @@ pub fn run(request: &Request, ctl: &Control, ask: &dyn Fn(&Conflict) -> Choice) 
         Request::Move { sources, to } => job.transfer(sources, to, true),
         Request::Duplicate(sources) => job.transfer_pairs(sources.iter().map(|s| (s.clone(), trash::real(s).unwrap_or_else(|_| s.clone()))).collect(), false),
         Request::Restore(files) => job.restore(files),
-        Request::Link { sources, to } => {
-            job.each(sources, |job, source| {
-                let source = trash::real(source)?;
-                if !sys::exists(&source) {
-                    return Err(ErrorKind::NotFound.into());
-                }
-                let mut target = to.canonicalize()?.join(sys::name(&source));
-                if target == source {
-                    let mut name = std::ffi::OsString::from("Link to ");
-                    name.push(sys::name(&source));
-                    target.set_file_name(name);
-                }
-                if sys::exists(&target) {
-                    target = names::free(&target, source.is_dir(), false, |_| false);
-                }
-                std::os::unix::fs::symlink(&source, &target)?;
-                job.made(target);
-                Ok(())
-            }, |left| Request::Link { sources: left, to: to.clone() });
-        }
+        Request::Link { sources, to } => job.link(sources, to, |from, at| std::os::unix::fs::symlink(from, at), |sources, to| Request::Link { sources, to }),
+        Request::RelativeLink { sources, to } => job.link(sources, to, |from, at| std::os::unix::fs::symlink(relative(from, at), at), |sources, to| Request::RelativeLink { sources, to }),
+        Request::HardLink { sources, to } => job.link(sources, to, |from, at| {
+            if std::fs::symlink_metadata(from)?.is_dir() {
+                return Err(other("A folder can not have a second name. Use a symbolic link instead."));
+            }
+            std::fs::hard_link(from, at)
+        }, |sources, to| Request::HardLink { sources, to }),
         Request::Rename(pairs) => job.rename(pairs),
         Request::NewFolder(path) => job.single(path, |job| {
             std::fs::create_dir(path)?;
@@ -333,9 +383,7 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
     let mut steps = vec![];
     ctl.add_total(undo.steps.len() as u64, 0);
     for (at, step) in undo.steps.iter().enumerate().rev() {
-        let path = match step {
-            Step::Moved { to: p, .. } | Step::Made(p) | Step::MadeDir(p) | Step::Trashed { original: p, .. } | Step::RemovedDir { path: p, .. } => p,
-        };
+        let path = step.path();
         ctl.set_current(path);
         let done = cx.check().and_then(|()| match step {
             Step::Moved { from, to } => {
@@ -362,6 +410,8 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
                 let mode = std::fs::metadata(path)?.mode() & 0o7777;
                 Ok(std::fs::remove_dir(path).is_ok().then(|| Step::RemovedDir { path: path.clone(), mode }))
             }
+            Step::Access { path, mode, uid, gid } => info::restore(path, *mode, *uid, *gid).map(Some),
+            Step::Acl { path, list } => Ok(Some(Step::Acl { path: path.clone(), list: info::set_acl(path, list)? })),
         });
         match done {
             Ok(step) => {
@@ -375,7 +425,7 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
                 report.left = Some(Undo { label: undo.label.clone(), steps: undo.steps[..=at].to_vec() });
                 break;
             }
-            Err(e) => report.failed.push(Failure::new(path.clone(), &e)),
+            Err(e) => report.failed.push(Failure::new(path.into(), &e)),
         }
         ctl.advance(1, 0);
     }
@@ -392,7 +442,7 @@ pub fn label(request: &Request) -> String {
     match request {
         Request::Copy { sources, .. } => format!("Copy {}", what(sources)),
         Request::Move { sources, .. } => format!("Move {}", what(sources)),
-        Request::Link { sources, .. } => format!("Link {}", what(sources)),
+        Request::Link { sources, .. } | Request::RelativeLink { sources, .. } | Request::HardLink { sources, .. } => format!("Link {}", what(sources)),
         Request::Duplicate(sources) => format!("Duplicate {}", what(sources)),
         Request::Rename(pairs) => format!("Rename {}", what(&pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>())),
         Request::NewFolder(path) | Request::NewFile { path, .. } => format!("Create {}", one(path)),
@@ -411,6 +461,13 @@ fn guard(path: &Path) -> io::Result<()> {
         return Err(other("This folder holds your home folder, so it stays where it is."));
     }
     Ok(())
+}
+
+/// The way from the folder of `at` to `to`; both are full, real paths.
+fn relative(to: &Path, at: &Path) -> PathBuf {
+    let dir = at.parent().unwrap_or(at);
+    let shared = dir.components().zip(to.components()).take_while(|(a, b)| a == b).count();
+    dir.components().skip(shared).map(|_| std::path::Component::ParentDir).chain(to.components().skip(shared)).collect()
 }
 
 /// Moves to a path that must be free, across drives when needed.
@@ -452,6 +509,8 @@ struct Item {
     to: PathBuf,
     replace: bool,
     tree: Option<Tree>,
+    /// What an earlier, broken copy of the same file already put on the drive.
+    had: u64,
 }
 
 #[derive(Default)]
@@ -512,6 +571,25 @@ impl Job<'_> {
         if !left.is_empty() {
             self.report.retry.push(again(left));
         }
+    }
+
+    fn link(&mut self, sources: &[PathBuf], to: &Path, make: impl Fn(&Path, &Path) -> io::Result<()>, again: impl FnOnce(Vec<PathBuf>, PathBuf) -> Request) {
+        self.each(sources, |job, source| {
+            let source = trash::real(source)?;
+            let is_dir = std::fs::symlink_metadata(&source)?.is_dir();
+            let mut target = to.canonicalize()?.join(sys::name(&source));
+            if target == source {
+                let mut name = std::ffi::OsString::from("Link to ");
+                name.push(sys::name(&source));
+                target.set_file_name(name);
+            }
+            if sys::exists(&target) {
+                target = names::free(&target, is_dir, false, |_| false);
+            }
+            make(&source, &target)?;
+            job.made(target);
+            Ok(())
+        }, |left| again(left, to.into()));
     }
 
     fn delete(&mut self, paths: &[PathBuf]) {
@@ -600,7 +678,7 @@ impl Job<'_> {
             let done = self.cx.check().and_then(|()| match sys::rename_new(old, new) {
                 // "a" to "A" on a drive that does not tell them apart.
                 Err(e) if e.kind() == ErrorKind::AlreadyExists && same_file(old, new) => {
-                    let temp = copy::temp_in(old.parent().unwrap_or(old));
+                    let temp = copy::aside(old);
                     sys::rename_new(old, &temp)?;
                     sys::rename_new(&temp, new).inspect_err(|_| _ = sys::rename_new(&temp, old))
                 }
@@ -616,7 +694,7 @@ impl Job<'_> {
             self.cx.ctl.advance(1, 0);
         }
         let mut done: Vec<(PathBuf, PathBuf)> = vec![];
-        let temps: Vec<_> = tied.iter().map(|(old, _)| copy::temp_in(old.parent().unwrap_or(old))).collect();
+        let temps: Vec<_> = tied.iter().map(|(old, _)| copy::aside(old)).collect();
         let away = tied.iter().zip(&temps).map(|((old, _), temp)| (old, old, temp));
         let back = tied.iter().zip(&temps).map(|((old, new), temp)| (old, temp, new));
         for (old, from, to) in away.chain(back) {
@@ -672,11 +750,18 @@ impl Job<'_> {
             Err(e) => return self.fail(&dir, &io::Error::other(e)),
         };
         let cx = &self.cx;
-        let done: io::Result<Vec<Outcome>> = pool.install(|| {
-            items.par_iter_mut().try_for_each(|item| cx.measure(item, moving))?;
+        let done: io::Result<Vec<Outcome>> = (|| {
+            pool.install(|| items.par_iter_mut().try_for_each(|item| cx.measure(item, moving)))?;
             has_room(&items, &dir)?;
-            Ok(items.par_iter_mut().map(|item| cx.do_item(item, moving)).collect())
-        });
+            let gate = cx.ctl.0.gate.lock().unwrap().clone();
+            let bytes = items.iter().filter_map(|i| i.tree.as_ref()).map(Tree::bytes).sum();
+            if gate.is_some_and(|gate| gate(&Start { bytes, from: &items[0].from, to: &dir })) {
+                cx.check()?;
+                // Whoever went first may have filled the drive.
+                has_room(&items, &dir)?;
+            }
+            Ok(pool.install(|| items.par_iter_mut().map(|item| cx.do_item(item, moving)).collect()))
+        })();
         let mut done = match done {
             Ok(done) => done,
             Err(e) => {
@@ -780,7 +865,7 @@ impl Job<'_> {
             }
         }
         self.claimed.insert(to.clone());
-        items.push(Item { from: from.into(), to, replace, tree: None });
+        items.push(Item { from: from.into(), to, replace, tree: None, had: 0 });
         Ok(())
     }
 }
@@ -795,8 +880,12 @@ impl Cx<'_> {
             return Ok(());
         }
         match copy::scan(&item.from, self, false) {
-            Ok(tree) => {
-                self.ctl.add_total(tree.count(), tree.bytes());
+            Ok(mut tree) => {
+                self.count(&tree);
+                if let Some((_, had)) = item.to.parent().and_then(|dir| copy::partial(dir, &item.from, &tree)) {
+                    tree.resumable = true;
+                    item.had = had;
+                }
                 item.tree = Some(tree);
                 Ok(())
             }
@@ -804,6 +893,12 @@ impl Cx<'_> {
             // It comes up again, and is reported, when its turn comes.
             Err(_) => Ok(()),
         }
+    }
+
+    fn count(&self, tree: &Tree) {
+        // Reading the copy back takes about as long as writing it.
+        let rounds = if self.ctl.0.verify.load(Relaxed) { 2 } else { 1 };
+        self.ctl.add_total(tree.count(), tree.bytes() * rounds);
     }
 
     fn do_item(&self, item: &mut Item, moving: bool) -> Outcome {
@@ -831,11 +926,14 @@ impl Cx<'_> {
         }
         if item.tree.is_none() {
             let tree = copy::scan(&item.from, self, false)?;
-            self.ctl.add_total(tree.count(), tree.bytes());
+            self.count(&tree);
             item.tree = Some(tree);
         }
         let tree = item.tree.as_mut().expect("scanned above");
-        let temp = copy::temp_in(item.to.parent().ok_or(ErrorKind::InvalidInput)?);
+        let dir = item.to.parent().ok_or(ErrorKind::InvalidInput)?;
+        let partial = if tree.resumable { copy::partial(dir, &item.from, tree) } else { None };
+        tree.resumable = partial.is_some();
+        let temp = partial.map_or_else(|| copy::temp_in(dir), |p| p.0);
         if moving {
             copy_whole(&item.from, tree, &temp, self)?;
         } else {
@@ -870,10 +968,11 @@ impl Cx<'_> {
 
     /// Replaces `old` in one step and puts what was there in the trash.
     fn swap_in(&self, ready: &Path, old: &Path) -> io::Result<Option<Step>> {
+        let aside = copy::aside(old);
         let held = if sys::exchange(ready, old)? {
-            ready.to_path_buf()
+            // Under the name of an unfinished copy it could be cleaned away after a crash.
+            if sys::rename_new(ready, &aside).is_ok() { aside } else { ready.to_path_buf() }
         } else {
-            let aside = copy::temp_in(old.parent().ok_or(ErrorKind::InvalidInput)?);
             sys::rename_new(old, &aside)?;
             if let Err(e) = sys::rename_new(ready, old) {
                 sys::rename_new(&aside, old)?;
@@ -890,6 +989,8 @@ impl Cx<'_> {
             Err(e) => {
                 if held == ready {
                     sys::exchange(&held, old)?;
+                } else if sys::exchange(&held, old)? {
+                    sys::rename_new(&held, ready)?;
                 } else {
                     sys::rename_new(old, ready)?;
                     sys::rename_new(&held, old)?;
@@ -910,7 +1011,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 fn has_room(items: &[Item], dir: &Path) -> io::Result<()> {
-    let needed: u64 = items.iter().filter_map(|i| i.tree.as_ref()).map(Tree::disk_bytes).sum();
+    let needed: u64 = items.iter().filter_map(|i| Some(i.tree.as_ref()?.disk_bytes().saturating_sub(i.had))).sum();
     let Some(fs) = sys::statfs(dir) else { return Ok(()) };
     let free = fs.f_bavail * fs.f_bsize as u64;
     // btrfs, xfs and bcachefs share the blocks of a copy on the same drive. Network drives may not know their size.
