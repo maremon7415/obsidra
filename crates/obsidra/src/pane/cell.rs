@@ -238,7 +238,7 @@ impl Cell {
     fn check_area(&self, pane: &Pane) -> graphene::Rect {
         match pane.view() {
             ViewMode::Grid | ViewMode::Photos => graphene::Rect::new(8.0, 8.0, 20.0, 20.0),
-            _ => graphene::Rect::new(10.0, ((self.height() as f32 - 18.0) / 2.0).round(), 18.0, 18.0),
+            _ => graphene::Rect::new(10.0 + pane.slid() as f32, ((self.height() as f32 - 18.0) / 2.0).round(), 18.0, 18.0),
         }
     }
 
@@ -254,8 +254,9 @@ impl Cell {
             ViewMode::Compact => Places { icon: rect(8.0 + left, ((h - size) / 2.0).round(), size, size), name: rect(left + size + 17.0, 0.0, w - left - size - 25.0, h) },
             ViewMode::Details => {
                 let end = pane.columns_at(self.width()).first().map_or(self.width() - 10, |c| c.1 - 16);
-                let text = pane.text_x();
-                Places { icon: rect(10.0 + left, ((h - size) / 2.0).round(), size, size), name: rect(text as f32, 0.0, (end - text) as f32, h) }
+                // The name stays when the columns slide under it.
+                let (text, slid) = (pane.text_x() + pane.slid(), pane.slid() as f32);
+                Places { icon: rect(10.0 + left + slid, ((h - size) / 2.0).round(), size, size), name: rect(text as f32, 0.0, (end - text + pane.slid()) as f32, h) }
             }
         }
     }
@@ -359,6 +360,12 @@ impl Cell {
         }
 
         if view == ViewMode::Details {
+            let edge = places.name.x() + places.name.width() + 7.0;
+            let slid = pane.slid() > 0;
+            if slid {
+                snapshot.append_color(&text.with_alpha(0.12), &graphene::Rect::new(edge, 0.0, 1.0, height));
+                snapshot.push_clip(&graphene::Rect::new(edge + 1.0, 0.0, width, height));
+            }
             for (column, x, w) in pane.columns_at(self.width()) {
                 let label = pane.column_text(column, &entry);
                 if label.is_empty() {
@@ -370,6 +377,9 @@ impl Cell {
                 side.set_alignment(if column.is_number() { pango::Alignment::Right } else { pango::Alignment::Left });
                 let y = ((height - side.pixel_size().1 as f32) / 2.0).floor();
                 draw_text(snapshot, side, x as f32, y, &soft);
+            }
+            if slid {
+                snapshot.pop();
             }
         }
         if view == ViewMode::Columns && entry.is_dir() {
@@ -586,6 +596,11 @@ impl Cell {
 impl Pane {
     pub fn check_room(&self) -> i32 {
         if self.check_boxes() && !matches!(self.view(), ViewMode::Grid | ViewMode::Photos) { CHECK } else { 0 }
+    }
+
+    /// How far wide details rows are scrolled to the side.
+    pub fn slid(&self) -> i32 {
+        if self.view() == ViewMode::Details { self.board().offset().0 } else { 0 }
     }
 
     /// Left edge of the text in a details row; the header lines up with it.

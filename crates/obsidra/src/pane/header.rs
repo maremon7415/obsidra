@@ -54,12 +54,12 @@ mod imp {
         fn size_allocate(&self, width: i32, height: i32, _: i32) {
             let Some(pane) = self.pane.upgrade() else { return };
             let shown = self.obj().places(width);
-            let text_x = pane.text_x() + EDGE - pane.board().offset().0;
-            let name_end = shown.first().map_or(width - 10, |c| c.1 - 16);
+            let text_x = pane.text_x() + EDGE;
+            let name_end = self.obj().name_end();
             for (column, button, _) in &*self.titles.borrow() {
                 let place = match column {
                     None => Some((text_x, name_end - text_x)),
-                    Some(c) => shown.iter().find(|s| s.0 == *c).map(|s| (s.1, s.2)),
+                    Some(c) => shown.iter().find(|s| s.0 == *c && s.1 + s.2 > name_end).map(|s| (s.1, s.2)),
                 };
                 button.set_child_visible(place.is_some());
                 if let Some((x, w)) = place {
@@ -71,8 +71,17 @@ mod imp {
         }
 
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
-            for (_, b, _) in &*self.titles.borrow() {
-                self.obj().snapshot_child(b, snapshot);
+            let obj = self.obj();
+            let edge = obj.name_end() as f32 + 7.0;
+            for (column, b, _) in &*self.titles.borrow() {
+                let clip = column.is_some() && obj.slid() > 0;
+                if clip {
+                    snapshot.push_clip(&graphene::Rect::new(edge, 0.0, obj.width() as f32, obj.height() as f32));
+                }
+                obj.snapshot_child(b, snapshot);
+                if clip {
+                    snapshot.pop();
+                }
             }
             if let Some((_, x)) = self.moving.get()
                 && let Some(pane) = self.pane.upgrade()
@@ -140,11 +149,20 @@ impl Header {
         self.queue_resize();
     }
 
+    fn slid(&self) -> i32 {
+        self.imp().pane.upgrade().map_or(0, |p| p.slid())
+    }
+
+    /// Where the name ends; other columns slide under it from there.
+    fn name_end(&self) -> i32 {
+        self.places(self.width()).first().map_or(self.width() - 10, |c| c.1 + self.slid() - 16)
+    }
+
     /// The columns as they stand on the screen, moved along with the rows.
     fn places(&self, width: i32) -> Vec<(Column, i32, i32)> {
         let Some(pane) = self.imp().pane.upgrade() else { return vec![] };
         let whole = width.max(pane.least_width() - 16) - 2 * EDGE;
-        let shift = EDGE - pane.board().offset().0;
+        let shift = EDGE - self.slid();
         pane.columns_at(whole).into_iter().map(|(c, x, w)| (c, x + shift, w)).collect()
     }
 
@@ -173,7 +191,7 @@ impl Header {
 
     /// The column whose left edge is under `x`.
     fn edge(&self, x: f64) -> Option<(Column, i32)> {
-        self.places(self.width()).into_iter().find(|c| (x - (c.1 - 8) as f64).abs() < GRAB).map(|c| (c.0, c.2))
+        self.places(self.width()).into_iter().find(|c| c.1 >= self.name_end() && (x - (c.1 - 8) as f64).abs() < GRAB).map(|c| (c.0, c.2))
     }
 
     fn watch_edges(&self, pane: &Pane) {

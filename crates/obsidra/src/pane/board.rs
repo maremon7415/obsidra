@@ -74,6 +74,8 @@ mod imp {
         /// Pixels a frame while something is dragged along an edge.
         pub drift: Cell<f64>,
         pub drifting: Cell<bool>,
+        /// Where the cells were drawn for; they move their names along.
+        pub slid: Cell<i32>,
     }
 
     impl Default for Board {
@@ -99,6 +101,7 @@ mod imp {
                 on_file: Cell::default(),
                 drift: Cell::default(),
                 drifting: Cell::default(),
+                slid: Cell::default(),
             }
         }
     }
@@ -355,6 +358,9 @@ impl Board {
         let imp = self.imp();
         let Some(pane) = imp.pane.upgrade() else { return };
         let (dx, dy) = self.offset();
+        if imp.slid.replace(dx) != dx {
+            imp.cells.borrow().values().chain(&*imp.spare.borrow()).for_each(|c| c.queue_draw());
+        }
         let layout = imp.layout.borrow();
         let mut on_screen: HashSet<u32> = layout.between(dy, dy + height).into_iter().flatten().collect();
         // The focused cell must stay alive, or the keyboard would lose its place while scrolling.
