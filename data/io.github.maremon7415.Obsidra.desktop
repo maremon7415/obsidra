@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=Obsidra
+GenericName=File manager
+Comment=Browse and organise your files
+Exec=obsidra %U
+Icon=io.github.maremon7415.Obsidra
+Terminal=false
+StartupNotify=true
+Categories=GTK;System;FileTools;FileManager;
+Keywords=folder;manager;explore;disk;filesystem;archive;zip;
+MimeType=inode/directory;application/zip;application/x-tar;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/x-7z-compressed;application/vnd.rar;application/gzip;
+Actions=new-window;home;trash;
+
+[Desktop Action new-window]
+Name=New window
+Exec=obsidra --new-window
+
+[Desktop Action home]
+Name=Home folder
+Exec=obsidra --home
+
+[Desktop Action trash]
+Name=Trash
+Exec=obsidra --trash
