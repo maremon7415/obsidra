@@ -112,7 +112,12 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         row.append_item(&holder);
         menu.append_section(Some("Tags"), &row);
     }
-    group(menu, None, &["*mount-image", "*open-terminal-here", "*disk-usage"]);
+    let more = gio::Menu::new();
+    group(&more, None, &["*split-file", "*verify-checksums", "*create-checksums"]);
+    let tools = group(menu, None, &["*mount-image", "*open-terminal-here", "*disk-usage"]);
+    if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
+        tools.append_submenu(Some("Tools"), &more);
+    }
     group(menu, None, &["*delete-permanently", "properties"]);
 }
 

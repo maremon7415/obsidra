@@ -7,6 +7,7 @@ mod extract;
 mod inside;
 mod job;
 mod parts;
+mod sums;
 mod terminal;
 mod treemap;
 mod usage;
@@ -30,6 +31,8 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "split-file", label: "Split file…", group: "Archives", icon: "edit-cut-symbolic", keys: &[], run: parts::split, enabled: Some(parts::can_split) },
     Action { name: "join-parts", label: "Join parts", group: "Archives", icon: "insert-link-symbolic", keys: &[], run: parts::join, enabled: Some(|w| parts::joinable(w).is_some()) },
     Action { name: "mount-image", label: "Mount as a drive", group: "Tools", icon: "media-optical-symbolic", keys: &[], run: disc::mount, enabled: Some(|w| disc::picked(w).is_some()) },
+    Action { name: "verify-checksums", label: "Verify checksums…", group: "Tools", icon: "security-high-symbolic", keys: &[], run: sums::verify, enabled: Some(only_files) },
+    Action { name: "create-checksums", label: "Create checksum file", group: "Tools", icon: "document-new-symbolic", keys: &[], run: sums::create, enabled: Some(only_files) },
     Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "drive-harddisk-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "edit-copy-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "utilities-terminal-symbolic", keys: &["F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
@@ -53,6 +56,10 @@ fn picked_files(window: &Window) -> Vec<PathBuf> {
         Location::Archive { .. } | Location::Trash => vec![],
         _ => window.pane().selected().iter().map(|e| e.path()).collect(),
     }
+}
+
+fn only_files(window: &Window) -> bool {
+    !picked_files(window).is_empty() && window.pane().selected().iter().all(|e| !e.is_dir())
 }
 
 /// The one selected folder, or else the folder on screen.

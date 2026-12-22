@@ -2,8 +2,7 @@
 
 use super::{Control, Failure, Report, copy, sys};
 use rayon::prelude::*;
-use sha2::Digest;
-use std::io::{self, Read};
+use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -95,25 +94,9 @@ pub struct Sums {
 
 /// All three in one read of the file.
 pub fn checksums(path: &Path, ctl: &Control) -> io::Result<Sums> {
-    let mut file = std::fs::File::open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::other("Only files have checksums."));
-    }
-    ctl.add_total(1, file.metadata()?.len());
-    let (mut md5, mut sha256, mut blake3) = (md5::Md5::new(), sha2::Sha256::new(), blake3::Hasher::new());
-    let mut buffer = vec![0; 1 << 20];
-    loop {
-        ctl.check()?;
-        let n = file.read(&mut buffer)?;
-        if n == 0 {
-            break;
-        }
-        let data = &buffer[..n];
-        rayon::join(|| md5.update(data), || rayon::join(|| sha256.update(data), || blake3.update(data)));
-        ctl.advance(0, n as u64);
-    }
-    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    Ok(Sums { md5: hex(&md5.finalize()), sha256: hex(&sha256.finalize()), blake3: blake3.finalize().to_string() })
+    use super::sums::{Algo, digest};
+    let [md5, sha256, blake3] = digest(path, &[Algo::Md5, Algo::Sha256, Algo::Blake3], ctl)?.try_into().expect("one for each");
+    Ok(Sums { md5, sha256, blake3 })
 }
 
 /// The name of a user or group; the number when it has none.

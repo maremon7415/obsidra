@@ -4,6 +4,7 @@
 mod copy;
 pub mod info;
 pub mod names;
+pub mod sums;
 pub(crate) mod sys;
 #[cfg(test)]
 pub(crate) mod tests;
