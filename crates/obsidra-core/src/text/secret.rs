@@ -59,28 +59,36 @@ impl Finder {
         Finder { hide, quote: None, key: false, block: None }
     }
 
-    /// The bytes of the next line to hide.
-    pub fn next(&mut self, line: &str) -> Option<Range<usize>> {
+    /// The bytes of the next line to hide, in order. Minified files have many secrets in one line.
+    pub fn next(&mut self, line: &str) -> Vec<Range<usize>> {
+        let mut found = self.look(line);
+        found.sort_by_key(|r| r.start);
+        found.dedup_by(|b, a| b.start <= a.end && { a.end = a.end.max(b.end); true });
+        found
+    }
+
+    fn look(&mut self, line: &str) -> Vec<Range<usize>> {
         if self.hide == Hide::Nothing {
-            return None;
+            return vec![];
         }
         let line = line.trim_end();
         let start = line.len() - line.trim_start().len();
-        let whole = (start < line.len()).then_some(start..line.len());
+        let whole = if start < line.len() { vec![start..line.len()] } else { vec![] };
         if let Some(quote) = self.quote {
             let end = closing(line, 0, quote);
             if end.is_some() {
                 self.quote = None;
             }
-            return Some(0..end.unwrap_or(line.len())).filter(|r| !r.is_empty());
+            let end = end.unwrap_or(line.len());
+            return if end > 0 { vec![0..end] } else { vec![] };
         }
         if self.key {
             self.key = !line.contains("-----END");
-            return if self.key { whole } else { None };
+            return if self.key { whole } else { vec![] };
         }
         if line.trim_start().starts_with("-----BEGIN") && line.contains("PRIVATE KEY") {
             self.key = true;
-            return None;
+            return vec![];
         }
         if let Some(depth) = self.block {
             if start > depth || start == line.len() {
@@ -93,11 +101,11 @@ impl Finder {
             // A setting that is switched off is still a secret.
             let body = line[start..].trim_start_matches(['#', ' ']);
             let from = line.len() - body.len();
-            let (key, _) = body.split_once('=')?;
+            let Some((key, _)) = body.split_once('=') else { return vec![] };
             if comment && key.trim().contains(' ') && !key.trim().starts_with("export ") {
-                return None;
+                return vec![];
             }
-            return self.value(line, from + key.len() + 1, true);
+            return self.value(line, from + key.len() + 1, true).into_iter().collect();
         }
         self.named(line, start)
     }
@@ -121,51 +129,64 @@ impl Finder {
         (!value.is_empty()).then_some(from..from + value.len())
     }
 
-    fn named(&mut self, line: &str, start: usize) -> Option<Range<usize>> {
+    fn named(&mut self, line: &str, start: usize) -> Vec<Range<usize>> {
         let body = &line[start..];
-        // <password>value</password>
-        if let Some(tag) = body.strip_prefix('<') {
-            let (name, rest) = tag.split_once('>')?;
-            let from = line.len() - rest.len();
-            let end = rest.find('<').map_or(line.len(), |i| from + i);
-            return (is_secret(name.split(' ').next()?) && end > from).then_some(from..end);
-        }
+        let mut out = vec![];
         // "machine x login y password z"
         if let Some(at) = body.find("password ").filter(|_| body.starts_with("machine ") || body.starts_with("password ")) {
             let from = start + at + 9;
-            return Some(from..from + line[from..].find(' ').unwrap_or(line.len() - from)).filter(|r| !r.is_empty());
+            let end = from + line[from..].find(' ').unwrap_or(line.len() - from);
+            return if end > from { vec![from..end] } else { vec![] };
+        }
+        // <password>value</password>
+        for (at, _) in line.match_indices('<') {
+            if let Some((name, rest)) = line[at + 1..].split_once('>')
+                && is_secret(name.split(' ').next().unwrap_or_default())
+            {
+                let from = line.len() - rest.len();
+                let end = rest.find('<').map_or(line.len(), |i| from + i);
+                if end > from && !name.starts_with('/') {
+                    out.push(from..end);
+                }
+            }
         }
         // https://name:secret@host
-        if let Some(at) = body.find("://") {
-            let rest = &body[at + 3..];
+        for (at, _) in line.match_indices("://") {
+            let rest = &line[at + 3..];
             let user = &rest[..rest.find(['/', ' ', '"', '\'', '?']).unwrap_or(rest.len())];
             if let Some((name, _)) = user.rsplit_once('@')
                 && let Some((who, secret)) = name.split_once(':')
                 && !secret.is_empty()
             {
-                let from = start + at + 3 + who.len() + 1;
-                return Some(from..from + secret.len());
+                let from = at + 3 + who.len() + 1;
+                out.push(from..from + secret.len());
             }
         }
-        // The first key on the line that is a secret; JSON may have many in one.
+        // Keys and what stands behind them.
         let mut at = start;
         while let Some(sign) = line[at..].find([':', '=']).map(|i| at + i) {
             let key = line[at..sign].trim_end().trim_end_matches(['"', '\'']);
             let key = &key[key.rfind(['"', '\'', '{', ',', ' ', '#']).map_or(0, |i| i + 1)..];
-            if is_secret(key) {
-                let rest = line[sign + 1..].trim();
-                if matches!(rest, "|" | ">" | "|-" | ">-" | "|+" | ">+") {
-                    self.block = Some(start);
-                    return None;
-                }
-                // Another level, or no value at all.
-                if !matches!(rest, "" | "{" | "[" | "null" | "null," | "true" | "false" | "true," | "false," | "[]" | "{}") {
-                    return self.value(line, sign + 1, false);
-                }
-            }
             at = sign + 1;
+            if !is_secret(key) {
+                continue;
+            }
+            let rest = line[at..].trim();
+            if matches!(rest, "|" | ">" | "|-" | ">-" | "|+" | ">+") {
+                self.block = Some(start);
+                break;
+            }
+            // Another level, or no value at all.
+            let word = rest.split([',', '}', ']']).next().unwrap_or_default().trim();
+            if rest.starts_with(['{', '[']) || matches!(word, "" | "null" | "true" | "false") {
+                continue;
+            }
+            if let Some(value) = self.value(line, at, false) {
+                at = value.end;
+                out.push(value);
+            }
         }
-        None
+        out
     }
 }
 
@@ -185,7 +206,7 @@ mod tests {
 
     fn hidden(name: &str, text: &str) -> Vec<String> {
         let mut finder = Finder::new(hides(name));
-        text.lines().filter_map(|l| finder.next(l).map(|r| l[r].to_owned())).collect()
+        text.lines().flat_map(|l| finder.next(l).into_iter().map(|r| l[r].to_owned()).collect::<Vec<_>>()).collect()
     }
 
     #[test]
@@ -197,6 +218,8 @@ mod tests {
     #[test]
     fn elsewhere_the_key_decides() {
         assert_eq!(hidden("a.json", "{\"user\": \"me\", \"dbPassword\": \"s3 \\\" cret\", \"n\": 1}\n  \"api_key\": 1234,\n  \"token_type\": \"b\",\n  \"password\": null,"), ["s3 \\\" cret", "1234"]);
+        assert_eq!(hidden("a.json", r#"{"a":{"token":"t1"},"b":[{"password":"p,2","n":1},{"api_key":7}],"secret":null,"pwd":"x"}"#), ["t1", "p,2", "7", "x"]);
+        assert_eq!(hidden("b.xml", "<a><password>x</password><user>y</user><token id='1'>z</token></a>"), ["x", "z"]);
         assert_eq!(hidden("a.yaml", "password: hunter2\ntokenizer: x\nclient_secret: |\n  one\n  two\nkey: 5\nauth:\n  user: me\n"), ["hunter2", "one", "two"]);
         assert_eq!(hidden("a.toml", "secret-key = \"abc\"\nmax_password_length = 5\nurl = \"redis://me:pw@host/1\""), ["abc", "pw"]);
         assert_eq!(hidden("a.xml", "<password>x</password>\n<name>y</name>"), ["x"]);
@@ -211,7 +234,7 @@ mod tests {
             for name in [".env", "a.json", "a.xml", ".netrc"] {
                 let mut finder = Finder::new(hides(name));
                 for line in [odd, "", odd, "x\"é"] {
-                    if let Some(r) = finder.next(line) {
+                    for r in finder.next(line) {
                         assert!(line.get(r.clone()).is_some(), "{line} {r:?}");
                     }
                 }

@@ -112,7 +112,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         note: gtk::Image::builder().icon_name("audio-x-generic-symbolic").pixel_size(88).width_request(280).height_request(280).halign(gtk::Align::Center).css_classes(["cover", "soft"]).build(),
         title: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).max_width_chars(44).css_classes(["title-2"]).build(),
         artist: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).max_width_chars(50).css_classes(["soft"]).build(),
-        words: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::End).css_classes(["subtitle"]).visible(false).can_target(false).build(),
+        words: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::End).css_classes(["said"]).visible(false).can_target(false).build(),
         bar: gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::End).css_classes(["player-bar"]).build(),
         play: ui::icon_button("media-playback-start-symbolic", "Play or pause (Space)"),
         line: scale("Position"),

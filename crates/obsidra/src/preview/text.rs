@@ -39,10 +39,12 @@ pub fn masked(text: &str, name: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         let bare = line.trim_end_matches(['\n', '\r']);
-        match finder.next(bare) {
-            Some(value) => out.extend([&line[..value.start], "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}", &line[value.end..]]),
-            None => out.push_str(line),
+        let mut at = 0;
+        for value in finder.next(bare) {
+            out.extend([&line[at..value.start], "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}"]);
+            at = value.end;
         }
+        out.push_str(&line[at..]);
     }
     out
 }

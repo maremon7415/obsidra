@@ -2,7 +2,7 @@
 
 use super::paint::{self, Job, Painted, Said};
 use super::sheet::{Numbers, Sheet};
-use super::{Doc, LONG, Look, Text, Wish, coding_at, coding_menu, find, foot_button, line_asker, lines, number_action, number_item, unsaved_dir};
+use super::{Doc, LONG, Look, Text, Wish, coding_at, coding_menu, find, foot_button, is_json, line_asker, lines, number_action, number_item, unsaved_dir};
 use crate::settings;
 use crate::ui;
 use crate::viewer::{Can, Done, Frame, Group, How, Reader, Zoom, kinds, syntax};
@@ -40,6 +40,8 @@ pub struct Editor {
     indent: Cell<Indent>,
     seen: Cell<Option<Stamp>>,
     whole: bool,
+    /// It was put on several lines before it came here, and is not saved that way yet.
+    formatted: bool,
     /// All of the text is in the page.
     ready: Cell<bool>,
     /// Something else than the text is to be written: another encoding, or the file itself, which is gone.
@@ -82,7 +84,7 @@ impl Editor {
         let tags = (1..=syntax::KINDS).map(|_| gtk::TextTag::new(None)).collect::<Vec<_>>();
         tags.iter().for_each(|t| _ = buffer.tag_table().add(t));
         let (jobs, said) = paint::start(name.to_owned());
-        let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text("Show the hidden values").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(doc.secrets).build();
+        let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text("Show the hidden values").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(doc.secrets || hides(name) == Hide::Every).build();
         values.update_property(&[gtk::accessible::Property::Label("Show the hidden values")]);
         let editor = Rc::new_cyclic(|me: &Weak<Editor>| Editor {
             me: me.clone(),
@@ -97,6 +99,7 @@ impl Editor {
             indent: Cell::new(doc.indent),
             seen: Cell::new(Some(doc.seen)),
             whole: doc.whole,
+            formatted: doc.formatted,
             ready: Cell::default(),
             other: Cell::default(),
             saving: Cell::default(),
@@ -124,7 +127,7 @@ impl Editor {
             sheet,
         });
         editor.sheet.set_editable(false);
-        editor.sheet.set_hide(if doc.secrets { hides(name) } else { Hide::Nothing });
+        editor.sheet.set_hide(hides(name));
         editor.connect();
         editor.connect_keys();
         editor.connect_actions();
@@ -167,6 +170,7 @@ impl Editor {
         self.buffer.end_irreversible_action();
         self.buffer.set_modified(false);
         self.ready.set(true);
+        self.other.set(self.formatted);
         if let Some(frame) = self.frame.upgrade() {
             frame.refresh();
         }
@@ -307,6 +311,9 @@ impl Editor {
         self.numbers.count(total);
         self.want();
         if self.ready.get() {
+            if new > 0 && self.buffer.iter_at_offset(at).line() == to {
+                self.sheet.typed_in(to);
+            }
             self.keep_soon();
             if !self.how.borrow().words.is_empty() {
                 let edits = self.edits.get();
@@ -1023,7 +1030,7 @@ impl Reader for Editor {
                 out.insert(0, button.upcast());
             }
         }
-        if self.is_json() && self.whole {
+        if is_json(&self.name) && self.whole {
             let button = gtk::Button::builder().label("Format").tooltip_text("Put every value on a line of its own").action_name("read.format").css_classes(["flat"]).valign(gtk::Align::Center).build();
             out.insert(0, button.upcast());
         }
@@ -1038,7 +1045,9 @@ impl Reader for Editor {
         if !self.ready.get() {
             return "Loading…".into();
         }
-        format::count(self.buffer.line_count() as usize, "line", "lines")
+        // What comes behind the last line end is no line to a reader.
+        let empty = self.buffer.line_count() > 1 && self.buffer.end_iter().starts_line();
+        format::count(self.buffer.line_count() as usize - usize::from(empty), "line", "lines")
     }
 
     fn zoom(&self, _: Zoom) {
@@ -1198,11 +1207,6 @@ impl Reader for Editor {
 }
 
 impl Editor {
-    fn is_json(&self) -> bool {
-        let name = self.name.to_lowercase();
-        ["json", "jsonc", "geojson", "webmanifest", "ipynb"].contains(&name.rsplit_once('.').map_or("", |(_, e)| e))
-    }
-
     fn me(&self) -> Option<Rc<Self>> {
         self.me.upgrade()
     }

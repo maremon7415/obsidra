@@ -24,6 +24,8 @@
 //! term WORDS     type them and Enter into the terminal      typed WORDS   the same without Enter, as from the keyboard
 //! termsay        print where the terminal is and what runs   insert A B    drop these files on the terminal
 //! view PATH      open a file in Obsidra itself, whatever the settings say
+//! viewtime PATH  the same, and print how long until the window and then the file are drawn
+//! memory         print how much memory the app holds
 //! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
 //! time PATH     navigate and print how long until the rows are in and drawn
 
@@ -209,6 +211,29 @@ pub fn run(window: &Window) {
                     Some(entry) => crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), window.pane().shown()),
                     None => eprintln!("script: no file {rest}"),
                 },
+                "viewtime" => {
+                    let start = std::time::Instant::now();
+                    let Some(entry) = obsidra_core::list::entry_for(std::path::Path::new(rest)) else { continue };
+                    crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), vec![]);
+                    let Some(frame) = crate::viewer::last() else { continue };
+                    let clock = frame.window.frame_clock();
+                    let next = || async { glib::timeout_future(Duration::from_millis(1)).await };
+                    while frame.window.frame_clock().is_none_or(|c| c.frame_counter() < 1) || frame.window.width() == 0 {
+                        next().await;
+                    }
+                    let shown = start.elapsed();
+                    while !frame.has_contents() && start.elapsed() < Duration::from_secs(20) {
+                        next().await;
+                    }
+                    let read = start.elapsed();
+                    let drawn = frame.window.frame_clock().map(|c| c.frame_counter());
+                    frame.window.queue_draw();
+                    while frame.window.frame_clock().map(|c| c.frame_counter()) == drawn {
+                        next().await;
+                    }
+                    println!("{rest}: window {shown:?}, file read {read:?}, drawn {:?}{}", start.elapsed(), if clock.is_none() { "" } else { " (window was there)" });
+                }
+                "memory" => println!("memory: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("RssAnon")).collect::<Vec<_>>().join(", ").replace(['\t', ' '], "")),
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),
                     None => window.clone().upcast(),

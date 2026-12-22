@@ -572,6 +572,12 @@ impl Frame {
         self.window.add_controller(motion);
     }
 
+    /// Whether the reader has something to say about its file. For the test script.
+    #[cfg(debug_assertions)]
+    pub fn has_contents(&self) -> bool {
+        !self.facts.label().is_empty()
+    }
+
     fn reader(&self) -> Option<Rc<dyn Reader>> {
         self.reader.borrow().clone()
     }

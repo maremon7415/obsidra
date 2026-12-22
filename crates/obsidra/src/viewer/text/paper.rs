@@ -275,9 +275,9 @@ impl Paper {
             snapshot.translate(&graphene::Point::new(x as f32, (y + 1.0) as f32));
             snapshot.append_layout(layout, &ink);
             snapshot.restore();
-            if let Some(secret) = &line.row.secret {
+            for secret in &line.row.secrets {
                 let at = |byte: usize| f64::from(layout.index_to_pos(byte as i32).x()) / f64::from(pango::SCALE);
-                let covered = boxed(x + at(secret.start), y, (at(secret.end) - at(secret.start)).max(12.0 * wide));
+                let covered = boxed(x + at(secret.start), y, (at(secret.end) - at(secret.start)).max(wide));
                 if !imp.show_all.get() && !imp.shown.borrow().contains(&line.row.at) {
                     snapshot.append_color(&self.colour("view_bg_color"), &covered);
                     round(&covered, &shade);
@@ -747,7 +747,7 @@ impl Paged {
         line.connect_activate(glib::clone!(#[weak(rename_to = place)] self.place, move |_, _| place.popup()));
         self.actions.add_action(&line);
         let bytes = matches!(self.paper.kind(), Kind::Bytes(_));
-        for (name, wish) in [("bytes", Wish { bytes: true, coding: None }), ("text", Wish { bytes: false, coding: Some(Default::default()) })] {
+        for (name, wish) in [("bytes", Wish { bytes: true, ..Default::default() }), ("text", Wish { coding: Some(Default::default()), ..Default::default() })] {
             let action = gio::SimpleAction::new(name, None);
             action.connect_activate(glib::clone!(#[strong(rename_to = text)] self.text, move |_, _| if let Some(text) = text.upgrade() {
                 text.again(wish);
@@ -755,7 +755,7 @@ impl Paged {
             self.actions.add_action(&action);
         }
         number_action(&self.actions, "read-as", glib::clone!(#[strong(rename_to = text)] self.text, move |i| if let Some(text) = text.upgrade() {
-            text.again(Wish { coding: Some(coding_at(i)), bytes: false });
+            text.again(Wish { coding: Some(coding_at(i)), ..Default::default() });
         }));
         self.place.set_label("Go to line");
         self.place.set_visible(!bytes);

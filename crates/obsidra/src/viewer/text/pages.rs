@@ -42,7 +42,7 @@ pub struct Row {
     pub number: Option<u64>,
     /// Coloured words: bytes of `text` and the kind.
     pub runs: Vec<(u32, u32, u8)>,
-    pub secret: Option<Range<usize>>,
+    pub secrets: Vec<Range<usize>>,
 }
 
 impl Row {
@@ -440,7 +440,7 @@ impl Reader {
         let mut finder = Finder::new(self.hide);
         let mut state = self.language.map(State::new);
         for row in rows {
-            row.secret = finder.next(&row.text);
+            row.secrets = finder.next(&row.text);
             let Some(state) = &mut state else { continue };
             // From characters to bytes.
             let runs = state.line(&mut row.text);

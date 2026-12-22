@@ -191,7 +191,7 @@ impl Sheet {
                 end.forward_to_line_end();
             }
             let text = at.text(&end);
-            if let Some(r) = finder.next(&text) && at.line() >= first {
+            for r in finder.next(&text).into_iter().filter(|_| at.line() >= first) {
                 out.push((at.line(), text[..r.start].chars().count() as i32, text[..r.end].chars().count() as i32));
             }
             if !at.forward_line() {
@@ -297,7 +297,7 @@ impl Sheet {
         while from > 0 && joined(&all[from - 1], &all[from]) {
             from -= 1;
         }
-        let mut to = at;
+        let mut to = all.iter().rposition(|s| s.0 == line).unwrap_or(at);
         while to + 1 < all.len() && joined(&all[to], &all[to + 1]) {
             to += 1;
         }
@@ -306,6 +306,17 @@ impl Sheet {
         end.forward_line();
         if buffer.iter_at_line(line).is_some_and(|i| i.has_tag(&tag)) { buffer.remove_tag(&tag, &start, &end) } else { buffer.apply_tag(&tag, &start, &end) }
         self.queue_draw();
+    }
+
+    /// What is typed where nothing was hidden can be read while it is typed.
+    pub fn typed_in(&self, line: i32) {
+        if self.hide() != Hide::Nothing && !self.is_covered(line) {
+            let buffer = self.buffer();
+            let start = buffer.iter_at_line(line).unwrap_or(buffer.start_iter());
+            let mut end = start;
+            end.forward_line();
+            buffer.apply_tag(&self.shown_tag(), &start, &end);
+        }
     }
 
     pub fn set_hide(&self, hide: Hide) {
@@ -394,7 +405,10 @@ mod numbers {
                 snapshot.translate(&graphene::Point::new(0.0, view.buffer_to_window_coords(gtk::TextWindowType::Left, 0, y).1 as f32));
                 snapshot.append_layout(&layout, if at.line() == cursor { &strong } else { &soft });
                 snapshot.restore();
-                if !at.forward_line() {
+                // It says false for the last line as well when that one is empty.
+                let line = at.line();
+                at.forward_line();
+                if at.line() == line {
                     break;
                 }
             }
