@@ -348,6 +348,8 @@ pub fn preset(name: &str, w: f32, h: f32, adjust: &[f32]) -> Vec<Seg> {
             out.push(Seg::Close);
             out.push(Seg::Move(0.0, e));
             out.extend(arc(w / 2.0, e, w / 2.0, e, 180.0, -180.0, false));
+            // Back the same way, so that the line is drawn and nothing is filled twice.
+            out.extend(arc(w / 2.0, e, w / 2.0, e, 0.0, 180.0, false));
             out
         }
         "heart" => vec![

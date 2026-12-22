@@ -122,7 +122,7 @@ impl Pages {
     fn new(frame: &Rc<Frame>) -> Rc<Self> {
         let shown = settings::get().documents;
         let plane = Plane::new();
-        plane.add_css_class("pages");
+        plane.add_css_class("paper-ground");
         plane.update_property(&[gtk::accessible::Property::Label("Document")]);
         let scroll = gtk::ScrolledWindow::builder().child(&plane).build();
         let headings = gtk::ListView::builder().single_click_activate(true).css_classes(["navigation-sidebar", "headings"]).build();
@@ -181,6 +181,11 @@ impl Pages {
         pages.paper_menu();
         pages.connect();
         pages
+    }
+
+    /// Markdown and web pages, which are written as text.
+    fn source(&self) -> bool {
+        self.frame.upgrade().is_some_and(|f| f.path().extension().is_some_and(|e| ["md", "markdown", "mkd", "html", "htm", "xhtml"].iter().any(|k| e.eq_ignore_ascii_case(k))))
     }
 
     fn me(&self) -> Weak<Self> {
@@ -337,7 +342,8 @@ impl Pages {
                 let (page, area) = book.place(spot.0, spot.1)?;
                 Some(self.top(&book, page)? + area.y as f64 * self.scale() - below)
             });
-            let x = self.plane.at().0;
+            // Pages of different widths share their middle.
+            let x = if self.zoom.get().is_none() { (self.content_width() - self.plane.view().0).max(0.0) / 2.0 } else { self.plane.at().0 };
             self.plane.go(x, place.unwrap_or(0.0));
             if !self.matches.borrow().is_empty() {
                 self.plane.queue_draw();
@@ -861,7 +867,19 @@ impl Reader for Pages {
         let modes = gtk::Box::builder().spacing(2).build();
         modes.append(&self.as_pages);
         modes.append(&self.as_column);
-        vec![self.aside.clone().upcast(), self.paper.clone().upcast(), modes.upcast()]
+        let mut out: Vec<gtk::Widget> = vec![self.aside.clone().upcast(), self.paper.clone().upcast(), modes.upcast()];
+        if let Some(frame) = self.frame.upgrade().filter(|_| self.source()) {
+            let edit = ui::icon_button("document-edit-symbolic", "Edit the source");
+            // The switch to the editor, which has a button of its own to come back.
+            edit.connect_clicked(glib::clone!(#[weak] frame, move |_| frame.show_as(crate::viewer::text::make)));
+            out.insert(0, edit.upcast());
+        }
+        out
+    }
+
+    fn foot(&self) -> Vec<gtk::Widget> {
+        // Text with a source is changed right here.
+        if self.source() { vec![] } else { super::elsewhere() }
     }
 
     fn facts(&self) -> String {
@@ -869,14 +887,14 @@ impl Reader for Pages {
         let words = format::count(self.words.get(), "word", "words");
         let place = if book.set.reading.is_some() {
             let (y, h) = (self.plane.at().1, self.plane.view().1);
-            let all = self.plane.vadjustment().map_or(1.0, |a| a.upper());
+            let all = Scene::size(self, self.plane.view()).1;
             format!("{:.0}% read", if all > h + 1.0 { y / (all - h) * 100.0 } else { 100.0 })
         } else if book.done.get() {
             format!("Page {} of {}", i + 1, book.count())
         } else {
             format!("Page {}", i + 1)
         };
-        format!("{place} · {words} · for viewing only")
+        if self.source() { format!("{place} · {words}") } else { format!("{place} · {words} · for viewing only") }
     }
 
     fn zoom(&self, how: Zoom) {

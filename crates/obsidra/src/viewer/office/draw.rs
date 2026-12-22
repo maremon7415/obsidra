@@ -34,6 +34,12 @@ impl Area {
     }
 }
 
+/// A colour of the style sheet, by its name.
+#[allow(deprecated)] // They have no other way into a drawing.
+pub fn named(widget: &impl IsA<gtk::Widget>, name: &str) -> gdk::RGBA {
+    widget.style_context().lookup_color(name).unwrap_or(gdk::RGBA::BLACK)
+}
+
 pub fn rgba(c: Rgb, solid: f32) -> gdk::RGBA {
     gdk::RGBA::new(c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, solid)
 }

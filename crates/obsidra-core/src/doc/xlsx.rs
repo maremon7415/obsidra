@@ -250,6 +250,7 @@ fn one(pack: &mut Pack, part: &str, sheet: &Sheet, grid: &Grid, stop: &Cancel, t
                     let number = |name: &str| t.attr(name).and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite());
                     let (w, h) = (number("defaultColWidth").map(wide), number("defaultRowHeight").map(|h| h.clamp(1.0, 400.0)));
                     sheet.change(|b| (b.width, b.height) = (w.unwrap_or(b.width), h.unwrap_or(b.height)));
+                    (body.width, body.height) = (w.unwrap_or(body.width), h.unwrap_or(body.height));
                 }
                 "sheetView" => {
                     let lines = !matches!(t.attr("showGridLines").as_deref(), Some("0" | "false"));
@@ -266,6 +267,7 @@ fn one(pack: &mut Pack, part: &str, sheet: &Sheet, grid: &Grid, stop: &Cancel, t
                     let one = Columns { first: first.min(MOST_COLUMNS), last: last.min(MOST_COLUMNS).max(first), width: number("width").map(wide), hidden: matches!(t.attr("hidden").as_deref(), Some("1" | "true")), style: number("style").unwrap_or(0.0) as u16 };
                     sheet.change(|b| if b.columns.len() < MOST_COLUMNS as usize && b.columns.last().is_none_or(|c| c.last < one.first) {
                         b.columns.push(one);
+                        body.columns.push(one);
                     });
                 }
                 "mergeCell" => if let Some(r) = t.attr("ref").and_then(|r| range(&r)) {

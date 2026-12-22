@@ -1,6 +1,6 @@
 //! Slides: small ones down the side, one large, its notes below, and the whole screen for showing them.
 
-use super::draw::{Area, Canvas};
+use super::draw::{Area, Canvas, named};
 use super::gallery::Gallery;
 use super::pages::{Spot, Spots, marks, open_link, paint, print};
 use super::plane::{Plane, Scene};
@@ -99,7 +99,7 @@ impl Slides {
         let (small, large) = (Plane::new(), Plane::new());
         small.add_css_class("slide-strip");
         small.update_property(&[gtk::accessible::Property::Label("All slides")]);
-        large.add_css_class("document");
+        large.add_css_class("paper-ground");
         large.update_property(&[gtk::accessible::Property::Label("Slide")]);
         let side = gtk::ScrolledWindow::builder().child(&small).hscrollbar_policy(gtk::PolicyType::Never).css_classes(["headings"]).build();
         let notes = gtk::TextView::builder().editable(false).cursor_visible(false).wrap_mode(gtk::WrapMode::WordChar).left_margin(18).right_margin(18).top_margin(12).bottom_margin(12).css_classes(["slide-notes"]).build();
@@ -137,7 +137,7 @@ impl Slides {
             play,
             notes,
             noted,
-            talk: toggle("document-edit-symbolic", "Notes"),
+            talk: toggle("text-x-generic-symbolic", "Notes"),
             deck: RefCell::default(),
             set: RefCell::default(),
             gallery: RefCell::default(),
@@ -466,6 +466,7 @@ impl Slides {
         }));
         self.split.bind_property("show-sidebar", &self.aside, "active").sync_create().bidirectional().build();
         self.play.connect_clicked(glib::clone!(#[weak(rename_to = s)] self, move |_| s.start(s.now.get())));
+        adw::StyleManager::default().connect_dark_notify(glib::clone!(#[weak(rename_to = s)] self, move |_| s.redraw()));
         self.talk.set_active(true);
         self.talk.connect_toggled(glib::clone!(#[weak(rename_to = s)] self, move |_| s.go(s.now.get())));
     }
@@ -573,7 +574,7 @@ impl Scene for Strip {
         let step = s.strip_step();
         let scale = ((step - PAD) / deck.height as f64) as f32;
         let (w, h) = (deck.width * scale, deck.height * scale);
-        let ink = s.notes.color();
+        let ink = named(&s.small, "view_fg_color");
         let accent = s.small.color();
         let first = (at.1 / step) as usize;
         for i in first..((at.1 + view.1) / step) as usize + 1 {
@@ -620,6 +621,10 @@ impl Reader for Slides {
 
     fn tools(&self) -> Vec<gtk::Widget> {
         vec![self.aside.clone().upcast(), self.talk.clone().upcast(), self.play.clone().upcast()]
+    }
+
+    fn foot(&self) -> Vec<gtk::Widget> {
+        super::elsewhere()
     }
 
     fn facts(&self) -> String {

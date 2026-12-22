@@ -137,6 +137,8 @@ pub struct ParaLook {
     pub fill: Option<Rgb>,
     /// Top, right, bottom, left.
     pub borders: [Option<Border>; 4],
+    /// Where the box with the fill and the borders begins and ends, if text stands further in.
+    pub within: Option<(f32, f32)>,
     pub rtl: bool,
 }
 
@@ -158,6 +160,7 @@ impl Default for ParaLook {
             style: "".into(),
             fill: None,
             borders: [None; 4],
+            within: None,
             rtl: false,
         }
     }

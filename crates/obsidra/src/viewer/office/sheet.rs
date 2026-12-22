@@ -1,7 +1,7 @@
 //! Sheets: a grid that draws only the cells that are seen, with everything a sheet needs to be read, and
 //! tables kept as text, whose cells can be changed.
 
-use super::draw::{Area, Canvas, rgba};
+use super::draw::{Area, Canvas, named, rgba};
 use super::fonts::Fonts;
 use super::gallery::Gallery;
 use super::plane::{Plane, Scene};
@@ -157,6 +157,10 @@ pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
     Sheets::new(Rc::downgrade(frame), frame.path())
 }
 
+fn is_text(path: &std::path::Path) -> bool {
+    path.extension().is_some_and(|e| ["csv", "tsv", "tab"].iter().any(|k| e.eq_ignore_ascii_case(k)))
+}
+
 fn is_number(text: &str) -> bool {
     let text = text.trim().trim_end_matches('%');
     !text.is_empty() && text.len() < 40 && text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b',' | b'-' | b'+' | b' ' | b'e' | b'E' | b'\'')) && text.bytes().any(|b| b.is_ascii_digit())
@@ -290,8 +294,7 @@ impl Sheets {
         glib::timeout_add_local_once(Duration::from_millis(250), glib::clone!(#[weak(rename_to = s)] self, move || if s.table.borrow().is_none() {
             s.stage.set_visible_child_name("wait");
         }));
-        let ending = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if ["csv", "tsv", "tab"].contains(&ending.as_str()) {
+        if is_text(&path) {
             glib::spawn_future_local(glib::clone!(#[weak(rename_to = s)] self, async move {
                 let read = gio::spawn_blocking(move || Separated::open(&path)).await.unwrap_or(Err(doc::Trouble::Damaged));
                 match read {
@@ -349,6 +352,9 @@ impl Sheets {
         self.redo.borrow_mut().clear();
         self.table.replace(Some(Table::Text(Arc::new(RwLock::new(t)))));
         self.arrive();
+        if let Some(frame) = self.frame.upgrade() {
+            frame.make_menu();
+        }
     }
 
     fn set_grid(self: &Rc<Self>, g: Arc<Grid>) {
@@ -974,9 +980,8 @@ impl Sheets {
         canvas.colour(&Area::new((side - 1.0) as f32, 0.0, 1.0, view.1 as f32), faint);
     }
 
-    #[allow(deprecated)] // The colours of the style sheet have no other way into a drawing.
     fn named(&self, name: &str) -> gdk::RGBA {
-        self.plane.style_context().lookup_color(name).unwrap_or(gdk::RGBA::BLACK)
+        named(&self.plane, name)
     }
 
     fn accent(&self) -> gdk::RGBA {
@@ -1437,6 +1442,27 @@ impl Sheets {
         }
         self.changed_cells(&step);
         to.borrow_mut().push(step);
+    }
+
+    /// Reads the same text with another separator.
+    fn split_at(self: &Rc<Self>, mark: u8) {
+        if self.unsaved() {
+            if let Some(frame) = self.frame.upgrade() {
+                frame.toast("Save your changes first");
+            }
+            return;
+        }
+        if let Some(Table::Text(t)) = &*self.table.borrow() {
+            t.write().unwrap_or_else(|e| e.into_inner()).set_mark(mark);
+        }
+        self.undo.borrow_mut().clear();
+        self.redo.borrow_mut().clear();
+        self.columns.replace(Axis::default());
+        self.widths.borrow_mut().clear();
+        self.arrive();
+        if let Some(frame) = self.frame.upgrade() {
+            frame.make_menu();
+        }
     }
 
     fn clear_cells(&self) {
@@ -1942,6 +1968,43 @@ impl Reader for Sheets {
 
     fn tools(&self) -> Vec<gtk::Widget> {
         vec![self.sort.clone().upcast()]
+    }
+
+    fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
+        let Some(Table::Text(t)) = &*self.table.borrow() else { return None };
+        let (menu, actions) = (gio::Menu::new(), gio::SimpleActionGroup::new());
+        let add = |menu: &gio::Menu, label: &str, name: &str, run: Box<dyn Fn(&Rc<Self>)>| {
+            menu.append(Some(label), Some(&format!("read.{name}")));
+            let action = gio::SimpleAction::new(name, None);
+            let me = self.me();
+            action.connect_activate(move |_, _| if let Some(s) = me.upgrade() { run(&s) });
+            actions.add_action(&action);
+        };
+        add(&menu, "First row has the names", "headed", Box::new(|s| {
+            s.headed.set(!s.headed.get());
+            s.order.take();
+            s.rows.replace(Axis::default());
+            s.painted.borrow_mut().clear();
+            s.measure_axes();
+            s.plane.queue_draw();
+        }));
+        add(&menu, "Show as text", "source", Box::new(|s| if let Some(frame) = s.frame.upgrade() {
+            // With changes that are not saved the window asks first.
+            if s.unsaved() { frame.ask_to_leave(|f| f.show_as(crate::viewer::text::make)) } else { frame.show_as(crate::viewer::text::make) }
+        }));
+        let marks = gio::Menu::new();
+        let now = t.try_read().map_or(b',', |t| t.mark);
+        for (label, name, mark) in [("Commas", "commas", b','), ("Semicolons", "semicolons", b';'), ("Tabs", "tabs", b'\t'), ("Bars", "bars", b'|')] {
+            if mark != now {
+                add(&marks, label, name, Box::new(move |s| s.split_at(mark)));
+            }
+        }
+        menu.append_submenu(Some("Split at"), &marks);
+        Some((menu, actions))
+    }
+
+    fn foot(&self) -> Vec<gtk::Widget> {
+        if is_text(&self.path.borrow()) { vec![] } else { super::elsewhere() }
     }
 
     fn facts(&self) -> String {

@@ -12,6 +12,7 @@ mod sheet;
 mod slides;
 
 use super::{Group, Kind};
+use gtk::prelude::*;
 use serde::{Deserialize, Serialize};
 use setter::Tone;
 
@@ -48,4 +49,9 @@ impl Default for Shown {
     fn default() -> Self {
         Shown { column: false, tone: None, contents: true }
     }
+}
+
+/// For what can only be read here: a word at the bottom that leads to a program that can change it.
+fn elsewhere() -> Vec<gtk::Widget> {
+    vec![gtk::Button::builder().label("Open in another app").action_name("view.outside").css_classes(["flat", "elsewhere"]).valign(gtk::Align::Center).build().upcast()]
 }

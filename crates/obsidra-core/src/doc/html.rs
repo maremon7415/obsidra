@@ -134,6 +134,8 @@ pub fn markdown(path: &Path) -> Read<Doc> {
     let how = O::ENABLE_TABLES | O::ENABLE_FOOTNOTES | O::ENABLE_STRIKETHROUGH | O::ENABLE_TASKLISTS | O::ENABLE_GFM | O::ENABLE_HEADING_ATTRIBUTES;
     let mut html = String::with_capacity(body.len() * 3 / 2);
     pulldown_cmark::html::push_html(&mut html, pulldown_cmark::Parser::new_ext(body, how));
+    // The number of a footnote stands in the line of its text.
+    let html = html.replace("</sup>\n<p>", "</sup> ");
     writer.page(&tree(html.as_bytes(), false), "");
     Ok(writer.doc.finish(path))
 }
@@ -533,6 +535,9 @@ impl Writer {
         }
         self.flush(around);
         self.margin = self.margin.max(edge.0);
+        if state.para.fill != around.para.fill || border.iter().any(Option::is_some) {
+            state.para.within = Some((state.para.left, state.para.right));
+        }
         for (slot, b) in state.para.borders.iter_mut().zip(border) {
             *slot = b.or(*slot);
         }

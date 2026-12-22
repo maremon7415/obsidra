@@ -370,7 +370,9 @@ impl Setter {
                 add(pango::AttrInt::new_strikethrough(true).into(), a, b);
             }
             let wide = |c: Rgb| c.map(|v| v as u16 * 257);
-            if let Some(c) = look.colour.map(|c| self.tone.of(c)).or(link.then(|| self.tone.link())) {
+            // A marker's yellow stays bright on dark paper, so the letters on it are dark.
+            let marked = look.back.filter(|_| self.tone == Tone::Dark).map(|c| if luma(self.tone.of(c)) > 0.5 { [24; 3] } else { [238; 3] });
+            if let Some(c) = look.colour.map(|c| self.tone.of(c)).or(link.then(|| self.tone.link())).or(marked) {
                 let c = wide(c);
                 add(pango::AttrColor::new_foreground(c[0], c[1], c[2]).into(), a, b);
             }
@@ -895,7 +897,7 @@ impl<'a> Flow<'a> {
         let para = filled.as_ref().unwrap_or(para);
         let look = &*para.look;
         let flowing = self.set.doc.flowing;
-        let same = |other: Option<&Para>| other.is_some_and(|o| o.look.fill == look.fill && o.look.borders == look.borders && (look.fill.is_some() || look.borders.iter().any(Option::is_some)));
+        let same = |other: Option<&Para>| other.is_some_and(|o| o.look.fill == look.fill && o.look.borders == look.borders && o.look.within == look.within && (look.fill.is_some() || look.borders.iter().any(Option::is_some)));
         let close = |other: Option<&Para>| look.close && other.is_some_and(|o| o.look.style == look.style);
         let (joined, joins) = (from == 0 && same(around.0), same(around.1));
         if from == 0 && !close(around.0) && !(self.soft && self.fresh()) {
@@ -903,7 +905,7 @@ impl<'a> Flow<'a> {
         }
         let dressed = look.fill.is_some() || look.borders.iter().any(Option::is_some);
         // Room between the text and the edge of its box.
-        let (side, rim) = match (flowing, look.fill.is_some()) { (true, true) => (10.0, 7.0), (true, false) => (12.0, 3.0), _ => (4.0, 1.0) };
+        let (side, rim) = match (flowing, look.fill.is_some()) { (true, true) => (10.0, 7.0), (true, false) if look.borders[1].is_some() || look.borders[3].is_some() => (12.0, 3.0), (true, false) => (0.0, 3.0), _ => (4.0, 1.0) };
         let inset = if flowing && look.fill.is_some() { side } else { 0.0 };
         if dressed && !joined && from == 0 {
             self.y += rim;
@@ -1027,21 +1029,34 @@ impl<'a> Flow<'a> {
         if !close(around.1) {
             self.y += look.after * self.set.shrink.get();
         }
-        if dressed && joins && let (Some(fill), Some(next)) = (look.fill, around.1) {
+        if dressed && joins && let Some(next) = around.1 {
             // One box around both, without a gap.
             let gap = look.after + next.look.before;
             if gap > 0.0 {
-                let c = rgba(self.set.tone.of(fill), 1.0);
-                self.items.push(Item::Colour(Area::new(self.x + left - side, bottom, self.w - left - right + 2.0 * side, gap), c));
+                let (x0, x1) = self.sides_of(look, left, right, side);
+                if let Some(fill) = look.fill {
+                    self.items.push(Item::Colour(Area::new(x0, bottom, x1 - x0, gap), rgba(self.set.tone.of(fill), 1.0)));
+                }
+                for (edge, x) in [(look.borders[1], x1), (look.borders[3], x0)] {
+                    if let Some(b) = edge {
+                        self.items.push(Item::Edge((x, bottom), (x, bottom + gap), b, self.tint(b.colour)));
+                    }
+                }
             }
         }
         Put::All
     }
 
+    /// The left and the right side of the box a paragraph stands in.
+    fn sides_of(&self, look: &ParaLook, left: f32, right: f32, side: f32) -> (f32, f32) {
+        let (l, r) = look.within.map_or((0.0, 0.0), |(l, r)| ((look.left - l).max(0.0), (look.right - r).max(0.0)));
+        ((self.x + left - side - l).max(self.x - side), (self.x + self.w - right + side + r).min(self.x + self.w + side))
+    }
+
     /// Fill and borders around the text that was just set.
     #[allow(clippy::too_many_arguments)]
     fn dress(&mut self, look: &ParaLook, top: f32, before: usize, joined: bool, joins: bool, left: f32, right: f32, side: f32, rim: f32) {
-        let (x0, x1) = (self.x + left - side, self.x + self.w - right + side);
+        let (x0, x1) = self.sides_of(look, left, right, side);
         let (y0, y1) = (if joined { top } else { top - rim }, if joins { self.y } else { self.y + rim });
         let mut made = vec![];
         if let Some(fill) = look.fill {
