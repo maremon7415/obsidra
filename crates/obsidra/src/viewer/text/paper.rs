@@ -26,7 +26,7 @@ const MORE: usize = 150;
 const COPY: u64 = 64 << 20;
 const GAP: f64 = 14.0;
 
-struct Line {
+pub struct Line {
     row: Row,
     layout: OnceCell<pango::Layout>,
 }
