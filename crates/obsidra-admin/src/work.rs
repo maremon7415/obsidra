@@ -18,8 +18,10 @@ use std::path::{Path, PathBuf};
 const DEEPEST: usize = 1000;
 
 /// Folders the system can not live without. What is in them may be changed; they themselves may not.
-const PILLARS: [&str; 19] = [
+const PILLARS: [&str; 28] = [
     "/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib32", "/lib64", "/opt", "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var",
+    // Where /bin and /lib lead to on most systems now.
+    "/usr/bin", "/usr/lib", "/usr/lib32", "/usr/lib64", "/usr/libexec", "/usr/local", "/usr/sbin", "/usr/share", "/var/lib",
 ];
 
 type Ask<'a> = dyn Fn(&Conflict) -> Choice + 'a;
@@ -591,7 +593,7 @@ impl Work<'_> {
                 self.ctl.advance(1, 0);
                 // Between two folders of the same owner nothing changes hands.
                 if (was.0.st_uid, was.is_roots()) != (now.0.st_uid, now.is_roots()) && matches!(owner, Owner::Folder { .. }) {
-                    self.hand_over(&was, &to.dir, &to.name, &to.path, owner, 0);
+                    self.hand_over(&was, &to.dir, &to.name, &to.path, owner, Some(st), 0);
                 }
                 Ok(())
             }
@@ -614,22 +616,29 @@ impl Work<'_> {
         }
     }
 
-    /// Everything moved into a folder belongs to its owner from now on.
-    fn hand_over(&mut self, was: &Stat, dir: &Held, name: &OsStr, path: &Path, owner: Owner, depth: usize) {
+    /// Everything moved into a folder belongs to its owner from now on. That owner can exchange what lies
+    /// there, so it is `moved` or nothing.
+    fn hand_over(&mut self, was: &Stat, dir: &Held, name: &OsStr, path: &Path, owner: Owner, moved: Option<&Stat>, depth: usize) {
         let done = (|| {
             let held = dir.hold(name)?;
             let st = held.stat()?;
+            if moved.is_some_and(|m| m.id() != st.id()) {
+                return Err(other("Someone else is changing this folder at the same time."));
+            }
             if depth > DEEPEST {
                 return Err(other("The folders are nested too deeply."));
             }
             if st.is_dir() {
                 let inside = dir.enter(name)?;
+                let here = inside.stat()?;
+                if here.id() != st.id() {
+                    return Err(other("Someone else is changing this folder at the same time."));
+                }
                 if inside.mount() != dir.mount() {
                     return Err(other("Another drive is mounted here, so it was left alone."));
                 }
-                let here = inside.stat()?;
                 for name in inside.names()? {
-                    self.hand_over(&here, &inside, &name, &path.join(&name), owner, depth + 1);
+                    self.hand_over(&here, &inside, &name, &path.join(&name), owner, None, depth + 1);
                 }
             }
             is_theirs(was, &st)?;
@@ -659,7 +668,12 @@ impl Work<'_> {
         }
         if st.is_link() {
             way.to.make_link(way.new, &way.from.read_link(way.name)?)?;
-            way.to.hold(way.new)?.give(uid, gid, None)?;
+            let made = way.to.hold(way.new)?;
+            // Only a link can not be worth anything to who may have put something else here just now.
+            if !made.stat()?.is_link() {
+                return Err(other("Someone else is changing this folder at the same time."));
+            }
+            made.give(uid, gid, None)?;
         } else if st.is_file() {
             let source = way.from.read(way.name)?;
             let seen = Stamp::from(&source.metadata()?);
@@ -857,12 +871,30 @@ mod tests {
     #[test]
     fn the_guard_knows_what_stays() {
         let guard = |path: &str| locate(Path::new(path), false).and_then(|place| may_go(&place));
-        for path in ["/", "/usr", "/etc", "/home", "/proc", "/sys", "/dev", "/proc/self", "/sys/kernel", "/dev/null"] {
+        for path in ["/", "/usr", "/usr/bin", "/usr/lib", "/etc", "/home", "/proc", "/sys", "/dev", "/proc/self", "/sys/kernel", "/dev/null"] {
             assert!(guard(path).is_err(), "{path}");
         }
         for path in ["f", "./f", "/tmp/../etc/hostname", ""] {
             assert!(guard(path).is_err(), "{path}");
         }
         assert!(guard("/etc/hostname").is_ok());
+    }
+
+    #[test]
+    fn only_what_was_moved_changes_hands() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["moved", "swapped"] {
+            std::fs::write(dir.path().join(name), "").unwrap();
+        }
+        let (held, at) = open_dir(&dir.path().canonicalize().unwrap()).unwrap();
+        let (was, moved) = (held.stat().unwrap(), held.stat_at("moved".as_ref()).unwrap());
+        let ctl = Control::default();
+        let ask = |_: &Conflict| -> Choice { unreachable!() };
+        let mut work = Work { ctl: &ctl, ask: &ask, answers: HashMap::new(), report: Report::default(), steps: vec![] };
+        let owner = Owner::Folder { uid: was.0.st_uid, gid: was.0.st_gid, mask: 0o700 };
+        work.hand_over(&was, &held, "swapped".as_ref(), &at.join("swapped"), owner, Some(&moved), 0);
+        assert!(work.report.failed.len() == 1 && work.steps.is_empty());
+        work.hand_over(&was, &held, "moved".as_ref(), &at.join("moved"), owner, Some(&moved), 0);
+        assert!(work.report.failed.len() == 1 && work.steps.len() == 1);
     }
 }
