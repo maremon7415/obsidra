@@ -23,7 +23,7 @@ const DEPTH: usize = 40;
 /// Entries of an outline, links of a page.
 const MOST: usize = 20_000;
 /// Letters taken from one page.
-const LETTERS: usize = 400_000;
+const LETTERS: usize = 100_000;
 /// What the drawing keeps between pages may grow to this.
 const KEEP: usize = 350 << 20;
 
@@ -248,7 +248,7 @@ impl Doc for Paper {
         if let Some(d) = about.creation_date {
             facts.push(("Made on".into(), format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)));
         }
-        More { labels: self.labels(), outline: self.outline(), facts, text: true }
+        More { labels: self.labels(), outline: self.outline(), facts, sizes: vec![], text: true }
     }
 
     fn draw(&mut self, n: usize, turn: u8, scale: f32, put: Put) -> Option<Picture> {
@@ -379,11 +379,7 @@ impl<'a> Device<'a> for Scan {
     fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
 
-    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
-        // Text that is filled and stroked comes twice.
-        if matches!(mode, DrawMode::Stroke(_)) && self.letters.last().is_some_and(|l| l.stroked_twin) {
-            return;
-        }
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
         for glyph in run.glyphs() {
             if self.letters.len() >= LETTERS {
                 return;
@@ -402,7 +398,7 @@ impl<'a> Device<'a> for Scan {
             if ![a, b, c, d, x, y].iter().all(|n| n.is_finite()) {
                 continue;
             }
-            let letter = super::words::Letter { said, place: [a, b, c, d, x, y], advance: advance.unwrap_or(500.0) as f64, stroked_twin: false };
+            let letter = super::words::Letter { said, place: [a, b, c, d, x, y], advance: advance.unwrap_or(500.0) as f64 };
             if self.whole.inflate(2.0, 2.0).contains(kurbo::Point::new(x, y)) {
                 self.letters.push(letter);
             }

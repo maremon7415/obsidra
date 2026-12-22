@@ -10,6 +10,7 @@ mod dbus;
 mod folder_look;
 mod home;
 mod model;
+mod pages;
 mod palette;
 mod pane;
 mod pathbar;
@@ -42,6 +43,9 @@ const RESOURCES: &str = "/io/github/maremon7415/Obsidra";
 fn main() -> glib::ExitCode {
     if std::env::args_os().nth(1).is_some_and(|a| a == "--thumbnail-worker") {
         return if thumbs::draw::worker() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
+    }
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--page-worker") {
+        return if pages::worker::run() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
     gio::resources_register_include!("obsidra.gresource").expect("the built-in resources are valid");
     let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
