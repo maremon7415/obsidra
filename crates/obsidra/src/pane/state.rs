@@ -92,7 +92,8 @@ impl Pane {
                 buttons.push(("Enter password", true, Box::new(|p| p.unlock())));
             } else if let (true, Some(dir)) = (f.denied, at.folder().map(Path::to_owned)) {
                 buttons.push(("Open as administrator", true, Box::new(move |p| p.navigate_as_admin(&dir))));
-            } else {
+            // Words with a mistake stay wrong however often they are tried.
+            } else if f.missing || !matches!(at, Location::Search { .. }) {
                 buttons.push(("Try again", true, Box::new(|p| p.reload())));
             }
             if let Some(parent) = f.parent.clone() {

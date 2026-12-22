@@ -29,7 +29,7 @@
 //! audit          print every control and mark of all open windows that shows only an icon and does not say what it is,
 //!                and every icon that is not from our set
 //! icons FILE     draw the sheet of all icons
-//! time PATH     navigate and print how long until the rows are in and drawn
+//! time PLACE    navigate as "go" does and print how long until the rows are in and drawn
 
 use crate::window::{PaneExt, Window};
 use adw::prelude::*;
@@ -179,7 +179,7 @@ pub fn run(window: &Window) {
                         let _ = done.try_send(start.elapsed());
                         None
                     });
-                    pane.navigate(&Location::Path(rest.into()));
+                    pane.navigate(&place(rest));
                     let rows = loaded.recv().await;
                     pane.disconnect(id);
                     glib::idle_add_local_full(glib::Priority::LOW, move || {
