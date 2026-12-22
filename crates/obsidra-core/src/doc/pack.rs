@@ -14,6 +14,7 @@ pub struct Pack {
     zip: zip::ZipArchive<BufReader<File>>,
     /// Lower-case names to real ones, made when a name is not found as written.
     names: Option<HashMap<String, String>>,
+    pub file: std::path::PathBuf,
 }
 
 /// Where a part leads: by id, the kind of link and its target.
@@ -34,6 +35,15 @@ impl Links {
     /// The first part of a kind, like "styles".
     pub fn kind(&self, kind: &str) -> Option<&str> {
         self.0.values().find(|l| l.0 == kind && !l.2).map(|l| l.1.as_str())
+    }
+}
+
+impl Links {
+    /// All parts of a kind.
+    pub fn every(&self, kind: &str) -> Vec<String> {
+        let mut all: Vec<_> = self.0.values().filter(|l| l.0 == kind && !l.2).map(|l| l.1.clone()).collect();
+        all.sort();
+        all
     }
 }
 
@@ -74,7 +84,7 @@ impl Pack {
     pub fn open(path: &Path) -> Read<Self> {
         let file = File::open(path).map_err(|_| Trouble::Missing)?;
         let zip = zip::ZipArchive::new(BufReader::new(file)).map_err(|_| Trouble::Damaged)?;
-        Ok(Pack { zip, names: None })
+        Ok(Pack { zip, names: None, file: path.into() })
     }
 
     pub fn names(&self) -> Vec<String> {
