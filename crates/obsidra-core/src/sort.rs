@@ -10,6 +10,47 @@ pub enum SortBy {
     Size,
     Modified,
     Type,
+    // An entry does not know these: they need `sort_with` and somebody who read the files.
+    Created,
+    Opened,
+    Permissions,
+    Owner,
+    Group,
+    Extension,
+    Tags,
+    Items,
+    Target,
+    Dimensions,
+    Taken,
+    Camera,
+    Duration,
+    Title,
+    Artist,
+    Album,
+}
+
+impl SortBy {
+    /// Newest, largest and longest come first when someone starts to sort by these.
+    pub fn starts_high(self) -> bool {
+        use SortBy::*;
+        matches!(self, Modified | Size | Created | Opened | Items | Dimensions | Taken | Duration)
+    }
+}
+
+/// What a file is sorted by when its entry alone can't tell.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Value {
+    Number(i64),
+    Text(Box<str>),
+}
+
+impl Value {
+    fn compare(&self, other: &Value) -> Ordering {
+        match (self, other) {
+            (Value::Text(a), Value::Text(b)) => natural(a.as_bytes(), b.as_bytes()),
+            _ => self.cmp(other),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,16 +70,36 @@ pub fn sort<T: std::ops::Deref<Target = Entry> + Send>(entries: &mut [T], how: S
     entries.par_sort_unstable_by(|a, b| compare(a, b, how));
 }
 
+/// Like `sort`, by a value found elsewhere. Files without one come last whichever way the order goes.
+pub fn sort_with<T: std::ops::Deref<Target = Entry> + Send>(entries: &mut Vec<T>, how: Sort, value: impl Fn(&Entry) -> Option<Value> + Sync) {
+    let plain = Sort { by: SortBy::Name, descending: false, ..how };
+    let mut rows: Vec<(Option<Value>, T)> = std::mem::take(entries).into_par_iter().map(|e| (value(&e), e)).collect();
+    rows.par_sort_unstable_by(|(va, a), (vb, b)| {
+        if how.folders_first && a.is_dir() != b.is_dir() {
+            return b.is_dir().cmp(&a.is_dir());
+        }
+        let main = match (va, vb) {
+            (Some(a), Some(b)) if how.descending => b.compare(a),
+            (Some(a), Some(b)) => a.compare(b),
+            _ => vb.is_some().cmp(&va.is_some()),
+        };
+        main.then_with(|| compare(a, b, plain))
+    });
+    entries.extend(rows.into_iter().map(|(_, e)| e));
+}
+
 pub fn compare(a: &Entry, b: &Entry, how: Sort) -> Ordering {
     if how.folders_first && a.is_dir() != b.is_dir() {
         return b.is_dir().cmp(&a.is_dir());
     }
     let names = || natural(a.name.as_encoded_bytes(), b.name.as_encoded_bytes()).then_with(|| a.name.cmp(&b.name));
     let main = match how.by {
-        SortBy::Name => names(),
         SortBy::Size => a.size.cmp(&b.size),
         SortBy::Modified => a.modified.cmp(&b.modified),
-        SortBy::Type => a.extension().cmp(&b.extension()),
+        SortBy::Type | SortBy::Extension => a.extension().cmp(&b.extension()),
+        SortBy::Created => a.created.cmp(&b.created),
+        SortBy::Permissions => (a.mode & 0o7777).cmp(&(b.mode & 0o7777)),
+        _ => names(),
     };
     // Equal sizes, dates and types always fall back to A to Z.
     (if how.descending { main.reverse() } else { main }).then_with(names)
@@ -89,6 +150,18 @@ fn natural_bytes(a: &[u8], b: &[u8]) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_values_come_last_both_ways() {
+        let file = |name: &str| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: crate::Kind::File, is_link: false, broken: false, size: 0, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
+        let order = |descending| {
+            let mut all: Vec<_> = ["a9", "b", "c10", "d10"].map(|n| Box::new(file(n))).into();
+            sort_with(&mut all, Sort { by: SortBy::Artist, descending, folders_first: true }, |e| e.name.to_str().unwrap().get(1..).filter(|t| !t.is_empty()).map(|t| Value::Text(t.into())));
+            all.iter().map(|e| e.name.to_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        assert_eq!(order(false), ["a9", "c10", "d10", "b"]);
+        assert_eq!(order(true), ["c10", "d10", "a9", "b"]);
+    }
 
     #[test]
     fn natural_order() {

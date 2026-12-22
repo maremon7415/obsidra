@@ -210,8 +210,8 @@ fn period(v: &str) -> Option<Option<(i64, i64)>> {
     }))
 }
 
-/// `*` is any run, `?` any one character.
-fn glob(pattern: &[char], name: &str) -> bool {
+/// `*` and `?` as in a shell. Both sides are lower case.
+pub fn glob(pattern: &[char], name: &str) -> bool {
     let name: Vec<char> = name.chars().collect();
     let (mut p, mut n) = (0, 0);
     let mut star = None;
