@@ -19,6 +19,7 @@ A fast, good-looking file manager for every Linux distro. Written in Rust with G
 - **Terminal** in the window that follows the folder, a folder tree, a shelf to collect files on, your own menu commands and those of KDE and other file managers.
 - **Find:** search as you type by name or inside files, with filters such as `type:image size:>10mb modified:<7d`.
 - **Clean up:** a disk usage map and a duplicate finder.
+- **On the desktop:** its window for opening and saving files in other apps too (Preferences, General: off until you switch it on), and pinned places and recent files in the search of KDE and GNOME.
 - **Command palette** on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, and every shortcut can be changed.
 
 ## Speed

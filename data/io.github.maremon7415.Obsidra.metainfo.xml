@@ -13,6 +13,7 @@
       <li>Browse, make and unpack archives</li>
       <li>Search by name or inside files, with filters for type, size and date</li>
       <li>Drives, phones and network servers in the sidebar</li>
+      <li>Its window for opening and saving files in other apps too, when you switch that on</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.maremon7415.Obsidra.desktop</launchable>

@@ -106,12 +106,15 @@ impl Filter {
             if types.is_empty() {
                 return false;
             }
-            let (mut kind, unsure) = gio::content_type_guess(Some(&entry.name), None::<&[u8]>);
-            if unsure && entry.kind == Kind::File && !entry.broken {
-                let info = gio::File::for_path(entry.path()).query_info("standard::content-type", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE);
-                kind = info.ok().and_then(|i| i.content_type()).unwrap_or(kind);
+            let wanted = |kind: &str| types.iter().any(|t| t == "*/*" || t == "*" || gio::content_type_is_mime_type(kind, t));
+            let (kind, unsure) = gio::content_type_guess(Some(&entry.name), None::<&[u8]>);
+            if wanted(&kind) {
+                return true;
             }
-            types.iter().any(|t| t == "*/*" || t == "*" || gio::content_type_is_mime_type(&kind, t))
+            let info = (unsure && entry.kind == Kind::File && !entry.broken)
+                .then(|| gio::File::for_path(entry.path()).query_info("standard::content-type", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE).ok())
+                .flatten();
+            info.and_then(|i| i.content_type()).is_some_and(|k| wanted(&k))
         }
     }
 }
