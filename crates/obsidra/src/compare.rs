@@ -121,7 +121,8 @@ fn folders(tab: &Tab) -> Option<(PathBuf, PathBuf)> {
     let panes = tab.panes();
     let [left, right] = &panes[..] else { return None };
     let (left, right) = (left.location().folder()?.to_owned(), right.location().folder()?.to_owned());
-    (left != right).then_some((left, right))
+    // One inside the other could never become the same.
+    (!left.starts_with(&right) && !right.starts_with(&left)).then_some((left, right))
 }
 
 pub fn possible(window: &Window) -> bool {

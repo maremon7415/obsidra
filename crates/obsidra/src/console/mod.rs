@@ -36,6 +36,9 @@ struct Shell {
     ready: Cell<bool>,
     /// Something was typed that Enter has not sent yet. A `cd` would run together with it.
     typing: Cell<bool>,
+    /// Enter was pressed since the last `cd`. The line may have been an unfinished one, such as an open quotation
+    /// mark, that the shell still waits to see the end of: a `cd` would become part of that command.
+    entered: Cell<bool>,
     look_due: Cell<bool>,
     follow: RefCell<Follow>,
 }
@@ -176,6 +179,7 @@ impl Console {
             pid: Cell::default(),
             ready: Cell::default(),
             typing: Cell::default(),
+            entered: Cell::default(),
             look_due: Cell::default(),
             follow: RefCell::new(Follow { agreed: folder.clone(), ..Follow::default() }),
         });
@@ -260,6 +264,7 @@ impl Console {
         let modifier = keys.current_event().and_then(|e| e.downcast::<gdk::KeyEvent>().ok()).is_some_and(|e| e.is_modifier());
         if !modifier {
             shell.typing.set(!sends);
+            shell.entered.set(shell.entered.get() || sends);
         }
         if keys.forward(&shell.terminal.widget) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
     }
@@ -309,7 +314,10 @@ impl Console {
     pub fn act(&self, verb: &str, text: &str) {
         let Some(shell) = self.shell.borrow().clone() else { return println!("terminal: closed") };
         match verb {
-            "term" => shell.terminal.feed(format!("{text}\r").as_bytes()),
+            "term" => {
+                shell.entered.set(true);
+                shell.terminal.feed(format!("{text}\r").as_bytes());
+            }
             "typed" => {
                 shell.typing.set(true);
                 shell.terminal.feed(text.as_bytes());
@@ -329,6 +337,12 @@ impl Console {
             return;
         }
         let Some(word) = quote::quote(&shell.name, &folder) else { return };
+        if shell.entered.replace(false) {
+            // Ctrl+C at a prompt only drops what is unfinished. Then everything is looked at afresh.
+            shell.terminal.feed(b"\x03");
+            glib::timeout_add_local_once(Duration::from_millis(150), glib::clone!(#[weak(rename_to = console)] self, move || console.pane_moved()));
+            return;
+        }
         // The space in front keeps it out of the history of most shells.
         shell.terminal.feed(format!(" cd {word}\r").as_bytes());
         shell.follow.borrow_mut().sent = Some((folder, Instant::now()));
