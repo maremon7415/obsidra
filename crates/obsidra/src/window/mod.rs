@@ -57,6 +57,7 @@ pub const ACTIONS: &[Action] = &[
         w.uncover_sidebar();
     }, enabled: Some(|w| w.pane().on_disk() && w.pane().location() != Location::Trash && !w.pane().selected().is_empty()) },
     Action { name: "folder-icon", label: "Folder icon and colour…", group: "Folders", icon: "folder-symbolic", keys: &[], run: crate::folder_look::choose, enabled: Some(crate::folder_look::possible) },
+    Action { name: "wallpaper", label: "Set as wallpaper", group: "Files", icon: "preferences-desktop-wallpaper-symbolic", keys: &[], run: crate::wallpaper::set, enabled: Some(crate::wallpaper::possible) },
     Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
     Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
     Action { name: "preferences", label: "Preferences", group: "Obsidra", icon: "emblem-system-symbolic", keys: &["<Ctrl>comma"], run: crate::prefs::present, enabled: None },
@@ -162,6 +163,7 @@ impl Window {
             .property("icon-name", crate::APP_ID)
             .build();
         actions::install(&window);
+        crate::commands::install(&window);
         window.build();
         window
     }

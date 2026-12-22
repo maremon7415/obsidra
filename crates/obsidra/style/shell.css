@@ -242,3 +242,8 @@ button.pill-small { padding: 4px 14px; }
 .sync-row { padding: 7px 10px; }
 .sync-row > image { color: @accent_color; }
 .sync-warning { color: @warning_color; }
+
+/* ---- output of a command */
+
+.command-output { font-family: monospace; font-size: 0.95em; padding: 10px 14px; background: none; }
+.command-foot { padding: 8px 10px 8px 14px; }

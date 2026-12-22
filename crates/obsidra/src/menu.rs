@@ -2,7 +2,9 @@
 //! exist (yet) is simply left out.
 
 use crate::actions;
+use crate::commands;
 use crate::pane::{Column, Pane, SORTS};
+use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::{Location, archive, tags};
@@ -58,11 +60,11 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
         }
         return show(pane, &menu, x, y);
     }
-    if !picked.is_empty() {
-        for_items(pane, &menu, &picked);
-        return show(pane, &menu, x, y);
-    }
     if !pane.on_disk() {
+        if !picked.is_empty() {
+            for_items(pane, &menu, &picked, None);
+            return show(pane, &menu, x, y);
+        }
         group(&menu, None, &["extract-here", "extract-to", "select-all"]);
         return show(pane, &menu, x, y);
     }
@@ -71,14 +73,20 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
         #[weak]
         pane,
         async move {
-            let found = gio::spawn_blocking(templates).await.unwrap_or_default();
-            for_space(&pane, &menu, &found);
+            let Some(window) = pane.root().and_downcast::<Window>() else { return };
+            let outside = commands::section(&window).await;
+            if picked.is_empty() {
+                let found = gio::spawn_blocking(templates).await.unwrap_or_default();
+                for_space(&pane, &menu, &found, outside.as_ref());
+            } else {
+                for_items(&pane, &menu, &picked, outside.as_ref());
+            }
             show(&pane, &menu, x, y);
         }
     ));
 }
 
-fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_core::Entry>]) {
+fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_core::Entry>], outside: Option<&gio::Menu>) {
     icon_row(menu, &["cut", "copy", "paste", "rename", "trash"]);
     let opening = group(menu, None, &["open", "*open-new-tab"]);
     let one = if let [one] = picked { Some(one) } else { None };
@@ -110,10 +118,13 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         menu.append_section(Some("Tags"), &row);
     }
     group(menu, None, &["*open-terminal-here", "*disk-usage", "*wallpaper"]);
+    if let Some(outside) = outside {
+        menu.append_section(None, outside);
+    }
     group(menu, None, &["*delete-permanently", "*folder-icon", "properties"]);
 }
 
-fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
+fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outside: Option<&gio::Menu>) {
     icon_row(menu, &["paste", "view-details", "view-grid", "view-compact", "reload"]);
     let places = gio::Menu::new();
     menu.append_section(None, &places);
@@ -139,6 +150,9 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
     places.append_submenu(Some("Sort by"), &sorting);
     group(menu, None, &["filter", "select-all", "toggle-hidden", "copy-path"]);
     group(menu, None, &["open-terminal-here", "disk-usage", "find-duplicates", "pin-folder"]);
+    if let Some(outside) = outside {
+        menu.append_section(None, outside);
+    }
     group(menu, None, &["folder-icon", "properties"]);
 }
 

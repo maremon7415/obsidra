@@ -143,7 +143,10 @@ pub fn run(window: &Window) {
                     // Runs what a key is bound to, as the window's shortcuts would.
                     Some(wanted) => match crate::actions::all().find(|a| a.keys_now().iter().any(|k| gtk::accelerator_parse(k) == Some(wanted))) {
                         Some(a) => _ = WidgetExt::activate_action(&window, &format!("win.{}", a.name), None),
-                        None => eprintln!("script: nothing on {rest}"),
+                        None => match crate::settings::get().commands.iter().position(|o| gtk::accelerator_parse(&o.key) == Some(wanted)) {
+                            Some(own) => crate::commands::run_own(&window, own),
+                            None => eprintln!("script: nothing on {rest}"),
+                        },
                     },
                     None => eprintln!("script: bad key {rest}"),
                 },
@@ -151,6 +154,9 @@ pub fn run(window: &Window) {
                     Some(popover) => shot(&popover, rest).await,
                     None => eprintln!("script: no popover is open"),
                 },
+                "prefs" => crate::prefs::present_at(&window, rest),
+                // Chooses an entry of the open menu that came from outside, by its name.
+                "outside" => crate::commands::choose(&window, rest),
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
             }

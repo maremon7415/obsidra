@@ -27,6 +27,7 @@ mod tools;
 mod transfers;
 mod tree;
 mod ui;
+mod wallpaper;
 mod window;
 
 use adw::prelude::*;
@@ -62,10 +63,15 @@ fn main() -> glib::ExitCode {
     app.connect_startup(move |app| {
         load_style();
         actions::register(app);
+        commands::register(app);
         let keys = std::cell::RefCell::new(settings::get().keys);
+        let own = std::cell::RefCell::new(settings::get().commands);
         settings::on_change(glib::clone!(#[weak] app, #[upgrade_or] false, move |s| {
             if keys.replace(s.keys.clone()) != s.keys {
                 actions::register(&app);
+            }
+            if own.replace(s.commands.clone()) != s.commands {
+                commands::register(&app);
             }
             true
         }));
