@@ -7,7 +7,7 @@ mod dnd;
 mod facts;
 mod header;
 mod layout;
-mod look;
+pub mod look;
 mod miller;
 mod open;
 mod pick;
@@ -94,6 +94,9 @@ fn changeable(w: &crate::window::Window) -> bool {
     some(w) && w.pane().on_disk() && w.pane().location() != Location::Trash
 }
 
+/// Answers on a worker thread.
+pub type Only = Arc<dyn Fn(&Entry) -> bool + Send + Sync>;
+
 /// Which way the content moves in.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Way {
@@ -160,6 +163,8 @@ mod imp {
         /// The columns view: what holds the columns, and for a column the pane it is in.
         pub strip: RefCell<Option<std::rc::Rc<miller::Strip>>>,
         pub host: glib::WeakRef<super::Pane>,
+        /// Which files are worth showing at all, where someone is to choose one.
+        pub only: RefCell<Option<Only>>,
         /// Select the first row when the rows come in.
         pub first: Cell<bool>,
         pub paste: RefCell<Option<(gdk::Clipboard, glib::SignalHandlerId)>>,
@@ -228,6 +233,7 @@ mod imp {
                 work_bar: OnceCell::new(),
                 strip: RefCell::default(),
                 host: glib::WeakRef::default(),
+                only: RefCell::default(),
                 first: Cell::default(),
                 paste: RefCell::default(),
                 header: RefCell::default(),
@@ -314,6 +320,7 @@ impl Pane {
         imp.at.replace(at.clone());
         imp.host.set(Some(host));
         imp.view.set(ViewMode::Columns);
+        imp.only.replace(host.imp().only.borrow().clone());
         if let Some(names) = host.imp().left.borrow().get(at) {
             imp.left.borrow_mut().insert(at.clone(), names.clone());
         }
@@ -667,6 +674,20 @@ impl Pane {
         ));
     }
 
+    /// Narrows the rows to these files, in every column.
+    pub fn show_only(&self, only: Option<Only>) {
+        let root = self.root_pane();
+        root.imp().only.replace(only.clone());
+        let strip = root.imp().strip.borrow().clone();
+        for pane in strip.iter().flat_map(|s| s.panes()) {
+            pane.imp().only.replace(only.clone());
+            pane.publish();
+        }
+        if strip.is_none() {
+            root.publish();
+        }
+    }
+
     /// Filters and sorts away from the interface thread, then moves the rows to the result.
     fn publish(&self) {
         self.sort_out(false);
@@ -691,13 +712,14 @@ impl Pane {
         let on_disk = self.on_disk();
         let cancel = imp.loading.borrow().clone();
         let filter = imp.filter.borrow().to_lowercase();
+        let only = imp.only.borrow().clone();
         let hidden = settings::get().show_hidden || *imp.at.borrow() == Location::Trash || matches!(&*imp.at.borrow(), Location::Search { query, .. } if query.split_whitespace().any(|w| w == "hidden:yes" || w.starts_with('.')));
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
             self,
             async move {
                 let made = gio::spawn_blocking(move || {
-                    let mut shown: Vec<_> = all.iter().filter(|e| (hidden || !e.is_hidden()) && (filter.is_empty() || e.display_name().to_lowercase().contains(&filter)) && order.wants(e)).cloned().collect();
+                    let mut shown: Vec<_> = all.iter().filter(|e| (hidden || !e.is_hidden()) && (filter.is_empty() || e.display_name().to_lowercase().contains(&filter)) && order.wants(e) && only.as_ref().is_none_or(|fits| fits(e))).cloned().collect();
                     // Most folders are known in a blink, and then the rows come up in their final order.
                     let blink = Instant::now() + Duration::from_millis(160);
                     let whole = known || !on_disk || order.need() == Need::NOTHING || meta::learn(&shown, order.need(), Some(blink), &cancel);
@@ -1059,6 +1081,16 @@ impl Pane {
 
     fn window(&self) -> Option<crate::window::Window> {
         self.root().and_downcast()
+    }
+
+    /// Whether this is about choosing files, not about working with them.
+    fn is_choosing(&self) -> bool {
+        self.window().is_some_and(|w| w.chooser().is_some())
+    }
+
+    /// With one click a file would be chosen before anyone has looked at it.
+    fn one_click(&self) -> bool {
+        settings::get().single_click && !self.is_choosing()
     }
 }
 

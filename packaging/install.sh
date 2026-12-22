@@ -23,6 +23,16 @@ case $real in
 esac
 install -Dm644 LICENSE "$prefix/share/licenses/obsidra/LICENSE"
 mkdir -p "$prefix/share/dbus-1/services"
-printf '[D-BUS Service]\nName=%s\nExec=%s/bin/obsidra --gapplication-service\n' "$id" "$real" > "$prefix/share/dbus-1/services/$id.service"
+# NAME FLAG: D-Bus starts Obsidra with FLAG when somebody calls NAME.
+service() {
+    printf '[D-BUS Service]\nName=%s\nExec=%s/bin/obsidra %s\n' "$1" "$real" "$2" > "$prefix/share/dbus-1/services/$1.service"
+}
+service "$id" --gapplication-service
+# The file window of other apps, used only by those who switch it on, and the search of KDE and GNOME.
+service org.freedesktop.impl.portal.desktop.obsidra --portal
+service "$id.Search" --search-service
+install -Dm644 data/desktop/obsidra.portal "$prefix/share/xdg-desktop-portal/portals/obsidra.portal"
+install -Dm644 data/desktop/obsidra-runner.desktop "$prefix/share/krunner/dbusplugins/$id.desktop"
+install -Dm644 data/desktop/obsidra-search-provider.ini "$prefix/share/gnome-shell/search-providers/$id.search-provider.ini"
 # data/org.freedesktop.FileManager1.service.in stays out: that name belongs to the desktop's own file
 # manager package, and two packages can't own one file. Obsidra takes the name while it runs.

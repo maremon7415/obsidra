@@ -1,8 +1,10 @@
 //! Preferences, the shortcuts overview and the about page. Every change applies at once.
 
 use crate::actions::{self, Action};
+use crate::chooser::{self, Ask, What};
 use crate::places;
 use crate::settings::{self, Settings, Theme, ViewMode};
+use crate::portal::config;
 use crate::sidebar;
 use crate::ui;
 use crate::window::Window;
@@ -80,6 +82,7 @@ pub fn present_at(window: &Window, page: &str) {
     behaviour.add(&group("Starting up", &[
         &switch("Bring back open tabs", "", |s| s.restore_session, |s, v| s.restore_session = v),
         default_app().upcast_ref(),
+        for_other_apps().upcast_ref(),
     ]));
     let name = adw::EntryRow::builder().title("Name others see").text(crate::tools::own_name()).show_apply_button(true).build();
     name.connect_apply(|n| settings::update(|s| s.share_name = n.text().trim().into()));
@@ -248,15 +251,63 @@ fn default_app() -> adw::ActionRow {
     row
 }
 
+/// The desktop's own file says which program answers, so the switch shows what is in there.
+fn for_other_apps() -> adw::SwitchRow {
+    const ABOUT: &str = "Opening and saving files in browsers and other apps that ask the desktop for its file window";
+    let row = adw::SwitchRow::builder().title("Use this window in other apps too").subtitle(ABOUT).sensitive(false).build();
+    let quiet = std::rc::Rc::new(std::cell::Cell::new(true));
+    glib::spawn_future_local(glib::clone!(#[weak] row, #[strong] quiet, async move {
+        let (on, installed) = gio::spawn_blocking(|| (config::is_on(), config::installed())).await.unwrap_or_default();
+        row.set_active(on);
+        // What is on can always be switched off.
+        row.set_sensitive(on || installed);
+        if !installed {
+            row.set_subtitle("This needs the files of an installed Obsidra. It does not work from a build folder.");
+        }
+        quiet.set(false);
+    }));
+    row.connect_active_notify(move |row| {
+        if quiet.get() {
+            return;
+        }
+        let on = row.is_active();
+        row.set_sensitive(false);
+        glib::spawn_future_local(glib::clone!(#[weak] row, #[strong] quiet, async move {
+            let done = gio::spawn_blocking(move || if on { config::switch_on() } else { config::switch_off() }).await;
+            let why = match done {
+                Ok(Ok(())) => None,
+                Ok(Err(e)) => Some(format!("This could not be changed: {e:#}")),
+                Err(_) => Some("This could not be changed. Try again.".into()),
+            };
+            if why.is_some() {
+                quiet.set(true);
+                row.set_active(!on);
+                quiet.set(false);
+            }
+            row.set_subtitle(&why.unwrap_or_else(|| {
+                let now = if on { "Obsidra’s window opens in other apps after you log out and in again. Apps that keep running need a restart." } else { "Other apps get the desktop’s own window back after you log out and in again. Apps that keep running need a restart." };
+                now.into()
+            }));
+            row.set_sensitive(true);
+        }));
+    });
+    row
+}
+
 fn pins() -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title("Pinned folders").build();
     let add = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("Pin a folder").css_classes(["flat"]).build();
     add.update_property(&[gtk::accessible::Property::Label("Pin a folder")]);
     add.connect_clicked(|button| {
-        let window = button.root().and_downcast::<gtk::Window>();
-        gtk::FileDialog::builder().title("Pin a folder").build().select_folder(window.as_ref(), gio::Cancellable::NONE, |picked| {
-            let Some(path) = picked.ok().and_then(|f| f.path()).filter(|p| p.to_str().is_some()) else { return };
-            settings::update(|s| if !s.bookmarks.contains(&path) { s.bookmarks.push(path) });
+        let Some(window) = button.root().and_downcast::<gtk::Window>() else { return };
+        glib::spawn_future_local(async move {
+            let question = Ask { what: What::Folders, title: "Pin folders".into(), accept: "_Pin".into(), app: "obsidra:pin".into(), ..Default::default() };
+            let picked = chooser::ask(&window, question).await.unwrap_or_default().paths;
+            settings::update(|s| for path in picked.into_iter().filter(|p| p.to_str().is_some()) {
+                if !s.bookmarks.contains(&path) {
+                    s.bookmarks.push(path);
+                }
+            });
         });
     });
     group.set_header_suffix(Some(&add));

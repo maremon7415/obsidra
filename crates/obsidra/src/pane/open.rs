@@ -23,7 +23,7 @@ impl Pane {
         if imp.renaming.borrow().is_some() || imp.arriving.get().is_some() {
             return;
         }
-        if self.view() == ViewMode::Photos {
+        if self.view() == ViewMode::Photos && !self.is_choosing() {
             if !imp.list.is_selected(at) || self.selected_count() > 1 {
                 self.select_rows(&[at]);
             }
@@ -58,6 +58,7 @@ impl Pane {
             Location::Archive { .. } => None,
             _ if entry.is_dir() => Some(Location::Path(entry.path())),
             Location::Trash => None,
+            _ if self.is_choosing() => None,
             _ => archive::is_archive(&entry.display_name()).then(|| Location::Archive { file: entry.path(), inner: PathBuf::new() }),
         }
     }
@@ -68,6 +69,9 @@ impl Pane {
             && let Some(to) = self.place_of(one)
         {
             return self.navigate(&to);
+        }
+        if let Some(chooser) = window.chooser() {
+            return chooser.take(&window, entries.iter().map(|e| e.path()).collect());
         }
         let (places, files): (Vec<_>, Vec<_>) = entries.into_iter().partition(|e| e.is_dir());
         self.open_tabs(&places);

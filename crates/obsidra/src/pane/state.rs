@@ -87,7 +87,7 @@ impl Pane {
         let (icon, title, text) = if let Some(f) = &*imp.failure.borrow() {
             if f.locked {
                 buttons.push(("Enter password", true, Box::new(|p| p.unlock())));
-            } else if let (true, Some(dir)) = (f.denied, at.folder().map(Path::to_owned)) {
+            } else if let (true, false, Some(dir)) = (f.denied, self.is_choosing(), at.folder().map(Path::to_owned)) {
                 buttons.push(("Open as administrator", true, Box::new(move |p| p.navigate_as_admin(&dir))));
             } else {
                 buttons.push(("Try again", true, Box::new(|p| p.reload())));
@@ -117,6 +117,7 @@ impl Pane {
                 }
                 Location::Recent => (Icon::Hollow, "Nothing opened lately".into(), "Files you open show up here.".into()),
                 Location::Archive { .. } => (Icon::Hollow, "Nothing in here".into(), "This part of the archive has no files.".into()),
+                Location::Path(_) if let Some((title, text)) = self.window().and_then(|w| w.chooser()?.nothing(imp.all.borrow().iter().any(|e| !e.is_hidden()))) => (Icon::Hollow, title, text),
                 Location::Path(_) if self.view() == ViewMode::Photos => {
                     buttons.push(("Show all files", true, Box::new(|p| p.set_view(ViewMode::Details))));
                     (Icon::Image, "No photos or videos here".into(), "This view shows pictures and films by the day they were taken.".into())

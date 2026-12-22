@@ -23,8 +23,18 @@ pub struct Look {
 }
 
 thread_local! {
-    static KNOWN: RefCell<HashMap<String, Look>> =
-        RefCell::new(std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+    static KNOWN: RefCell<HashMap<String, Look>> = RefCell::new(on_disk().unwrap_or_default());
+}
+
+fn on_disk() -> Option<HashMap<String, Look>> {
+    std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok())
+}
+
+/// The file window of other apps is a process of its own and writes the same file.
+pub fn refresh() {
+    if let Some(now) = on_disk() {
+        KNOWN.set(now);
+    }
 }
 
 /// All searches share one look. A path that is not UTF-8 has no key and is not remembered.
@@ -41,6 +51,7 @@ pub fn get(at: &Location) -> Look {
 
 pub fn update(at: &Location, change: impl FnOnce(&mut Look)) {
     let Some(key) = key(at) else { return };
+    refresh();
     KNOWN.with_borrow_mut(|l| {
         if l.len() >= 2000 && !l.contains_key(&key) {
             // shortcut: forgets any one folder, keep dates if people miss them.
@@ -54,6 +65,7 @@ pub fn update(at: &Location, change: impl FnOnce(&mut Look)) {
 
 /// Every folder shows the columns of the preferences again.
 pub fn forget_columns() {
+    refresh();
     KNOWN.with_borrow_mut(|l| l.values_mut().for_each(|l| l.columns = None));
     save();
 }

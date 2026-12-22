@@ -205,8 +205,8 @@ impl Pane {
                 let offered = target.current_drop().map_or(target.actions(), |d| d.actions());
                 let action = place.as_ref().map_or(gdk::DragAction::empty(), |(to, _)| {
                     let same = pane.within(&files).unwrap_or_else(|| files.first().is_some_and(|f| device(f).is_some_and(|d| device(to) == Some(d))));
-                    let action = choose(offered, target.current_event_state(), same);
-                    if fits(&files, to, action) { action } else { gdk::DragAction::empty() }
+                    let action = if pane.is_choosing() { gdk::DragAction::COPY } else { choose(offered, target.current_event_state(), same) };
+                    if pane.is_choosing() || fits(&files, to, action) { action } else { gdk::DragAction::empty() }
                 });
                 pane.hover(place.filter(|(to, row)| *row && !files.contains(to)).map(|p| p.0));
                 action
@@ -240,6 +240,10 @@ impl Pane {
                 pane.board().drift(0.0);
                 pane.hover(None);
                 let (Some((to, _)), Some(window), false) = (place, pane.window(), files.is_empty()) else { return false };
+                if let Some(chooser) = window.chooser() {
+                    chooser.dropped(&window, files);
+                    return true;
+                }
                 let offered = target.current_drop().map_or(target.actions(), |d| d.actions());
                 let keys = target.current_event_state();
                 let packed = pane.within(&files);

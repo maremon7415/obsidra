@@ -255,6 +255,10 @@ pub fn drop_files(window: &Window, value: &glib::Value, to: Location, keys: gdk:
     if sources.is_empty() {
         return false;
     }
+    if let Some(chooser) = window.chooser() {
+        chooser.dropped(window, sources);
+        return true;
+    }
     match to {
         Location::Trash => transfers::start(window, Request::Trash(sources)),
         Location::Path(to) => {

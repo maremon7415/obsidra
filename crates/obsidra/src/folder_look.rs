@@ -1,6 +1,7 @@
 //! The icon and colour someone gave a folder. They live in the folder's `.directory` file, where Dolphin
 //! keeps its own, so both show the same. An icon set in Nautilus (`metadata::custom-icon`) is read too.
 
+use crate::chooser;
 use crate::icons::{self, Icon, Place};
 use crate::window::Window;
 use adw::prelude::*;
@@ -332,21 +333,18 @@ fn dialog(window: &Window, folders: Vec<PathBuf>, now: &Look) {
     let dialog = adw::Dialog::builder().title("Folder icon and colour").content_width(460).child(&page).default_widget(&apply).build();
     cancel.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
     own.connect_clicked(glib::clone!(#[weak] window, #[strong] show, #[strong] picked, move |_| {
-        let filter = gtk::FileFilter::new();
-        filter.add_mime_type("image/*");
-        filter.set_name(Some("Pictures"));
-        gtk::FileDialog::builder().title("Picture for this folder").default_filter(&filter).build().open(Some(&window), gio::Cancellable::NONE, glib::clone!(#[weak] window, #[strong] show, #[strong] picked, move |file| {
-            let Some(path) = file.ok().and_then(|f| f.path()) else { return };
-            glib::spawn_future_local(async move {
-                let at = path.clone();
-                match gio::spawn_blocking(move || picture(&at)).await.ok().flatten().filter(|_| path.to_str().is_some()) {
-                    Some(texture) => {
-                        picked.picture.replace(Some((path, texture)));
-                        show();
-                    }
-                    None => window.toast("This file can't be used as a picture"),
+        glib::spawn_future_local(glib::clone!(#[weak] window, #[strong] show, #[strong] picked, async move {
+            let filter = chooser::Filter { name: "Pictures".into(), rules: vec![(1, "image/*".into())] };
+            let wanted = chooser::Ask { title: "Picture for this folder".into(), filter: Some(filter), app: "obsidra:picture".into(), ..Default::default() };
+            let Some(path) = chooser::ask(&window, wanted).await.and_then(|a| a.path()) else { return };
+            let at = path.clone();
+            match gio::spawn_blocking(move || picture(&at)).await.ok().flatten().filter(|_| path.to_str().is_some()) {
+                Some(texture) => {
+                    picked.picture.replace(Some((path, texture)));
+                    show();
                 }
-            });
+                None => window.toast("This file can't be used as a picture"),
+            }
         }));
     }));
     apply.connect_clicked(glib::clone!(#[weak] window, #[weak] dialog, move |_| {

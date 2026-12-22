@@ -346,7 +346,7 @@ impl Pane {
             self,
             move |g, _, x, y| {
                 let held = g.current_event_state().intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK);
-                if g.current_button() != gdk::BUTTON_PRIMARY || held || !settings::get().single_click || pane.imp().renaming.borrow().is_some() {
+                if g.current_button() != gdk::BUTTON_PRIMARY || held || !pane.one_click() || pane.imp().renaming.borrow().is_some() {
                     return;
                 }
                 if let Some((cell, cx, cy)) = pane.cell_at(x, y)
@@ -422,6 +422,8 @@ impl Pane {
         if key == gdk::Key::Escape {
             if imp.filter_bar.reveals_child() {
                 self.close_filter();
+            } else if self.is_choosing() {
+                return false; // It closes the window.
             } else if !imp.cut.borrow().is_empty() {
                 clipboard::forget_cut();
             } else {
@@ -438,6 +440,10 @@ impl Pane {
     /// Jumps to the next name starting with what was typed within the last second.
     fn type_ahead(&self, c: char) -> bool {
         let imp = self.imp();
+        if let ('/' | '~', true, Some(window)) = (c, self.is_choosing(), self.window()) {
+            window.pathbar().edit_from(c);
+            return true;
+        }
         let mut typed = imp.typed.borrow_mut();
         if typed.1.is_none_or(|t| t.elapsed() > Duration::from_millis(1000)) {
             typed.0.clear();
