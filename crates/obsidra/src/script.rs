@@ -6,6 +6,8 @@
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
+//! click TEXT    press the button or row that says TEXT (label or tooltip)
+//! still         turn animations off (with no viewer connected, broadway draws too few frames for them)
 //! wait MS                                   quit
 
 use crate::window::Window;
@@ -32,18 +34,44 @@ pub fn run(window: &Window) {
                     Some(field) => field.set_text(rest),
                     None => eprintln!("script: no text field has the focus"),
                 },
+                "click" => {
+                    if !click(window.upcast_ref(), rest) {
+                        eprintln!("script: nothing says {rest}");
+                    }
+                }
                 "size" => {
                     let (w, h) = rest.split_once(' ').expect("W H");
                     window.set_default_size(w.parse().unwrap(), h.parse().unwrap());
                 }
                 "dark" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark),
                 "light" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight),
+                "still" => gtk::Settings::default().expect("a display").set_gtk_enable_animations(false),
                 "shot" => shot(&window, rest),
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
             }
         }
     });
+}
+
+/// Presses the innermost button, tick box or row that shows `text`.
+fn click(at: &gtk::Widget, text: &str) -> bool {
+    let mut child = at.last_child();
+    while let Some(c) = child {
+        if c.is_mapped() && click(&c, text) {
+            return true;
+        }
+        child = c.prev_sibling();
+    }
+    let says = at.downcast_ref::<gtk::Label>().is_some_and(|l| l.label() == text) || at.tooltip_text().is_some_and(|t| t == text);
+    let mut target = says.then(|| at.clone());
+    while let Some(t) = target {
+        if t.is::<gtk::Button>() || t.is::<gtk::CheckButton>() || t.is::<gtk::ListBoxRow>() {
+            return t.activate();
+        }
+        target = t.parent();
+    }
+    false
 }
 
 fn shot(window: &Window, file: &str) {

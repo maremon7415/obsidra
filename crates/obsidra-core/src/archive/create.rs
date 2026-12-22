@@ -133,13 +133,13 @@ impl Read for Source<'_> {
     }
 }
 
-/// Threads for LZMA, where each takes about twelve dictionaries of memory.
+/// Threads for LZMA. Each holds about twelve dictionaries, and two blocks of three.
 fn lzma_threads(level: u32) -> u32 {
     let dictionary = u64::from(lzma_rust2::LzmaOptions::with_preset(level).dict_size);
     let free = std::fs::read_to_string("/proc/meminfo").ok().and_then(|t| {
         t.lines().find_map(|l| l.strip_prefix("MemAvailable:")?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok())
     });
-    let room = free.map_or(1 << 30, |kb| kb * 1024) / 2 / (dictionary * 12);
+    let room = free.map_or(1 << 30, |kb| kb * 1024) / 2 / (dictionary * 18);
     (rarchive::threads() as u64).min(room).max(1) as u32
 }
 
@@ -153,35 +153,62 @@ pub fn create(to: &Path, sources: &[PathBuf], how: &Options, cancel: &Cancel, te
     let items = collect(sources, Path::new(""), cancel)?;
     let scratch = Scratch::new(dir)?;
     let part = scratch.0.join("part");
-    let out = BufWriter::with_capacity(256 << 10, File::create_new(&part)?);
-    let meter = Meter::new(total(&items), cancel, tell);
+    let written = write(&part, &items, how, &Meter::new(total(&items), cancel, tell));
+    // Whatever a compressor makes of being stopped, this is what happened.
+    if cancel.is_cancelled() {
+        bail!(Stopped);
+    }
+    written?;
+    place(&part, dir, name)
+}
+
+fn write(part: &Path, items: &[Item], how: &Options, meter: &Meter) -> Result<()> {
+    let out = Stoppable(BufWriter::with_capacity(256 << 10, File::create_new(part)?), meter.cancel);
     match how.format {
         Format::Zip => {
             let mut zip = zip::ZipWriter::new(out).set_auto_large_file();
-            write_zip(&mut zip, &items, how.level, how.password.as_deref(), &meter)?;
+            write_zip(&mut zip, items, how.level, how.password.as_deref(), meter)?;
             zip.finish()?.flush()?;
         }
-        Format::SevenZ => write_7z(out, &items, how, &meter)?.flush()?,
+        Format::SevenZ => write_7z(out, items, how, meter)?.flush()?,
         Format::TarGz => {
             let level = [1, 6, 9][how.level as usize];
-            write_tar(flate2::write::GzEncoder::new(out, flate2::Compression::new(level)), &items, &meter)?.finish()?.flush()?;
+            write_tar(flate2::write::GzEncoder::new(out, flate2::Compression::new(level)), items, meter)?.finish()?.flush()?;
         }
         Format::TarXz => {
             let level = [1, 6, 9][how.level as usize];
             let mut options = lzma_rust2::XzOptions::with_preset(level);
             options.set_block_size(NonZeroU64::new(u64::from(options.lzma_options.dict_size) * 3));
-            write_tar(lzma_rust2::XzWriterMt::new(out, options, lzma_threads(level))?, &items, &meter)?.finish()?.flush()?;
+            let mut packed = lzma_rust2::XzWriterMt::new(out, options, lzma_threads(level))?;
+            packed.set_cancellation(meter.cancel.0.clone())?;
+            write_tar(packed, items, meter)?.finish()?.flush()?;
         }
         Format::TarZst => {
             let mut packed = zstd::Encoder::new(out, [3, 9, 19][how.level as usize])?;
             packed.multithread(rarchive::threads() as u32)?;
-            write_tar(packed, &items, &meter)?.finish()?.flush()?;
+            write_tar(packed, items, meter)?.finish()?.flush()?;
         }
     }
-    if cancel.is_cancelled() {
-        bail!(Stopped);
+    Ok(())
+}
+
+/// Compressors work on after the last byte is read. This ends that too.
+struct Stoppable<'a>(BufWriter<File>, &'a Cancel);
+
+impl Write for Stoppable<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.1.is_cancelled() { Err(cancelled()) } else { self.0.write(buf) }
     }
-    place(&part, dir, name)
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl Seek for Stoppable<'_> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.0.seek(to)
+    }
 }
 
 fn write_tar<W: Write>(out: W, items: &[Item], meter: &Meter) -> Result<W> {
@@ -275,10 +302,14 @@ fn write_7z<W: Write + Seek>(out: W, items: &[Item], how: &Options, meter: &Mete
     let threads = lzma_threads(level);
     let mut writer = ArchiveWriter::new(out)?;
     let dictionary = u64::from(lzma_rust2::LzmaOptions::with_preset(level).dict_size);
-    let lzma = if threads > 1 { options::Lzma2Options::from_level_mt(level, threads, dictionary * 3) } else { options::Lzma2Options::from_level(level) };
+    let mut lzma = if threads > 1 { options::Lzma2Options::from_level_mt(level, threads, dictionary * 3) } else { options::Lzma2Options::from_level(level) };
+    lzma.set_cancellation(meter.cancel.0.clone());
     let mut methods = vec![];
     if let Some(p) = &how.password {
-        methods.push(options::AesEncoderOptions::new(p.as_str().into()).into());
+        let mut aes = options::AesEncoderOptions::new(p.as_str().into());
+        // As many rounds as 7-Zip itself; the crate's 256 would make guessing passwords cheap.
+        aes.num_cycles_power = 19;
+        methods.push(aes.into());
         writer.set_encrypt_header(true);
     }
     methods.push(sevenz_rust2::EncoderConfiguration::new(EncoderMethod::LZMA2).with_options(lzma.into()));
@@ -308,10 +339,7 @@ fn write_7z<W: Write + Seek>(out: W, items: &[Item], how: &Options, meter: &Mete
             let from: Box<dyn Read> = if i.meta.is_symlink() { Box::new(io::Cursor::new(std::fs::read_link(&i.path)?.into_os_string().into_vec())) } else { Box::new(Source::new(i, meter)) };
             Ok(SourceReader::new(from))
         });
-        writer.push_archive_entries(rest[..run].iter().map(|i| entry(i)).collect(), readers.collect::<Result<_>>()?).map_err(|e| {
-            // The crate wraps our own errors in a list of file names.
-            if meter.cancel.is_cancelled() { Stopped.into() } else { anyhow::Error::from(e) }
-        })?;
+        writer.push_archive_entries(rest[..run].iter().map(|i| entry(i)).collect(), readers.collect::<Result<_>>()?)?;
         rest = &rest[run..];
     }
     Ok(writer.finish()?)

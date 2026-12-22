@@ -556,7 +556,7 @@ impl<'a> Meter<'a> {
         }
         let done = self.done.fetch_add(bytes, Relaxed) + bytes;
         let (now, next) = (self.since.elapsed().as_millis() as u64, self.next.load(Relaxed));
-        if now >= next && self.next.compare_exchange(next, now + 40, Relaxed, Relaxed).is_ok() {
+        if (now >= next || done == self.total) && self.next.compare_exchange(next, now + 40, Relaxed, Relaxed).is_ok() {
             (self.tell)(Progress { done: if self.total > 0 { done.min(self.total) } else { done }, total: self.total, name: name() });
         }
         Ok(())

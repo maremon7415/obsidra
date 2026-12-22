@@ -1,0 +1,98 @@
+//! Archives, disk usage, duplicates, tags and the terminal.
+
+mod compress;
+mod dupes;
+mod extract;
+mod job;
+mod terminal;
+mod treemap;
+mod usage;
+
+#[allow(unused_imports)] // For the pane: opening files in archives, and archives with hidden names.
+pub use extract::{ask_password, open_member};
+
+use crate::actions::Action;
+use crate::window::Window;
+use gtk::{gio, glib};
+use obsidra_core::{Entry, Location, archive, tags};
+use std::path::{Path, PathBuf};
+
+pub const ACTIONS: &[Action] = &[
+    Action { name: "compress", label: "Compress…", group: "Archives", icon: "package-x-generic-symbolic", keys: &["<Ctrl><Alt>c"], run: compress::open, enabled: Some(|w| !picked_files(w).is_empty()) },
+    Action { name: "extract-here", label: "Extract here", group: "Archives", icon: "folder-download-symbolic", keys: &["<Ctrl><Alt>x"], run: extract::here, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "extract-to", label: "Extract to…", group: "Archives", icon: "folder-open-symbolic", keys: &["<Ctrl><Alt>e"], run: extract::to, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "drive-harddisk-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "edit-copy-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "utilities-terminal-symbolic", keys: &["F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
+    tag("tag-red", "Red tag", &["<Ctrl><Alt>1"], |w| toggle_tag(w, 0)),
+    tag("tag-orange", "Orange tag", &["<Ctrl><Alt>2"], |w| toggle_tag(w, 1)),
+    tag("tag-yellow", "Yellow tag", &["<Ctrl><Alt>3"], |w| toggle_tag(w, 2)),
+    tag("tag-green", "Green tag", &["<Ctrl><Alt>4"], |w| toggle_tag(w, 3)),
+    tag("tag-blue", "Blue tag", &["<Ctrl><Alt>5"], |w| toggle_tag(w, 4)),
+    tag("tag-purple", "Purple tag", &["<Ctrl><Alt>6"], |w| toggle_tag(w, 5)),
+    tag("tag-gray", "Gray tag", &["<Ctrl><Alt>7"], |w| toggle_tag(w, 6)),
+    tag("clear-tags", "Remove all tags", &["<Ctrl><Alt>0"], |w| change_tags(w, |_| vec![])),
+];
+
+const fn tag(name: &'static str, label: &'static str, keys: &'static [&'static str], run: fn(&Window)) -> Action {
+    Action { name, label, group: "Tags", icon: "starred-symbolic", keys, run, enabled: Some(|w| !picked_files(w).is_empty()) }
+}
+
+/// The selected files, when they are real ones (not inside an archive or the trash).
+fn picked_files(window: &Window) -> Vec<PathBuf> {
+    match window.pane().location() {
+        Location::Archive { .. } | Location::Trash => vec![],
+        _ => window.pane().selected().iter().map(|e| e.path()).collect(),
+    }
+}
+
+/// The one selected folder, or else the folder on screen.
+fn folder(window: &Window) -> Option<PathBuf> {
+    let at = window.pane().location();
+    match &window.pane().selected()[..] {
+        [one] if one.is_dir() && !matches!(at, Location::Archive { .. } | Location::Trash) => Some(one.path()),
+        _ => at.folder().map(Path::to_owned),
+    }
+}
+
+/// "~/Documents" instead of "/home/ada/Documents".
+fn short(path: &Path) -> String {
+    match path.strip_prefix(glib::home_dir()) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
+
+fn is_archive(entry: &Entry) -> bool {
+    !entry.is_dir() && archive::is_archive(&entry.display_name())
+}
+
+/// Takes the tag off when every selected file has it, else puts it on all of them.
+fn toggle_tag(window: &Window, tag: u8) {
+    let paths = picked_files(window);
+    let window = window.clone();
+    glib::spawn_future_local(async move {
+        let all = gio::spawn_blocking(move || paths.iter().all(|p| tags::of(p).contains(&tag))).await.unwrap_or(false);
+        change_tags(&window, move |mut tags| {
+            tags.retain(|&t| t != tag);
+            if !all {
+                tags.push(tag);
+                tags.sort_unstable();
+            }
+            tags
+        });
+    });
+}
+
+fn change_tags(window: &Window, change: impl Fn(Vec<u8>) -> Vec<u8> + Send + 'static) {
+    let paths = picked_files(window);
+    let window = window.clone();
+    glib::spawn_future_local(async move {
+        let done = gio::spawn_blocking(move || paths.iter().try_for_each(|p| tags::set(p, &change(tags::of(p))))).await;
+        if let Ok(Err(e)) = done {
+            window.toast(&format!("{e:#}"));
+        }
+        window.pane().reload();
+    });
+}
