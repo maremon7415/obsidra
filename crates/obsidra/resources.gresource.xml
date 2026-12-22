@@ -134,6 +134,7 @@
     <file alias="icons/scalable/actions/hc-dash-symbolic.svg">hc-dash-symbolic.svg</file>
     <file alias="icons/scalable/actions/help-about-symbolic.svg">help-about-symbolic.svg</file>
     <file alias="icons/scalable/actions/image-missing.svg">image-missing.svg</file>
+    <file alias="icons/scalable/actions/image-missing-symbolic.svg">image-missing-symbolic.svg</file>
     <file alias="icons/scalable/actions/image-x-generic-symbolic.svg">image-x-generic-symbolic.svg</file>
     <file alias="icons/scalable/actions/info-outline-symbolic.svg">info-outline-symbolic.svg</file>
     <file alias="icons/scalable/actions/insert-link-symbolic.svg">insert-link-symbolic.svg</file>

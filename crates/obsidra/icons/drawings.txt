@@ -327,7 +327,7 @@ font-x-generic-symbolic
 application-x-executable-symbolic
   line M1.5 1.5 H14.5 V12.5 L12.5 14.5 H1.5 Z M4 5 L7 8 L4 11 M8.5 11.5 H12
   face M2 2 H14 V12.3 L12.3 14 H2 Z
-image-missing
+image-missing image-missing-symbolic
   line M6 13.5 H1.5 V2.5 H7 L6 6 L8.5 8 L7 11 M9.5 2.5 H14.5 V11.5 L12.5 13.5 H8.5 L10 11 L11 8 L8.5 5.5 Z
 
 # ---- selecting

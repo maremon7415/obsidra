@@ -308,9 +308,9 @@ impl Sheet {
         self.queue_draw();
     }
 
-    /// What is typed where nothing was hidden can be read while it is typed.
-    pub fn typed_in(&self, line: i32) {
-        if self.hide() != Hide::Nothing && !self.is_covered(line) {
+    /// What is changed can be seen, or a slip of the hand would spoil a password unnoticed.
+    pub fn typed_in(&self, line: i32, column: i32) {
+        if self.hide() != Hide::Nothing && (!self.is_covered(line) || self.secrets(line, line).iter().any(|s| (s.1..=s.2).contains(&column))) {
             let buffer = self.buffer();
             let start = buffer.iter_at_line(line).unwrap_or(buffer.start_iter());
             let mut end = start;

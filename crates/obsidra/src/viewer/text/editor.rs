@@ -42,6 +42,8 @@ pub struct Editor {
     whole: bool,
     /// It was put on several lines before it came here, and is not saved that way yet.
     formatted: bool,
+    /// The text is exchanged as a whole.
+    whole_text: Cell<bool>,
     /// All of the text is in the page.
     ready: Cell<bool>,
     /// Something else than the text is to be written: another encoding, or the file itself, which is gone.
@@ -100,6 +102,7 @@ impl Editor {
             seen: Cell::new(Some(doc.seen)),
             whole: doc.whole,
             formatted: doc.formatted,
+            whole_text: Cell::default(),
             ready: Cell::default(),
             other: Cell::default(),
             saving: Cell::default(),
@@ -223,7 +226,10 @@ impl Editor {
         let same = |a: &mut dyn Iterator<Item = char>, b: &mut dyn Iterator<Item = char>| a.zip(b).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).fold((0, 0), |(n, bytes), len| (n + 1, bytes + len));
         let (head, head_bytes) = same(&mut old.chars(), &mut new.chars());
         let (tail, tail_bytes) = same(&mut old[head_bytes..].chars().rev(), &mut new[head_bytes..].chars().rev());
+        // The user did not type this, so nothing hidden is shown for it.
+        self.whole_text.set(true);
         self.swap(head, self.buffer.char_count() - tail, &new[head_bytes..new.len() - tail_bytes]);
+        self.whole_text.set(false);
     }
 
     /// Puts text in place of the characters from and to, as one step to undo.
@@ -311,8 +317,9 @@ impl Editor {
         self.numbers.count(total);
         self.want();
         if self.ready.get() {
-            if new > 0 && self.buffer.iter_at_offset(at).line() == to {
-                self.sheet.typed_in(to);
+            let place = self.buffer.iter_at_offset(at);
+            if place.line() == to && !self.whole_text.get() {
+                self.sheet.typed_in(to, place.line_offset());
             }
             self.keep_soon();
             if !self.how.borrow().words.is_empty() {
