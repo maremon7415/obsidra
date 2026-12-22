@@ -105,7 +105,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path"]);
+    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path"]);
     let packed = one.is_some_and(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         group(menu, Some("Archive"), &["extract-here", "extract-to"]);
@@ -123,7 +123,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }
-    group(menu, None, &["*delete-permanently", "*folder-icon", "properties"]);
+    group(menu, None, &["*open-as-admin", "*delete-permanently", "*folder-icon", "properties"]);
 }
 
 fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outside: Option<&gio::Menu>) {
@@ -139,6 +139,11 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     }
     if new.n_items() > 0 {
         places.append_submenu(Some("New"), &new);
+    }
+    if crate::clipboard::has_files() {
+        let links = gio::Menu::new();
+        group(&links, None, &["paste-link", "paste-relative-link", "paste-hard-link"]);
+        places.append_submenu(Some("Paste as link"), &links);
     }
     pane.refresh_choices();
     let by = gio::Menu::new();
@@ -165,7 +170,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     group(&grouping, None, &["*fold-groups"]);
     places.append_submenu(Some("Group by"), &grouping);
     group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "folder-sizes", "disk-usage", "find-duplicates", "pin-folder"]);
+    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "pin-folder"]);
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }

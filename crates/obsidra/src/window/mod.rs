@@ -46,6 +46,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["<Shift>F6", "F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
     Action { name: "compare-panes", label: "Compare panes", group: "Two panes", icon: "view-dual-symbolic", keys: &["<Ctrl><Alt>m"], run: |w| w.tab().toggle_compare(), enabled: Some(crate::compare::possible) },
     Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
+    Action { name: "compare", label: "Compare the two files", group: "View", icon: "view-dual-symbolic", keys: &["<Ctrl><Alt>b"], run: |w| w.quick().compare(), enabled: Some(|w| w.pane().on_disk() && crate::preview::compare::can(&w.pane().selected())) },
     Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
     Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
     Action { name: "terminal", label: "Terminal panel", group: "View", icon: "utilities-terminal-symbolic", keys: &["F4"], run: |w| w.tab().toggle_console(), enabled: None },

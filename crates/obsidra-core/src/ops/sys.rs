@@ -188,16 +188,22 @@ pub fn mount_of(path: &Path) -> Option<Mount> {
     mounts().into_iter().rev().filter(|m| path.starts_with(&m.at)).reduce(|best, m| if m.at.as_os_str().len() > best.at.as_os_str().len() { m } else { best })
 }
 
+/// What the kernel knows about the disk under a folder. A partition counts as its disk.
+fn disk(dir: &Path) -> Option<PathBuf> {
+    let dir = dir.canonicalize().ok()?;
+    let dev = std::fs::metadata(mount_of(&dir)?.source).ok()?.rdev();
+    let base = PathBuf::from(format!("/sys/dev/block/{}:{}", libc::major(dev), libc::minor(dev))).canonicalize().ok()?;
+    [base.as_path(), base.parent()?].into_iter().find(|b| b.join("queue/rotational").exists()).map(Path::to_owned)
+}
+
 /// A spinning disk, where one stream is faster than eight.
 pub fn is_rotational(dir: &Path) -> bool {
-    let read = || {
-        let dir = dir.canonicalize().ok()?;
-        let dev = std::fs::metadata(mount_of(&dir)?.source).ok()?.rdev();
-        let base = PathBuf::from(format!("/sys/dev/block/{}:{}", libc::major(dev), libc::minor(dev)));
-        // A partition has no queue of its own; its disk is the folder above.
-        ["queue/rotational", "../queue/rotational"].iter().find_map(|f| std::fs::read(base.join(f)).ok())
-    };
-    read().is_some_and(|v| v.first() == Some(&b'1'))
+    disk(dir).and_then(|d| std::fs::read(d.join("queue/rotational")).ok()).is_some_and(|v| v.first() == Some(&b'1'))
+}
+
+/// The same for every folder on one disk; a network share counts as a disk.
+pub fn drive(dir: &Path) -> PathBuf {
+    disk(dir).or_else(|| Some(mount_of(&dir.canonicalize().ok()?)?.source)).unwrap_or_default()
 }
 
 pub fn name(path: &Path) -> &OsStr {
@@ -214,6 +220,8 @@ mod tests {
         assert_eq!((m[0].at.as_path(), m[0].kind.as_str()), (Path::new("/run/media/My Disk"), "vfat"));
         assert_eq!((m[1].at.as_path(), m[1].source.as_path()), (Path::new("/"), Path::new("/dev/x")));
         assert!(mount_of(Path::new("/")).is_some());
+        assert_eq!(drive(Path::new("/usr")), drive(Path::new("/usr/bin")));
+        assert_ne!(drive(Path::new("/usr")), drive(Path::new("/dev/shm")));
         assert!(is_mount_point(Path::new("/dev/shm")) && !is_mount_point(Path::new("/etc")));
     }
 }

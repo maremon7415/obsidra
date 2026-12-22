@@ -111,6 +111,22 @@ async fn files() -> Option<(bool, Vec<PathBuf>)> {
     Some((cut, paths))
 }
 
+/// Links to the files on the clipboard. `make` says of which kind.
+pub fn paste_links(window: &Window, to: &Path, make: fn(Vec<PathBuf>, PathBuf) -> Request) {
+    let to = to.to_owned();
+    glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+        match files().await.filter(|(_, p)| !p.is_empty()) {
+            Some((_, sources)) => transfers::start(&window, make(sources, to)),
+            None => window.toast("Copy files first, then paste links to them here"),
+        }
+    }));
+}
+
+pub fn has_files() -> bool {
+    let formats = clipboard().formats();
+    [GNOME, URIS].iter().any(|m| formats.contain_mime_type(m)) || formats.contains_type(gdk::FileList::static_type())
+}
+
 /// Files, a picture or text from the clipboard, into `to`.
 pub fn paste(window: &Window, to: &Path) {
     let to = to.to_owned();

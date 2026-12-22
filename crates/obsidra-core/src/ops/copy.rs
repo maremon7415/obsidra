@@ -1,10 +1,12 @@
 //! Copying and removing whole trees. A copy is built under a temporary name; the caller renames it into place.
 
-use super::{Control, sys};
+use super::{Control, names, sys};
 use rayon::prelude::*;
+use std::collections::hash_map::{Entry, HashMap};
 use std::fs::{DirBuilder, File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -56,12 +58,20 @@ pub struct Node {
 pub struct Tree {
     pub dirs: Vec<Node>,
     pub files: Vec<Node>,
+    /// Further names of a file in `files`, and the name it was first seen under.
+    pub twins: Vec<(Node, PathBuf)>,
     pub failed: Vec<(PathBuf, io::Error)>,
+    /// One big file whose unfinished copy is kept when the connection to the drive breaks.
+    pub resumable: bool,
 }
 
 impl Tree {
     pub fn count(&self) -> u64 {
-        (self.dirs.len() + self.files.len()) as u64
+        (self.dirs.len() + self.files.len() + self.twins.len()) as u64
+    }
+
+    pub fn all_files(&self) -> impl Iterator<Item = &Node> {
+        self.files.iter().chain(self.twins.iter().map(|t| &t.0))
     }
 
     pub fn bytes(&self) -> u64 {
@@ -91,6 +101,7 @@ pub fn scan(top: &Path, cx: &Cx, stay: bool) -> io::Result<Tree> {
     let mount = if stay { sys::mount_id(top) } else { None };
     tree.dirs.push(Node { rel: PathBuf::new(), st });
     let mut next = 0;
+    let mut seen = HashMap::new();
     while next < tree.dirs.len() {
         cx.check()?;
         let rel = tree.dirs[next].rel.clone();
@@ -114,6 +125,13 @@ pub fn scan(top: &Path, cx: &Cx, stay: bool) -> io::Result<Tree> {
                         tree.dirs.push(Node { rel, st });
                     }
                 }
+                Ok(st) if st.is_file() && st.nlink() > 1 => match seen.entry((st.dev(), st.ino())) {
+                    Entry::Occupied(first) => tree.twins.push((Node { rel, st }, PathBuf::clone(first.get()))),
+                    Entry::Vacant(free) => {
+                        free.insert(rel.clone());
+                        tree.files.push(Node { rel, st });
+                    }
+                },
                 Ok(st) => tree.files.push(Node { rel, st }),
                 Err(e) if e.kind() == ErrorKind::NotFound => {}
                 Err(e) => tree.failed.push((rel, e)),
@@ -137,11 +155,77 @@ pub fn temp_in(dir: &Path) -> PathBuf {
     }
 }
 
+/// A name for something real that has to step aside for a moment. Not hidden from listings and never
+/// cleaned up: after a crash it is the only copy.
+pub fn aside(path: &Path) -> PathBuf {
+    loop {
+        let mark = format!(".obsidra-{:x}", NEXT.fetch_add(1, Relaxed));
+        let made = path.with_file_name(names::join(&[b".", sys::name(path).as_bytes()].concat(), &mark, b"", names::MAX));
+        if !sys::exists(&made) {
+            return made;
+        }
+    }
+}
+
+/// Smaller files are quicker to copy again than to look at.
+const RESUME_FROM: u64 = 32 << 20;
+
+/// Where the unfinished copy of one big file goes. The name says which file it is, down to its size and
+/// date, so the same copy started again finds it. With the space it takes up already.
+/// None for everything else, and while another copy is writing to it.
+pub fn partial(dir: &Path, from: &Path, tree: &Tree) -> Option<(PathBuf, u64)> {
+    let [Node { st, .. }] = &tree.files[..] else { return None };
+    if !tree.dirs.is_empty() || !st.is_file() || st.len() < RESUME_FROM {
+        return None;
+    }
+    let key = [from.canonicalize().ok()?.as_os_str().as_bytes(), format!("\0{}\0{}\0{}", st.len(), st.mtime(), st.mtime_nsec()).as_bytes()].concat();
+    let path = dir.join(format!("{TEMP}r{}.part", &blake3::hash(&key).to_hex()[..20]));
+    match open_partial(&path, false) {
+        Ok(file) => Some((path, file.metadata().ok()?.blocks() * 512)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Some((path, 0)),
+        Err(_) => None,
+    }
+}
+
+/// Opens and locks an unfinished copy. The lock ends with the process, so a free one is a leftover.
+fn open_partial(path: &Path, create: bool) -> io::Result<File> {
+    let file = OpenOptions::new().read(true).write(true).create(create).mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)?;
+    let st = file.metadata()?;
+    // In a shared folder anyone could have put something there.
+    if !st.is_file() || st.uid() != sys::uid() || st.nlink() != 1 {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    // SAFETY: the descriptor is open. Drives that know no locks answer with an error of their own.
+    match sys::check(unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } as i64) {
+        Err(e) if e.kind() == ErrorKind::WouldBlock => Err(e),
+        _ => Ok(file),
+    }
+}
+
+/// Unfinished copies in a folder that the process `pid`, now gone, left there, and what they take up.
+pub fn leftovers(dir: &Path, pid: u32) -> Vec<(PathBuf, u64)> {
+    let own = format!("{TEMP}{pid:x}-");
+    let quiet = Control::default();
+    let left = |path: PathBuf| {
+        let name = sys::name(&path).as_bytes();
+        let ours = name.ends_with(b".part") && (name.starts_with(own.as_bytes()) || name.starts_with(format!("{TEMP}r").as_bytes()) && open_partial(&path, false).is_ok());
+        let size = scan(&path, &Cx::new(&quiet), true).ok().filter(|_| ours)?.disk_bytes();
+        Some((path, size))
+    };
+    std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_name().as_bytes().starts_with(TEMP.as_bytes())).filter_map(|e| left(e.path())).collect()
+}
+
+/// The drive went away in the middle. What is there may be worth going on with.
+fn is_lost(e: &io::Error) -> bool {
+    sys::is(e, &[libc::EIO, libc::ENODEV, libc::ENXIO, libc::ENOTCONN, libc::ESTALE, libc::EHOSTDOWN, libc::EHOSTUNREACH, libc::ETIMEDOUT, libc::ECONNRESET])
+}
+
 /// Copies `from` to `to`, a new path. Files that can't be read are returned, the rest is copied.
-/// On an error, and when cancelled, nothing is left at `to`.
+/// On an error, and when cancelled, nothing is left at `to`, except the unfinished copy of a big file
+/// whose drive went away.
 pub fn copy_tree(from: &Path, tree: &Tree, to: &Path, cx: &Cx, moving: bool) -> io::Result<Vec<(PathBuf, io::Error)>> {
     let done = build(from, tree, to, cx, moving);
-    if done.is_err() {
+    if done.as_ref().is_err_and(|e| !(tree.resumable && is_lost(e))) {
         discard(to);
     }
     done
@@ -149,7 +233,7 @@ pub fn copy_tree(from: &Path, tree: &Tree, to: &Path, cx: &Cx, moving: bool) -> 
 
 fn build(from: &Path, tree: &Tree, to: &Path, cx: &Cx, moving: bool) -> io::Result<Vec<(PathBuf, io::Error)>> {
     if tree.dirs.is_empty() {
-        copy_one(from, to, &tree.files[0].st, cx, moving)?;
+        copy_one(from, to, &tree.files[0].st, cx, moving, tree.resumable)?;
         return Ok(vec![]);
     }
     let mut failed: Vec<(PathBuf, io::Error)> = vec![];
@@ -171,9 +255,20 @@ fn build(from: &Path, tree: &Tree, to: &Path, cx: &Cx, moving: bool) -> io::Resu
         if failed.iter().any(|(bad, _)| file.rel.starts_with(bad)) {
             return None;
         }
-        copy_one(&from.join(&file.rel), &to.join(&file.rel), &file.st, cx, moving).err().map(|e| (file.rel.clone(), cx.note(e)))
+        copy_one(&from.join(&file.rel), &to.join(&file.rel), &file.st, cx, moving, false).err().map(|e| (file.rel.clone(), cx.note(e)))
     };
-    let bad: Vec<_> = tree.files.par_iter().filter_map(copy).collect();
+    let mut bad: Vec<_> = tree.files.par_iter().filter_map(copy).collect();
+    for (twin, first) in &tree.twins {
+        // Drives without hard links, and a first one that failed, get a copy of its own.
+        if cx.check().is_err() {
+            break;
+        } else if std::fs::hard_link(to.join(first), to.join(&twin.rel)).is_ok() {
+            cx.ctl.advance(1, 0);
+        } else {
+            cx.ctl.add_total(0, twin.st.len());
+            bad.extend(copy(twin));
+        }
+    }
     if cx.check().is_err() {
         // The error that stopped the run says more than the "cancelled" of its neighbours.
         return Err(bad.into_iter().map(|(_, e)| e).find(|e| !is_cancelled(e)).unwrap_or_else(cancelled));
@@ -207,7 +302,7 @@ fn finish(from: &File, to: &File, st: &Metadata, moving: bool) {
     let _ = to.set_permissions(PermissionsExt::from_mode(mode));
 }
 
-fn copy_one(from: &Path, to: &Path, st: &Metadata, cx: &Cx, moving: bool) -> io::Result<()> {
+fn copy_one(from: &Path, to: &Path, st: &Metadata, cx: &Cx, moving: bool, resumable: bool) -> io::Result<()> {
     cx.check()?;
     cx.ctl.set_current(from);
     let kind = st.file_type();
@@ -227,13 +322,18 @@ fn copy_one(from: &Path, to: &Path, st: &Metadata, cx: &Cx, moving: bool) -> io:
         if !source.metadata()?.is_file() {
             return Err(io::Error::other("This file changed while it was being copied."));
         }
-        let target = OpenOptions::new().write(true).create_new(true).mode(0o600).open(to)?;
-        let copied = copy_data(&source, &target, st, cx).and_then(|len| {
-            if moving && len != st.len() { Err(io::Error::other("This file changed while it was being moved.")) } else { Ok(()) }
+        let target = if resumable { open_partial(to, true)? } else { OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(to)? };
+        let copied = same_start(&source, &target, st.len(), cx).and_then(|done| copy_data(&source, &target, st, done, cx)).and_then(|len| {
+            if moving && len != st.len() {
+                return Err(io::Error::other("This file changed while it was being moved."));
+            }
+            if cx.ctl.0.verify.load(Relaxed) { verify(&source, &target, len, cx) } else { Ok(()) }
         });
         if let Err(e) = copied {
             drop(target);
-            let _ = std::fs::remove_file(to);
+            if !(resumable && is_lost(&e)) {
+                let _ = std::fs::remove_file(to);
+            }
             return Err(e);
         }
         finish(&source, &target, st, moving);
@@ -250,11 +350,67 @@ fn copy_one(from: &Path, to: &Path, st: &Metadata, cx: &Cx, moving: bool) -> io:
     Ok(())
 }
 
-/// Returns the length of the new file.
-fn copy_data(from: &File, to: &File, st: &Metadata, cx: &Cx) -> io::Result<u64> {
+/// Reads as much as `buffer` holds, or up to the end of the file.
+fn read_full(file: &File, buffer: &mut [u8], at: u64) -> io::Result<usize> {
+    let mut have = 0;
+    while have < buffer.len() {
+        match file.read_at(&mut buffer[have..], at + have as u64) {
+            Ok(0) => break,
+            Ok(n) => have += n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(have)
+}
+
+/// How much of an unfinished copy can stay. Compared rather than believed: after a power cut a file can be
+/// longer than what really reached the disk.
+fn same_start(from: &File, to: &File, len: u64, cx: &Cx) -> io::Result<u64> {
+    let have = to.metadata()?.len().min(len);
+    let (mut a, mut b) = (vec![0; if have > 0 { 1 << 20 } else { 0 }], vec![0; if have > 0 { 1 << 20 } else { 0 }]);
+    let mut pos = 0;
+    while pos < have {
+        cx.check()?;
+        let (n, m) = (read_full(from, &mut a, pos)?, read_full(to, &mut b, pos)?);
+        if m == 0 || n < m || a[..m] != b[..m] {
+            break;
+        }
+        pos += m as u64;
+        cx.ctl.advance(0, m as u64);
+    }
+    if to.metadata()?.len() > pos {
+        to.set_len(pos)?;
+    }
+    Ok(pos)
+}
+
+/// Reads the copy back from the drive, not from memory, and compares every byte.
+fn verify(from: &File, to: &File, len: u64, cx: &Cx) -> io::Result<()> {
+    to.sync_data()?;
+    // SAFETY: an open descriptor. Only advice: a filesystem that ignores it still gets compared.
+    unsafe { libc::posix_fadvise(to.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    let (mut a, mut b) = (vec![0; 1 << 20], vec![0; 1 << 20]);
+    let mut pos = 0;
+    loop {
+        cx.check()?;
+        let (n, m) = (read_full(from, &mut a, pos)?, read_full(to, &mut b, pos)?);
+        if a[..n] != b[..m] {
+            return Err(io::Error::other("The copy was read back and is not the same as the original, so it was removed. The drive or its cable may be failing, or the file was being changed."));
+        }
+        if n == 0 {
+            return if pos == len { Ok(()) } else { Err(io::Error::other("This file changed while it was being copied.")) };
+        }
+        pos += n as u64;
+        cx.ctl.advance(0, n as u64);
+    }
+}
+
+/// Copies from `pos` on and returns the length of the new file.
+fn copy_data(from: &File, to: &File, st: &Metadata, mut pos: u64, cx: &Cx) -> io::Result<u64> {
     let len = st.len();
     // SAFETY: both descriptors are open; FICLONE takes the source as a plain integer.
-    if len > 0 && cx.clone.load(Relaxed) {
+    if len > 0 && pos == 0 && cx.clone.load(Relaxed) {
         if unsafe { libc::ioctl(to.as_raw_fd(), libc::FICLONE as _, from.as_raw_fd()) } == 0 {
             cx.ctl.advance(0, len);
             return Ok(to.metadata()?.len());
@@ -263,15 +419,15 @@ fn copy_data(from: &File, to: &File, st: &Metadata, cx: &Cx) -> io::Result<u64> 
             cx.clone.store(false, Relaxed);
         }
     }
-    if st.blocks() * 512 >= len || st.blocks() == 0 && len < 1 << 20 {
-        return copy_range(from, to, 0, None, len, cx);
+    // Files in /proc say they are empty and are not.
+    if st.blocks() * 512 >= len {
+        return copy_range(from, to, pos, None, len, cx);
     }
     // Sparse: copy the data, leave the holes.
     let seek = |at: u64, whence| {
         // SAFETY: the descriptor is open.
         sys::check(unsafe { libc::lseek(from.as_raw_fd(), at as _, whence) } as i64).map(|n| n as u64)
     };
-    let mut pos = 0;
     while pos < len {
         let start = match seek(pos, libc::SEEK_DATA) {
             Ok(start) => start,
@@ -289,6 +445,11 @@ fn copy_data(from: &File, to: &File, st: &Metadata, cx: &Cx) -> io::Result<u64> 
     let len = from.metadata()?.len();
     to.set_len(len)?;
     Ok(len)
+}
+
+/// The contents of one open file into another, new one: shared blocks and holes where the drive can.
+pub fn contents(from: &File, to: &File, ctl: &Control) -> io::Result<u64> {
+    copy_data(from, to, &from.metadata()?, 0, &Cx::new(ctl))
 }
 
 /// Copies from `pos` to `end`, or to the end of the file, and returns where it stopped.
@@ -370,7 +531,7 @@ pub fn delete(path: &Path, cx: &Cx) -> Vec<(PathBuf, io::Error)> {
 
 fn remove(top: &Path, tree: Tree, cx: &Cx) -> Vec<(PathBuf, io::Error)> {
     let mut failed = tree.failed;
-    let steps = tree.files.iter().map(|n| (n, false)).chain(tree.dirs.iter().rev().map(|n| (n, true)));
+    let steps = tree.files.iter().chain(tree.twins.iter().map(|t| &t.0)).map(|n| (n, false)).chain(tree.dirs.iter().rev().map(|n| (n, true)));
     for (node, is_dir) in steps {
         if let Err(e) = cx.check() {
             failed.push((node.rel.clone(), e));
@@ -398,7 +559,7 @@ pub fn remove_moved(top: &Path, tree: Tree) -> (bool, Vec<(PathBuf, io::Error)>)
         let key = |st: &Metadata| (st.dev(), st.ino(), st.len(), st.mtime(), st.mtime_nsec());
         std::fs::symlink_metadata(at(top, &n.rel)).is_ok_and(|now| key(&now) == key(&n.st))
     };
-    if let Some(n) = tree.files.iter().find(|n| !same(n)) {
+    if let Some(n) = tree.all_files().find(|n| !same(n)) {
         return (false, vec![(n.rel.clone(), io::Error::other("This file changed while it was being moved. It was copied, and the original was kept."))]);
     }
     let quiet = Control::default();

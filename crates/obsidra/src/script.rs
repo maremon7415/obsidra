@@ -19,6 +19,7 @@
 //! run NAME [V]  run listing.NAME with a value, like "run group Date"
 //! names A|B     select by name              filter TEXT   narrow the listing
 //! scroll N      scroll N pixels a frame, print frame times
+//! down N         scroll the open dialog N pixels
 //! say            print the place and the selection  sh COMMAND  run a command
 //! term WORDS     type them and Enter into the terminal      typed WORDS   the same without Enter, as from the keyboard
 //! termsay        print where the terminal is and what runs   insert A B    drop these files on the terminal
@@ -196,7 +197,7 @@ pub fn run(window: &Window) {
                     None => eprintln!("script: no popover is open"),
                 },
                 "prefs" => crate::prefs::present_at(&window, rest),
-                "down" => if let Some(all) = find_scroll(window.upcast_ref()) { all.vadjustment().set_value(f64::MAX) },
+                "down" => if let Some(all) = find_scroll(window.upcast_ref()) { all.vadjustment().set_value(rest.parse().unwrap_or(f64::MAX)) },
                 // Chooses an entry of the open menu that came from outside, by its name.
                 "outside" => crate::commands::choose(&window, rest),
                 "quit" => window.application().expect("has an app").quit(),

@@ -353,7 +353,10 @@ fn sparse_and_strange_sizes() {
     std::os::unix::fs::FileExt::write_all_at(&f, b"middle", 20 << 20).unwrap();
     let holes = from.path().join("holes");
     fs::File::create(&holes).unwrap().set_len(5 << 20).unwrap();
-    good(go(Request::Copy { sources: vec![sparse.clone(), holes.clone(), "/proc/version".into()], to: to.path().into() }, &never));
+    let little = from.path().join("little");
+    fs::File::create(&little).unwrap().set_len(300 << 10).unwrap();
+    good(go(Request::Copy { sources: vec![sparse.clone(), holes.clone(), little, "/proc/version".into()], to: to.path().into() }, &never));
+    assert_eq!(fs::metadata(to.path().join("little")).unwrap().blocks(), 0);
     assert!(fs::read(&sparse).unwrap() == fs::read(to.path().join("sparse")).unwrap());
     assert!(fs::metadata(to.path().join("sparse")).unwrap().blocks() * 512 < 1 << 20, "still sparse");
     assert_eq!(fs::metadata(to.path().join("holes")).unwrap().len(), 5 << 20);
@@ -490,4 +493,140 @@ fn a_cancelled_undo_can_go_on() {
     assert!(stopped.cancelled && stopped.undo.is_none());
     good(undo(&stopped.left.unwrap(), &Control::default()));
     assert_eq!(tree(t.path()).lines().count(), 3);
+}
+
+#[test]
+fn links_of_every_kind() {
+    let t = dir();
+    let file = put(&t.path().join("a/b/f.txt"), "hi");
+    let to = t.path().join("c");
+    fs::create_dir(&to).unwrap();
+    let before = tree(t.path());
+    let r = good(go(Request::RelativeLink { sources: vec![file.clone()], to: to.clone() }, &never));
+    assert_eq!(fs::read_link(to.join("f.txt")).unwrap(), Path::new("../a/b/f.txt"));
+    assert_eq!(read(to.join("f.txt")), "hi");
+    undo_and_redo(r, &[t.path()], &before);
+    good(go(Request::HardLink { sources: vec![file.clone()], to: to.clone() }, &never));
+    assert_eq!(fs::metadata(to.join("f (2).txt")).unwrap().ino(), fs::metadata(&file).unwrap().ino());
+    let r = go(Request::HardLink { sources: vec![t.path().join("a"), file.clone()], to: far().path().into() }, &never);
+    assert_eq!(r.failed.len(), 2, "no folders, and not to another drive: {r:?}");
+    assert_eq!(relative(Path::new("/a/x"), Path::new("/a/y")), Path::new("x"));
+}
+
+#[test]
+fn hard_links_in_a_tree_stay_together() {
+    for (from, to) in [(dir(), dir()), (dir(), far())] {
+        let one = put(&from.path().join("d/one"), "same");
+        fs::create_dir(from.path().join("d/sub")).unwrap();
+        fs::hard_link(&one, from.path().join("d/sub/two")).unwrap();
+        fs::hard_link(&one, from.path().join("outside")).unwrap();
+        good(go(Request::Copy { sources: vec![from.path().join("d")], to: to.path().into() }, &never));
+        let st = |p: &str| fs::metadata(to.path().join(p)).unwrap();
+        assert_eq!((st("d/one").ino(), st("d/one").nlink()), (st("d/sub/two").ino(), 2));
+        assert_eq!(read(to.path().join("d/sub/two")), "same");
+        let away = if to.path().starts_with("/dev/shm") { dir() } else { far() };
+        good(go(Request::Move { sources: vec![to.path().join("d")], to: away.path().into() }, &never));
+        assert_eq!(fs::metadata(away.path().join("d/one")).unwrap().nlink(), 2);
+        assert_eq!(tree(to.path()), "");
+    }
+}
+
+#[test]
+fn a_broken_copy_goes_on_where_it_stopped() {
+    let (from, to) = (dir(), far());
+    let big = from.path().join("big");
+    let data: Vec<u8> = (0..40u32 << 20).map(|i| (i >> 12) as u8).collect();
+    fs::write(&big, &data).unwrap();
+    let ctl = Control::default();
+    let cx = Cx::new(&ctl);
+    let seen = copy::scan(&big, &cx, false).unwrap();
+    let (partial, had) = copy::partial(to.path(), &big, &seen).unwrap();
+    assert_eq!(had, 0);
+    // 20 MB arrived, and the last part of that is rubbish, as after a power cut.
+    let mut half = data[..20 << 20].to_vec();
+    half[19 << 20..].fill(0xEE);
+    fs::write(&partial, &half).unwrap();
+    let inode = fs::metadata(&partial).unwrap().ino();
+    assert_eq!(leftovers(to.path(), 1).len(), 1);
+    assert_eq!(leftovers(to.path(), 1)[0].0, partial);
+    let r = good(go(Request::Copy { sources: vec![big.clone()], to: to.path().into() }, &never));
+    assert!(fs::read(&r.made[0]).unwrap() == data);
+    assert_eq!(fs::metadata(&r.made[0]).unwrap().ino(), inode, "went on in the same file");
+    assert!(leftovers(to.path(), 1).is_empty());
+
+    // A changed source has another name for its unfinished copy, so nothing is mixed up.
+    fs::write(&partial, &half).unwrap();
+    fs::write(&big, &data[1..]).unwrap();
+    let seen = copy::scan(&big, &cx, false).unwrap();
+    assert_ne!(copy::partial(to.path(), &big, &seen).unwrap().0, partial);
+    // One that is being written is no leftover.
+    let busy = fs::File::open(&partial).unwrap();
+    assert_eq!(unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&busy), libc::LOCK_EX | libc::LOCK_NB) }, 0);
+    assert!(leftovers(to.path(), 1).is_empty());
+}
+
+#[test]
+fn verified_copies_and_the_gate() {
+    let (from, to) = (dir(), far());
+    let a = put(&from.path().join("a"), &"x".repeat(3 << 20));
+    let ctl = Control::default();
+    ctl.verify(true);
+    let asked = Arc::new(Mutex::new(vec![]));
+    let list = asked.clone();
+    ctl.hold_at(move |s| {
+        list.lock().unwrap().push(s.bytes);
+        true
+    });
+    good(run(&Request::Copy { sources: vec![a.clone()], to: to.path().into() }, &ctl, &never));
+    assert_eq!(*asked.lock().unwrap(), [3 << 20]);
+    let p = ctl.progress();
+    assert_eq!((p.bytes, p.bytes_total), (6 << 20, 6 << 20));
+    // A job cancelled in the queue does nothing.
+    let stopped = Control::default();
+    let inner = stopped.clone();
+    stopped.hold_at(move |_| {
+        inner.cancel();
+        true
+    });
+    let r = run(&Request::Copy { sources: vec![a], to: to.path().into() }, &stopped, &always(Answer::KeepBoth));
+    assert!(r.cancelled && r.made.is_empty(), "{r:?}");
+    assert_eq!(fs::read_dir(to.path()).unwrap().count(), 1);
+}
+
+/// Runs again inside a namespace of its own, where an ordinary user may mount a tiny drive.
+#[test]
+fn a_full_drive_loses_nothing() {
+    if let Some(small) = std::env::var_os("OBSIDRA_SMALL_DRIVE") {
+        let small = Path::new(&small);
+        let from = tempfile::tempdir_in("/tmp").unwrap();
+        put(&small.join("old"), "precious");
+        put(&from.path().join("d/first"), "1");
+        fs::write(from.path().join("d/big"), vec![7u8; 12 << 20]).unwrap();
+        fs::write(from.path().join("old"), vec![7u8; 12 << 20]).unwrap();
+        let before = tree(small);
+        // Refused up front when the size is known.
+        let r = go(Request::Copy { sources: vec![from.path().join("d")], to: small.into() }, &never);
+        assert!(r.failed[0].why.contains("not enough space") && tree(small) == before, "{r:?}");
+        // And when it fills up half way: nothing half, nothing lost, whatever was to be replaced still there.
+        let ctl = Control::default();
+        let cx = Cx::new(&ctl);
+        for (name, moving) in [("d", false), ("d", true), ("old", false)] {
+            let from = from.path().join(name);
+            let mut item = Item { from: from.clone(), to: small.join(name), replace: true, tree: Some(copy::scan(&from, &cx, false).unwrap()), had: 0 };
+            let out = Cx::new(&ctl).do_item(&mut item, moving);
+            assert!(out.failed.last().unwrap().1.to_string().contains("full") || sys::is(&out.failed.last().unwrap().1, &[libc::ENOSPC]), "{:?}", out.failed);
+            assert!(out.made.is_none() && from.exists());
+            assert_eq!(tree(small), before);
+        }
+        println!("really ran");
+        return;
+    }
+    let small = dir();
+    let me = std::env::current_exe().unwrap();
+    let script = "mount -t tmpfs -o size=8m none \"$1\" && OBSIDRA_SMALL_DRIVE=\"$1\" exec \"$2\" --exact ops::tests::a_full_drive_loses_nothing --nocapture";
+    let out = std::process::Command::new("unshare").args(["-Urm", "sh", "-c", script, "sh"]).arg(small.path()).arg(me).output();
+    // Not every system lets users do this.
+    let Ok(out) = out else { return };
+    let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() || text.contains("not permitted") || text.contains("unshare"), "{text}");
 }

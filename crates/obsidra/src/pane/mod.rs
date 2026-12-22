@@ -16,7 +16,7 @@ mod state;
 mod view;
 
 pub use columns::{Column, Columns, standard as standard_columns};
-pub use open::{GROUPS, column_action, sort_name};
+pub use open::{GROUPS, column_action, open_copy, sort_name};
 
 use crate::actions::Action;
 use crate::clipboard;
@@ -116,6 +116,9 @@ mod imp {
         pub arriving: Cell<Option<Way>>,
         pub announce: Cell<bool>,
         pub failure: RefCell<Option<state::Failure>>,
+        /// What the user may not do or read here goes through the helper that runs as root.
+        pub admin: Cell<bool>,
+        pub admin_bar: gtk::Revealer,
         pub monitor: RefCell<Option<gio::FileMonitor>>,
         pub live: RefCell<Option<glib::SourceId>>,
         pub last_load: Cell<Duration>,
@@ -190,6 +193,8 @@ mod imp {
                 arriving: Cell::default(),
                 announce: Cell::default(),
                 failure: RefCell::default(),
+                admin: Cell::default(),
+                admin_bar: gtk::Revealer::new(),
                 monitor: RefCell::default(),
                 live: RefCell::default(),
                 last_load: Cell::default(),
@@ -411,6 +416,33 @@ impl Pane {
         self.arrived(&from);
     }
 
+    pub fn is_admin(&self) -> bool {
+        self.imp().admin.get()
+    }
+
+    /// From here on as administrator, until the pane leaves the folders or the user ends it.
+    pub fn navigate_as_admin(&self, to: &Path) {
+        let pane = self.root_pane();
+        pane.set_admin(true);
+        if pane.imp().strip.borrow().is_some() {
+            pane.close_strip();
+            pane.use_view(ViewMode::Details);
+        }
+        pane.navigate(&Location::Path(to.into()));
+    }
+
+    /// Every column would ask for the password on its own, so an administrator gets a list.
+    fn allowed(&self, view: ViewMode) -> ViewMode {
+        if view == ViewMode::Columns && self.is_admin() { ViewMode::Details } else { view }
+    }
+
+    pub(super) fn set_admin(&self, on: bool) {
+        self.imp().admin.set(on);
+        self.imp().admin_bar.set_reveal_child(on);
+        if on { self.add_css_class("as-admin") } else { self.remove_css_class("as-admin") }
+        self.emit_by_name::<()>("selection-changed", &[]);
+    }
+
     pub fn can_back(&self) -> bool {
         !self.root_pane().imp().back.borrow().is_empty()
     }
@@ -456,11 +488,14 @@ impl Pane {
     fn arrived(&self, from: &Location) {
         let imp = self.imp();
         let to = self.location();
+        if self.is_admin() && to.folder().is_none() {
+            self.set_admin(false);
+        }
         let look = look::get(&to);
-        let view = look.view.unwrap_or(settings::get().view);
+        let view = self.allowed(look.view.unwrap_or(settings::get().view));
         let strip = imp.strip.borrow().clone();
         if let Some(strip) = strip {
-            if to != Location::Home && (view == ViewMode::Columns || strip.holds(&to)) {
+            if to != Location::Home && !self.is_admin() && (view == ViewMode::Columns || strip.holds(&to)) {
                 let picked = imp.left.borrow_mut().remove(&to).unwrap_or_default();
                 strip.go(&to, picked);
                 return self.emit_by_name::<()>("location-changed", &[]);
@@ -514,6 +549,7 @@ impl Pane {
         }
         imp.busy.set(true);
         let at = self.location();
+        let admin = self.is_admin();
         let started = Instant::now();
         if imp.arriving.get().is_some() {
             // Only a slow disk ever gets to see this.
@@ -565,7 +601,19 @@ impl Pane {
                             }
                             found.lock().unwrap().extend(batch.into_iter().map(Arc::new));
                         });
-                        done.map(|()| stamp).map_err(|e| state::Failure::new(&at, &e))
+                        match done {
+                            // Only where it is needed, so that a change in an open folder does not ask for a password.
+                            Err(e) if admin && state::is_denied(&e) => match crate::transfers::rows_as_admin(at.folder().unwrap_or(Path::new("/")), &cancel) {
+                                Ok(rows) => {
+                                    let rows = rows.into_iter().filter(|e| !e.name.as_encoded_bytes().starts_with(ops::TEMP.as_bytes()));
+                                    found.lock().unwrap().extend(rows.map(Arc::new));
+                                    Ok(None)
+                                }
+                                Err(crate::transfers::Trouble::Dismissed) => Err(state::Failure::new(&at, &e)),
+                                Err(crate::transfers::Trouble::Failed(why)) => Err(state::Failure::helper(&at, why)),
+                            },
+                            done => done.map(|()| stamp).map_err(|e| state::Failure::new(&at, &e)),
+                        }
                     }
                 ));
                 let read = loop {
@@ -1023,7 +1071,7 @@ impl Pane {
         if let Some(host) = self.imp().host.upgrade() {
             return host.set_view(view);
         }
-        let old = self.view();
+        let (old, view) = (self.view(), self.allowed(view));
         if old == view {
             return;
         }
@@ -1107,7 +1155,7 @@ impl Pane {
         self.use_sort(look.sort.unwrap_or(prefs.sort));
         // The columns view is moved in and out of as a whole.
         if self.imp().host.upgrade().is_none() && self.imp().strip.borrow().is_none() {
-            self.use_view(look.view.unwrap_or(prefs.view));
+            self.use_view(self.allowed(look.view.unwrap_or(prefs.view)));
         }
     }
 

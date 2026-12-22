@@ -32,6 +32,8 @@ impl Pane {
         slab.add_css_class("listing");
         slab.set_overflow(gtk::Overflow::Hidden);
         if imp.host.upgrade().is_none() {
+            self.build_admin_bar();
+            slab.append(&imp.admin_bar);
             let header = header::Header::new(self);
             slab.append(&header);
             imp.header.replace(Some(header));
@@ -464,6 +466,26 @@ impl Pane {
             self.scroll_to(at as u32, true);
         }
         true
+    }
+
+    fn build_admin_bar(&self) {
+        let bar = &self.imp().admin_bar;
+        let line = gtk::Box::builder().spacing(10).css_classes(["admin-bar"]).build();
+        line.append(&gtk::Image::from_icon_name("security-high-symbolic"));
+        line.append(&gtk::Label::builder().label("You are working as administrator. Changes here can break the system and skip the trash.").wrap(true).xalign(0.0).hexpand(true).build());
+        let stop = gtk::Button::builder().label("Stop").tooltip_text("Go on as yourself").css_classes(["pill-small"]).valign(gtk::Align::Center).build();
+        stop.connect_clicked(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| {
+                pane.set_admin(false);
+                pane.reload();
+            }
+        ));
+        line.append(&stop);
+        bar.set_child(Some(&line));
+        bar.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+        bar.set_transition_duration(160);
     }
 
     fn build_filter(&self) {

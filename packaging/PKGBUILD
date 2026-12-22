@@ -8,7 +8,10 @@ url='https://github.com/maremon7415/obsidra'
 license=(MIT)
 depends=(gtk4 libadwaita adwaita-icon-theme)
 makedepends=(cargo)
-optdepends=('gvfs: network places, phones and mounting'
+optdepends=('polkit: working as administrator'
+            'acl: rights for single people and groups'
+            'bubblewrap: a sandbox around thumbnailers'
+            'gvfs: network places, phones and mounting'
             'gvfs-smb: Windows shares'
             'gvfs-mtp: phones'
             'poppler: PDF previews'
@@ -20,7 +23,7 @@ options=(!lto !debug)
 
 build() {
   cd "$startdir/.."
-  cargo build --release --locked -p obsidra
+  cargo build --release --locked -p obsidra -p obsidra-admin
 }
 
 package() {
