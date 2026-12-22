@@ -107,14 +107,12 @@ impl Pane {
         });
         add("template", |pane, path| {
             let source = PathBuf::from(path);
-            if let (Some(window), Some(to), Some(name)) = (pane.window(), pane.location().folder(), source.file_name()) {
-                let names = [name.to_owned()];
+            if let (Some(window), Some(to)) = (pane.window(), pane.location().folder()) {
                 crate::transfers::start(&window, obsidra_core::ops::Request::Copy { sources: vec![source], to: to.into() });
-                pane.select_names(&names);
             }
         });
         add("column", |pane, title| {
-            if let Some(c) = Column::ALL.into_iter().find(|c| c.title() == title) {
+            if let Some(c) = Column::ALL.into_iter().find(|c| c.title(false) == title) {
                 pane.toggle_column(c);
             }
         });

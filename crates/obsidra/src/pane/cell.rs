@@ -295,7 +295,7 @@ impl Cell {
                 let room = tags.len() as f32 * 11.0 + if tags.is_empty() { 0.0 } else { 6.0 } + if badge.is_some() { 20.0 } else { 0.0 };
                 area = graphene::Rect::new(area.x(), area.y(), area.width() - room, area.height());
             }
-            let layout = self.name_layout(&entry, view, &soft);
+            let layout = self.name_layout(&pane, &entry, &soft);
             layout.set_width((area.width().max(1.0) as i32) * pango::SCALE);
             let (tw, th) = layout.pixel_size();
             let y = if view == ViewMode::Grid { area.y() } else { ((height - th as f32) / 2.0).floor() };
@@ -383,10 +383,10 @@ impl Cell {
         snapshot.append_texture(&icons::texture(emblem, e as i32 * scale, accent, dark), &at);
     }
 
-    fn name_layout(&self, entry: &Entry, view: ViewMode, soft: &gdk::RGBA) -> &pango::Layout {
+    fn name_layout(&self, pane: &Pane, entry: &Entry, soft: &gdk::RGBA) -> &pango::Layout {
         let layout = self.imp().name.get_or_init(|| self.create_pango_layout(None));
         if !self.imp().written.replace(true) {
-            let name = entry.display_name().replace(['\n', '\r'], "\u{2424}");
+            let name = pane.shown_name(entry).replace(['\n', '\r'], "\u{2424}");
             let attrs = pango::AttrList::new();
             attrs.insert(pango::AttrInt::new_insert_hyphens(false));
             // The ending is told by the icon and the type; quieter, it lets the name stand out.
@@ -401,7 +401,7 @@ impl Cell {
             }
             layout.set_attributes(Some(&attrs));
             layout.set_text(&name);
-            let grid = view == ViewMode::Grid;
+            let grid = pane.view() == ViewMode::Grid;
             layout.set_ellipsize(pango::EllipsizeMode::Middle);
             layout.set_wrap(pango::WrapMode::WordChar);
             layout.set_height(if grid { -2 } else { -1 });

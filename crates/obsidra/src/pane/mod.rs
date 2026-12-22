@@ -22,7 +22,7 @@ use adw::subclass::prelude::*;
 use cell::Cell as FileCell;
 use gtk::{gdk, gio, glib};
 use obsidra_core::sort::{self, Sort, SortBy};
-use obsidra_core::{Cancel, Entry, Location, load, tags};
+use obsidra_core::{Cancel, Entry, Location, load, ops, tags, trash};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -118,6 +118,8 @@ mod imp {
         pub thumbs_due: Cell<bool>,
         pub cut: RefCell<std::rc::Rc<HashSet<PathBuf>>>,
         pub tags: RefCell<HashMap<PathBuf, Vec<u8>>>,
+        /// Trash only: where each file came from.
+        pub origins: RefCell<HashMap<PathBuf, PathBuf>>,
         pub git: RefCell<HashMap<OsString, char>>,
         pub board: RefCell<Option<(gdk::Clipboard, glib::SignalHandlerId)>>,
 
@@ -165,6 +167,7 @@ mod imp {
                 thumbs_due: Cell::default(),
                 cut: RefCell::new(clipboard::cut_files()),
                 tags: RefCell::default(),
+                origins: RefCell::default(),
                 git: RefCell::default(),
                 board: RefCell::default(),
                 header: RefCell::default(),
@@ -312,6 +315,7 @@ impl Pane {
         imp.expected.take();
         imp.git.take();
         imp.tags.take();
+        imp.origins.take();
         imp.all.take();
         self.close_filter_quietly();
         let look = look::get(&to);
@@ -358,6 +362,7 @@ impl Pane {
             self,
             async move {
                 let found = Arc::new(Mutex::new(Vec::<Arc<Entry>>::new()));
+                let origins = Arc::new(Mutex::new(HashMap::new()));
                 let mut task = gio::spawn_blocking(glib::clone!(
                     #[strong]
                     found,
@@ -365,9 +370,25 @@ impl Pane {
                     cancel,
                     #[strong]
                     at,
+                    #[strong]
+                    origins,
                     move || {
                         let stamp = at.folder().and_then(changed_at);
-                        let done = load::load(&at, &cancel, &|b| found.lock().unwrap().extend(b.into_iter().map(Arc::new)));
+                        let done = load::load(&at, &cancel, &|mut batch| {
+                            // Unfinished copies are nobody's business, shown hidden files or not.
+                            batch.retain(|e| !e.name.as_encoded_bytes().starts_with(ops::TEMP.as_bytes()));
+                            if at == Location::Trash {
+                                let mut origins = origins.lock().unwrap();
+                                for e in &mut batch {
+                                    if let Some(info) = trash::info(&e.path()) {
+                                        // In the trash the date that matters is the day it was thrown away.
+                                        e.modified = info.deleted.unwrap_or(e.modified);
+                                        origins.insert(e.path(), info.original);
+                                    }
+                                }
+                            }
+                            found.lock().unwrap().extend(batch.into_iter().map(Arc::new));
+                        });
                         done.map(|()| stamp).map_err(|e| state::Failure::new(&at, &e))
                     }
                 ));
@@ -404,6 +425,7 @@ impl Pane {
                 let stamp = read.as_ref().ok().copied().flatten();
                 imp.failure.replace(read.err());
                 imp.all.replace(Arc::new(std::mem::take(&mut *found.lock().unwrap())));
+                imp.origins.replace(std::mem::take(&mut *origins.lock().unwrap()));
                 imp.announce.set(true);
                 pane.publish();
                 pane.watch(&at, stamp);
@@ -659,6 +681,15 @@ impl Pane {
         }
     }
 
+    /// After a job: selects what it made, when this is the folder it was made in.
+    pub fn select_made(&self, made: &[PathBuf]) {
+        let at = self.location();
+        let names: Vec<_> = made.iter().filter(|p| p.parent() == at.folder()).filter_map(|p| p.file_name().map(Into::into)).collect();
+        if at.folder().is_some() && !names.is_empty() {
+            self.select_names(&names);
+        }
+    }
+
     fn meet_expected(&self) {
         let imp = self.imp();
         let here: HashSet<OsString> = {
@@ -858,16 +889,25 @@ impl Pane {
         then.format(format).map(Into::into).unwrap_or_default()
     }
 
+    /// A trash can renames files that share a name; people look for the old one.
+    fn shown_name(&self, entry: &Entry) -> String {
+        let origins = self.imp().origins.borrow();
+        let old = if origins.is_empty() { None } else { origins.get(&entry.path()).and_then(|p| p.file_name()) };
+        old.unwrap_or(&entry.name).to_string_lossy().into_owned()
+    }
+
     fn folder_label(&self, entry: &Entry) -> String {
+        let origins = self.imp().origins.borrow();
+        let dir = origins.get(&entry.path()).and_then(|p| p.parent()).unwrap_or(&entry.dir);
         if let Location::Search { root, .. } = &*self.imp().at.borrow()
             && let Ok(rest) = entry.dir.strip_prefix(root)
         {
             return if rest.as_os_str().is_empty() { "Here".into() } else { rest.to_string_lossy().into_owned() };
         }
-        match entry.dir.strip_prefix(glib::home_dir()) {
+        match dir.strip_prefix(glib::home_dir()) {
             Ok(rest) if rest.as_os_str().is_empty() => "Home".into(),
             Ok(rest) => rest.to_string_lossy().into_owned(),
-            Err(_) => entry.dir.to_string_lossy().into_owned(),
+            Err(_) => dir.to_string_lossy().into_owned(),
         }
     }
 }

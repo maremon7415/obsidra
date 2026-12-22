@@ -4,7 +4,7 @@ use crate::transfers;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use obsidra_core::ops::Request;
+use obsidra_core::ops::{Request, names};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -142,15 +142,14 @@ pub fn paste(window: &Window, to: &Path) {
                     (_, Some(t)) if !t.is_empty() => t.as_bytes().to_vec(),
                     _ => return None,
                 };
-                let path = (1..).map(|n| to.join(if n == 1 { format!("{name}.{ending}") } else { format!("{name} {n}.{ending}") })).find(|p| p.symlink_metadata().is_err())?;
+                let path = to.join(format!("{name}.{ending}"));
+                let path = if path.symlink_metadata().is_ok() { names::free(&path, false, false, |_| false) } else { path };
                 Some((path, contents))
             })
             .await;
             match made {
                 Ok(Some((path, contents))) => {
-                    let name = path.file_name().expect("just named").to_owned();
                     transfers::start(&window, Request::NewFile { path, contents });
-                    window.pane().select_names(&[name]);
                 }
                 _ => window.toast("There is nothing on the clipboard to paste here"),
             }

@@ -17,7 +17,7 @@ mod imp {
     pub struct Header {
         pub pane: glib::WeakRef<Pane>,
         /// The name first (None), then every column, shown or not.
-        pub titles: RefCell<Vec<(Option<Column>, gtk::Button)>>,
+        pub titles: RefCell<Vec<(Option<Column>, gtk::Button, gtk::Label)>>,
         pub dragging: Cell<Option<(Column, i32)>>,
     }
 
@@ -34,7 +34,7 @@ mod imp {
 
     impl ObjectImpl for Header {
         fn dispose(&self) {
-            self.titles.take().iter().for_each(|(_, b)| b.unparent());
+            self.titles.take().iter().for_each(|(_, b, _)| b.unparent());
         }
     }
 
@@ -43,7 +43,7 @@ mod imp {
             if orientation == gtk::Orientation::Horizontal {
                 return (0, 0, -1, -1);
             }
-            let high = self.titles.borrow().iter().map(|(_, b)| b.measure(orientation, -1).1).max().unwrap_or(0);
+            let high = self.titles.borrow().iter().map(|(_, b, _)| b.measure(orientation, -1).1).max().unwrap_or(0);
             (high, high, -1, -1)
         }
 
@@ -51,7 +51,7 @@ mod imp {
             let Some(pane) = self.pane.upgrade() else { return };
             let shown = pane.columns_at(width);
             let name_end = shown.first().map_or(width - 10, |c| c.1 - 16);
-            for (column, button) in &*self.titles.borrow() {
+            for (column, button, _) in &*self.titles.borrow() {
                 let place = match column {
                     None => Some((TEXT_X, name_end - TEXT_X)),
                     Some(c) => shown.iter().find(|s| s.0 == *c).map(|s| (s.1, s.2)),
@@ -66,7 +66,7 @@ mod imp {
         }
 
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
-            for (_, b) in &*self.titles.borrow() {
+            for (_, b, _) in &*self.titles.borrow() {
                 self.obj().snapshot_child(b, snapshot);
             }
         }
@@ -83,7 +83,7 @@ impl Header {
         header.imp().pane.set(Some(pane));
         header.set_overflow(gtk::Overflow::Hidden);
         for column in std::iter::once(None).chain(Column::ALL.map(Some)) {
-            let label = gtk::Label::builder().label(column.map_or("Name", Column::title)).ellipsize(gtk::pango::EllipsizeMode::End).build();
+            let label = gtk::Label::builder().label("Name").ellipsize(gtk::pango::EllipsizeMode::End).build();
             let arrow = gtk::Image::from_icon_name("pan-up-symbolic");
             let title = gtk::Box::new(gtk::Orientation::Horizontal, 2);
             if column == Some(Column::Size) {
@@ -103,17 +103,21 @@ impl Header {
                     move |_| pane.sort_by(by)
                 ));
             }
-            header.imp().titles.borrow_mut().push((column, button));
+            header.imp().titles.borrow_mut().push((column, button, label));
         }
         header.watch_edges(pane);
         header.show_sort();
         header
     }
 
-    /// Turns the arrow of the sorted column.
+    /// Turns the arrow of the sorted column, and names the columns after the place.
     pub fn show_sort(&self) {
-        let Some(sort) = self.imp().pane.upgrade().map(|p| p.sort()) else { return };
-        for (column, button) in &*self.imp().titles.borrow() {
+        let Some(pane) = self.imp().pane.upgrade() else { return };
+        let (sort, trash) = (pane.sort(), pane.location() == obsidra_core::Location::Trash);
+        for (column, button, label) in &*self.imp().titles.borrow() {
+            if let Some(c) = column {
+                label.set_label(c.title(trash));
+            }
             let on = column.map_or(Some(SortBy::Name), Column::sort) == Some(sort.by);
             let set = |class, on| if on { button.add_css_class(class) } else { button.remove_css_class(class) };
             set("sorted", on);

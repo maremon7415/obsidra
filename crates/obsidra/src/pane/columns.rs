@@ -20,8 +20,12 @@ pub enum Column {
 impl Column {
     pub const ALL: [Column; 4] = [Column::Folder, Column::Modified, Column::Kind, Column::Size];
 
-    pub fn title(self) -> &'static str {
-        ["Folder", "Modified", "Type", "Size"][self as usize]
+    pub fn title(self, trash: bool) -> &'static str {
+        match self {
+            Column::Folder if trash => "Original place",
+            Column::Modified if trash => "Deleted",
+            _ => ["Folder", "Modified", "Type", "Size"][self as usize],
+        }
     }
 
     pub fn sort(self) -> Option<SortBy> {
@@ -90,7 +94,7 @@ fn place(width: i32, now: &Columns, usable: impl Fn(Column) -> bool) -> Vec<(Col
 
 impl Pane {
     fn has_column(&self, c: Column) -> bool {
-        c != Column::Folder || matches!(self.location(), Location::Search { .. } | Location::Tag(_) | Location::Recent)
+        c != Column::Folder || matches!(self.location(), Location::Search { .. } | Location::Tag(_) | Location::Recent | Location::Trash)
     }
 
     /// Column, left edge and width, from left to right, in a row `width` wide.

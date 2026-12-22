@@ -58,7 +58,7 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
         if picked.is_empty() {
             group(&menu, None, &["empty-trash", "select-all", "reload"]);
         } else {
-            group(&menu, None, &["restore", "delete"]);
+            group(&menu, None, &["restore", "delete-permanently"]);
             group(&menu, None, &["properties"]);
         }
         return show(pane, &menu, x, y);
@@ -115,7 +115,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         menu.append_section(Some("Tags"), &row);
     }
     group(menu, None, &["bookmark", "open-terminal", "disk-usage"]);
-    group(menu, None, &["*delete", "properties"]);
+    group(menu, None, &["*delete-permanently", "properties"]);
 }
 
 fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
@@ -171,7 +171,7 @@ pub fn columns(pane: &Pane, at: &gtk::Widget, x: f64, y: f64) {
     let menu = gio::Menu::new();
     let list = gio::Menu::new();
     for c in Column::ALL.into_iter().filter(|c| *c != Column::Folder) {
-        choice(&list, &marked(c.title(), !pane.column_hidden(c)), "listing.column", c.title());
+        choice(&list, &marked(c.title(false), !pane.column_hidden(c)), "listing.column", c.title(false));
     }
     menu.append_section(Some("Columns"), &list);
     present(at, &menu, x, y, None);

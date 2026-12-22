@@ -222,19 +222,13 @@ impl Pane {
                     if !fits(&files, &to, action) {
                         return;
                     }
-                    let names: Vec<_> = files.iter().filter_map(|f| f.file_name().map(Into::into)).collect();
-                    let here = pane.location().folder() == Some(&to);
                     let request = match action {
                         gdk::DragAction::MOVE => Request::Move { sources: files, to },
                         gdk::DragAction::LINK => Request::Link { sources: files, to },
                         _ if files.iter().all(|f| f.parent() == Some(&to)) => Request::Duplicate(files),
                         _ => Request::Copy { sources: files, to },
                     };
-                    let known = !matches!(request, Request::Duplicate(_));
                     transfers::start(&window, request);
-                    if here && known {
-                        pane.select_names(&names);
-                    }
                 });
                 true
             }

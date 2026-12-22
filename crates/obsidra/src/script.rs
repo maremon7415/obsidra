@@ -2,10 +2,14 @@
 //!
 //! OBSIDRA_SCRIPT="wait 500; shot /tmp/a.png; act palette; wait 300; shot /tmp/b.png; quit"
 //!
-//! act NAME      activate win.NAME          go PATH        navigate the active pane
+//! act NAME      activate win.NAME          go PATH|trash  navigate the active pane
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
+//! click LABEL   press the button that shows, or is called, LABEL
+//! op copy|move|trash|delete A B..           start a file operation; the last path of copy and move is the target
+//! pop FILE       save the open popover, which is a surface of its own and not part of "shot"
+//! demo           a transfer that takes twelve seconds and touches nothing
 //! wait MS                                   quit
 //! menu X Y      right-click there
 //! names A|B     select by name              filter TEXT   narrow the listing
@@ -17,6 +21,7 @@ use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use obsidra_core::Location;
+use obsidra_core::ops::{Control, Report, Request};
 use std::time::Duration;
 
 pub fn run(window: &Window) {
@@ -28,7 +33,7 @@ pub fn run(window: &Window) {
             match verb {
                 "wait" => glib::timeout_future(Duration::from_millis(rest.parse().expect("milliseconds"))).await,
                 "act" => WidgetExt::activate_action(&window, &format!("win.{rest}"), None).unwrap_or_else(|e| eprintln!("script: {rest}: {e}")),
-                "go" => window.pane().navigate(&Location::Path(rest.into())),
+                "go" => window.pane().navigate(&if rest == "trash" { Location::Trash } else { Location::Path(rest.into()) }),
                 "select" => {
                     let rows: Vec<u32> = rest.split_whitespace().map(|n| n.parse().expect("row")).collect();
                     window.pane().select_rows(&rows);
@@ -37,6 +42,31 @@ pub fn run(window: &Window) {
                     Some(field) => field.set_text(rest),
                     None => eprintln!("script: no text field has the focus"),
                 },
+                "click" => match find_button(window.upcast_ref(), rest) {
+                    Some(button) if button.is_sensitive() => _ = button.activate(),
+                    _ => eprintln!("script: no button {rest}"),
+                },
+                "op" => {
+                    let (kind, paths) = rest.split_once(' ').expect("a kind and paths");
+                    let mut paths: Vec<std::path::PathBuf> = paths.split_whitespace().map(Into::into).collect();
+                    crate::transfers::start(&window, match kind {
+                        "copy" => { let to = paths.pop().unwrap(); Request::Copy { sources: paths, to } }
+                        "move" => { let to = paths.pop().unwrap(); Request::Move { sources: paths, to } }
+                        "trash" => Request::Trash(paths),
+                        _ => Request::Delete(paths),
+                    });
+                }
+                "demo" => {
+                    let work = |control: &Control, _: &crate::transfers::Ask| {
+                        control.add_total(1204, 4_800_000_000);
+                        while control.progress().files < 1204 && control.check().is_ok() {
+                            control.advance(5, 20_000_000);
+                            std::thread::sleep(Duration::from_millis(50));
+                        }
+                        Report::default()
+                    };
+                    crate::transfers::run_job(&window, "Copying 1,204 items".into(), "Photos \u{2192} Backup".into(), false, work, |_, _| {});
+                }
                 "size" => {
                     let (w, h) = rest.split_once(' ').expect("W H");
                     window.set_default_size(w.parse().unwrap(), h.parse().unwrap());
@@ -84,15 +114,11 @@ pub fn run(window: &Window) {
                 }
                 "dark" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark),
                 "light" => adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight),
-                "shot" => {
-                    // Between two frames there is nothing to copy.
-                    for _ in 0..40 {
-                        if shot(&window, rest) {
-                            break;
-                        }
-                        glib::timeout_future(Duration::from_millis(25)).await;
-                    }
-                }
+                "shot" => shot(window.upcast_ref(), rest).await,
+                "pop" => match find_popover(window.upcast_ref()) {
+                    Some(popover) => shot(&popover, rest).await,
+                    None => eprintln!("script: no popover is open"),
+                },
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
             }
@@ -100,12 +126,38 @@ pub fn run(window: &Window) {
     });
 }
 
-fn shot(window: &Window, file: &str) -> bool {
+/// The last match wins: dialogs come after the window below them.
+fn find_button(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    fn says(w: &gtk::Widget, name: &str) -> bool {
+        w.downcast_ref::<gtk::Label>().is_some_and(|l| l.label() == name) || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| says(&c, name))
+    }
+    let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>();
+    let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_button(&c, name));
+    below.or_else(|| (is_button && w.is_mapped() && (w.tooltip_text().as_deref() == Some(name) || says(w, name))).then(|| w.clone()))
+}
+
+fn find_popover(w: &gtk::Widget) -> Option<gtk::Widget> {
+    if w.is::<gtk::Popover>() && w.is_mapped() {
+        return Some(w.clone());
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| find_popover(&c))
+}
+
+async fn shot(window: &gtk::Widget, file: &str) {
     let paintable = gtk::WidgetPaintable::new(Some(window));
     let (w, h) = (window.width(), window.height());
-    let snapshot = gtk::Snapshot::new();
-    paintable.snapshot(&snapshot, w as f64, h as f64);
-    let Some(node) = snapshot.to_node() else { return false };
+    // While something moves there is only a picture right after a frame, and without a viewer Broadway draws one a second.
+    let mut node = None;
+    for _ in 0..300 {
+        let snapshot = gtk::Snapshot::new();
+        paintable.snapshot(&snapshot, w as f64, h as f64);
+        node = snapshot.to_node();
+        if node.is_some() {
+            break;
+        }
+        glib::timeout_future(Duration::from_millis(10)).await;
+    }
+    let Some(node) = node else { return eprintln!("script: nothing drawn yet") };
     let renderer = gsk::CairoRenderer::new();
     renderer.realize_for_display(&gdk::Display::default().unwrap()).unwrap();
     let texture = renderer.render_texture(node, Some(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
@@ -113,5 +165,4 @@ fn shot(window: &Window, file: &str) -> bool {
         eprintln!("script: {file}: {e}");
     }
     renderer.unrealize();
-    true
 }

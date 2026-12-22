@@ -7,7 +7,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib};
 use obsidra_core::Entry;
-use obsidra_core::ops::Request;
+use obsidra_core::ops::{Request, names};
+use std::ffi::OsStr;
 use std::sync::Arc;
 
 pub struct Renaming {
@@ -19,24 +20,14 @@ pub struct Renaming {
 
 /// How many characters of a name to select: all but the ending.
 fn stem(name: &str, dir: bool) -> i32 {
-    let end = if dir { None } else { name.find(".tar.").filter(|&i| i > 0).or_else(|| name.rfind('.').filter(|&i| i > 0)) };
-    name[..end.unwrap_or(name.len())].chars().count() as i32
+    String::from_utf8_lossy(names::split(OsStr::new(name), dir).0).chars().count() as i32
 }
-
-fn problem(name: &str, taken: bool) -> Option<String> {
-    Some(match name {
-        "" => "A name needs at least one character".into(),
-        "." | ".." => "This name has a special meaning; pick another".into(),
-        _ if name.contains('/') => "A name can’t contain a slash".into(),
-        _ if name.len() > 255 => "This name is too long".into(),
-        _ if taken => format!("“{name}” is already here"),
-        _ => return None,
-    })
-}
-
 impl Pane {
-    /// Starts editing the first selected name.
+    /// Edits the selected name in place; several at once have a dialog of their own.
     pub fn rename_selected(&self) {
+        if self.selected_count() > 1 && self.knows("bulk-rename") {
+            return self.act("bulk-rename");
+        }
         let set = self.imp().list.selection();
         if !set.is_empty() {
             self.rename_row(set.minimum());
@@ -141,7 +132,7 @@ impl Pane {
         let own = imp.renaming.borrow().as_ref().map(|r| r.entry.clone())?;
         // From what is listed, hidden files included; the engine checks the disk itself.
         let taken = own.name != name && imp.all.borrow().iter().any(|e| e.name == name && e.dir == own.dir);
-        problem(name, taken)
+        names::problem(OsStr::new(name)).map(Into::into).or_else(|| taken.then(|| format!("“{name}” is already here")))
     }
 
     /// Applies the new name. An unusable one keeps the editor open, or is dropped when the user has gone elsewhere.
@@ -161,9 +152,6 @@ impl Pane {
             && let Some(window) = self.window()
         {
             transfers::start(&window, Request::Rename(vec![(entry.path(), entry.dir.join(&new))]));
-            if !next {
-                self.imp().expected.replace([new.as_str().into()].into());
-            }
         }
         match (following, at) {
             (Some(row), _) => {
@@ -200,7 +188,5 @@ mod tests {
         assert_eq!(stem(".bashrc", false), 7);
         assert_eq!(stem("v1.2", true), 4);
         assert_eq!(stem("ছবি.png", false), 3);
-        assert!(problem("a/b", false).is_some() && problem("", false).is_some() && problem("x", true).is_some());
-        assert!(problem("fine.txt", false).is_none());
     }
 }
