@@ -198,7 +198,7 @@ fn one(markup: &mut Markup, sheet: &Sheet, grid: &Grid, styles: &Styles, names: 
     let mut known: HashMap<String, (Option<f32>, bool)> = HashMap::new();
     let mut columns: Vec<Columns> = vec![];
     let mut next_column = 0u32;
-    let mut row = 0u32;
+    let (mut row, mut last_filled) = (0u32, 0u32);
     // The row that is being read.
     let (mut height_now, mut hidden, mut again, mut fixed) = (0f32, false, 1u32, false);
     let mut usual = 0u16;
@@ -297,8 +297,11 @@ fn one(markup: &mut Markup, sheet: &Sheet, grid: &Grid, styles: &Styles, names: 
                 "table-cell" | "covered-table-cell" => put(&mut cell, &mut words, &mut cells, &mut column, grid),
                 "table-row" => {
                     let filled = cells.iter().any(|c| c.0.value() != Value::Empty);
-                    // The empty rest of a sheet is written as one row, a million times.
-                    let most = if filled { 1 << 20 } else if again > 1000 { 0 } else { again };
+                    if filled {
+                        last_filled = row + again;
+                    }
+                    // The empty rest of a sheet is written as one row, a million times, and often its very last row alone.
+                    let most = if filled { 1 << 20 } else if again > 1000 || row > last_filled + 1000 { 0 } else { again };
                     let told = !cells.is_empty() || hidden || fixed;
                     for i in 0..again.min(most) {
                         if !told || !body.row(row + i, if fixed { height_now } else { 0.0 }, hidden) {

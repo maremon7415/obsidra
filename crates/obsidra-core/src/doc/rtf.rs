@@ -394,6 +394,8 @@ impl Reader {
         if self.state.hidden {
             return;
         }
+        // A bullet has a font of its own, which says what its sign means.
+        let sign = if self.state.to == To::Bullet { symbols::mend(&self.state.look.font, text) } else { None };
         match self.state.to {
             To::Text if self.state.counted => {}
             To::Text => {
@@ -406,7 +408,7 @@ impl Reader {
                 let look = self.looks.letters(look);
                 self.flow().para.push(mended.as_deref().unwrap_or(text), &look);
             }
-            To::Bullet => add(&mut self.bullet, text),
+            To::Bullet => add(&mut self.bullet, sign.as_deref().unwrap_or(text)),
             To::Order => add(&mut self.order, text),
             To::Title => add(&mut self.title, text),
             To::Name => add(&mut self.name, text),
@@ -463,6 +465,7 @@ impl Reader {
         let bullet = bullet.trim_matches(['\t', ' ', '\u{a0}']);
         if !bullet.is_empty() {
             let font = &letters.font;
+            // Those that were left are from files that kept the place and lost the font.
             let mended = symbols::mend(font, bullet);
             let look = para.look_at(0).clone();
             let look = if mended.is_some() { self.looks.letters(Look { font: "Arial".into(), ..(*look).clone() }) } else { look };
@@ -1048,6 +1051,8 @@ mod tests {
         assert_eq!(doc.names["here"], 2);
         assert_eq!(doc.paras[3].marker.as_ref().unwrap().text, "•");
         assert_eq!(doc.title.as_deref(), Some("A été"));
+        let signs = read(r"{\rtf1{\fonttbl{\f0 Arial;}{\f2\fcharset2 Symbol;}}\f0{\listtext\f2\'b7\tab}item\par}");
+        assert_eq!(signs.paras[0].marker.as_ref().unwrap().text, "•");
     }
 
     #[test]

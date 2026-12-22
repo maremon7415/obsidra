@@ -1109,10 +1109,26 @@ pub fn print(frame: &Rc<Frame>, doc: Arc<Doc>, sizes: Vec<(f32, f32)>, lay: impl
             op.draw_page_finish();
         });
     });
-    let failed = op.run(gtk::PrintOperationAction::PrintDialog, Some(&frame.window)).is_err();
-    if failed {
-        frame.toast("The document could not be printed");
-    }
+    op.set_allow_async(true);
+    op.set_show_progress(true);
+    let toast = Rc::downgrade(frame);
+    op.connect_done(move |op, result| if result == gtk::PrintOperationResult::Error && let Some(frame) = toast.upgrade() {
+        let why = op.error().map(|e| e.to_string()).unwrap_or_default();
+        frame.toast(&format!("The file was not printed. {why}"));
+    });
+    // Test runs can't use the dialog.
+    let file = if cfg!(debug_assertions) { std::env::var_os("OBSIDRA_PRINT_TO") } else { None };
+    let how = if let Some(file) = &file {
+        op.set_export_filename(file);
+        gtk::PrintOperationAction::Export
+    } else {
+        gtk::PrintOperationAction::PrintDialog
+    };
+    // It runs a main loop of its own, which a future must not start.
+    let frame = frame.clone();
+    glib::idle_add_local_once(move || if let Err(e) = op.run(how, Some(&frame.window)) {
+        frame.toast(&format!("The file was not printed. {e}"));
+    });
 }
 
 /// The first page as a picture, for thumbnails.
