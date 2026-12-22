@@ -447,6 +447,11 @@ fn copy_data(from: &File, to: &File, st: &Metadata, mut pos: u64, cx: &Cx) -> io
     Ok(len)
 }
 
+/// The contents of one open file into another, new one: shared blocks and holes where the drive can.
+pub fn contents(from: &File, to: &File, ctl: &Control) -> io::Result<u64> {
+    copy_data(from, to, &from.metadata()?, 0, &Cx::new(ctl))
+}
+
 /// Copies from `pos` to `end`, or to the end of the file, and returns where it stopped.
 fn copy_range(from: &File, to: &File, mut pos: u64, end: Option<u64>, len: u64, cx: &Cx) -> io::Result<u64> {
     let stop = end.unwrap_or(len);

@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub use copy::{TEMP, leftovers};
+pub use copy::{TEMP, contents, leftovers};
 
 /// A change to the disk the user asked for. Every one of them goes through the engine,
 /// so every one has progress, conflicts and undo.
@@ -119,6 +119,11 @@ impl Control {
 
     pub fn pause(&self, on: bool) {
         self.0.paused.store(on, Relaxed);
+    }
+
+    /// Everything is copied; what is left is up to the drive.
+    pub fn finishing(&self) {
+        self.0.finishing.store(true, Relaxed);
     }
 
     pub fn is_paused(&self) -> bool {
@@ -773,7 +778,7 @@ impl Job<'_> {
             }
         };
         if done.iter().any(|o| o.copied) {
-            self.cx.ctl.0.finishing.store(true, Relaxed);
+            self.cx.ctl.finishing();
             let synced = sys::sync_fs(&dir);
             for (item, out) in items.iter_mut().zip(&mut done).filter(|(_, o)| o.copied) {
                 let made = out.made.clone().expect("a copied item has a place");

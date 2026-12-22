@@ -1,6 +1,7 @@
 //! The parts of Obsidra that need no window. Nothing here touches GTK, and every
 //! function that reads the disk blocks: call it from a worker thread.
 
+pub mod admin;
 pub mod archive;
 pub mod dupes;
 pub mod entry;

@@ -1064,6 +1064,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "obsidra-admin"
+version = "0.1.1"
+dependencies = [
+ "libc",
+ "obsidra-core",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "obsidra-core"
 version = "0.1.1"
 dependencies = [
