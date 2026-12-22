@@ -1,7 +1,7 @@
 //! Dragging files out of the listing and dropping them into it.
 
 use super::Pane;
-use crate::{clipboard, icons, thumbs, transfers};
+use crate::{clipboard, icons, thumbs, transfers, ui};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -221,7 +221,7 @@ impl Pane {
                 let offered = offered(target, false);
                 let action = place.as_ref().map_or(gdk::DragAction::empty(), |(to, _)| {
                     let same = pane.within(&files).unwrap_or_else(|| files.first().is_some_and(|f| device(f).is_some_and(|d| device(to) == Some(d))));
-                    let action = choose(offered, target.current_event_state(), same);
+                    let action = choose(offered, ui::held_keys(&pane), same);
                     if fits(&files, to, action) { action } else { gdk::DragAction::empty() }
                 });
                 pane.hover(place.filter(|(to, row)| *row && !files.contains(to)).map(|p| p.0));
@@ -257,7 +257,7 @@ impl Pane {
                 pane.hover(None);
                 let (Some((to, _)), Some(window), false) = (place, pane.window(), files.is_empty()) else { return false };
                 let offered = offered(target, true);
-                let keys = target.current_event_state();
+                let keys = ui::held_keys(&pane);
                 let packed = pane.within(&files);
                 glib::spawn_future_local(async move {
                     let (first, folder) = (files[0].clone(), to.clone());

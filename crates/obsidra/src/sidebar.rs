@@ -263,7 +263,7 @@ impl Sidebar {
                 "drop-below" => index + 1,
                 _ => {
                     let Some(window) = t.widget().and_then(|w| w.root()).and_downcast::<Window>() else { return false };
-                    return places::drop_files(&window, value, Location::Path(into.clone()), t.current_event_state());
+                    return places::drop_files(&window, value, Location::Path(into.clone()), crate::ui::held_keys(&window));
                 }
             };
             match value.get::<i32>() {
