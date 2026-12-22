@@ -41,7 +41,7 @@ fn meaning(icon: &str) -> Option<&'static str> {
 /// entries, so this listens to every widget that appears.
 pub fn name_toolkit_buttons() {
     use glib::gobject_ffi::{GSignalInvocationHint, GValue, g_signal_add_emission_hook, g_signal_lookup};
-    use glib::translate::{FromGlib, IntoGlib};
+    use glib::translate::IntoGlib;
     unsafe extern "C" fn appeared(_: *mut GSignalInvocationHint, _: u32, values: *const GValue, _: glib::ffi::gpointer) -> glib::ffi::gboolean {
         // SAFETY: the first value of a signal is the widget it is sent from, and lives as long as the call.
         let from = unsafe { &*values.cast::<glib::Value>() };
@@ -59,17 +59,22 @@ pub fn name_toolkit_buttons() {
         } else {
             return;
         };
+        // The close button of a tab has a tooltip but no name.
+        if let Some(says) = widget.tooltip_text().filter(|_| widget.has_css_class("tab-close-button")) {
+            return widget.update_property(&[gtk::accessible::Property::Label(&says)]);
+        }
         let told = std::iter::successors(Some(widget.clone()), |w| w.parent()).take(3).any(|w| w.tooltip_text().is_some());
         if let (Some(says), false) = (icon.as_deref().and_then(meaning), told) {
             widget.set_tooltip_text(Some(says));
             widget.update_property(&[gtk::accessible::Property::Label(says)]);
         }
     }
-    let kind = gtk::Widget::static_type();
+    // Signals exist once the first widget does.
+    let kind = gtk::Label::new(None).type_().parent().expect("a widget");
     // SAFETY: the signal exists on this type, and the function needs no data.
     unsafe {
         let map = g_signal_lookup(c"map".as_ptr(), kind.into_glib());
-        g_signal_add_emission_hook(map, glib::Quark::from_glib(0).into_glib(), Some(appeared), std::ptr::null_mut(), None);
+        g_signal_add_emission_hook(map, 0, Some(appeared), std::ptr::null_mut(), None);
     }
 }
 

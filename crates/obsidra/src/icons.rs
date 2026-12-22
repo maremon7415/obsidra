@@ -528,7 +528,7 @@ fn draw_code(cr: &cairo::Context, label: &'static str, small: bool, dark: bool) 
         cr.set_line_width(2.2);
         path(cr, "M19 25 H27 M31 25 H40 M23 31 H36 M40 31 H44 M23 37 H31");
         let _ = cr.stroke();
-        (language.1, 1.6, 19.0, 45.0, 2.4)
+        (language.1, if language.1.len() > 3 { 1.2 } else { 1.6 }, 19.0, 45.0, 2.4)
     };
     ink(cr, color, 1.0);
     cr.set_line_width(weight);
