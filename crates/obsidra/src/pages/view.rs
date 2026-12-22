@@ -537,7 +537,7 @@ impl Sheets {
     }
 
     /// The picture on the screen is stretched at once, and drawn again when the size stays.
-    fn zoom_at(&self, scale: f64, (x, y): (f64, f64)) {
+    pub fn zoom_at(&self, scale: f64, (x, y): (f64, f64)) {
         let imp = self.imp();
         if self.small() || imp.look.get().stage {
             return;

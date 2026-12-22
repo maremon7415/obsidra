@@ -36,6 +36,8 @@ pub fn first(file: &Path, kind: &str, px: i32) -> Option<Picture> {
     let draw = move || {
         let mut doc = open(&kind, &file, "").ok()?;
         let [w, h] = *doc.sizes().first()?;
+        // Of a long strip the top says more than a thread of all of it.
+        let h = if h > w * 2.5 { w * 1.5 } else { h };
         let scale = px as f32 / w.max(h).max(1.0);
         doc.draw(0, 0, scale, Put { x: 0, y: 0, w: (w * scale).round().max(1.0) as u32, h: (h * scale).round().max(1.0) as u32 }).filter(|p| !p.poor)
     };

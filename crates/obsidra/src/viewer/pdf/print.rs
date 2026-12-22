@@ -59,9 +59,10 @@ pub fn start(reader: &Rc<Paged>, how: gtk::PrintOperationAction, file: Option<&s
         let why = print.error().map(|e| e.to_string()).unwrap_or_default();
         frame.toast(&format!("The file was not printed. {why}"));
     });
-    if let Err(e) = print.run(how, Some(&frame.window)) {
+    // It runs a main loop of its own, in which futures only go on when it was not started by one.
+    glib::idle_add_local_once(move || if let Err(e) = print.run(how, Some(&frame.window)) {
         frame.toast(&format!("The file was not printed. {e}"));
-    }
+    });
 }
 
 fn surface(put: Put, rgb: &[u8]) -> Option<cairo::ImageSurface> {

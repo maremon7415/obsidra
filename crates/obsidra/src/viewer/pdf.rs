@@ -635,6 +635,35 @@ pub async fn drive(what: &str) {
             let source = me.frame.upgrade().expect("open").path();
             println!("{:?}", save::take_pages(&glib::find_program_in_path("qpdf").expect("qpdf"), &source, &pages, &file.into()));
         }
+        // At a point, by a factor.
+        "zoom" => {
+            let at: Vec<f64> = rest.split(' ').filter_map(|n| n.parse().ok()).collect();
+            view.zoom_at(view.scale() * at[2], (at[0], at[1]));
+        }
+        // Goes over the whole file by so many pixels a frame.
+        "scroll" => {
+            let step: f64 = rest.parse().expect("pixels");
+            let (mut frames, start) = (vec![], std::time::Instant::now());
+            let clock = view.frame_clock().expect("shown");
+            let work = Rc::new(Cell::new(None::<std::time::Instant>));
+            let spent = Rc::new(Cell::new(Duration::ZERO));
+            let begin = clock.connect_before_paint(glib::clone!(#[strong] work, move |_| work.set(Some(std::time::Instant::now()))));
+            let end = clock.connect_after_paint(glib::clone!(#[strong] work, #[strong] spent, move |_| if let Some(t) = work.take() { spent.set(t.elapsed()) }));
+            let bar = view.vadjustment().expect("in a scroller");
+            let mut most = 0;
+            while bar.value() < bar.upper() - bar.page_size() - 1.0 && start.elapsed() < Duration::from_secs(25) {
+                let t = std::time::Instant::now();
+                bar.set_value(bar.value() + step);
+                let moved = t.elapsed();
+                glib::timeout_future(Duration::from_millis(16)).await;
+                frames.push(moved + spent.get());
+                most = most.max(view.held().1);
+            }
+            clock.disconnect(begin);
+            clock.disconnect(end);
+            frames.sort();
+            println!("{} frames to page {}: middle {:?}, 99 of 100 {:?}, slowest {:?}; at most {} MB drawn", frames.len(), view.now() + 1, frames[frames.len() / 2], frames[frames.len() * 99 / 100], frames[frames.len() - 1], most >> 20);
+        }
         action => me.actions.activate_action(action, None),
     }
 }
