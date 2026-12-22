@@ -85,7 +85,7 @@ impl Shelf {
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["shelf-list"]).build();
         list.update_property(&[gtk::accessible::Property::Label("Files on the shelf")]);
         let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(168).build();
-        let button = |label: &str| gtk::Button::builder().label(label).hexpand(true).css_classes(["shelf-button"]).build();
+        let button = |label: &str| gtk::Button::builder().label(label).can_shrink(true).hexpand(true).css_classes(["shelf-button"]).build();
         let (copy, take) = (button("Copy here"), button("Move here"));
         let pack = ui::icon_button("package-x-generic-symbolic", "Compress the files on the shelf");
         pack.remove_css_class("flat");
