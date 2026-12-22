@@ -262,7 +262,8 @@ mod tests {
 
     #[test]
     fn words_from_inside() {
-        let song = Meta { artist: Some("AC/DC".into()), title: Some("T.N.T.".into()), track: Some(3), year: Some(1975), ..Meta::default() };
+        let mut song = Meta::default();
+        (song.artist, song.title, song.track, song.year) = (Some("AC/DC".into()), Some("T.N.T.".into()), Some(3), Some(1975));
         let t = tempfile::tempdir().unwrap();
         let dir = t.path().join("Loud");
         std::fs::create_dir(&dir).unwrap();
