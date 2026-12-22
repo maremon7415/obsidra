@@ -10,7 +10,7 @@ A fast, good-looking file manager for every Linux distro. Written in Rust with G
 
 ## What it does
 
-- **Browse:** details, grid and compact views, tabs, split view, breadcrumbs you can type in, a home page, pinned folders, drives, network servers, colour tags, git status.
+- **Browse:** details, grid, compact, columns and photos views, groups, twenty columns to choose from and sort by, folder sizes, tabs, split view, breadcrumbs you can type in, a home page, pinned folders, drives, network servers, colour tags, git status.
 - **Look:** quick look on <kbd>Space</kbd> and a preview pane for pictures, code, text, Markdown, PDF, sound, video, fonts, folders and archives. Light and dark, seven accents.
 - **Change:** copy, move, link and trash with pause, cancel, conflict questions, "Try again" and undo/redo. Bulk rename with a live preview. Properties, permissions and checksums.
 - **Archives:** zip, 7z, rar and tar open like folders. Create zip, 7z, tar.gz, tar.xz and tar.zst, with a password for zip and 7z.

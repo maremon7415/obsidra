@@ -1,8 +1,9 @@
+use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Kind {
     Dir,
     File,
@@ -11,10 +12,12 @@ pub enum Kind {
 }
 
 /// One row of a listing. Links report what they point at in `kind` and `size`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     /// Shared by every entry of a folder, so a big listing stays small.
+    #[serde(with = "crate::wire")]
     pub dir: Arc<Path>,
+    #[serde(with = "crate::wire")]
     pub name: OsString,
     pub kind: Kind,
     pub is_link: bool,

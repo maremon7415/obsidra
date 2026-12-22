@@ -2,8 +2,12 @@ mod actions;
 mod clipboard;
 mod icons;
 mod menu;
+mod commands;
+mod compare;
 mod connect;
+mod console;
 mod dbus;
+mod folder_look;
 mod home;
 mod model;
 mod palette;
@@ -16,11 +20,14 @@ mod preview;
 mod script;
 mod session;
 mod settings;
+mod shelf;
 mod thumbs;
 mod sidebar;
 mod tools;
 mod transfers;
+mod tree;
 mod ui;
+mod wallpaper;
 mod window;
 
 use adw::prelude::*;
@@ -32,6 +39,9 @@ pub const APP_ID: &str = "io.github.maremon7415.Obsidra";
 const RESOURCES: &str = "/io/github/maremon7415/Obsidra";
 
 fn main() -> glib::ExitCode {
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--thumbnail-worker") {
+        return if thumbs::draw::worker() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
+    }
     gio::resources_register_include!("obsidra.gresource").expect("the built-in resources are valid");
     let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
     let alone = std::env::var_os("OBSIDRA_NEW_INSTANCE").is_some();
@@ -56,10 +66,15 @@ fn main() -> glib::ExitCode {
     app.connect_startup(move |app| {
         load_style();
         actions::register(app);
+        commands::register(app);
         let keys = std::cell::RefCell::new(settings::get().keys);
+        let own = std::cell::RefCell::new(settings::get().commands);
         settings::on_change(glib::clone!(#[weak] app, #[upgrade_or] false, move |s| {
             if keys.replace(s.keys.clone()) != s.keys {
                 actions::register(&app);
+            }
+            if own.replace(s.commands.clone()) != s.commands {
+                commands::register(&app);
             }
             true
         }));
@@ -67,6 +82,15 @@ fn main() -> glib::ExitCode {
             dbus::serve(app);
         }
         tools::begin_receiving(app);
+    });
+    app.connect_window_added(|_, window| {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        if let Some(window) = window.downcast_ref::<window::Window>() {
+            ONCE.call_once(|| {
+                // After the first folder is on the screen.
+                glib::timeout_add_seconds_local_once(1, glib::clone!(#[weak] window, move || transfers::offer_unfinished(&window)));
+            });
+        }
     });
     app.connect_activate(|app| start(app, false));
     app.connect_open(|app, files, _| show(app, files.iter().filter_map(|f| f.path()).collect(), false));
@@ -174,7 +198,7 @@ fn load_style() {
         add(&css);
     }
     let swatches = gtk::CssProvider::new();
-    swatches.load_from_string(&prefs::swatch_css());
+    swatches.load_from_string(&(prefs::swatch_css() + &folder_look::swatch_css()));
     add(&swatches);
     let style = adw::StyleManager::default();
     let apply = move |style: &adw::StyleManager| {

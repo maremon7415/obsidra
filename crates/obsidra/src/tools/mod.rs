@@ -20,6 +20,8 @@ pub use extract::{ask_password, open_member};
 pub use nearby::{begin as begin_receiving, own_name};
 pub use inside::{copy as copy_packed, dragged as dragged_packed, folder as packed_folder, folder_at as packed_folder_at, take};
 
+pub use compress::open_for as compress;
+
 use crate::actions::Action;
 use crate::window::Window;
 use gtk::{gio, glib};
@@ -34,7 +36,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "test-archive", label: "Test for damage", group: "Archives", icon: "object-select-symbolic", keys: &[], run: extract::test, enabled: Some(|w| !extract::wanted(w).is_empty()) },
     Action { name: "split-file", label: "Split file…", group: "Archives", icon: "edit-cut-symbolic", keys: &[], run: parts::split, enabled: Some(parts::can_split) },
     Action { name: "join-parts", label: "Join parts", group: "Archives", icon: "insert-link-symbolic", keys: &[], run: parts::join, enabled: Some(|w| parts::joinable(w).is_some()) },
-    Action { name: "convert", label: "Convert to…", group: "Tools", icon: "view-refresh-symbolic", keys: &["<Ctrl><Alt>v"], run: convert::open, enabled: Some(convert::can_convert) },
+    Action { name: "convert", label: "Convert to…", group: "Tools", icon: "view-refresh-symbolic", keys: &["<Ctrl><Alt>f"], run: convert::open, enabled: Some(convert::can_convert) },
     Action { name: "resize-picture", label: "Resize…", group: "Pictures", icon: "zoom-fit-best-symbolic", keys: &[], run: convert::resize, enabled: Some(convert::are_pictures) },
     Action { name: "rotate-left", label: "Rotate left", group: "Pictures", icon: "object-rotate-left-symbolic", keys: &[], run: convert::turn_left, enabled: Some(convert::can_turn) },
     Action { name: "rotate-right", label: "Rotate right", group: "Pictures", icon: "object-rotate-right-symbolic", keys: &[], run: convert::turn_right, enabled: Some(convert::can_turn) },
@@ -45,7 +47,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "create-checksums", label: "Create checksum file", group: "Tools", icon: "document-new-symbolic", keys: &[], run: sums::create, enabled: Some(only_files) },
     Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "drive-harddisk-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "edit-copy-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
-    Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "utilities-terminal-symbolic", keys: &["F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "utilities-terminal-symbolic", keys: &["<Shift>F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
     tag("tag-red", "Red tag", &["<Ctrl><Alt>1"], |w| toggle_tag(w, 0)),
     tag("tag-orange", "Orange tag", &["<Ctrl><Alt>2"], |w| toggle_tag(w, 1)),
     tag("tag-yellow", "Yellow tag", &["<Ctrl><Alt>3"], |w| toggle_tag(w, 2)),

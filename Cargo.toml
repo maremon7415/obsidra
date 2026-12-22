@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/obsidra-core", "crates/obsidra"]
+members = ["crates/obsidra-core", "crates/obsidra", "crates/obsidra-admin"]
 
 [workspace.package]
 version = "0.1.1"

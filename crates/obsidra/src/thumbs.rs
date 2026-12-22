@@ -2,17 +2,23 @@
 //! A few worker threads take whatever is nearest to the middle of the screen right now; a row that
 //! scrolls away simply drops out of the next wish list.
 
+pub mod draw;
+pub mod sandbox;
+mod system;
+
 use crate::icons::{self, Icon};
+use crate::settings;
 use gtk::{gdk, gdk_pixbuf::Pixbuf, gio, glib};
 use gtk::prelude::*;
-use obsidra_core::{Entry, Kind};
+use obsidra_core::{Entry, Kind, covers, sort};
+use sandbox::Desk;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::sync::{Condvar, LazyLock, Mutex};
-use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Want {
@@ -20,11 +26,24 @@ pub struct Want {
     pub modified: i64,
     /// One of `SIZES`.
     pub px: i32,
+    what: What,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum What {
+    File,
+    /// Drawn as a small sheet of paper, and never written to the shared cache: that would leave
+    /// what private files say in a second place.
+    Text,
+    /// The pictures inside.
+    Folder,
 }
 
 const SIZES: [(i32, &str); 4] = [(128, "normal"), (256, "large"), (512, "x-large"), (1024, "xx-large")];
 /// Bytes of decoded pictures kept in memory.
 const BUDGET: usize = 96 << 20;
+/// Below this a page of text or a folder's contents are only noise.
+const READABLE: i32 = 90;
 
 struct Image {
     width: i32,
@@ -42,9 +61,9 @@ struct Queue {
 }
 
 static QUEUE: LazyLock<(Mutex<Queue>, Condvar)> = LazyLock::new(Default::default);
-static FFMPEGTHUMBNAILER: LazyLock<bool> = LazyLock::new(|| glib::find_program_in_path("ffmpegthumbnailer").is_some());
-static FFMPEG: LazyLock<bool> = LazyLock::new(|| glib::find_program_in_path("ffmpeg").is_some());
-static PDFTOPPM: LazyLock<bool> = LazyLock::new(|| glib::find_program_in_path("pdftoppm").is_some());
+static FFMPEGTHUMBNAILER: LazyLock<Option<PathBuf>> = LazyLock::new(|| glib::find_program_in_path("ffmpegthumbnailer"));
+static FFMPEG: LazyLock<Option<PathBuf>> = LazyLock::new(|| glib::find_program_in_path("ffmpeg"));
+static PDFTOPPM: LazyLock<Option<PathBuf>> = LazyLock::new(|| glib::find_program_in_path("pdftoppm"));
 
 #[derive(Default)]
 struct Cache {
@@ -63,17 +82,24 @@ thread_local! {
 
 /// What to ask for to show `entry` at `px` real pixels; None when it has no picture.
 pub fn want(entry: &Entry, px: i32) -> Option<Want> {
-    if entry.kind != Kind::File || entry.broken || entry.size == 0 {
+    if entry.broken || entry.kind == Kind::Special || (entry.size == 0 && !entry.is_dir()) {
         return None;
     }
-    let can = match icons::file_type(entry).icon {
-        Icon::Image => true,
-        Icon::Video => *FFMPEGTHUMBNAILER || *FFMPEG,
-        Icon::Pdf => *PDFTOPPM && entry.extension() == "pdf",
-        _ => false,
+    let ext = entry.extension();
+    let what = match icons::file_type(entry).icon {
+        _ if entry.is_dir() => (px >= READABLE && settings::get().folder_previews && matches!(icons::of(entry), Icon::Folder(None))).then_some(What::Folder)?,
+        Icon::Image | Icon::Font => What::File,
+        Icon::Video if FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some() => What::File,
+        Icon::Pdf if PDFTOPPM.is_some() && ext == "pdf" => What::File,
+        Icon::Program if ext == "desktop" => What::File,
+        Icon::Text | Icon::Code => (px >= READABLE).then_some(What::Text)?,
+        _ if covers::may_have(&ext) || system::may_show(&entry.display_name(), &ext) => What::File,
+        Icon::Sheet if px >= READABLE && matches!(ext.as_str(), "csv" | "tsv") => What::Text,
+        Icon::Program if px >= READABLE && matches!(ext.as_str(), "sh" | "bash" | "fish" | "zsh") => What::Text,
+        _ => return None,
     };
     let px = SIZES.iter().map(|s| s.0).find(|&s| s >= px).unwrap_or(1024);
-    can.then(|| Want { path: entry.path(), modified: entry.modified, px })
+    Some(Want { path: entry.path(), modified: entry.modified, px, what })
 }
 
 pub fn cached(want: &Want) -> Option<gdk::Texture> {
@@ -89,6 +115,7 @@ pub fn cached(want: &Want) -> Option<gdk::Texture> {
 
 /// Called with each picture as it is ready, until it returns false.
 pub fn on_ready(listener: impl Fn(&Want, &gdk::Texture) -> bool + 'static) {
+    system::prepare();
     LISTENERS.with_borrow_mut(|l| l.push(Rc::new(listener)));
 }
 
@@ -174,39 +201,74 @@ fn work(done: &async_channel::Sender<(Want, Option<Image>)>) {
 }
 
 fn make(want: &Want) -> Option<Image> {
+    // Pulling whole files over the network helps nobody.
+    if want.path.to_string_lossy().contains("/gvfs/") {
+        return None;
+    }
+    raw(&match want.what {
+        What::File => file(&want.path, want.modified, want.px)?,
+        What::Text => draw::page(&want.path, want.px)?,
+        What::Folder => draw::folder(&inside(&want.path), want.px)?,
+    })
+}
+
+/// The first pictures in a folder, in the order it shows them.
+fn inside(dir: &Path) -> Vec<Pixbuf> {
+    // shortcut: a folder with more files than this shows some four, not the first four.
+    const LOOK_AT: usize = 3000;
+    let Ok(all) = std::fs::read_dir(dir) else { return vec![] };
+    let mut names: Vec<_> = all.take(LOOK_AT).flatten().map(|e| e.file_name()).filter(|n| !n.as_encoded_bytes().starts_with(b".") && has_picture(n)).collect();
+    names.sort_by(|a, b| sort::natural(a.as_encoded_bytes(), b.as_encoded_bytes()));
+    let picture = |name| {
+        let path = dir.join(name);
+        let about = path.metadata().ok().filter(|m| m.is_file() && m.len() > 0)?;
+        file(&path, std::os::unix::fs::MetadataExt::mtime(&about), 256)
+    };
+    names.iter().take(8).filter_map(picture).take(4).collect()
+}
+
+fn has_picture(name: &std::ffi::OsStr) -> bool {
+    let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let (kind, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
+    kind.starts_with("image/") || kind.starts_with("video/") || kind == "application/pdf" || covers::may_have(&ext)
+}
+
+/// The thumbnail of one file, from the shared cache or made now and put there.
+fn file(path: &Path, modified: i64, px: i32) -> Option<Pixbuf> {
     let root = glib::user_cache_dir().join("thumbnails");
-    // Pictures of thumbnails, and pulling whole files over the network, help nobody.
-    if want.path.starts_with(&root) || want.path.to_string_lossy().contains("/gvfs/") {
-        return raw(&Pixbuf::from_file(&want.path).ok().filter(|_| want.path.starts_with(&root))?);
+    // No pictures of thumbnails.
+    if path.starts_with(&root) {
+        return Pixbuf::from_file(path).ok();
     }
-    let uri = gio::File::for_path(&want.path).uri();
+    let uri = gio::File::for_path(path).uri();
     let name = format!("{}.png", glib::compute_checksum_for_string(glib::ChecksumType::Md5, &uri)?);
-    let stamp = want.modified.to_string();
+    let stamp = modified.to_string();
     let fresh = |file: &Path| Pixbuf::from_file(file).ok().filter(|p| p.option("tEXt::Thumb::MTime").is_some_and(|m| m == stamp));
-    let folder = SIZES.iter().find(|s| s.0 == want.px)?.1;
-    let file = root.join(folder).join(&name);
-    if let Some(known) = fresh(&file) {
-        return raw(&known);
+    let folder = SIZES.iter().find(|s| s.0 == px)?.1;
+    let saved = root.join(folder).join(&name);
+    if let Some(known) = fresh(&saved) {
+        return Some(known);
     }
-    let failed = root.join("fail/obsidra").join(&name);
+    // By version, so that a new one tries again what an old one could not do.
+    let failed = root.join(concat!("fail/obsidra-", env!("CARGO_PKG_VERSION"))).join(&name);
     if fresh(&failed).is_some() {
         return None;
     }
-    let keys = [("tEXt::Thumb::URI", uri.as_str()), ("tEXt::Thumb::MTime", stamp.as_str()), ("tEXt::Software", "Obsidra")];
-    match picture(want, &root) {
-        Some(p) => {
-            save(&p, &file, &keys);
-            raw(&p)
+    let size = path.metadata().ok()?.len().to_string();
+    let keys = [("tEXt::Thumb::URI", uri.as_str()), ("tEXt::Thumb::MTime", stamp.as_str()), ("tEXt::Thumb::Size", size.as_str()), ("tEXt::Software", "Obsidra")];
+    match picture(path, px) {
+        Made::Picture(p) => {
+            save(&p, &saved, &keys);
+            Some(p)
         }
-        None => {
-            // Without ffmpeg the file may only be waiting for a tool to be installed.
-            let final_say = *FFMPEG || *FFMPEGTHUMBNAILER || want.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-            if let Some(dot) = Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, 1, 1).filter(|_| final_say) {
+        Made::Refused => {
+            if let Some(dot) = Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, 1, 1) {
                 dot.fill(0);
                 save(&dot, &failed, &keys);
             }
             None
         }
+        Made::NoTool => None,
     }
 }
 
@@ -231,73 +293,143 @@ fn save(p: &Pixbuf, file: &Path, keys: &[(&str, &str)]) {
     }
 }
 
-fn picture(want: &Want, root: &Path) -> Option<Pixbuf> {
-    let ext = want.path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let (path, px) = (&want.path, want.px);
-    if ext == "pdf" {
-        return through(root, |out| {
-            // pdftoppm adds ".png" to the name itself.
-            let mut c = Command::new("pdftoppm");
-            c.args(["-png", "-singlefile", "-f", "1", "-scale-to", &px.to_string()]).arg(path).arg(out.with_extension(""));
-            c
-        });
-    }
-    if let Some((format, w, h)) = Pixbuf::file_info(path) {
-        // Everything but JPEG is decoded at full size first: a small file can unpack to gigabytes.
-        let safe = format.name().is_some_and(|n| n == "jpeg" || n == "svg") || w as i64 * h as i64 <= 64_000_000;
-        if !safe {
-            return None;
-        }
-        let size = if w > 0 && w <= px && h <= px && format.name().is_none_or(|n| n != "svg") { Pixbuf::from_file(path) } else { Pixbuf::from_file_at_scale(path, px, px, true) };
-        if let Ok(p) = size {
-            return p.apply_embedded_orientation().or(Some(p));
-        }
-    }
-    // Films, and picture formats gdk-pixbuf has no loader for here (webp, avif).
-    if *FFMPEGTHUMBNAILER {
-        let made = through(root, |out| {
-            let mut c = Command::new("ffmpegthumbnailer");
-            c.args(["-s", &px.to_string(), "-i"]).arg(path).arg("-o").arg(out);
-            c
-        });
-        if made.is_some() {
-            return made;
-        }
-    }
-    if !*FFMPEG {
-        return None;
-    }
-    // A second in skips black openings; very short clips have nothing there.
-    ["1", "0"].iter().find_map(|at| {
-        through(root, |out| {
-            let mut input = std::ffi::OsString::from("file:");
-            input.push(path);
-            let mut c = Command::new("ffmpeg");
-            c.args(["-nostdin", "-loglevel", "quiet", "-y", "-threads", "1", "-protocol_whitelist", "file", "-ss", at, "-i"]).arg(input);
-            c.args(["-frames:v", "1", "-vf", &format!("scale={px}:{px}:force_original_aspect_ratio=decrease")]).arg(out);
-            c
-        })
-    })
+enum Made {
+    Picture(Pixbuf),
+    /// Something tried and could not: not worth trying again until the file changes.
+    Refused,
+    /// Nothing here can draw it, which another installed package may change.
+    NoTool,
 }
 
-/// Runs a tool that writes a PNG, for at most 15 seconds.
-fn through(root: &Path, command: impl Fn(&Path) -> Command) -> Option<Pixbuf> {
-    std::fs::create_dir_all(root).ok()?;
-    let out = root.join(format!(".obsidra-{}-{:?}.png", std::process::id(), std::thread::current().id()));
-    let mut child = command(&out).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
-    let started = Instant::now();
-    let ok = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status.success(),
-            Ok(None) if started.elapsed() < Duration::from_secs(15) => std::thread::sleep(Duration::from_millis(10)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break false;
-            }
+impl From<Option<Pixbuf>> for Made {
+    fn from(p: Option<Pixbuf>) -> Self {
+        p.map_or(Made::Refused, Made::Picture)
+    }
+}
+
+fn picture(path: &Path, px: i32) -> Made {
+    let Some(desk) = Desk::new() else { return Made::NoTool };
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if covers::may_have(&ext)
+        && let Some(cover) = covers::cover(path)
+    {
+        let file = desk.at("cover");
+        if std::fs::write(&file, cover).is_err() {
+            return Made::NoTool;
         }
+        if let Some(p) = decode(&file, px, &desk) {
+            return Made::Picture(p);
+        }
+    }
+    if ext == "desktop" {
+        let dirs: Vec<PathBuf> = std::iter::once(glib::user_data_dir()).chain(glib::system_data_dirs()).collect();
+        // An icon that is installed later should then be seen.
+        return covers::launcher_icon(path, &dirs).and_then(|icon| decode(&icon, px, &desk)).map_or(Made::NoTool, Made::Picture);
+    }
+    let mut head = vec![];
+    if std::fs::File::open(path).and_then(|f| f.take(4096).read_to_end(&mut head)).is_err() {
+        return Made::NoTool;
+    }
+    let kind = gio::content_type_guess(Some(path), Some(&head[..])).0;
+    if kind == "application/pdf"
+        && let Some(tool) = &*PDFTOPPM
+    {
+        // pdftoppm adds ".png" to the name itself.
+        let args = ["-png".into(), "-singlefile".into(), "-f".into(), "1".into(), "-scale-to".into(), px.to_string().into(), path.into(), desk.at("pdf").into()];
+        return tool_made(&desk, tool, &args, path, "pdf.png", px).into();
+    }
+    if kind.starts_with("font/") || kind.contains("opentype") || kind.contains("x-font") || ["ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str()) {
+        return own("font", path, px, &desk).into();
+    }
+    let film = kind.starts_with("video/");
+    if kind.starts_with("image/")
+        && let Some(p) = decode(path, px, &desk)
+    {
+        return Made::Picture(p);
+    }
+    let by_system = if film && (FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some()) { None } else { system::draw(&kind, path, px, &desk) };
+    if let Some(Some(made)) = &by_system
+        && let Some(p) = result(made, px)
+    {
+        return Made::Picture(p);
+    }
+    if !film && !kind.starts_with("image/") {
+        return if by_system.is_some() || covers::may_have(&ext) { Made::Refused } else { Made::NoTool };
+    }
+    // Films, and picture formats nothing above has a loader for.
+    if let Some(tool) = &*FFMPEGTHUMBNAILER {
+        let args = ["-s".into(), px.to_string().into(), "-i".into(), path.into(), "-o".into(), desk.at("film.png").into()];
+        if let Some(p) = tool_made(&desk, tool, &args, path, "film.png", px) {
+            return Made::Picture(p);
+        }
+    }
+    let Some(tool) = &*FFMPEG else { return if FFMPEGTHUMBNAILER.is_some() || by_system.is_some() { Made::Refused } else { Made::NoTool } };
+    // A second in skips black openings; very short clips have nothing there.
+    let frame = |at: &str| {
+        let mut input = OsString::from("file:");
+        input.push(path);
+        let mut args: Vec<OsString> = ["-nostdin", "-loglevel", "quiet", "-y", "-threads", "1", "-protocol_whitelist", "file", "-ss", at, "-i"].map(Into::into).into();
+        args.push(input);
+        args.extend(["-frames:v".into(), "1".into(), "-vf".into(), format!("scale={px}:{px}:force_original_aspect_ratio=decrease").into(), desk.at("frame.png").into()]);
+        tool_made(&desk, tool, &args, path, "frame.png", px)
     };
-    let made = ok.then(|| Pixbuf::from_file(&out).ok()).flatten();
-    let _ = std::fs::remove_file(&out);
-    made
+    frame("1").or_else(|| frame("0")).into()
+}
+
+/// JPEG and PNG are read here, as they are most of all pictures and their decoders the most tested.
+/// Everything else goes through a process of its own.
+fn decode(path: &Path, px: i32, desk: &Desk) -> Option<Pixbuf> {
+    let mut head = [0; 8];
+    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if head.starts_with(b"\xFF\xD8\xFF") || head.starts_with(b"\x89PNG") { draw::picture(path, px) } else { own("picture", path, px, desk) }
+}
+
+/// This program again, as a worker in the sandbox.
+fn own(kind: &str, path: &Path, px: i32, desk: &Desk) -> Option<Pixbuf> {
+    let me = std::env::current_exe().ok()?;
+    let args = ["--thumbnail-worker".into(), kind.into(), path.into(), desk.at("own.png").into(), px.to_string().into()];
+    tool_made(desk, &me, &args, path, "own.png", px)
+}
+
+fn tool_made(desk: &Desk, tool: &Path, args: &[OsString], path: &Path, name: &str, px: i32) -> Option<Pixbuf> {
+    desk.run(tool, args, path, &|| false).then(|| result(&desk.made(name)?, px)).flatten()
+}
+
+/// What a program wrote is no more to be trusted than what it read.
+fn result(file: &Path, px: i32) -> Option<Pixbuf> {
+    let mut head = [0; 4];
+    std::fs::File::open(file).ok()?.read_exact(&mut head).ok()?;
+    if &head == b"\x89PNG" { draw::picture(file, px) } else { None }
+}
+
+/// A picture in a format the interface has no loader for, by whatever program knows it.
+pub fn large(path: &Path) -> Option<Pixbuf> {
+    if let Made::Picture(p) = picture(path, 1024) { Some(p) } else { None }
+}
+
+/// A cover or first page that lies inside the file.
+pub fn cover(path: &Path) -> Option<Pixbuf> {
+    let desk = Desk::new()?;
+    let file = desk.at("cover");
+    std::fs::write(&file, covers::cover(path)?).ok()?;
+    decode(&file, 1024, &desk)
+}
+
+/// Whether this font can be read without harm, tried out in the sandbox first.
+pub fn font_is_sound(path: &Path) -> bool {
+    Desk::new().is_some_and(|desk| own("font", path, 64, &desk).is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_and_folders_only_when_large() {
+        let entry = |name: &str, kind| Entry { name: name.into(), dir: Path::new("/nowhere").into(), kind, is_link: false, broken: false, size: 9, modified: 1, created: None, mode: 0o644, uid: 0, gid: 0 };
+        assert!(want(&entry("a.rs", Kind::File), 48).is_none());
+        assert_eq!(want(&entry("a.rs", Kind::File), 96).unwrap().what, What::Text);
+        assert_eq!(want(&entry("a.mp3", Kind::File), 24).unwrap().px, 128);
+        assert!(has_picture("x.PNG".as_ref()) && has_picture("x.flac".as_ref()) && !has_picture("x.rs".as_ref()));
+    }
 }

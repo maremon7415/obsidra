@@ -1,25 +1,35 @@
 //! The parts of Obsidra that need no window. Nothing here touches GTK, and every
 //! function that reads the disk blocks: call it from a worker thread.
 
+pub mod admin;
 pub mod archive;
+pub mod compare;
 pub mod convert;
+pub mod covers;
+pub mod diff;
 pub mod dupes;
 pub mod entry;
 pub mod format;
 pub mod git;
+pub mod group;
 pub mod list;
 pub mod load;
 pub mod localsend;
 pub mod location;
+pub mod meta;
 pub mod ops;
 pub mod picture;
 pub mod recent;
 pub mod rename;
 pub mod search;
+pub mod shot;
 pub mod sort;
+pub mod subtitles;
+pub mod table;
 pub mod tags;
 pub mod trash;
 pub mod usage;
+pub mod wire;
 
 pub use entry::{Entry, Kind};
 pub use location::Location;
@@ -31,6 +41,11 @@ pub struct Cancel(std::sync::Arc<std::sync::atomic::AtomicBool>);
 impl Cancel {
     pub fn cancel(&self) {
         self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether both stop the same work.
+    pub fn is(&self, other: &Cancel) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
     }
 
     pub fn is_cancelled(&self) -> bool {

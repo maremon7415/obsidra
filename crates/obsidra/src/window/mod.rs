@@ -5,7 +5,7 @@ mod pane_ext;
 mod tab;
 
 pub use pane_ext::PaneExt;
-use tab::Tab;
+pub use tab::Tab;
 
 use crate::actions::{self, Action};
 use crate::pane::Pane;
@@ -14,6 +14,7 @@ use crate::places;
 use crate::preview::{Quick, SidePreview};
 use crate::session;
 use crate::settings;
+use crate::shelf;
 use crate::sidebar::Sidebar;
 use crate::transfers;
 use crate::ui::{self, Meter};
@@ -41,11 +42,23 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "tab-to-window", label: "Move tab to a new window", group: "Tabs and windows", icon: "window-new-symbolic", keys: &[], run: |w| w.tab_to_window(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
     Action { name: "split", label: "Split view", group: "Two panes", icon: "view-dual-symbolic", keys: &["F3"], run: |w| w.split(), enabled: None },
     Action { name: "switch-pane", label: "Switch to the other pane", group: "Two panes", icon: "go-next-symbolic", keys: &["F6"], run: |w| { w.tab().switch(); w.arrived() }, enabled: Some(|w| w.other_folder().is_some() || w.tab().other().is_some()) },
-    Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "edit-copy-symbolic", keys: &["F7"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
-    Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "edit-copy-symbolic", keys: &["<Shift>F5"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "go-jump-symbolic", keys: &["<Shift>F6", "F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "compare-panes", label: "Compare panes", group: "Two panes", icon: "view-dual-symbolic", keys: &["<Ctrl><Alt>m"], run: |w| w.tab().toggle_compare(), enabled: Some(crate::compare::possible) },
     Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
+    Action { name: "compare", label: "Compare the two files", group: "View", icon: "view-dual-symbolic", keys: &["<Ctrl><Alt>b"], run: |w| w.quick().compare(), enabled: Some(|w| w.pane().on_disk() && crate::preview::compare::can(&w.pane().selected())) },
     Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
     Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
+    Action { name: "terminal", label: "Terminal panel", group: "View", icon: "utilities-terminal-symbolic", keys: &["F4"], run: |w| w.tab().toggle_console(), enabled: None },
+    Action { name: "focus-terminal", label: "Switch between files and terminal", group: "View", icon: "utilities-terminal-symbolic", keys: &["<Ctrl><Shift>F4"], run: |w| w.focus_terminal(), enabled: Some(|w| w.tab().console().is_some_and(|c| c.is_open())) },
+    Action { name: "folder-tree", label: "Folder tree", group: "View", icon: "view-list-bullet-symbolic", keys: &["F7"], run: |w| w.toggle_tree(), enabled: None },
+    Action { name: "shelf", label: "Shelf", group: "View", icon: "folder-drag-accept-symbolic", keys: &[], run: |w| w.toggle_shelf(), enabled: None },
+    Action { name: "add-to-shelf", label: "Put on the shelf", group: "Files", icon: "folder-drag-accept-symbolic", keys: &["<Ctrl><Shift>s"], run: |w| {
+        shelf::add(w.pane().selected().iter().map(|e| e.path()).collect());
+        w.uncover_sidebar();
+    }, enabled: Some(|w| w.pane().on_disk() && w.pane().location() != Location::Trash && !w.pane().selected().is_empty()) },
+    Action { name: "folder-icon", label: "Folder icon and colour…", group: "Folders", icon: "folder-symbolic", keys: &[], run: crate::folder_look::choose, enabled: Some(crate::folder_look::possible) },
+    Action { name: "wallpaper", label: "Set as wallpaper", group: "Files", icon: "preferences-desktop-wallpaper-symbolic", keys: &[], run: crate::wallpaper::set, enabled: Some(crate::wallpaper::possible) },
     Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
     Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
     Action { name: "preferences", label: "Preferences", group: "Obsidra", icon: "emblem-system-symbolic", keys: &["<Ctrl>comma"], run: crate::prefs::present, enabled: None },
@@ -87,6 +100,8 @@ mod imp {
         pub arrange: OnceCell<Box<dyn Fn(bool)>>,
         /// Header controls that show how the active pane looks.
         pub looks: RefCell<Vec<Follow>>,
+        /// The user agreed to end the programs in the terminals.
+        pub ending: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -103,6 +118,16 @@ mod imp {
             let window = self.obj();
             if transfers::is_busy() && window.application().is_some_and(|a| a.windows().iter().filter(|w| w.is::<super::Window>()).count() == 1) {
                 window.quit();
+                return glib::Propagation::Stop;
+            }
+            let running = window.programs();
+            if !running.is_empty() && !self.ending.get() {
+                glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+                    if window.end_programs(&running, "Close this window?", "Close window").await {
+                        window.imp().ending.set(true);
+                        window.close();
+                    }
+                }));
                 return glib::Propagation::Stop;
             }
             settings::update(|s| {
@@ -139,6 +164,7 @@ impl Window {
             .property("icon-name", crate::APP_ID)
             .build();
         actions::install(&window);
+        crate::commands::install(&window);
         window.build();
         window
     }
@@ -256,8 +282,11 @@ impl Window {
     /// So the focused widget is asked first whenever the key could mean something to it.
     fn typing_first(&self) {
         let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
-        keys.connect_key_pressed(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] glib::Propagation::Proceed, move |keys, _, _, mods| {
+        keys.connect_key_pressed(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] glib::Propagation::Proceed, move |keys, key, _, mods| {
             let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return glib::Propagation::Proceed };
+            if let Some(console) = window.try_tab().and_then(|t| t.console().cloned()).filter(|c| c.has_focus() && !focus.is::<gtk::Button>()) {
+                return console.key(keys, key, mods);
+            }
             let text = focus.is::<gtk::Text>() || focus.is::<gtk::TextView>();
             let plain = !mods.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK);
             let outside = plain && focus.ancestor(Pane::static_type()).is_none();
@@ -289,6 +318,18 @@ impl Window {
         }));
         tabs.connect_selected_page_notify(glib::clone!(#[weak(rename_to = window)] self, move |_| window.arrived()));
         tabs.connect_close_page(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] glib::Propagation::Proceed, move |tabs, page| {
+            let program = page.child().downcast_ref::<Tab>().and_then(|t| t.console()?.program());
+            if let Some(program) = program.filter(|_| tabs.n_pages() > 1) {
+                glib::spawn_future_local(glib::clone!(#[weak] window, #[strong] tabs, #[strong] page, async move {
+                    let sure = window.end_programs(&[program], "Close this tab?", "Close tab").await;
+                    if let Some(tab) = page.child().downcast_ref::<Tab>().filter(|_| sure) {
+                        window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
+                    }
+                    tabs.close_page_finish(&page, sure);
+                    session::save_soon();
+                }));
+                return glib::Propagation::Stop;
+            }
             if let Some(tab) = page.child().downcast_ref::<Tab>() {
                 window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
             }
@@ -397,7 +438,8 @@ impl Window {
 
     fn quit(&self) {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
-            if !transfers::is_busy() || window.stop_transfers().await {
+            let programs: Vec<String> = window.application().iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast::<Window>().ok()).flat_map(|w| w.programs()).collect();
+            if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, "Quit Obsidra?", "Quit").await) {
                 session::save();
                 if let Some(app) = window.application() {
                     app.quit();
@@ -410,8 +452,33 @@ impl Window {
         ui::confirm(self, "Quit while files are being transferred?", "What is not finished yet stays undone.", "Quit").await
     }
 
-    fn tab(&self) -> Tab {
-        self.imp().tabs.selected_page().and_then(|p| p.child().downcast().ok()).expect("a window always has a tab")
+    /// What runs in the terminals of this window.
+    fn programs(&self) -> Vec<String> {
+        self.all_tabs().iter().filter_map(|t| t.console()?.program()).collect()
+    }
+
+    async fn end_programs(&self, programs: &[String], question: &str, yes: &str) -> bool {
+        let body = match programs {
+            [one] => format!("\u{201c}{one}\u{201d} is still running in the terminal and will be ended."),
+            many => format!("{} programs are still running in the terminals and will be ended.", many.len()),
+        };
+        ui::confirm(self, question, &body, yes).await
+    }
+
+    fn focus_terminal(&self) {
+        match self.tab().console().filter(|c| !c.has_focus()) {
+            Some(console) => console.focus(),
+            None => self.focus_files(),
+        }
+    }
+
+    pub fn tab(&self) -> Tab {
+        self.try_tab().expect("a window always has a tab")
+    }
+
+    /// None only while a window is being put together or taken apart.
+    pub fn try_tab(&self) -> Option<Tab> {
+        self.imp().tabs.selected_page().and_then(|p| p.child().downcast().ok())
     }
 
     pub fn focus_files(&self) {
@@ -425,7 +492,7 @@ impl Window {
 
     /// None only while a window is being put together or taken apart.
     pub fn try_pane(&self) -> Option<Pane> {
-        self.imp().tabs.selected_page().and_then(|p| p.child().downcast::<Tab>().ok()).map(|t| t.pane())
+        self.try_tab().map(|t| t.pane())
     }
 
     /// Every pane on screen: two when the tab is split.
@@ -438,6 +505,9 @@ impl Window {
     fn split(&self) {
         let at = self.pane().location();
         self.tab().toggle_split(&at);
+        if let Some(compare) = self.tab().compare() {
+            compare.follow();
+        }
         self.arrived();
     }
 
@@ -516,6 +586,29 @@ impl Window {
         }
     }
 
+    /// Something in the sidebar was asked for, so it has to be on screen.
+    fn uncover_sidebar(&self) {
+        if !self.imp().split.shows_sidebar() {
+            self.toggle_sidebar();
+        }
+    }
+
+    fn toggle_tree(&self) {
+        let show = !settings::get().show_tree || !self.imp().split.shows_sidebar();
+        settings::update(|s| s.show_tree = show);
+        if show {
+            self.uncover_sidebar();
+        }
+    }
+
+    fn toggle_shelf(&self) {
+        let show = !settings::get().show_shelf || !self.imp().split.shows_sidebar();
+        settings::update(|s| s.show_shelf = show);
+        if show {
+            self.uncover_sidebar();
+        }
+    }
+
     fn pin_folder(&self) {
         let Some(folder) = self.pane().location().folder().map(Path::to_owned) else { return };
         if folder.to_str().is_none() {
@@ -547,6 +640,12 @@ impl Window {
         self.set_title(Some(&format!("{} - Obsidra", at.title())));
         self.pathbar().follow();
         self.sidebar().follow();
+        if let Some(compare) = self.try_tab().and_then(|t| t.compare().cloned()) {
+            compare.follow();
+        }
+        if let Some(console) = self.try_tab().and_then(|t| t.console().cloned()) {
+            console.pane_moved();
+        }
         if let Location::Path(p) = &at {
             session::visited(p);
         }
@@ -559,6 +658,10 @@ impl Window {
         if let Some(pane) = self.try_pane() {
             self.show_space(&pane.location());
         }
+        if let Some(compare) = self.try_tab().and_then(|t| t.compare().cloned()) {
+            compare.changed();
+        }
+        shelf::prune();
         self.queue_status();
     }
 

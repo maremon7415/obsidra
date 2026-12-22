@@ -131,16 +131,28 @@ impl Meter {
 
 pub type MenuItem = (&'static str, Box<dyn Fn()>);
 
+/// Between two groups of a menu.
+pub fn gap() -> MenuItem {
+    ("", Box::new(|| {}))
+}
+
 /// A menu at a point (or under the widget, when it came from the keyboard).
 pub fn popup(on: &impl IsA<gtk::Widget>, at: Option<(f64, f64)>, items: Vec<MenuItem>) {
     let on = on.upcast_ref::<gtk::Widget>();
     let group = gtk::gio::SimpleActionGroup::new();
     let menu = gtk::gio::Menu::new();
+    let mut part = gtk::gio::Menu::new();
+    menu.append_section(None, &part);
     for (i, (label, run)) in items.into_iter().enumerate() {
+        if label.is_empty() {
+            part = gtk::gio::Menu::new();
+            menu.append_section(None, &part);
+            continue;
+        }
         let action = gtk::gio::SimpleAction::new(&i.to_string(), None);
         action.connect_activate(move |_, _| run());
         group.add_action(&action);
-        menu.append(Some(label), Some(&format!("here.{i}")));
+        part.append(Some(label), Some(&format!("here.{i}")));
     }
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     popover.insert_action_group("here", Some(&group));

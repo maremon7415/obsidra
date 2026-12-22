@@ -75,7 +75,7 @@ pub fn take(window: &Window, request: &Request) -> bool {
             let into = one.parent().map(Path::to_owned).unwrap_or_default();
             take_out(window, file.clone(), inner(sources), move |window, copies| put(window, file, copies, into, Clash::KeepBoth, vec![]));
         }
-        Request::Link { sources, to } => {
+        Request::Link { sources, to } | Request::RelativeLink { sources, to } | Request::HardLink { sources, to } => {
             if sources.first().and_then(|p| within(p)).is_none() && split(window, to).is_none() {
                 return false;
             }
@@ -111,7 +111,8 @@ pub fn take(window: &Window, request: &Request) -> bool {
                 }
             }));
         }
-        Request::Restore(_) | Request::EmptyTrash => return false,
+        // A batch comes from comparing two folders on disk.
+        Request::Restore(_) | Request::EmptyTrash | Request::Batch(_) => return false,
     }
     true
 }

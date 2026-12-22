@@ -72,8 +72,9 @@ impl Tools {
             };
             let magick = program("magick").or_else(|| program("convert"));
             let ffmpeg = program("ffmpeg");
-            let pictures = writable(&said(&magick, &["-list", "format"]));
-            let encoders = said(&ffmpeg, &["-hide_banner", "-encoders"]).lines().filter_map(|l| l.split_whitespace().nth(1)).map(Into::into).collect();
+            let (formats, encoders) = rayon::join(|| said(&magick, &["-list", "format"]), || said(&ffmpeg, &["-hide_banner", "-encoders"]));
+            let pictures = writable(&formats);
+            let encoders = encoders.lines().filter_map(|l| l.split_whitespace().nth(1)).map(Into::into).collect();
             Tools { magick, ffmpeg, office: program("soffice").or_else(|| program("libreoffice")), pdftoppm: program("pdftoppm"), jpegtran: program("jpegtran"), pictures, encoders }
         })
     }

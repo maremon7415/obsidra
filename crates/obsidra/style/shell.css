@@ -156,6 +156,28 @@ tabview, tabview > widget { background: none; }
 .pages { padding: 18px; }
 .page { background-color: #ffffff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
 .font-sample { padding: 32px; }
+.details { padding: 12px 18px 4px 18px; border-top: 1px solid @hairline; }
+.pager { margin: 14px; padding: 4px; border-radius: 10px; background-color: @popover_bg_color; box-shadow: inset 0 0 0 1px @hairline, 0 2px 10px rgba(0, 0, 0, 0.28); }
+.pager button { min-width: 28px; min-height: 28px; padding: 0; }
+.pager label { padding: 0 8px; }
+.book-head { padding: 28px 28px 4px 28px; }
+.album { padding: 28px; }
+.film-line { margin: 0 40px 72px 40px; padding: 4px 12px; border-radius: 6px; font-size: 1.35em; font-weight: 600; color: #ffffff; background-color: rgba(0, 0, 0, 0.62); }
+.film-lines { margin: 12px; }
+.tab-name { margin: 14px; padding: 4px 10px; border-radius: 7px; background-color: @popover_bg_color; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3); }
+.cells, .cells row { background: none; }
+.cells cell { padding: 5px 12px; }
+.cells header button { padding: 6px 12px; }
+.diff, .diff row { background: none; }
+.diff row { padding: 0; }
+.diff-head { padding: 4px 0 8px 0; border-bottom: 1px solid @hairline; }
+.diff-head label { padding: 0 16px; }
+.diff-half { padding: 2px 12px; }
+.diff-half + .diff-half { border-left: 1px solid @hairline; }
+.diff-half.gone { background-color: alpha(@error_bg_color, 0.17); }
+.diff-half.new { background-color: alpha(@success_bg_color, 0.20); }
+.diff-half.none { background-color: @hover; }
+.diff-fold { padding: 7px; background-color: @hover; font-family: inherit; }
 
 /* ---- palette, preferences, shortcuts */
 
@@ -180,3 +202,72 @@ toast {
 }
 
 button.pill-small { padding: 4px 14px; }
+
+/* ---- terminal panel */
+
+.header button.engaged { background-color: @picked; color: @accent_color; }
+.grip.level { margin: 0 40px; min-height: 8px; }
+.console-bar { padding: 2px 4px 2px 12px; min-height: 30px; font-size: 0.92em; box-shadow: inset 0 -1px 0 @hairline; }
+.console-bar image { color: @ink_soft; }
+.console-bar button { min-width: 24px; min-height: 24px; padding: 0; border-radius: 7px; }
+.console-bar button image { -gtk-icon-size: 14px; }
+.console-program { padding: 1px 8px; border-radius: 7px; font-size: 0.92em; font-weight: 600; color: @accent_color; background-color: @picked; }
+.console vte-terminal { padding: 8px 12px; }
+
+/* ---- folder tree */
+
+.tree { padding: 0 0 2px 0; }
+.tree-arrow { min-width: 18px; min-height: 24px; padding: 0; border-radius: 6px; }
+.tree-arrow image { -gtk-icon-size: 12px; color: @ink_soft; transition: -gtk-icon-transform 200ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+.tree-arrow.open image { -gtk-icon-transform: rotate(90deg); }
+.tree-name { min-height: 28px; padding: 0 8px 0 5px; border-radius: 8px; font-weight: 400; }
+.tree-name image { color: @ink_soft; }
+.tree-name.here { background-color: @picked; }
+.tree-name.here image { color: @accent_color; }
+.tree-name:drop(active) { background-color: @picked; box-shadow: inset 0 0 0 1px @accent_color; }
+
+/* ---- shelf */
+
+.shelf { margin: 4px 2px 8px 8px; padding: 4px; border-radius: 12px; }
+.shelf:drop(active) { box-shadow: inset 0 0 0 2px @accent_color; background-color: mix(@view_bg_color, @accent_bg_color, 0.12); }
+.shelf-head { padding: 0 2px 0 8px; font-size: 0.9em; font-weight: 600; min-height: 28px; }
+.shelf button { min-width: 24px; min-height: 24px; padding: 0; border-radius: 7px; }
+.shelf button image { -gtk-icon-size: 14px; }
+.shelf-count { padding: 0 7px; border-radius: 9px; font-size: 0.9em; color: @accent_color; background-color: @picked; }
+.shelf-hint { margin: 2px 4px 6px 4px; padding: 14px 10px; border-radius: 9px; border: 1px dashed alpha(@window_fg_color, 0.22); }
+.shelf-list { background: none; }
+.shelf-list > row { padding: 0 2px 0 8px; min-height: 28px; border-radius: 7px; background: none; }
+.shelf-list > row:hover { background-color: @hover; }
+.shelf-list > row image { color: @ink_soft; }
+.shelf-list > row button { opacity: 0; }
+.shelf-list > row:hover button, .shelf-list > row button:focus-visible { opacity: 1; }
+.shelf-buttons { padding: 6px 2px 2px 2px; }
+.shelf button.shelf-button { min-height: 28px; font-size: 0.92em; padding: 0 6px; }
+
+/* ---- folder icon */
+
+.swatch-usual { background-color: @accent_bg_color; }
+.look-symbol { min-width: 40px; min-height: 36px; padding: 0; }
+.look-symbol:checked { background-color: @picked; color: @accent_color; box-shadow: inset 0 0 0 1px alpha(@accent_color, 0.45); }
+.dialog-head { padding: 6px; }
+
+/* ---- comparing two panes */
+
+.compare-bar { margin-top: 9px; padding: 6px 6px 6px 12px; min-height: 32px; }
+.compare-bar flowboxchild { padding: 0; }
+.compare-chip { padding: 3px 10px 3px 6px; border-radius: 12px; background-color: @hover; font-size: 0.93em; }
+.compare-button { min-height: 28px; padding: 0 12px; border-radius: 8px; font-size: 0.95em; }
+.compare-bar > button.image-button { min-width: 28px; min-height: 28px; padding: 0; }
+.sync-scroll { border-top: 1px solid @hairline; }
+.sync-list { background: none; padding: 6px 8px; }
+.sync-list > row { padding: 0; border-radius: 8px; }
+.sync-row { padding: 7px 10px; }
+.sync-row > image { color: @accent_color; }
+.sync-warning { color: @warning_color; }
+
+/* ---- output of a command */
+
+.command-output { font-family: monospace; font-size: 0.95em; padding: 10px 14px; background: none; }
+.command-foot { padding: 8px 10px 8px 14px; }
+
+.font-choice button { padding: 0 12px; }

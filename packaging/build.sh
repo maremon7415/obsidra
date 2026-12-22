@@ -7,7 +7,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 arch=$(uname -m)
 case $arch in x86_64) deb=amd64 ;; aarch64) deb=arm64 ;; *) deb=$arch ;; esac
 export CARGO_TARGET_DIR=target/dist
-cargo build --release --locked -p obsidra
+cargo build --release --locked -p obsidra -p obsidra-admin
 export OBSIDRA_BIN=$CARGO_TARGET_DIR/release/obsidra
 rm -rf dist && mkdir -p dist
 work=$(mktemp -d)
@@ -25,7 +25,7 @@ Section: utils
 Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), adwaita-icon-theme, libc6 (>= 2.39)
-Recommends: gvfs, gvfs-backends, gstreamer1.0-plugins-good, gstreamer1.0-libav, poppler-utils, ffmpegthumbnailer
+Recommends: pkexec, acl, bubblewrap, gvfs, gvfs-backends, gstreamer1.0-plugins-good, gstreamer1.0-libav, poppler-utils, ffmpegthumbnailer
 Suggests: git, libarchive-tools
 Description: $summary
  Tabs, split view, archives as folders, instant search, undo and quick look.
@@ -46,13 +46,16 @@ License: MIT
 URL: https://github.com/maremon7415/obsidra
 AutoReqProv: no
 Requires: gtk4 >= 4.14, libadwaita >= 1.5, adwaita-icon-theme
-Recommends: gvfs, poppler-utils, ffmpegthumbnailer
+Recommends: polkit, acl, bubblewrap, gvfs, poppler-utils, ffmpegthumbnailer
 %description
 Tabs, split view, archives as folders, instant search, undo and quick look.
 %install
 cp -a $work/rpmroot/. %{buildroot}/
 %files
 /usr/bin/obsidra
+%dir /usr/lib/obsidra
+%attr(755,root,root) /usr/lib/obsidra/obsidra-admin
+%attr(644,root,root) /usr/share/polkit-1/actions/io.github.maremon7415.Obsidra.policy
 /usr/share/applications/*
 /usr/share/metainfo/*
 /usr/share/icons/hicolor/*/apps/*

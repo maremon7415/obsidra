@@ -5,7 +5,9 @@ use crate::window::Window;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gio, glib};
-use obsidra_core::sort::SortBy;
+use crate::settings::ViewMode;
+use obsidra_core::group::GroupBy;
+use obsidra_core::sort::{Sort, SortBy};
 use obsidra_core::{Entry, Location, archive};
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -19,6 +21,12 @@ impl Pane {
         // Rows of the place we are leaving no longer react.
         if imp.renaming.borrow().is_some() || imp.arriving.get().is_some() {
             return;
+        }
+        if self.view() == ViewMode::Photos {
+            if !imp.list.is_selected(at) || self.selected_count() > 1 {
+                self.select_rows(&[at]);
+            }
+            return self.act("preview");
         }
         if imp.list.is_selected(at) && self.selected_count() > 1 {
             return self.open_selected();
@@ -43,7 +51,7 @@ impl Pane {
     }
 
     /// Where opening an entry leads inside the app; None for files other apps open.
-    fn place_of(&self, entry: &Entry) -> Option<Location> {
+    pub(super) fn place_of(&self, entry: &Entry) -> Option<Location> {
         match self.location() {
             Location::Archive { file, .. } if entry.is_dir() => Some(Location::Archive { inner: entry.path().strip_prefix(&file).ok()?.into(), file }),
             Location::Archive { .. } => None,
@@ -65,7 +73,13 @@ impl Pane {
         if files.is_empty() {
             return;
         }
+        if let ([one], true) = (&files[..], self.is_admin()) {
+            return crate::transfers::offer_to_edit(&window, one.path());
+        }
         if let Some(e) = files.iter().find(|e| self.is_locked(e)) {
+            if files.len() == 1 && self.location() != Location::Trash {
+                return crate::transfers::offer_to_edit(&window, e.path());
+            }
             return window.toast(&format!("You don’t have permission to read “{}”", e.display_name()));
         }
         match self.location() {
@@ -108,10 +122,11 @@ impl Pane {
                 action.set_state(&state);
             }
         };
-        set("sort", SORTS.iter().find(|s| s.0 == sort.by).map_or("", |s| s.1).to_variant());
+        set("sort", sort_name(sort.by).to_variant());
+        set("group", GROUPS.iter().find(|g| g.0 == self.group()).map_or("", |g| g.1).to_variant());
         set("descending", sort.descending.to_variant());
         set("folders-first", sort.folders_first.to_variant());
-        Column::ALL.into_iter().for_each(|c| set(&format!("column-{}", c.title(false)), (!self.column_hidden(c)).to_variant()));
+        Column::all().for_each(|c| set(&column_action(c), self.has_column(c).to_variant()));
     }
 
     /// The choices of the right-click menus that carry a state or a value.
@@ -139,17 +154,25 @@ impl Pane {
                 crate::transfers::start(&window, obsidra_core::ops::Request::Copy { sources: vec![source], to: to.into() });
             }
         });
-        let sort = gio::SimpleAction::new_stateful("sort", text, &"".to_variant());
-        sort.connect_activate(glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |_, v| {
-                if let Some((by, _)) = SORTS.iter().find(|s| v.and_then(|v| v.str()) == Some(s.1)) {
-                    pane.change_sort(|s| s.by = *by);
-                }
-            }
-        ));
-        group.add_action(&sort);
+        add("columns-everywhere", |pane, _| pane.columns_everywhere());
+        add("columns-standard", |pane, _| pane.standard_columns());
+        let choice = |name: &str, run: fn(&Pane, &str)| {
+            let action = gio::SimpleAction::new_stateful(name, text, &"".to_variant());
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |_, v| run(&pane, v.and_then(|v| v.str()).unwrap_or_default())
+            ));
+            group.add_action(&action);
+        };
+        choice("sort", |pane, name| if let Some(by) = std::iter::once(SortBy::Name).chain(Column::all().filter_map(Column::sort)).find(|by| sort_name(*by) == name) {
+            pane.change_sort(|s| if s.by != by {
+                *s = Sort { by, descending: by.starts_high(), ..*s }
+            })
+        });
+        choice("group", |pane, name| if let Some((by, _)) = GROUPS.iter().find(|g| g.1 == name) {
+            pane.set_group(*by)
+        });
         let switch = |name: &str, run: Box<dyn Fn(&Pane)>| {
             let action = gio::SimpleAction::new_stateful(name, None, &false.to_variant());
             action.connect_activate(glib::clone!(
@@ -161,16 +184,24 @@ impl Pane {
         };
         switch("descending", Box::new(|pane| pane.change_sort(|s| s.descending ^= true)));
         switch("folders-first", Box::new(|pane| pane.change_sort(|s| s.folders_first ^= true)));
-        for c in Column::ALL {
-            switch(&format!("column-{}", c.title(false)), Box::new(move |pane| pane.toggle_column(c)));
+        for c in Column::all() {
+            switch(&column_action(c), Box::new(move |pane| pane.toggle_column(c)));
         }
         self.imp().choices.replace(Some(group.clone()));
         self.insert_action_group("listing", Some(&group));
     }
 }
 
-/// The orders on offer, with their names in the "listing.sort" action.
-pub const SORTS: [(SortBy, &str); 4] = [(SortBy::Name, "Name"), (SortBy::Modified, "Modified"), (SortBy::Type, "Type"), (SortBy::Size, "Size")];
+/// An order by the name of its column, which is also its name in the "listing.sort" action.
+pub fn sort_name(by: SortBy) -> &'static str {
+    Column::all().find(|c| c.sort() == Some(by)).map_or("Name", |c| c.title(false))
+}
+
+pub fn column_action(c: Column) -> String {
+    format!("column-{}", c.title(false).replace(' ', "-"))
+}
+
+pub const GROUPS: [(GroupBy, &str); 6] = [(GroupBy::Nothing, "No groups"), (GroupBy::Name, "First letter"), (GroupBy::Kind, "Kind"), (GroupBy::Date, "Date"), (GroupBy::Size, "Size"), (GroupBy::Tag, "Tag")];
 
 async fn content_type(path: PathBuf) -> glib::GString {
     let info = gio::File::for_path(&path).query_info_future("standard::content-type", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await;
@@ -186,6 +217,24 @@ fn first_bytes(entry: &Entry) -> [u8; 4] {
         let _ = f.read(&mut head);
     }
     head
+}
+
+/// Opens a private copy of a file, never running it.
+pub fn open_copy(window: &Window, path: &std::path::Path) {
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        window,
+        #[to_owned]
+        path,
+        async move {
+            let mime = content_type(path.clone()).await;
+            let app = gio::AppInfo::default_for_type(&mime, false).or_else(|| gio::AppInfo::default_for_type("text/plain", false));
+            match app {
+                Some(app) => launch(&window, &app, vec![path]),
+                None => app_dialog(&window, vec![path], &mime),
+            }
+        }
+    ));
 }
 
 async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
@@ -247,7 +296,8 @@ fn launch(window: &Window, app: &gio::AppInfo, paths: Vec<PathBuf>) {
     glib::spawn_future_local(async move {
         let list: Vec<&str> = uris.iter().map(|u| u.as_str()).collect();
         match app.launch_uris_future(&list, Some(&context)).await {
-            Ok(()) => list.iter().for_each(|u| _ = gtk::RecentManager::default().add_item(u)),
+            // Private copies of root's files are nobody's recent files.
+            Ok(()) => paths.iter().zip(&list).filter(|(p, _)| !p.starts_with(glib::user_runtime_dir())).for_each(|(_, u)| _ = gtk::RecentManager::default().add_item(u)),
             Err(e) => window.toast(&format!("{} did not start: {}", app.display_name(), e.message())),
         }
     });

@@ -91,7 +91,7 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
     let real = file.canonicalize().with_context(|| format!("Could not open {}", file.display()))?;
     let file = real.as_path();
     let (family, before) = (family(file)?, std::fs::metadata(file)?);
-    refuse(file, family)?;
+    refuse(file, family, password.as_deref())?;
     let index = Index::read(file, password.as_deref())?;
     let scratch = Scratch::new(file.parent().context("The archive has no folder")?)?;
     let (plan, items) = plan(&index, change, family, &scratch, cancel)?;
@@ -123,7 +123,7 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
 }
 
 /// Kinds that can't be written, or not without losing something.
-fn refuse(file: &Path, family: Family) -> Result<()> {
+fn refuse(file: &Path, family: Family, password: Option<&str>) -> Result<()> {
     if is_rar(file) {
         bail!("Rar archives can only be read. Convert it to zip or 7z to change it.");
     }
@@ -134,6 +134,8 @@ fn refuse(file: &Path, family: Family) -> Result<()> {
         bail!("This archive is split into parts. Extract it and compress it again to change it.");
     }
     if family == Family::Packed && !starts_with(file, b"PK") && !starts_with(file, b"7z\xbc\xaf\x27\x1c") {
+        // Or it is no archive at all, and the reader says that better.
+        Index::read(file, password)?;
         bail!("This archive has a program in front of it, which would stop working. Extract it and compress it again.");
     }
     Ok(())

@@ -1,7 +1,8 @@
-//! The three views over the one list, and what mouse and keyboard do in them.
+//! The pane around the listing, and what mouse and keyboard do in it beyond selecting.
 
 use super::cell::Cell as FileCell;
-use super::{Pane, Way, header};
+use super::board::{Board, is_title};
+use super::{Pane, Way, facts, header};
 use crate::settings::{self, ViewMode};
 use crate::{clipboard, menu, thumbs};
 use adw::prelude::*;
@@ -9,14 +10,13 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene};
 use std::time::{Duration, Instant};
 
-/// Rows the grid keeps ready, fixed inside GTK. A taller window needs more columns' worth of them.
-const GTK_GRID_ROWS: i32 = 30;
-
 impl Pane {
     pub(super) fn build(&self) {
         let imp = self.imp();
-        let header = header::Header::new(self);
-        imp.scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
+        let board = Board::new(self, &imp.list);
+        imp.scroller.set_child(Some(&board));
+        let _ = imp.board.set(board);
+        let _ = imp.work_bar.set(facts::WorkBar::new());
         imp.scroller.add_css_class("files-scroller");
         imp.stage.set_transition_type(gtk::StackTransitionType::Crossfade);
         imp.stage.set_transition_duration(110);
@@ -31,31 +31,37 @@ impl Pane {
         let slab = gtk::Box::new(gtk::Orientation::Vertical, 0);
         slab.add_css_class("listing");
         slab.set_overflow(gtk::Overflow::Hidden);
-        slab.append(&header);
+        if imp.host.upgrade().is_none() {
+            self.build_admin_bar();
+            slab.append(&imp.admin_bar);
+            let header = header::Header::new(self);
+            slab.append(&header);
+            imp.header.replace(Some(header));
+        }
         slab.append(&imp.stage);
+        slab.append(&self.work_bar().widget);
         slab.append(&imp.filter_bar);
         self.set_child(Some(&slab));
-        imp.header.replace(Some(header));
-        self.make_view();
+        self.dress();
 
         imp.list.connect_selection_changed(glib::clone!(
             #[weak(rename_to = pane)]
             self,
-            move |_, _, _| pane.emit_by_name::<()>("selection-changed", &[])
+            move || pane.emit_by_name::<()>("selection-changed", &[])
         ));
         imp.scroller.vadjustment().connect_value_changed(glib::clone!(
             #[weak(rename_to = pane)]
             self,
             move |_| pane.wake_thumbnails()
         ));
-        for adjustment in [imp.scroller.hadjustment(), imp.scroller.vadjustment()] {
-            adjustment.connect_page_size_notify(glib::clone!(
-                #[weak(rename_to = pane)]
-                self,
-                move |_| _ = glib::idle_add_local_once(move || pane.fit_grid())
-            ));
-        }
-        imp.board.replace(Some(clipboard::on_change(glib::clone!(
+        imp.scroller.hadjustment().connect_value_changed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| if let Some(h) = &*pane.imp().header.borrow() {
+                h.queue_allocate()
+            }
+        ));
+        imp.paste.replace(Some(clipboard::on_change(glib::clone!(
             #[weak(rename_to = pane)]
             self,
             move || {
@@ -91,104 +97,56 @@ impl Pane {
         self.install_choices();
     }
 
-    fn make_view(&self) {
+    pub fn board(&self) -> &Board {
+        self.imp().board.get().expect("built with the pane")
+    }
+
+    pub(super) fn work_bar(&self) -> &std::rc::Rc<facts::WorkBar> {
+        self.imp().work_bar.get().expect("built with the pane")
+    }
+
+    /// Sizes and style classes of the view in use.
+    pub(super) fn dress(&self) {
         let imp = self.imp();
-        let factory = gtk::SignalListItemFactory::new();
-        factory.connect_setup(glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |_, item| {
-                let cell = FileCell::new(&pane);
-                item.downcast_ref::<gtk::ListItem>().unwrap().set_child(Some(&cell));
-                pane.imp().cells.borrow_mut().push(cell.downgrade());
-            }
-        ));
-        factory.connect_bind(glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |_, item| {
-                let item = item.downcast_ref::<gtk::ListItem>().unwrap();
-                item.child().and_downcast::<FileCell>().unwrap().bind(item);
-                pane.wake_thumbnails();
-            }
-        ));
-        factory.connect_unbind(glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |_, item| {
-                let cell = item.downcast_ref::<gtk::ListItem>().unwrap().child().and_downcast::<FileCell>().unwrap();
-                pane.stop_renaming_in(&cell);
-                cell.unbind();
-            }
-        ));
+        let Some(board) = imp.board.get() else { return };
         imp.line.set(self.create_pango_layout(Some("Ag")).pixel_size().1);
-        imp.cells.borrow_mut().clear();
-        let open = glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |at: u32| pane.open_row(at)
-        );
-        let label = gtk::accessible::Property::Label("Files");
-        if self.view() == ViewMode::Details {
-            let view = gtk::ListView::builder().model(&imp.list).factory(&factory).enable_rubberband(true).css_classes(["files"]).build();
-            view.connect_activate(move |_, at| open(at));
-            view.update_property(&[label]);
-            imp.scroller.set_child(Some(&view));
-        } else {
-            let view = gtk::GridView::builder().model(&imp.list).factory(&factory).enable_rubberband(true).css_classes(["files"]).build();
-            view.add_css_class(if self.view() == ViewMode::Grid { "tiles" } else { "compact" });
-            view.connect_activate(move |_, at| open(at));
-            view.update_property(&[label]);
-            imp.scroller.set_child(Some(&view));
-            self.fit_grid();
-        }
+        let class = match self.view() {
+            ViewMode::Details => "rows",
+            ViewMode::Grid => "tiles",
+            ViewMode::Compact => "compact",
+            ViewMode::Columns => "narrow",
+            ViewMode::Photos => "wall",
+        };
+        board.set_css_classes(&[class]);
         if let Some(header) = &*imp.header.borrow() {
             header.set_visible(self.view() == ViewMode::Details);
         }
+        // Another size of picture, and another way to write the name.
+        self.cells(|c| if let Some(entry) = c.entry() {
+            c.show(&entry)
+        });
+        board.lay_out();
+        self.wake_thumbnails();
     }
 
     pub(super) fn use_view(&self, view: ViewMode) {
-        if self.imp().view.replace(view) == view || self.imp().scroller.child().is_none() {
-            return;
+        if self.imp().view.replace(view) != view {
+            self.resized();
         }
-        self.resized();
     }
 
-    /// Builds the view anew with the same row on top.
+    /// The same file stays on top.
     pub(super) fn resized(&self) {
-        if self.imp().scroller.child().is_none() {
+        if self.imp().board.get().is_none() {
             return;
         }
         self.stop_renaming();
-        let top = self.top_row();
-        let focused = self.has_list_focus();
-        self.make_view();
-        if focused {
-            self.focus_list();
+        let top = self.board().top_item().filter(|_| self.board().offset().1 > 0);
+        self.dress();
+        if let Some(top) = top {
+            self.board().put_on_top(top);
         }
-        // The new rows have a height only after the first layout.
-        let frames = std::cell::Cell::new(0);
-        self.add_tick_callback(move |pane, _| {
-            frames.set(frames.get() + 1);
-            if frames.get() < 2 {
-                return glib::ControlFlow::Continue;
-            }
-            pane.put_on_top(top);
-            glib::ControlFlow::Break
-        });
         self.emit_by_name::<()>("selection-changed", &[]);
-    }
-
-    fn row_height(&self) -> f64 {
-        let mut height = 0;
-        self.cells(|c| height = height.max(c.parent().filter(|p| p.is_mapped()).map_or(0, |p| p.height())));
-        height as f64
-    }
-
-    fn put_on_top(&self, row: u32) {
-        let line = row / self.grid_columns().max(1) as u32;
-        self.imp().scroller.vadjustment().set_value(line as f64 * self.row_height());
-        self.wake_thumbnails();
     }
 
     #[cfg(debug_assertions)]
@@ -197,55 +155,30 @@ impl Pane {
         v.set_value(v.value() + pixels);
     }
 
-    /// The first row that is fully in view.
-    fn top_row(&self) -> u32 {
-        let scroller = &self.imp().scroller;
-        let mut best = u32::MAX;
-        self.cells(|c| {
-            if let (Some(at), Some(area)) = (c.position().filter(|_| c.is_mapped()), c.compute_bounds(scroller))
-                && area.y() >= -2.0
-            {
-                best = best.min(at);
-            }
-        });
-        if best == u32::MAX { 0 } else { best }
-    }
-
-    /// Width and height of one cell in the current view.
+    /// Width and height of one cell in the current view, with its edges.
     pub(super) fn cell_size(&self) -> (i32, i32) {
         let line = self.imp().line.get();
         match self.view() {
-            ViewMode::Details => (120, (line + 16).max(36)),
-            ViewMode::Compact => (236, (line + 11).max(30)),
-            ViewMode::Grid => ((self.icon_size() + 36).max(116), self.icon_size() + 2 * line + 28),
+            ViewMode::Details => (120, (line + 16).max(36) + 2),
+            ViewMode::Columns => (120, (line + 12).max(32) + 2),
+            ViewMode::Compact => (240 + self.check_room(), (line + 11).max(30) + 4),
+            ViewMode::Grid => ((self.icon_size() + 36).max(116) + 4, self.icon_size() + 2 * line + 32),
+            ViewMode::Photos => (120, self.icon_size() * 2),
         }
     }
 
-    fn grid_columns(&self) -> i32 {
-        if self.view() == ViewMode::Details { 1 } else { ((self.imp().scroller.width() - 20) / self.cell_size().0).max(1) }
-    }
-
-    /// Without a limit the grid would prepare thousands of cells for columns that never fit.
-    pub(super) fn fit_grid(&self) {
-        let scroller = &self.imp().scroller;
-        let Some(grid) = scroller.child().and_downcast::<gtk::GridView>() else { return };
-        let columns = if scroller.width() == 0 { 8 } else { self.grid_columns() };
-        let tall = scroller.height() / (self.cell_size().1 * GTK_GRID_ROWS * 2 / 3).max(1);
-        grid.set_max_columns(((columns + 1) * (1 + tall)) as u32);
-    }
-
-    pub(super) fn cells(&self, mut each: impl FnMut(&FileCell)) {
-        let all: Vec<FileCell> = {
-            let mut cells = self.imp().cells.borrow_mut();
-            cells.retain(|c| c.upgrade().is_some());
-            cells.iter().filter_map(|c| c.upgrade()).collect()
-        };
-        all.iter().filter(|c| c.entry().is_some()).for_each(&mut each);
+    pub(super) fn cells(&self, each: impl FnMut(&FileCell)) {
+        if let Some(board) = self.imp().board.get() {
+            board.cells().iter().for_each(each);
+        }
     }
 
     pub(super) fn columns_changed(&self) {
         if let Some(h) = &*self.imp().header.borrow() {
-            h.queue_allocate();
+            h.fill();
+        }
+        if let Some(board) = self.imp().board.get() {
+            board.queue_allocate();
         }
         self.cells(|c| c.queue_draw());
     }
@@ -274,7 +207,7 @@ impl Pane {
                         if let Some(area) = c.compute_bounds(scroller).filter(|_| c.is_mapped()) {
                             let away = (area.y() + area.height() / 2.0 - high / 2.0).abs();
                             if away < high * 1.2 {
-                                near.extend(c.entry().map(|e| e.path()));
+                                near.extend(c.entry());
                                 if pane.shows_thumbnails()
                                     && let Some(want) = c.missing()
                                 {
@@ -283,7 +216,8 @@ impl Pane {
                             }
                         }
                     });
-                    pane.read_tags(near);
+                    pane.read_tags(near.iter().map(|e| e.path()).collect());
+                    pane.learn_shown(near);
                     wants.sort_by(|a, b| b.0.total_cmp(&a.0));
                     if pane.is_mapped() {
                         thumbs::request(pane.owner(), wants.into_iter().map(|w| w.1).collect());
@@ -293,41 +227,33 @@ impl Pane {
         );
     }
 
-    pub(super) fn scroll_to(&self, at: u32, flags: gtk::ListScrollFlags) {
-        if at >= self.imp().list.n_items() {
-            return;
-        }
-        let Some(child) = self.imp().scroller.child() else { return };
-        if let Some(list) = child.downcast_ref::<gtk::ListView>() {
-            list.scroll_to(at, flags, None);
-        } else if let Some(grid) = child.downcast_ref::<gtk::GridView>() {
-            grid.scroll_to(at, flags, None);
-        }
+    pub(super) fn scroll_to(&self, at: u32, focus: bool) {
+        self.board().show_item(at, focus, false);
     }
 
     /// Fresh rows: from the top, or where we were.
     pub(super) fn start_at(&self, row: Option<u32>) {
         self.imp().scroller.vadjustment().set_value(0.0);
-        self.scroll_to(0, gtk::ListScrollFlags::NONE);
         if let Some(row) = row {
-            self.scroll_to(row, gtk::ListScrollFlags::NONE);
+            self.board().show_item(row, false, true);
         }
     }
 
     /// Puts the keyboard into the listing.
     pub fn focus_list(&self) {
         let imp = self.imp();
+        let acting = self.acting();
+        if acting != *self {
+            return acting.focus_list();
+        }
         if imp.list.n_items() == 0 {
             imp.stage.grab_focus();
             return;
         }
         let set = imp.list.selection();
-        self.scroll_to(if set.is_empty() { self.top_row() } else { set.minimum() }, gtk::ListScrollFlags::FOCUS);
-        if !self.has_list_focus()
-            && let Some(view) = imp.scroller.child()
-        {
-            view.grab_focus();
-        }
+        // One of several selected files may be where the keyboard was.
+        let at = self.board().cursor().filter(|&c| set.contains(c)).or_else(|| (!set.is_empty()).then(|| set.minimum())).or_else(|| self.board().top_item());
+        self.scroll_to(at.unwrap_or(0), true);
     }
 
     pub(super) fn has_list_focus(&self) -> bool {
@@ -337,7 +263,7 @@ impl Pane {
     /// The row the keyboard is on.
     pub(super) fn cursor(&self) -> Option<u32> {
         let focus = self.root()?.focus()?;
-        focus.first_child().and_downcast::<FileCell>()?.position().filter(|_| focus.is_ancestor(&self.imp().stage))
+        self.board().cursor().filter(|_| focus.is_ancestor(self.board()))
     }
 
     /// Slides the new content in from the side it is on. Input and loading never wait for it.
@@ -359,7 +285,7 @@ impl Pane {
     pub(super) fn cell_at(&self, x: f64, y: f64) -> Option<(FileCell, f64, f64)> {
         let stage = &self.imp().stage;
         let hit = stage.pick(x, y, gtk::PickFlags::DEFAULT)?;
-        let cell = hit.clone().downcast::<FileCell>().ok().or_else(|| hit.ancestor(FileCell::static_type()).and_downcast()).or_else(|| hit.first_child().and_downcast::<FileCell>())?;
+        let cell = hit.clone().downcast::<FileCell>().ok().or_else(|| hit.ancestor(FileCell::static_type()).and_downcast())?;
         cell.position()?;
         let at = stage.compute_point(&cell, &graphene::Point::new(x as f32, y as f32))?;
         Some((cell, at.x() as f64, at.y() as f64))
@@ -377,17 +303,26 @@ impl Pane {
             #[weak(rename_to = pane)]
             self,
             move |g, _, x, y| {
+                let strip = pane.root_pane().imp().strip.borrow().clone();
+                if let Some(strip) = strip {
+                    if pane.imp().host.upgrade().is_none() {
+                        return; // The column under the pointer has this handler too.
+                    }
+                    strip.take(&pane);
+                }
                 let at = pane.cell_at(x, y).and_then(|(c, ..)| c.position());
                 let row = |at: Option<u32>| at.and_then(|i| pane.imp().list.entries().get(i as usize).cloned());
                 match g.current_button() {
+                    // Titles have a menu of their own.
+                    gdk::BUTTON_SECONDARY if pane.imp().stage.pick(x, y, gtk::PickFlags::DEFAULT).is_some_and(|w| is_title(&w)) => {}
                     gdk::BUTTON_SECONDARY => {
                         g.set_state(gtk::EventSequenceState::Claimed);
                         match at {
                             Some(at) if !pane.imp().list.is_selected(at) => {
                                 pane.select_rows(&[at]);
-                                pane.scroll_to(at, gtk::ListScrollFlags::FOCUS);
+                                pane.scroll_to(at, true);
                             }
-                            None => _ = pane.imp().list.unselect_all(),
+                            None => pane.imp().list.unselect_all(),
                             _ => {}
                         }
                         menu::popup(&pane, x, y);
@@ -414,6 +349,7 @@ impl Pane {
                 }
                 if let Some((cell, cx, cy)) = pane.cell_at(x, y)
                     && cell.on_content(cx, cy)
+                    && !cell.on_check(cx, cy)
                     && let Some(at) = cell.position()
                 {
                     // Once the row has handled the click itself.
@@ -422,20 +358,6 @@ impl Pane {
             }
         ));
         imp.stage.add_controller(click);
-
-        let empty = gtk::GestureClick::new();
-        empty.connect_pressed(glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |g, _, x, y| {
-                let held = g.current_event_state().intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK);
-                if !held && pane.cell_at(x, y).is_none() {
-                    pane.imp().list.unselect_all();
-                    pane.stop_renaming();
-                }
-            }
-        ));
-        imp.stage.add_controller(empty);
 
         let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
         wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -446,7 +368,7 @@ impl Pane {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |wheel, _, dy| {
-                if !wheel.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) || pane.view() != ViewMode::Grid {
+                if !wheel.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) || !pane.can_zoom() {
                     return glib::Propagation::Proceed;
                 }
                 // Touchpads send many small steps.
@@ -541,9 +463,29 @@ impl Pane {
         drop(entries);
         if let Some(at) = found {
             self.select_rows(&[at as u32]);
-            self.scroll_to(at as u32, gtk::ListScrollFlags::FOCUS);
+            self.scroll_to(at as u32, true);
         }
         true
+    }
+
+    fn build_admin_bar(&self) {
+        let bar = &self.imp().admin_bar;
+        let line = gtk::Box::builder().spacing(10).css_classes(["admin-bar"]).build();
+        line.append(&gtk::Image::from_icon_name("security-high-symbolic"));
+        line.append(&gtk::Label::builder().label("You are working as administrator. Changes here can break the system and skip the trash.").wrap(true).xalign(0.0).hexpand(true).build());
+        let stop = gtk::Button::builder().label("Stop").tooltip_text("Go on as yourself").css_classes(["pill-small"]).valign(gtk::Align::Center).build();
+        stop.connect_clicked(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| {
+                pane.set_admin(false);
+                pane.reload();
+            }
+        ));
+        line.append(&stop);
+        bar.set_child(Some(&line));
+        bar.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+        bar.set_transition_duration(160);
     }
 
     fn build_filter(&self) {
@@ -603,6 +545,9 @@ impl Pane {
     }
 
     pub(super) fn open_filter(&self) {
+        if self.imp().strip.borrow().is_some() {
+            return self.acting().open_filter();
+        }
         self.imp().filter_bar.set_reveal_child(true);
         self.imp().filter_text.grab_focus();
         self.count_filtered();

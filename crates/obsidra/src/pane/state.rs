@@ -2,6 +2,7 @@
 
 use super::Pane;
 use crate::icons::{self, Icon};
+use crate::settings::ViewMode;
 use crate::window::Window;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -18,6 +19,8 @@ pub struct Failure {
     pub missing: bool,
     /// An archive that needs its password first.
     pub locked: bool,
+    /// Root could look inside.
+    denied: bool,
     /// The nearest folder above that still exists.
     pub parent: Option<PathBuf>,
 }
@@ -37,12 +40,20 @@ impl Failure {
             Some(std::io::ErrorKind::NotADirectory) => (Icon::Unknown, "This is not a folder".into(), "Open the folder it is in to get to it.".into()),
             _ => (Icon::Broken, format!("“{}” can’t be opened", at.title()), format!("{error:#}")),
         };
-        Failure { icon, title, text, missing: kind == Some(std::io::ErrorKind::NotFound), locked, parent }
+        Failure { icon, title, text, missing: kind == Some(std::io::ErrorKind::NotFound), locked, denied: kind == Some(std::io::ErrorKind::PermissionDenied) && at.folder().is_some(), parent }
     }
 
     pub fn crash() -> Self {
-        Failure { icon: Icon::Broken, title: "This place can’t be shown".into(), text: "Reading it failed unexpectedly. Try again.".into(), missing: false, locked: false, parent: None }
+        Failure { icon: Icon::Broken, title: "This place can’t be shown".into(), text: "Reading it failed unexpectedly. Try again.".into(), missing: false, locked: false, denied: false, parent: None }
     }
+
+    pub fn helper(at: &Location, why: String) -> Self {
+        Failure { icon: Icon::Locked, title: format!("“{}” can’t be opened as administrator", at.title()), text: why, missing: false, locked: false, denied: true, parent: None }
+    }
+}
+
+pub fn is_denied(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
 }
 
 type Press = Box<dyn Fn(&Pane)>;
@@ -55,6 +66,9 @@ impl Pane {
     /// Picks between the rows and a message.
     pub(super) fn show_state(&self) {
         let imp = self.imp();
+        if imp.strip.borrow().is_some() {
+            return;
+        }
         let empty = imp.list.n_items() == 0;
         if imp.failure.borrow().is_none() && !empty {
             return imp.stage.set_visible_child_name("list");
@@ -73,6 +87,8 @@ impl Pane {
         let (icon, title, text) = if let Some(f) = &*imp.failure.borrow() {
             if f.locked {
                 buttons.push(("Enter password", true, Box::new(|p| p.unlock())));
+            } else if let (true, Some(dir)) = (f.denied, at.folder().map(Path::to_owned)) {
+                buttons.push(("Open as administrator", true, Box::new(move |p| p.navigate_as_admin(&dir))));
             } else {
                 buttons.push(("Try again", true, Box::new(|p| p.reload())));
             }
@@ -101,6 +117,10 @@ impl Pane {
                 }
                 Location::Recent => (Icon::Hollow, "Nothing opened lately".into(), "Files you open show up here.".into()),
                 Location::Archive { .. } => (Icon::Hollow, "Nothing in here".into(), "This part of the archive has no files.".into()),
+                Location::Path(_) if self.view() == ViewMode::Photos => {
+                    buttons.push(("Show all files", true, Box::new(|p| p.set_view(ViewMode::Details))));
+                    (Icon::Image, "No photos or videos here".into(), "This view shows pictures and films by the day they were taken.".into())
+                }
                 Location::Path(_) => {
                     let hidden = imp.all.borrow().len();
                     if hidden > 0 {
@@ -120,11 +140,16 @@ impl Pane {
             }
         };
         let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).halign(gtk::Align::Center).css_classes(["pane-state"]).build();
-        let big = if matches!(icon, Icon::Hollow | Icon::Unknown) { 128 } else { 64 };
+        // A column has room for the words, not for the rest.
+        let column = imp.host.upgrade().is_some();
+        if column {
+            buttons.clear();
+        }
+        let big = if column { 48 } else if matches!(icon, Icon::Hollow | Icon::Unknown | Icon::Image) { 128 } else { 64 };
         let art = icons::texture(icon, big * self.scale_factor(), &self.accent(), adw::StyleManager::default().is_dark());
         let art = gtk::Image::builder().paintable(&art).pixel_size(big).accessible_role(gtk::AccessibleRole::Presentation).build();
         page.append(&art);
-        page.append(&gtk::Label::builder().label(title).css_classes(["title-3"]).wrap(true).justify(gtk::Justification::Center).build());
+        page.append(&gtk::Label::builder().label(title).css_classes([if column { "heading" } else { "title-3" }]).wrap(true).justify(gtk::Justification::Center).build());
         page.append(&gtk::Label::builder().label(text).css_classes(["soft"]).wrap(true).max_width_chars(46).justify(gtk::Justification::Center).build());
         if !buttons.is_empty() {
             let row = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).css_classes(["pane-state-buttons"]).build();

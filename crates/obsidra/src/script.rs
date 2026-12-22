@@ -14,9 +14,15 @@
 //! demo           a transfer that takes twelve seconds and touches nothing
 //! wait MS                                   quit
 //! menu X Y      right-click there
+//! press KEY     press KEY in the listing, like <Shift>Down   tap X Y [KEYS]   click there in the listing
+//! band X Y X Y  draw a rubber band            band end       let it go
+//! run NAME [V]  run listing.NAME with a value, like "run group Date"
 //! names A|B     select by name              filter TEXT   narrow the listing
 //! scroll N      scroll N pixels a frame, print frame times
+//! down N         scroll the open dialog N pixels
 //! say            print the place and the selection  sh COMMAND  run a command
+//! term WORDS     type them and Enter into the terminal      typed WORDS   the same without Enter, as from the keyboard
+//! termsay        print where the terminal is and what runs   insert A B    drop these files on the terminal
 //! time PATH     navigate and print how long until the rows are in and drawn
 
 use crate::window::Window;
@@ -53,6 +59,17 @@ pub fn run(window: &Window) {
                     Some(button) if button.is_sensitive() => _ = button.activate(),
                     _ => eprintln!("script: no button {rest}"),
                 },
+                // Opens the menu of a row or button as the Menu key does.
+                "context" => match find_button(window.upcast_ref(), rest) {
+                    Some(on) => for keys in on.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::ShortcutController>().ok()) {
+                        for shortcut in keys.iter::<glib::Object>().flatten().filter_map(|s| s.downcast::<gtk::Shortcut>().ok()) {
+                            if shortcut.trigger().is_some_and(|t| t.to_str().contains("Menu")) {
+                                _ = shortcut.action().map(|a| a.activate(gtk::ShortcutActionFlags::empty(), &on, None));
+                            }
+                        }
+                    },
+                    None => eprintln!("script: nothing called {rest}"),
+                },
                 "op" => {
                     let (kind, paths) = rest.split_once(' ').expect("a kind and paths");
                     let mut paths: Vec<std::path::PathBuf> = paths.split_whitespace().map(Into::into).collect();
@@ -65,6 +82,10 @@ pub fn run(window: &Window) {
                         _ => Request::Delete(paths),
                     });
                 }
+                "term" | "typed" | "insert" | "termsay" => match window.tab().console() {
+                    Some(console) => console.act(verb, rest),
+                    None => eprintln!("script: no terminal"),
+                },
                 "demo" => {
                     let work = |control: &Control, _: &crate::transfers::Ask| {
                         control.add_total(1204, 4_800_000_000);
@@ -83,6 +104,33 @@ pub fn run(window: &Window) {
                 "menu" => {
                     let (x, y) = rest.split_once(' ').expect("X Y");
                     crate::menu::popup(&window.pane(), x.parse().unwrap(), y.parse().unwrap());
+                }
+                "press" => match gtk::accelerator_parse(rest) {
+                    Some((key, mods)) => _ = window.pane().board().key(key, mods),
+                    None => eprintln!("script: bad key {rest}"),
+                },
+                "tap" => {
+                    let at: Vec<&str> = rest.split_whitespace().collect();
+                    let mods = at.get(2).map_or(gdk::ModifierType::empty(), |m| gtk::accelerator_parse(format!("{m}a")).expect("modifiers").1);
+                    let board = window.pane().board().clone();
+                    board.press(1, at[0].parse().unwrap(), at[1].parse().unwrap(), mods, false);
+                    board.release();
+                }
+                "band" => {
+                    let at: Vec<f64> = rest.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+                    match at[..] {
+                        [x, y, to_x, to_y] => {
+                            window.pane().board().band_begin(x, y, false);
+                            window.pane().board().band_move(to_x, to_y);
+                        }
+                        _ => window.pane().board().band_end(),
+                    }
+                }
+                "run" => {
+                    let (name, value) = rest.split_once(' ').map_or((rest, None), |(n, v)| (n, Some(v.to_variant())));
+                    let pane = window.pane();
+                    pane.refresh_choices();
+                    WidgetExt::activate_action(&pane, &format!("listing.{name}"), value.as_ref()).unwrap_or_else(|e| eprintln!("script: {rest}: {e}"));
                 }
                 "names" => window.pane().select_names(&rest.split('|').map(Into::into).collect::<Vec<_>>()),
                 // How long the interface thread works for one frame while scrolling.
@@ -139,7 +187,10 @@ pub fn run(window: &Window) {
                     // Runs what a key is bound to, as the window's shortcuts would.
                     Some(wanted) => match crate::actions::all().find(|a| a.keys_now().iter().any(|k| gtk::accelerator_parse(k) == Some(wanted))) {
                         Some(a) => _ = WidgetExt::activate_action(&window, &format!("win.{}", a.name), None),
-                        None => eprintln!("script: nothing on {rest}"),
+                        None => match crate::settings::get().commands.iter().position(|o| gtk::accelerator_parse(&o.key) == Some(wanted)) {
+                            Some(own) => crate::commands::run_own(&window, own),
+                            None => eprintln!("script: nothing on {rest}"),
+                        },
                     },
                     None => eprintln!("script: bad key {rest}"),
                 },
@@ -147,6 +198,10 @@ pub fn run(window: &Window) {
                     Some(popover) => shot(&popover, rest).await,
                     None => eprintln!("script: no popover is open"),
                 },
+                "prefs" => crate::prefs::present_at(&window, rest),
+                "down" => if let Some(all) = find_scroll(window.upcast_ref()) { all.vadjustment().set_value(rest.parse().unwrap_or(f64::MAX)) },
+                // Chooses an entry of the open menu that came from outside, by its name.
+                "outside" => crate::commands::choose(&window, rest),
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
             }
@@ -173,6 +228,12 @@ fn find_button(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>();
     let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_button(&c, name));
     below.or_else(|| (is_button && w.is_mapped() && (w.tooltip_text().as_deref() == Some(name) || says(w, name))).then(|| w.clone()))
+}
+
+/// The scrolled page of the dialog on top.
+fn find_scroll(w: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
+    let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_scroll(&c));
+    below.or_else(|| w.downcast_ref::<gtk::ScrolledWindow>().filter(|s| s.is_mapped() && s.vadjustment().upper() > s.vadjustment().page_size()).cloned())
 }
 
 fn find_popover(w: &gtk::Widget) -> Option<gtk::Widget> {

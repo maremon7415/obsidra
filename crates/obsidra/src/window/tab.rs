@@ -1,6 +1,8 @@
 //! What one tab holds: a pane, or two side by side.
 
 use super::Window;
+use crate::compare::Compare;
+use crate::console::Console;
 use crate::home::Home;
 use crate::pane::Pane;
 use crate::session;
@@ -8,7 +10,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
 use obsidra_core::Location;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::Rc;
 
 mod imp {
     use super::*;
@@ -18,6 +21,10 @@ mod imp {
         pub panes: RefCell<Vec<(Pane, gtk::Stack)>>,
         pub active: Cell<usize>,
         pub halves: gtk::Paned,
+        pub column: gtk::Box,
+        /// Made when it is first opened.
+        pub console: OnceCell<Rc<Console>>,
+        pub compare: OnceCell<Rc<Compare>>,
     }
 
     #[glib::object_subclass]
@@ -45,7 +52,11 @@ impl Tab {
         halves.set_shrink_start_child(false);
         halves.set_shrink_end_child(false);
         halves.add_css_class("halves");
-        tab.set_child(Some(halves));
+        halves.set_vexpand(true);
+        let column = &tab.imp().column;
+        column.set_orientation(gtk::Orientation::Vertical);
+        column.append(halves);
+        tab.set_child(Some(column));
         for at in saved.panes.iter().take(2) {
             tab.add(at);
         }
@@ -101,19 +112,19 @@ impl Tab {
         self.mark();
     }
 
-    /// The pane commands act on.
+    /// The pane commands act on; in the columns view the column in use.
     pub fn pane(&self) -> Pane {
         let panes = self.imp().panes.borrow();
-        panes[self.imp().active.get().min(panes.len() - 1)].0.clone()
+        panes[self.imp().active.get().min(panes.len() - 1)].0.acting()
     }
 
     pub fn panes(&self) -> Vec<Pane> {
-        self.imp().panes.borrow().iter().map(|(p, _)| p.clone()).collect()
+        self.imp().panes.borrow().iter().map(|(p, _)| p.acting()).collect()
     }
 
     /// Gives the keyboard to what the active half shows: the files, or the start page.
     pub fn focus_content(&self) {
-        let slab = self.imp().panes.borrow().iter().find(|(p, _)| *p == self.pane()).map(|(_, s)| s.clone());
+        let slab = self.imp().panes.borrow().get(self.imp().active.get()).map(|(_, s)| s.clone());
         if slab.as_ref().is_some_and(|s| s.visible_child_name().as_deref() == Some("home")) {
             slab.unwrap().child_focus(gtk::DirectionType::TabForward);
         } else {
@@ -123,7 +134,7 @@ impl Tab {
 
     pub fn other(&self) -> Option<Pane> {
         let panes = self.imp().panes.borrow();
-        (panes.len() == 2).then(|| panes[1 - self.imp().active.get()].0.clone())
+        (panes.len() == 2).then(|| panes[1 - self.imp().active.get()].0.acting())
     }
 
     fn activate_half(&self, index: usize) {
@@ -171,6 +182,36 @@ impl Tab {
         self.imp().panes.borrow_mut().remove(1 - keep);
         halves.set_start_child(Some(&self.imp().panes.borrow()[0].1));
         self.activate_half(0);
+    }
+
+    pub fn compare(&self) -> Option<&Rc<Compare>> {
+        self.imp().compare.get()
+    }
+
+    pub fn toggle_compare(&self) {
+        self.imp()
+            .compare
+            .get_or_init(|| {
+                let compare = Compare::new(self);
+                self.imp().column.insert_child_after(&compare.widget, Some(&self.imp().halves));
+                compare
+            })
+            .toggle();
+    }
+
+    // ---- terminal
+
+    pub fn console(&self) -> Option<&Rc<Console>> {
+        self.imp().console.get()
+    }
+
+    pub fn toggle_console(&self) {
+        let console = self.imp().console.get_or_init(|| {
+            let console = Console::new(self);
+            self.imp().column.append(&console.widget);
+            console
+        });
+        console.show(!console.is_open());
     }
 
     pub fn stack_halves(&self, vertical: bool) {

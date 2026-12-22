@@ -124,7 +124,8 @@ pub fn markdown(source: &str) -> Styled {
     let mut at = 0;
     let mut fenced = false;
     let mut joined = false;
-    for raw in source.lines() {
+    let mut lines = source.lines().peekable();
+    while let Some(raw) = lines.next() {
         let line = raw.trim_end();
         let push = |out: &mut Styled, at: &mut i32, s: &str| {
             out.text.push_str(s);
@@ -143,6 +144,19 @@ pub fn markdown(source: &str) -> Styled {
         if fenced {
             push(&mut out, &mut at, &format!("{}\n", line.chars().take(LINE).collect::<String>()));
             out.runs.push((start, at, Look::Code));
+            continue;
+        }
+        if bare.starts_with('|') && lines.peek().is_some_and(|l| l.contains("--") && l.trim().chars().all(|c| "|-: ".contains(c))) {
+            if joined {
+                push(&mut out, &mut at, "\n");
+                joined = false;
+            }
+            let mut rows = vec![cells(bare)];
+            lines.next();
+            while let Some(row) = lines.next_if(|l| l.trim_start().starts_with('|')) {
+                rows.push(cells(row));
+            }
+            grid(&mut out, &mut at, &rows);
             continue;
         }
         let hashes = bare.chars().take_while(|c| *c == '#').count();
@@ -199,10 +213,51 @@ pub fn markdown(source: &str) -> Styled {
     out
 }
 
+fn cells(row: &str) -> Vec<String> {
+    let plain = |cell: &str| {
+        let mut out = Styled { text: String::new(), runs: vec![], prose: true };
+        inline(&mut out, &mut 0, cell.trim());
+        out.text
+    };
+    row.trim().trim_matches('|').split('|').map(plain).collect()
+}
+
+/// A table, in columns as wide as what they hold.
+fn grid(out: &mut Styled, at: &mut i32, rows: &[Vec<String>]) {
+    let count = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let wide: Vec<usize> = (0..count).map(|i| rows.iter().filter_map(|r| r.get(i)).map(|c| c.chars().count()).max().unwrap_or(0).min(60)).collect();
+    let from = *at;
+    // A table without headings has an empty first row.
+    let bare = usize::from(rows[0].iter().all(String::is_empty));
+    for (n, row) in rows.iter().enumerate().skip(bare) {
+        let line: Vec<String> = wide.iter().enumerate().map(|(i, w)| format!("{:w$}", row.get(i).map_or("", String::as_str))).collect();
+        let line = format!("{}\n", line.join("   ").trim_end());
+        let start = *at;
+        *at += line.chars().count() as i32;
+        out.text.push_str(&line);
+        if n == 0 {
+            out.runs.push((start, *at, Look::Bold));
+            let rule = format!("{}\n", "\u{2500}".repeat(wide.iter().sum::<usize>() + 3 * count.saturating_sub(1)));
+            *at += rule.chars().count() as i32;
+            out.text.push_str(&rule);
+        }
+    }
+    out.runs.push((from, *at, Look::Code));
+}
+
 fn inline(out: &mut Styled, at: &mut i32, text: &str) {
     let mut rest = text;
     let mut last = ' ';
     while let Some(c) = rest.chars().next() {
+        // Tags of HTML are for a browser; what stands between them is for the reader.
+        if c == '<'
+            && rest[1..].trim_start_matches('/').starts_with(|c: char| c.is_ascii_alphabetic())
+            && let Some((tag, after)) = rest.split_once('>')
+            && !tag[1..].contains(['<', ':'].as_slice()) | tag.contains('=')
+        {
+            rest = if out.text.is_empty() || out.text.ends_with('\n') { after.trim_start() } else { after };
+            continue;
+        }
         let pair = |mark: &str| rest.strip_prefix(mark).and_then(|r| r.split_once(mark)).filter(|(inside, _)| !inside.is_empty() && !inside.starts_with(' '));
         // Underscores inside a word are part of a name.
         let edge = !last.is_alphanumeric();
@@ -312,7 +367,10 @@ mod tests {
         assert!(looks(&s).iter().any(|(t, _)| t.contains("// hi")));
         let long = "x".repeat(1_000_000);
         assert!(code(&long, "a", "", true, &Cancel::default()).text.len() < 3000);
-        for odd in ["", "**", "[", "](", "`", "> ", "#", "_ _", "****", "- [ ]"] {
+        let table = markdown("a\n| Name | n |\n|---|:-:|\n| `tea` | 12 |\nend");
+        assert_eq!(table.text, "a\nName   n\n\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\ntea    12\nend");
+        assert_eq!(markdown("<h1 align=\"x\">Tea</h1> <kbd>A</kbd> 1 < 2 <http://a.b>").text, "Tea A 1 < 2 <http://a.b>");
+        for odd in ["", "<", "<a", "|", "|\n--", "|\n|--|", "**", "[", "](", "`", "> ", "#", "_ _", "****", "- [ ]"] {
             markdown(odd);
         }
     }

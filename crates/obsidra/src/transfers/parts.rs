@@ -41,6 +41,13 @@ pub fn picture(path: &Path, is_dir: bool, size: i32) -> gtk::Widget {
     stack.upcast()
 }
 
+/// "14:05" today, "12 Mar, 14:05" before that.
+pub fn moment(seconds: i64) -> String {
+    let (Ok(then), Ok(now)) = (glib::DateTime::from_unix_local(seconds), glib::DateTime::now_local()) else { return String::new() };
+    let today = (then.year(), then.day_of_year()) == (now.year(), now.day_of_year());
+    then.format(if today { "%H:%M" } else { "%-d %b, %H:%M" }).map(Into::into).unwrap_or_default()
+}
+
 /// "12 March 2026, 14:05"
 pub fn date(seconds: i64) -> String {
     let time = glib::DateTime::from_unix_local(seconds);

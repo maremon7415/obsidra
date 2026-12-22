@@ -21,6 +21,8 @@ enum Do {
     Go(Location),
     Tab(usize),
     Path(PathBuf),
+    /// A command of the user's, by its place in the settings.
+    Own(usize),
 }
 
 struct Item {
@@ -73,6 +75,10 @@ fn items(window: &Window) -> Vec<Item> {
     }
     for action in actions::all().filter(|a| a.name != "palette" && a.enabled.is_none_or(|on| on(window))) {
         all.push(Item { what: Do::Action(action.name), icon: themed(action.icon), title: action.label.into(), note: action.group.into(), keys: action.key_label(), rank: 2 });
+    }
+    for (i, own) in settings::get().commands.into_iter().enumerate() {
+        let keys = gtk::accelerator_parse(&own.key).map(|(k, m)| actions::key_label(k, m));
+        all.push(Item { what: Do::Own(i), icon: themed(own.icon()), title: own.name, note: "My command".into(), keys, rank: 2 });
     }
     all
 }
@@ -180,6 +186,7 @@ pub fn present(window: &Window) {
                 Do::Action(name) => _ = WidgetExt::activate_action(&window, &format!("win.{name}"), None),
                 Do::Go(at) if new_tab => window.open_tab(&at),
                 Do::Go(at) => window.go(&at),
+                Do::Own(index) => crate::commands::run_own(&window, index),
                 Do::Tab(index) => window.select_tab(index),
                 Do::Path(path) => {
                     glib::spawn_future_local(async move {

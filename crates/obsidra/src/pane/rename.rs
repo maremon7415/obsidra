@@ -35,7 +35,7 @@ impl Pane {
     }
 
     fn rename_row(&self, at: u32) {
-        self.scroll_to(at, gtk::ListScrollFlags::NONE);
+        self.scroll_to(at, false);
         // A row that was out of view gets its cell in the next frames.
         let frames = std::cell::Cell::new(0);
         let wanted = self.imp().list.entries().get(at as usize).cloned();
@@ -108,7 +108,7 @@ impl Pane {
                         let at = pane.imp().renaming.borrow().as_ref().and_then(|r| r.cell.position());
                         pane.stop_renaming();
                         if let Some(at) = at {
-                            pane.scroll_to(at, gtk::ListScrollFlags::FOCUS);
+                            pane.scroll_to(at, true);
                         }
                     }
                     gdk::Key::Tab => pane.finish_renaming(true, true),
@@ -158,9 +158,13 @@ impl Pane {
                 self.select_rows(&[row]);
                 self.rename_row(row);
             }
-            (None, Some(at)) if stay => self.scroll_to(at, gtk::ListScrollFlags::FOCUS),
+            (None, Some(at)) if stay => self.scroll_to(at, true),
             _ => {}
         }
+    }
+
+    pub(super) fn is_renaming(&self) -> bool {
+        self.imp().renaming.borrow().is_some()
     }
 
     pub(super) fn stop_renaming(&self) {

@@ -1,7 +1,9 @@
 //! Places down the left side: the fixed ones, pins, drives, servers and tags.
 
 use crate::places::{self, Drive};
-use crate::settings::{self, Server};
+use crate::settings::{self, Server, Settings};
+use crate::shelf::Shelf;
+use crate::tree::Tree;
 use crate::ui::{self, MenuItem, Meter};
 use crate::window::Window;
 use adw::prelude::*;
@@ -24,9 +26,15 @@ struct Section {
     rows: RefCell<Vec<Target>>,
 }
 
+/// The headings, in the order they are shown.
+pub const SECTIONS: [&str; 5] = ["Pinned", "Folders", "Drives", "Network", "Tags"];
+
 pub struct Sidebar {
     window: glib::WeakRef<Window>,
-    pub widget: gtk::ScrolledWindow,
+    pub widget: gtk::Box,
+    sections: RefCell<Vec<(&'static str, gtk::Box)>>,
+    tree: OnceCell<Rc<Tree>>,
+    shelf: OnceCell<Rc<Shelf>>,
     fixed: Section,
     pins: Section,
     drives: Section,
@@ -45,7 +53,10 @@ impl Sidebar {
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let side = Rc::new(Sidebar {
             window: window.downgrade(),
-            widget: gtk::ScrolledWindow::builder().child(&column).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).css_classes(["sidebar-scroll"]).build(),
+            widget: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            sections: RefCell::default(),
+            tree: OnceCell::new(),
+            shelf: OnceCell::new(),
             fixed: section(),
             pins: section(),
             drives: section(),
@@ -57,9 +68,16 @@ impl Sidebar {
             refill: Cell::default(),
             labels: RefCell::new(settings::get().labels),
         });
+        side.widget.append(&gtk::ScrolledWindow::builder().child(&column).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).css_classes(["sidebar-scroll"]).build());
+        let shelf = Shelf::new(window);
+        side.widget.append(&shelf.widget);
+        let _ = side.shelf.set(shelf);
         column.append(&side.fixed.list);
         let pinned = side.section("Pinned", &side.pins.list);
         column.append(&pinned.0);
+        // The tree itself is made when it is first wanted.
+        let branches = adw::Bin::new();
+        column.append(&side.section("Folders", &branches).0);
         // Dropping on the heading pins a folder at the end; dropping between rows pins it there.
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::MOVE);
         drop.connect_drop(|_, value, _, _| {
@@ -78,6 +96,8 @@ impl Sidebar {
         side.fill_fixed();
         side.fill_pins();
         side.fill_tags();
+        side.show_sections(&settings::get(), &branches);
+        let hidden = RefCell::new(settings::get().hidden_places);
         let servers = RefCell::new(settings::get().servers);
         settings::on_change(glib::clone!(
             #[weak]
@@ -90,9 +110,15 @@ impl Sidebar {
                 if shown != s.bookmarks || side.labels.replace(s.labels.clone()) != s.labels {
                     side.fill_pins();
                 }
-                if servers.replace(s.servers.clone()) != s.servers {
+                let places = hidden.replace(s.hidden_places.clone()) != s.hidden_places;
+                if places {
+                    side.fill_fixed();
+                    side.check_trash();
+                }
+                if servers.replace(s.servers.clone()) != s.servers || places {
                     side.fill_drives();
                 }
+                side.show_sections(s, &branches);
                 true
             }
         ));
@@ -128,10 +154,28 @@ impl Sidebar {
                 }
             });
         }));
+        ui::on_context(&head, glib::clone!(#[weak(rename_to = window)] self.window.upgrade().unwrap(), #[weak] head, move |at| {
+            ui::popup(&head, at, vec![
+                ("Hide this section", Box::new(move || settings::update(|s| hide_section(s, title)))),
+                ("Choose what the sidebar shows…", Box::new(glib::clone!(#[weak] window, move || crate::prefs::present_at(&window, "panels")))),
+            ]);
+        }));
         let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
         all.append(&head);
         all.append(&body);
+        self.sections.borrow_mut().push((title, all.clone()));
         (all, head)
+    }
+
+    fn show_sections(&self, s: &Settings, branches: &adw::Bin) {
+        for (title, section) in self.sections.borrow().iter() {
+            section.set_visible(section_shown(s, title));
+        }
+        if s.show_tree && self.tree.get().is_none() && let Some(window) = self.window.upgrade() {
+            let tree = self.tree.get_or_init(|| Tree::new(&window));
+            branches.set_child(Some(&tree.widget));
+            self.follow();
+        }
     }
 
     fn row(&self, section: &Section, icon: &gtk::Image, label: &str, target: Target) -> (gtk::ListBoxRow, gtk::Box, gtk::Box) {
@@ -154,7 +198,10 @@ impl Sidebar {
     }
 
     fn fill_fixed(&self) {
-        for place in [Location::Home, Location::Recent, Location::Trash] {
+        ui::clear(&self.fixed.list);
+        self.fixed.rows.borrow_mut().clear();
+        self.trash_icon.take();
+        for place in [Location::Home, Location::Recent, Location::Trash].into_iter().filter(|p| !is_hidden(&Target::Go(p.clone()))) {
             let icon = gtk::Image::from_icon_name(places::icon(&place));
             if place == Location::Trash {
                 self.trash_icon.replace(Some(icon.clone()));
@@ -325,7 +372,7 @@ impl Sidebar {
         }
         let drives = places::read_drives(self.monitor.get());
         let saved = settings::get().servers;
-        for drive in &drives {
+        for drive in drives.iter().filter(|d| !is_hidden(&Target::Drive((*d).clone()))) {
             let section = if drive.network { &self.servers } else { &self.drives };
             let (row, line, text) = self.row(section, &gtk::Image::from_gicon(&drive.icon), &drive.name, Target::Drive(drive.clone()));
             let Some(path) = drive.path.clone() else {
@@ -358,7 +405,7 @@ impl Sidebar {
         for server in saved {
             let at = gio::File::for_uri(&server.uri);
             let live = drives.iter().any(|d| d.mount.as_ref().is_some_and(|m| { let root = m.root(); at.equal(&root) || at.has_prefix(&root) }));
-            if !live {
+            if !live && !is_hidden(&Target::Server(server.clone())) {
                 let (row, ..) = self.row(&self.servers, &gtk::Image::from_icon_name("network-server-symbolic"), &server.name, Target::Server(server.clone()));
                 row.add_css_class("unmounted");
                 row.set_tooltip_text(Some(&server.uri));
@@ -372,6 +419,9 @@ impl Sidebar {
     /// Marks the row of the place the active pane shows.
     pub fn follow(&self) {
         let Some(at) = self.window.upgrade().and_then(|w| w.try_pane()).map(|p| p.location()) else { return };
+        if let Some(tree) = self.tree.get().filter(|_| settings::get().show_tree) {
+            tree.follow(&at);
+        }
         let mut found = false;
         for section in [&self.fixed, &self.pins, &self.drives, &self.servers] {
             let index = section.rows.borrow().iter().position(|t| match (t, &at) {
@@ -464,8 +514,42 @@ impl Sidebar {
             }
             _ => {}
         }
+        if let Some((key, name)) = key_of(target) {
+            items.push(ui::gap());
+            items.push(("Hide from the sidebar", Box::new(glib::clone!(#[weak] window, move || {
+                window.toast(&format!("{name} is hidden. Preferences, Panels brings it back."));
+                settings::update(|s| _ = s.hidden_places.insert(key.clone(), name.clone()));
+            }))));
+        }
         ui::popup(row, at, items);
     }
+}
+
+/// How a hidden place is remembered, and its name for people. Pins are unpinned instead.
+fn key_of(target: &Target) -> Option<(String, String)> {
+    match target {
+        Target::Go(at) => Some((at.title(), at.title())),
+        Target::Drive(d) => Some((format!("drive:{}", d.name), d.name.clone())),
+        Target::Server(s) => Some((s.uri.clone(), s.name.clone())),
+        Target::Pin(_) | Target::Connect => None,
+    }
+}
+
+fn is_hidden(target: &Target) -> bool {
+    key_of(target).is_some_and(|(key, _)| settings::get().hidden_places.contains_key(&key))
+}
+
+/// The folder tree has a setting of its own, since a command switches it.
+pub fn section_shown(s: &Settings, title: &str) -> bool {
+    if title == "Folders" { s.show_tree } else { !s.hidden_sections.iter().any(|h| h == title) }
+}
+
+pub fn hide_section(s: &mut Settings, title: &str) {
+    if title == "Folders" { s.show_tree = false } else if section_shown(s, title) { s.hidden_sections.push(title.into()) }
+}
+
+pub fn show_section(s: &mut Settings, title: &str) {
+    if title == "Folders" { s.show_tree = true } else { s.hidden_sections.retain(|h| h != title) }
 }
 
 /// Connects in the background and opens the folder.
