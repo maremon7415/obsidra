@@ -1,12 +1,15 @@
 //! Where you are: breadcrumbs, a typed path with completion, and the search field, in one place.
 
 use crate::places;
+use crate::settings;
 use crate::ui;
-use crate::window::{PaneExt, Window};
+use crate::{index, session};
+use crate::window::Window;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, pango};
-use obsidra_core::{Kind, Location, list, sort};
+use obsidra_core::search::{How, MOST};
+use obsidra_core::{Kind, Location, format, list, sort};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -171,6 +174,13 @@ pub struct PathBar {
     everywhere: gtk::ToggleButton,
     here: gtk::ToggleButton,
     contents: gtk::ToggleButton,
+    words: gtk::ToggleButton,
+    regex: gtk::ToggleButton,
+    /// Below the filters: where the finds come from, when that is not as usual.
+    note: gtk::Box,
+    /// How many searches back the arrow keys went, and the words from before that.
+    recalled: Cell<usize>,
+    own_words: RefCell<String>,
     chips: gtk::Box,
     typing: Cell<u32>,
     /// Set while the field is being filled from the pane, so that isn't taken for typing.
@@ -180,6 +190,11 @@ pub struct PathBar {
 impl PathBar {
     pub fn new(window: &Window) -> Rc<Self> {
         let toggle = |label: &str| gtk::ToggleButton::builder().label(label).css_classes(["flat", "chip"]).build();
+        let mark = |icon: &str, name: &str| {
+            let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(name).focus_on_click(false).valign(gtk::Align::Center).css_classes(["flat", "in-field"]).build();
+            button.update_property(&[gtk::accessible::Property::Label(name)]);
+            button
+        };
         let bar = Rc::new(PathBar {
             window: window.downgrade(),
             widget: gtk::Box::builder().hexpand(true).css_classes(["pathbar"]).build(),
@@ -194,6 +209,11 @@ impl PathBar {
             everywhere: toggle("Everywhere"),
             here: toggle("This folder"),
             contents: toggle("Inside files"),
+            words: mark("obsidra-whole-words-symbolic", "Whole words only"),
+            regex: mark("obsidra-regex-symbolic", "Regular expressions"),
+            note: gtk::Box::builder().spacing(8).visible(false).css_classes(["search-note"]).build(),
+            recalled: Cell::default(),
+            own_words: RefCell::default(),
             chips: gtk::Box::builder().spacing(4).build(),
             typing: Cell::default(),
             quiet: Cell::default(),
@@ -206,7 +226,14 @@ impl PathBar {
         bar.crumbs.imp().more.replace(Some(more.upcast()));
         bar.stack.add_named(&bar.crumbs, Some("crumbs"));
         bar.stack.add_named(&bar.entry, Some("entry"));
-        bar.stack.add_named(&bar.search, Some("search"));
+        let field = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        field.append(&bar.search);
+        field.append(&bar.words);
+        field.append(&bar.regex);
+        let save = ui::action_button("save-search");
+        save.add_css_class("in-field");
+        field.append(&save);
+        bar.stack.add_named(&field, Some("search"));
         bar.widget.append(&bar.stack);
         let empty = gtk::GestureClick::new();
         empty.connect_released(glib::clone!(#[weak] bar, move |_, _, _, _| if bar.mode() == "crumbs" { bar.edit() }));
@@ -224,15 +251,21 @@ impl PathBar {
     pub fn follow(self: &Rc<Self>) {
         let Some(window) = self.window.upgrade() else { return };
         let at = window.pane().location();
-        if let Location::Search { root, query, contents } = &at {
+        if let Location::Search { root, query, contents, how } = &at {
             self.show_search();
             self.quiet.set(true);
             if self.search.text() != *query {
                 self.search.set_text(query);
             }
             self.contents.set_active(*contents);
-            (if *root == glib::home_dir() { &self.everywhere } else { &self.here }).set_active(true);
+            (if how.everywhere { &self.everywhere } else { &self.here }).set_active(true);
+            self.words.set_active(how.words);
+            self.regex.set_active(how.regex);
+            self.name_here(root);
             self.quiet.set(false);
+            if how.everywhere {
+                index::refresh(index::Want::WhenOld);
+            }
             self.mark_chips();
             return;
         }
@@ -495,7 +528,7 @@ impl PathBar {
     // ---- searching
 
     fn build_search(self: &Rc<Self>) {
-        self.everywhere.set_tooltip_text(Some("Search your whole home folder"));
+        self.everywhere.set_tooltip_text(Some("Your home folder and the drives chosen in the preferences"));
         self.contents.set_tooltip_text(Some("Look for the words inside files, not only in their names"));
         self.everywhere.set_group(Some(&self.here));
         self.here.set_active(true);
@@ -516,14 +549,25 @@ impl PathBar {
             self.chips.append(&chip);
         }
         line.append(&self.chips);
-        self.filters.set_child(Some(&gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).css_classes(["filter-line"]).build()));
-        for toggle in [&self.everywhere, &self.contents] {
+        let both = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        both.append(&gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).css_classes(["filter-line"]).build());
+        both.append(&self.note);
+        self.filters.set_child(Some(&both));
+        index::on_change(glib::clone!(#[weak(rename_to = bar)] self, #[upgrade_or] false, move |_| {
+            bar.show_note();
+            true
+        }));
+        for toggle in [&self.everywhere, &self.contents, &self.words, &self.regex] {
             toggle.connect_toggled(glib::clone!(#[weak(rename_to = bar)] self, move |_| {
                 bar.search.set_placeholder_text(Some(if bar.contents.is_active() { "Search inside files" } else { "Search by name" }));
+                bar.show_note();
                 bar.typed();
             }));
         }
         self.search.connect_changed(glib::clone!(#[weak(rename_to = bar)] self, move |_| bar.typed()));
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(glib::clone!(#[weak(rename_to = bar)] self, move |_| if bar.mode() == "search" { bar.remember() }));
+        self.search.add_controller(focus);
         self.search.connect_activate(glib::clone!(#[weak(rename_to = bar)] self, move |_| if let Some(w) = bar.window.upgrade() {
             // Enter goes to the first result, a second one opens it.
             w.pane().focus_list();
@@ -533,6 +577,14 @@ impl PathBar {
         keys.connect_key_pressed(glib::clone!(#[weak(rename_to = bar)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, _| match key {
             gdk::Key::Escape => {
                 bar.stop_search();
+                glib::Propagation::Stop
+            }
+            gdk::Key::Up => {
+                bar.recall(1);
+                glib::Propagation::Stop
+            }
+            gdk::Key::Down if bar.recalled.get() > 0 => {
+                bar.recall(-1);
                 glib::Propagation::Stop
             }
             gdk::Key::Down => {
@@ -546,9 +598,68 @@ impl PathBar {
         self.search.add_controller(keys);
     }
 
+    /// Steps through what was searched for before: 1 is an older one, -1 a newer one, and last the words typed now.
+    fn recall(&self, by: isize) {
+        let now = self.recalled.get();
+        if now == 0 {
+            self.own_words.replace(self.search.text().into());
+        }
+        let own = self.own_words.borrow().clone();
+        let old: Vec<String> = session::searches().into_iter().filter(|w| *w != own.trim()).collect();
+        let to = now.saturating_add_signed(by).min(old.len());
+        if to == now {
+            return;
+        }
+        self.search.set_text(if to == 0 { &own } else { &old[to - 1] });
+        self.search.set_position(-1);
+        // Typing anything starts over.
+        self.recalled.set(to);
+    }
+
+    fn remember(&self) {
+        if let Some(Location::Search { query, .. }) = self.window.upgrade().and_then(|w| w.try_pane()).map(|p| p.location()) {
+            session::searched(&query);
+        }
+        self.recalled.set(0);
+    }
+
+    fn name_here(&self, root: &Path) {
+        self.here.set_tooltip_text(Some(&format!("{} and the folders in it", places::short(root))));
+    }
+
+    /// What there is to know about a search over everything, when it is not just the finds.
+    pub fn show_note(&self) {
+        while let Some(old) = self.note.first_child() {
+            self.note.remove(&old);
+        }
+        self.note.set_visible(false);
+        if !self.everywhere.is_active() || self.mode() != "search" {
+            return;
+        }
+        type Press = fn();
+        let now = index::state();
+        let known = now.about.as_ref().map(|a| index::ago(a.at));
+        let (text, button): (String, Option<(&str, Press)>) = match (known, now.working) {
+            _ if now.off => ("There is no list of your files, so this reads the disk and only looks in your home folder.".into(), Some(("Keep a list", || settings::update(|s| s.index = true)))),
+            (None, Some(count)) => (format!("Listing your files, {} so far. Until that is done, a search reads the disk and takes longer.", format::count(count as usize, "name", "names")), None),
+            (_, None) if now.trouble.is_some() => (now.trouble.unwrap_or_default(), Some(("Try again", || index::refresh(index::Want::Now)))),
+            (Some(ago), None) if now.saving => (format!("The battery saver is on, so this goes by the list from {ago}."), Some(("Bring it up to date", || index::refresh(index::Want::Now)))),
+            (None, None) if now.saving => ("The battery saver is on, so there is no list of your files yet and a search reads the disk.".into(), Some(("Make the list now", || index::refresh(index::Want::Now)))),
+            _ if self.window.upgrade().and_then(|w| w.try_pane()).is_some_and(|p| p.entry_count() >= MOST) => (format!("These are the {}. More words or a filter narrow them down.", format::count(MOST, "best match", "best matches")), None),
+            _ => return,
+        };
+        self.note.append(&gtk::Label::builder().label(&text).wrap(true).xalign(0.0).css_classes(["soft", "caption"]).build());
+        if let Some((label, press)) = button {
+            let button = gtk::Button::builder().label(label).css_classes(["flat", "chip"]).valign(gtk::Align::Center).build();
+            button.connect_clicked(move |_| press());
+            self.note.append(&button);
+        }
+        self.note.set_visible(true);
+    }
+
     fn show_search(&self) {
         self.popover.popdown();
-        self.stack.set_visible_child(&self.search);
+        self.stack.set_visible_child_name("search");
         self.widget.add_css_class("typing");
         self.filters.set_reveal_child(true);
     }
@@ -565,15 +676,32 @@ impl PathBar {
             let folder = window.pane().location().folder().map(Path::to_owned);
             self.here.set_sensitive(folder.is_some());
             (if folder.is_some() { &self.here } else { &self.everywhere }).set_active(true);
+            [&self.contents, &self.words, &self.regex].iter().for_each(|t| t.set_active(false));
+            folder.inspect(|f| self.name_here(f));
             self.quiet.set(false);
             self.mark_chips();
         }
         self.show_search();
         self.search.grab_focus();
+        self.show_note();
+        index::refresh(index::Want::WhenOld);
+    }
+
+    /// The same for a search over everything.
+    pub fn search_everywhere(self: &Rc<Self>) {
+        let (open, typing) = (self.mode() == "search", self.search.focus_child().is_some());
+        if !open || typing && self.everywhere.is_active() {
+            self.toggle_search();
+        }
+        if self.mode() == "search" {
+            self.everywhere.set_active(true);
+            self.search.grab_focus();
+        }
     }
 
     pub fn stop_search(self: &Rc<Self>) {
         let Some(window) = self.window.upgrade() else { return };
+        self.remember();
         self.typing.set(self.typing.get() + 1);
         if matches!(window.pane().location(), Location::Search { .. }) {
             if window.pane().can_back() { window.pane().back() } else { window.pane().up() }
@@ -597,6 +725,7 @@ impl PathBar {
         if self.quiet.get() {
             return;
         }
+        self.recalled.set(0);
         self.mark_chips();
         let turn = self.typing.get() + 1;
         self.typing.set(turn);
@@ -615,13 +744,15 @@ impl PathBar {
                 }
                 return;
             }
-            let here = match &now {
-                Location::Search { root, .. } if *root != glib::home_dir() => Some(root.clone()),
-                Location::Search { .. } => pane.came_from().and_then(|l| l.folder().map(Path::to_owned)),
-                other => other.folder().map(Path::to_owned),
+            let root = match &now {
+                Location::Search { root, .. } => root.clone(),
+                other => other.folder().map_or_else(obsidra_core::index::home, Path::to_owned),
             };
-            let root = here.filter(|_| bar.here.is_active()).unwrap_or_else(glib::home_dir);
-            let to = Location::Search { root, query, contents: bar.contents.is_active() };
+            let how = How { everywhere: bar.everywhere.is_active(), words: bar.words.is_active(), regex: bar.regex.is_active() };
+            let to = Location::Search { root, query, contents: bar.contents.is_active(), how };
+            if to == now {
+                return;
+            }
             // One search is one step in the history, however many letters it took.
             if searching { pane.replace(&to) } else { pane.navigate(&to) }
         }));

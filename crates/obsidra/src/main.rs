@@ -11,6 +11,7 @@ mod dbus;
 mod finder;
 mod folder_look;
 mod home;
+mod index;
 mod model;
 mod pages;
 mod palette;
@@ -22,6 +23,7 @@ mod prefs;
 mod preview;
 #[cfg(debug_assertions)]
 mod script;
+mod searches;
 mod session;
 mod settings;
 mod shelf;
@@ -57,6 +59,7 @@ fn main() -> glib::ExitCode {
         return finder::run();
     }
     load_resources();
+    let _ = obsidra_core::words::PDF.set(pages::words_of);
     let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
     let alone = std::env::var_os("OBSIDRA_NEW_INSTANCE").is_some();
     if alone {
@@ -110,6 +113,7 @@ fn main() -> glib::ExitCode {
                     transfers::offer_unfinished(&window);
                     viewer::text::offer_unsaved(&window);
                 }));
+                index::begin();
             });
         }
     });
@@ -178,7 +182,7 @@ fn launcher_actions(app: &adw::Application) {
     let search = gio::SimpleAction::new("search", Some(glib::VariantTy::STRING));
     search.connect_activate(glib::clone!(#[weak] app, move |_, words| {
         let query = words.and_then(|w| w.get::<String>()).unwrap_or_default();
-        show_places(&app, vec![Place::Known(Location::Search { root: glib::home_dir(), query, contents: false })], false);
+        show_places(&app, vec![Place::Known(Location::Search { root: glib::home_dir(), query, contents: false, how: Default::default() })], false);
     }));
     app.add_action(&search);
     let reveal = gio::SimpleAction::new("reveal", Some(glib::VariantTy::STRING));

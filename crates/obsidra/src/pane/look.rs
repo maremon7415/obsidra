@@ -4,7 +4,7 @@ use super::columns::Columns;
 use crate::settings::{self, ViewMode};
 use obsidra_core::Location;
 use obsidra_core::group::GroupBy;
-use obsidra_core::sort::Sort;
+use obsidra_core::sort::{Sort, SortBy};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -37,16 +37,27 @@ pub fn refresh() {
     }
 }
 
-/// All searches share one look. A path that is not UTF-8 has no key and is not remembered.
+/// All searches share one look, and those over everything another, since they are in an order of their own. A path that is not UTF-8 has no key and is not remembered.
 fn key(at: &Location) -> Option<String> {
     match at {
-        Location::Search { .. } => Some("search".into()),
+        Location::Search { how, .. } => Some(if how.everywhere { "search everywhere" } else { "search" }.into()),
         _ => serde_json::to_string(at).ok(),
     }
 }
 
 pub fn get(at: &Location) -> Look {
     key(at).and_then(|k| KNOWN.with_borrow(|l| l.get(&k).cloned())).unwrap_or_default()
+}
+
+/// The order of a place. Only a search over everything has a best match, and starts with it.
+pub fn sort(at: &Location) -> Sort {
+    let everywhere = matches!(at, Location::Search { how, .. } if how.everywhere);
+    let usual = settings::get().sort;
+    match get(at).sort {
+        Some(sort) if everywhere || sort.by != SortBy::Match => sort,
+        None if everywhere => Sort { by: SortBy::Match, descending: false, folders_first: usual.folders_first },
+        _ => usual,
+    }
 }
 
 pub fn update(at: &Location, change: impl FnOnce(&mut Look)) {

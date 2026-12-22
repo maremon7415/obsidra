@@ -75,9 +75,11 @@ pub const ACTIONS: &[Action] = &[
     action("sort-modified", "Sort by date", "View", "obsidra-sort-date-symbolic", &[], |w| w.pane().sort_by(SortBy::Modified), None),
     action("sort-type", "Sort by type", "View", "obsidra-sort-type-symbolic", &[], |w| w.pane().sort_by(SortBy::Type), None),
     action("sort-size", "Sort by size", "View", "obsidra-sort-size-symbolic", &[], |w| w.pane().sort_by(SortBy::Size), None),
+    action("sort-match", "Sort by best match", "View", "obsidra-sort-match-symbolic", &[], |w| w.pane().sort_by(SortBy::Match), Some(|w| w.pane().is_everywhere())),
     action("sort-reverse", "Reverse the order", "View", "obsidra-sort-reverse-symbolic", &[], |w| w.pane().change_sort(|s| s.descending ^= true), None),
     action("fold-groups", "Fold or unfold all groups", "View", "obsidra-fold-symbolic", &[], |w| w.pane().board().fold_all(!w.pane().board().is_folded()), Some(|w| w.pane().board().groups() > 0)),
     action("folder-sizes", "Measure folder sizes", "View", "obsidra-folder-sizes-symbolic", &[], |w| w.pane().toggle_folder_sizes(), Some(|w| w.pane().location().folder().is_some())),
+    action("show-in-folder", "Show in its folder", "Files", "obsidra-show-in-folder-symbolic", &["<Ctrl><Alt>Return"], |w| if let Some(e) = w.pane().one_selected() { w.show_in_folder(&e.path()) }, Some(|w| w.pane().lists_many_folders() && w.pane().location() != Location::Trash && w.pane().one_selected().is_some())),
     action("filter", "Filter this folder", "Edit", "obsidra-filter-symbolic", &["<Ctrl>i"], |w| w.pane().open_filter(), None),
 ];
 
@@ -96,6 +98,8 @@ fn changeable(w: &crate::window::Window) -> bool {
 
 /// Answers on a worker thread.
 pub type Only = Arc<dyn Fn(&Entry) -> bool + Send + Sync>;
+
+type Lines = Arc<Mutex<HashMap<PathBuf, Box<str>>>>;
 
 /// Which way the content moves in.
 #[derive(Clone, Copy, PartialEq)]
@@ -152,6 +156,8 @@ mod imp {
         pub tags_read: RefCell<HashSet<PathBuf>>,
         /// Trash only: where each file came from.
         pub origins: RefCell<HashMap<PathBuf, PathBuf>>,
+        /// Search inside files only: the line that has the words. The search under way adds to it.
+        pub lines: RefCell<Lines>,
         pub git: RefCell<HashMap<OsString, Status>>,
         pub git_busy: Cell<bool>,
         /// Files on screen are being looked into.
@@ -225,6 +231,7 @@ mod imp {
                 tags: RefCell::default(),
                 tags_read: RefCell::default(),
                 origins: RefCell::default(),
+                lines: RefCell::default(),
                 git: RefCell::default(),
                 git_busy: Cell::default(),
                 learning: Cell::default(),
@@ -397,6 +404,8 @@ impl Pane {
         if root.imp().strip.borrow().is_some() {
             return root.arrived(&from);
         }
+        root.use_sort(look::sort(to));
+        root.columns_changed();
         root.emit_by_name::<()>("location-changed", &[]);
         root.load();
     }
@@ -557,9 +566,20 @@ impl Pane {
         imp.origins.take();
         imp.all.take();
         self.close_filter_quietly();
-        self.use_sort(look.sort.unwrap_or(settings::get().sort));
+        self.use_sort(look::sort(&to));
         self.emit_by_name::<()>("location-changed", &[]);
         self.load();
+    }
+
+    pub fn is_everywhere(&self) -> bool {
+        matches!(&*self.imp().at.borrow(), Location::Search { how, .. } if how.everywhere)
+    }
+
+    /// There is a newer list of all files. Searches inside files take too long to begin again.
+    pub fn list_renewed(&self) {
+        if self.is_mapped() && self.is_everywhere() && !matches!(&*self.imp().at.borrow(), Location::Search { contents: true, .. }) {
+            self.load();
+        }
     }
 
     /// Reads the place again; what is selected stays selected.
@@ -606,6 +626,7 @@ impl Pane {
             async move {
                 let found = Arc::new(Mutex::new(Vec::<Arc<Entry>>::new()));
                 let origins = Arc::new(Mutex::new(HashMap::new()));
+                let lines = Lines::default();
                 let asked = as_asked(&at);
                 let mut task = gio::spawn_blocking(glib::clone!(
                     #[strong]
@@ -616,9 +637,12 @@ impl Pane {
                     at,
                     #[strong]
                     origins,
+                    #[strong]
+                    lines,
                     move || {
                         let stamp = at.folder().and_then(changed_at);
-                        let done = load::load(&asked, &cancel, &|mut batch| {
+                        let done = load::load(&asked, &cancel, &|mut batch, found_lines| {
+                            lines.lock().unwrap().extend(found_lines);
                             // Unfinished copies are nobody's business, shown hidden files or not.
                             batch.retain(|e| !e.name.as_encoded_bytes().starts_with(ops::TEMP.as_bytes()));
                             if at == Location::Trash {
@@ -648,17 +672,20 @@ impl Pane {
                         }
                     }
                 ));
+                // The first finds are there in a blink; later ones come in a calmer rhythm.
+                let mut pause = Duration::from_millis(30);
                 let read = loop {
                     if !matches!(at, Location::Search { .. }) {
                         break task.await;
                     }
                     // A search shows what it has so far.
-                    match glib::future_with_timeout(Duration::from_millis(120), &mut task).await {
+                    match glib::future_with_timeout(std::mem::replace(&mut pause, Duration::from_millis(120)), &mut task).await {
                         Ok(read) => break read,
                         Err(_) if cancel.is_cancelled() => return,
                         Err(_) => {
                             let so_far = found.lock().unwrap().clone();
                             if so_far.len() != pane.imp().all.borrow().len() {
+                                pane.imp().lines.replace(lines.clone());
                                 pane.imp().all.replace(Arc::new(so_far));
                                 pane.publish();
                             }
@@ -683,6 +710,7 @@ impl Pane {
                 imp.failure.replace(read.err());
                 imp.all.replace(Arc::new(std::mem::take(&mut *found.lock().unwrap())));
                 imp.origins.replace(std::mem::take(&mut *origins.lock().unwrap()));
+                imp.lines.replace(lines);
                 imp.announce.set(true);
                 pane.publish();
                 pane.watch(&at, stamp);
@@ -734,6 +762,10 @@ impl Pane {
         let cancel = imp.loading.borrow().clone();
         let filter = imp.filter.borrow().to_lowercase();
         let only = imp.only.borrow().clone();
+        let best = match &*imp.at.borrow() {
+            Location::Search { query, how, .. } if order.sort.by == SortBy::Match => Some((query.clone(), *how)),
+            _ => None,
+        };
         let hidden = settings::get().show_hidden || *imp.at.borrow() == Location::Trash || matches!(&*imp.at.borrow(), Location::Search { query, .. } if query.split_whitespace().any(|w| w == "hidden:yes" || w.starts_with('.')));
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
@@ -744,6 +776,9 @@ impl Pane {
                     // Most folders are known in a blink, and then the rows come up in their final order.
                     let blink = Instant::now() + Duration::from_millis(160);
                     let whole = known || !on_disk || order.need() == Need::NOTHING || meta::learn(&shown, order.need(), Some(blink), &cancel);
+                    if let Some((query, how)) = best {
+                        obsidra_core::search::best_first(&query, how, &mut shown);
+                    }
                     let groups = order.arrange(&mut shown);
                     let edits = if arriving.is_some() { vec![Edit { at: 0, removed: old.len(), added: shown.len() }] } else { model::diff(&old, &shown) };
                     (shown, edits, groups, whole)
@@ -946,7 +981,7 @@ impl Pane {
 /// The search is told about hidden folders in its own words, which the search field need not show.
 fn as_asked(at: &Location) -> Location {
     match at {
-        Location::Search { root, query, contents } if settings::get().show_hidden => Location::Search { root: root.clone(), query: format!("{query} hidden:yes"), contents: *contents },
+        Location::Search { root, query, contents, how } if settings::get().show_hidden => Location::Search { root: root.clone(), query: format!("{query} hidden:yes"), contents: *contents, how: *how },
         _ => at.clone(),
     }
 }
@@ -1211,7 +1246,7 @@ impl Pane {
         let (look, prefs) = (look::get(&self.location()), settings::get());
         self.imp().group.set(look.group.unwrap_or(prefs.group));
         self.imp().columns.replace(look.columns.unwrap_or(prefs.columns));
-        self.use_sort(look.sort.unwrap_or(prefs.sort));
+        self.use_sort(look::sort(&self.location()));
         // The columns view is moved in and out of as a whole.
         if self.imp().host.upgrade().is_none() && self.imp().strip.borrow().is_none() {
             self.use_view(self.remembered(look.view));
@@ -1379,7 +1414,8 @@ impl Pane {
     fn folder_label(&self, entry: &Entry) -> String {
         let origins = self.imp().origins.borrow();
         let dir = origins.get(&entry.path()).and_then(|p| p.parent()).unwrap_or(&entry.dir);
-        if let Location::Search { root, .. } = &*self.imp().at.borrow()
+        if let Location::Search { root, how, .. } = &*self.imp().at.borrow()
+            && !how.everywhere
             && let Ok(rest) = entry.dir.strip_prefix(root)
         {
             return if rest.as_os_str().is_empty() { "Here".into() } else { rest.to_string_lossy().into_owned() };

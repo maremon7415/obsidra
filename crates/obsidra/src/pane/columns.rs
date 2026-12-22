@@ -33,12 +33,14 @@ pub enum Column {
     Title,
     Artist,
     Album,
+    /// Where a search inside files found the words. It comes and goes with such a search.
+    Line,
 }
 
 /// Column, title, order, first width, whether it is a number, and what has to be read for it.
 type Facts = (Column, &'static str, Option<SortBy>, i32, bool, Need);
 
-const FACTS: [Facts; 20] = [
+const FACTS: [Facts; 21] = [
     (Column::Folder, "Folder", None, 220, false, Need::NOTHING),
     (Column::Modified, "Modified", Some(SortBy::Modified), 132, false, Need::NOTHING),
     (Column::Kind, "Type", Some(SortBy::Type), 168, false, Need::NOTHING),
@@ -59,11 +61,13 @@ const FACTS: [Facts; 20] = [
     (Column::Title, "Title", Some(SortBy::Title), 180, false, Need::MEDIA),
     (Column::Artist, "Artist", Some(SortBy::Artist), 150, false, Need::MEDIA),
     (Column::Album, "Album", Some(SortBy::Album), 150, false, Need::MEDIA),
+    (Column::Line, "Found line", None, 300, false, Need::NOTHING),
 ];
 
 impl Column {
+    /// Those one can choose.
     pub fn all() -> impl Iterator<Item = Column> {
-        FACTS.iter().map(|f| f.0)
+        FACTS.iter().map(|f| f.0).filter(|c| *c != Column::Line)
     }
 
     fn facts(self) -> &'static Facts {
@@ -115,10 +119,10 @@ fn place(width: i32, text_x: i32, columns: &[(Column, i32)], chosen: bool) -> Ve
     let mut fits: Vec<Column> = columns.iter().map(|c| c.0).filter(|_| chosen).collect();
     if !chosen {
         // The least useful columns go first.
-        for c in [Column::Folder, Column::Size, Column::Modified, Column::Kind] {
+        for c in [Column::Line, Column::Folder, Column::Size, Column::Modified, Column::Kind] {
             let Some((_, w)) = columns.iter().find(|s| s.0 == c) else { continue };
             if room < w + GAP {
-                break;
+                continue;
             }
             room -= w + GAP;
             fits.push(c);
@@ -151,7 +155,10 @@ impl Pane {
     /// The columns of this folder; Folder only counts where files from many folders are listed.
     pub fn columns(&self) -> Columns {
         let mixed = self.lists_many_folders();
-        self.imp().columns.borrow().iter().copied().filter(|c| mixed || c.0 != Column::Folder).collect()
+        let all = self.imp().columns.borrow();
+        let line = matches!(&self.location(), Location::Search { contents, query, .. } if *contents || query.contains("content:"));
+        let line = line.then(|| all.iter().copied().find(|c| c.0 == Column::Line).unwrap_or((Column::Line, Column::Line.facts().3)));
+        line.into_iter().chain(all.iter().copied().filter(|c| c.0 != Column::Line && (mixed || c.0 != Column::Folder))).collect()
     }
 
     pub fn lists_many_folders(&self) -> bool {
@@ -165,7 +172,7 @@ impl Pane {
 
     fn chose_columns(&self) -> bool {
         let standard = standard();
-        self.imp().columns.borrow().iter().any(|(c, _)| !standard.iter().any(|s| s.0 == *c))
+        self.imp().columns.borrow().iter().any(|(c, _)| *c != Column::Line && !standard.iter().any(|s| s.0 == *c))
     }
 
     /// Narrower than this the details view scrolls sideways.
@@ -195,6 +202,8 @@ impl Pane {
         let mut columns = self.imp().columns.borrow().clone();
         if let Some(found) = columns.iter_mut().find(|s| s.0 == c) {
             found.1 = width.clamp(56, 480);
+        } else if c == Column::Line {
+            columns.push((c, width.clamp(56, 480)));
         }
         self.set_columns(columns, keep);
     }

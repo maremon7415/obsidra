@@ -17,7 +17,7 @@ A fast, good-looking file manager for every Linux distro. Written in Rust with G
 - **Archives:** zip, 7z, rar and tar open like folders, and files can be added, renamed and removed in them. Create zip, 7z, tar.gz, tar.xz and tar.zst, with a password for zip and 7z, in parts if needed. Disc images mount with a click.
 - **Convert and send:** pictures, sound, video, documents and archives into other formats; to phones and computers nearby through LocalSend, KDE Connect, Bluetooth or e-mail, and from them.
 - **Terminal** in the window that follows the folder, a folder tree, a shelf to collect files on, your own menu commands and those of KDE and other file managers.
-- **Find:** search as you type by name or inside files, with filters such as `type:image size:>10mb modified:<7d`.
+- **Find:** search as you type in one folder or everywhere at once, by name or inside text files, PDFs and office documents, with whole words, regular expressions and filters such as `type:image size:>10mb modified:<7d`. Searches can be saved in the sidebar. The list that makes this instant stays on your computer.
 - **Clean up:** a disk usage map and a duplicate finder.
 - **On the desktop:** its window for opening and saving files in other apps too (Preferences, General: off until you switch it on), and pinned places and recent files in the search of KDE and GNOME.
 - **Command palette** on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, and every shortcut can be changed.
