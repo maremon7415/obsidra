@@ -192,6 +192,11 @@ glib::wrapper! {
     pub struct Board(ObjectSubclass<imp::Board>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Scrollable;
 }
 
+/// Whether this is a part of the title over a group.
+pub fn is_title(w: &gtk::Widget) -> bool {
+    w.has_css_class("group-head") || w.parent().is_some_and(|p| p.has_css_class("group-head"))
+}
+
 impl Board {
     pub fn new(pane: &Pane, list: &EntryList) -> Self {
         let board: Self = glib::Object::builder().property("overflow", gtk::Overflow::Hidden).property("focusable", true).build();
@@ -791,7 +796,7 @@ impl Board {
             self,
             move |g, x, y| {
                 // Touch scrolls. A file's name and picture are taken by the drag source before this gets far.
-                let on_title = board.pick_widget(x, y).is_some_and(|w| w.has_css_class("group-head") || w.parent().is_some_and(|p| p.has_css_class("group-head")));
+                let on_title = board.pick_widget(x, y).is_some_and(|w| is_title(&w));
                 if board.cell_at(x, y).is_some_and(|c| c.is_renaming()) || on_title || g.current_sequence().is_some() {
                     g.set_state(gtk::EventSequenceState::Denied);
                     return;

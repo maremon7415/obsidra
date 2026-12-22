@@ -1,7 +1,7 @@
 //! The pane around the listing, and what mouse and keyboard do in it beyond selecting.
 
 use super::cell::Cell as FileCell;
-use super::board::Board;
+use super::board::{Board, is_title};
 use super::{Pane, Way, facts, header};
 use crate::settings::{self, ViewMode};
 use crate::{clipboard, menu, thumbs};
@@ -311,6 +311,8 @@ impl Pane {
                 let at = pane.cell_at(x, y).and_then(|(c, ..)| c.position());
                 let row = |at: Option<u32>| at.and_then(|i| pane.imp().list.entries().get(i as usize).cloned());
                 match g.current_button() {
+                    // Titles have a menu of their own.
+                    gdk::BUTTON_SECONDARY if pane.imp().stage.pick(x, y, gtk::PickFlags::DEFAULT).is_some_and(|w| is_title(&w)) => {}
                     gdk::BUTTON_SECONDARY => {
                         g.set_state(gtk::EventSequenceState::Claimed);
                         match at {
