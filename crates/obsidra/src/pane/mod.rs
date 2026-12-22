@@ -719,6 +719,10 @@ impl Pane {
         let on_disk = self.on_disk();
         let cancel = imp.loading.borrow().clone();
         let filter = imp.filter.borrow().to_lowercase();
+        let best = match &*imp.at.borrow() {
+            Location::Search { query, how, .. } if order.sort.by == SortBy::Match => Some((query.clone(), *how)),
+            _ => None,
+        };
         let hidden = settings::get().show_hidden || *imp.at.borrow() == Location::Trash || matches!(&*imp.at.borrow(), Location::Search { query, .. } if query.split_whitespace().any(|w| w == "hidden:yes" || w.starts_with('.')));
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
@@ -729,6 +733,9 @@ impl Pane {
                     // Most folders are known in a blink, and then the rows come up in their final order.
                     let blink = Instant::now() + Duration::from_millis(160);
                     let whole = known || !on_disk || order.need() == Need::NOTHING || meta::learn(&shown, order.need(), Some(blink), &cancel);
+                    if let Some((query, how)) = best {
+                        obsidra_core::search::best_first(&query, how, &mut shown);
+                    }
                     let groups = order.arrange(&mut shown);
                     let edits = if arriving.is_some() { vec![Edit { at: 0, removed: old.len(), added: shown.len() }] } else { model::diff(&old, &shown) };
                     (shown, edits, groups, whole)

@@ -383,6 +383,7 @@ impl Sidebar {
     /// Plugging in one stick sends a burst of signals; they become one refill.
     fn fill_drives_soon(self: &Rc<Self>) {
         if !self.refill.replace(true) {
+            crate::index::places_changed();
             glib::timeout_add_local_once(std::time::Duration::from_millis(120), glib::clone!(#[weak(rename_to = side)] self, move || side.fill_drives()));
         }
     }

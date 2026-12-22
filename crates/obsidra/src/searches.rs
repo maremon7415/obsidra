@@ -21,7 +21,7 @@ pub const ACTIONS: &[Action] = &[Action {
     label: "Save this search…",
     group: "Go",
     icon: "obsidra-search-save-symbolic",
-    keys: &["<Ctrl>d"],
+    keys: &["<Ctrl><Shift>d"],
     run: |w| {
         let at = w.pane().location();
         if let Location::Search { query, .. } = &at {

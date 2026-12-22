@@ -190,6 +190,11 @@ pub struct PathBar {
 impl PathBar {
     pub fn new(window: &Window) -> Rc<Self> {
         let toggle = |label: &str| gtk::ToggleButton::builder().label(label).css_classes(["flat", "chip"]).build();
+        let mark = |icon: &str, name: &str| {
+            let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(name).focus_on_click(false).valign(gtk::Align::Center).css_classes(["flat", "in-field"]).build();
+            button.update_property(&[gtk::accessible::Property::Label(name)]);
+            button
+        };
         let bar = Rc::new(PathBar {
             window: window.downgrade(),
             widget: gtk::Box::builder().hexpand(true).css_classes(["pathbar"]).build(),
@@ -204,8 +209,8 @@ impl PathBar {
             everywhere: toggle("Everywhere"),
             here: toggle("This folder"),
             contents: toggle("Inside files"),
-            words: toggle("Whole words"),
-            regex: toggle("Regex"),
+            words: mark("obsidra-whole-words-symbolic", "Whole words only"),
+            regex: mark("obsidra-regex-symbolic", "Regular expressions"),
             note: gtk::Box::builder().spacing(8).visible(false).css_classes(["search-note"]).build(),
             recalled: Cell::default(),
             own_words: RefCell::default(),
@@ -221,7 +226,14 @@ impl PathBar {
         bar.crumbs.imp().more.replace(Some(more.upcast()));
         bar.stack.add_named(&bar.crumbs, Some("crumbs"));
         bar.stack.add_named(&bar.entry, Some("entry"));
-        bar.stack.add_named(&bar.search, Some("search"));
+        let field = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        field.append(&bar.search);
+        field.append(&bar.words);
+        field.append(&bar.regex);
+        let save = ui::action_button("save-search");
+        save.add_css_class("in-field");
+        field.append(&save);
+        bar.stack.add_named(&field, Some("search"));
         bar.widget.append(&bar.stack);
         let empty = gtk::GestureClick::new();
         empty.connect_released(glib::clone!(#[weak] bar, move |_, _, _, _| if bar.mode() == "crumbs" { bar.edit() }));
@@ -251,6 +263,9 @@ impl PathBar {
             self.regex.set_active(how.regex);
             self.name_here(root);
             self.quiet.set(false);
+            if how.everywhere {
+                index::refresh(index::Want::WhenOld);
+            }
             self.mark_chips();
             return;
         }
@@ -507,20 +522,15 @@ impl PathBar {
 
     fn build_search(self: &Rc<Self>) {
         self.everywhere.set_tooltip_text(Some("Your home folder and the drives chosen in the preferences"));
-        self.words.set_tooltip_text(Some("“art” does not find “party”"));
-        self.regex.set_tooltip_text(Some("Each word is a regular expression, such as ^IMG_\\d+"));
-        self.regex.update_property(&[gtk::accessible::Property::Label("Regular expression")]);
         self.contents.set_tooltip_text(Some("Look for the words inside files, not only in their names"));
         self.everywhere.set_group(Some(&self.here));
         self.here.set_active(true);
-        let line = gtk::Box::builder().spacing(4).build();
+        let line = gtk::Box::builder().spacing(4).css_classes(["filters"]).build();
         let scope = gtk::Box::builder().css_classes(["linked", "scope"]).build();
         scope.append(&self.here);
         scope.append(&self.everywhere);
         line.append(&scope);
         line.append(&self.contents);
-        line.append(&self.words);
-        line.append(&self.regex);
         line.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         for (label, word) in CHIPS {
             let chip = gtk::ToggleButton::builder().label(label).tooltip_text(word).css_classes(["flat", "chip"]).build();
@@ -532,11 +542,8 @@ impl PathBar {
             self.chips.append(&chip);
         }
         line.append(&self.chips);
-        let row = gtk::Box::builder().spacing(4).css_classes(["filters"]).build();
-        row.append(&gtk::ScrolledWindow::builder().child(&line).hexpand(true).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build());
-        row.append(&ui::action_button("save-search"));
         let both = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        both.append(&row);
+        both.append(&gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build());
         both.append(&self.note);
         self.filters.set_child(Some(&both));
         index::on_change(glib::clone!(#[weak(rename_to = bar)] self, #[upgrade_or] false, move |_| {
@@ -627,7 +634,7 @@ impl PathBar {
             (_, None) if now.trouble.is_some() => (now.trouble.unwrap_or_default(), Some(("Try again", || index::refresh(index::Want::Now)))),
             (Some(ago), None) if now.saving => (format!("The battery saver is on, so this goes by the list from {ago}."), Some(("Bring it up to date", || index::refresh(index::Want::Now)))),
             (None, None) if now.saving => ("The battery saver is on, so there is no list of your files yet and a search reads the disk.".into(), Some(("Make the list now", || index::refresh(index::Want::Now)))),
-            _ if self.window.upgrade().and_then(|w| w.try_pane()).is_some_and(|p| p.entry_count() >= MOST) => (format!("These are the {} best matches. More words or a filter narrow them down.", format::count(MOST, "", "").trim()), None),
+            _ if self.window.upgrade().and_then(|w| w.try_pane()).is_some_and(|p| p.entry_count() >= MOST) => (format!("These are the {}. More words or a filter narrow them down.", format::count(MOST, "best match", "best matches")), None),
             _ => return,
         };
         self.note.append(&gtk::Label::builder().label(&text).wrap(true).xalign(0.0).css_classes(["soft", "caption"]).build());
@@ -641,7 +648,7 @@ impl PathBar {
 
     fn show_search(&self) {
         self.popover.popdown();
-        self.stack.set_visible_child(&self.search);
+        self.stack.set_visible_child_name("search");
         self.widget.add_css_class("typing");
         self.filters.set_reveal_child(true);
     }

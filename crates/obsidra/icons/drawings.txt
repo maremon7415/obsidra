@@ -352,6 +352,12 @@ dash-symbolic hc-dash-symbolic
   solid M4 7 H12 V9 H4 Z
 bullet-symbolic hc-bullet-symbolic
   solid O 8 8 3
+obsidra-whole-words-symbolic
+  line M3.5 2.5 H1.5 V12.5 H3.5 M11.5 2.5 H13.5 V12.5 H11.5
+  solid M4 6 H11 V9 H4 Z
+obsidra-regex-symbolic
+  solid M2 11 H4.5 V13.5 H2 Z
+  line M10 2 V10 M6.6 4 L13.4 8 M13.4 4 L6.6 8
 obsidra-search-everywhere-symbolic
   line O 6.5 6.5 5 M10 10 L14.5 14.5 M1.5 6.5 H11.5 M6.5 1.5 L4.5 4 V9 L6.5 11.5 M6.5 1.5 L8.5 4 V9 L6.5 11.5
   face O 6.5 6.5 4.5

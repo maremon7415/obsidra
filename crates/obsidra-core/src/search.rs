@@ -514,6 +514,13 @@ pub fn best(query: &str, near: &Path, recent: &[PathBuf], count: usize, cancel: 
     Some(hits.iter().take(count * 20).filter_map(|h| list::entry_for(&index.path(h)).filter(|e| query.stat_fits(e))).take(count).collect())
 }
 
+/// Puts rows in the order a search over everything has: those from the index are in it, those from the disk are not yet.
+pub fn best_first<T: std::ops::Deref<Target = Entry>>(query: &str, how: How, rows: &mut [T]) {
+    if let Ok(query) = Query::parse(query, false, how) {
+        rows.sort_by_cached_key(|e| query.class(&e.display_name().to_lowercase()));
+    }
+}
+
 /// How many names in the index fit, for measuring.
 #[doc(hidden)]
 pub fn count(index: &index::Index, query: &str, near: &Path) -> usize {
@@ -661,7 +668,7 @@ mod tests {
     }
 
     #[test]
-    fn best_first() {
+    fn ranks() {
         let t = tempfile::tempdir().unwrap();
         for name in ["a report.txt", "zreport", "reports.txt", "report.txt"] {
             fs::write(t.path().join(name), "").unwrap();

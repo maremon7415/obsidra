@@ -26,7 +26,7 @@ fn list() -> adw::PreferencesGroup {
     let about = adw::ActionRow::new();
     let spinner = gtk::Spinner::builder().spinning(true).build();
     let (again, delete) = (small("Build again"), small("Delete it"));
-    about.add_prefix(&spinner);
+    about.add_suffix(&spinner);
     about.add_suffix(&again);
     about.add_suffix(&delete);
     group.add(&about);

@@ -7,8 +7,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// Larger documents are not looked into, and no more text than this is taken out of one.
-const LARGEST: u64 = 256 << 20;
+/// No more text than this is taken out of one document. How large a file may be is up to the search.
 const MOST: usize = 32 << 20;
 const TIME: Duration = Duration::from_secs(10);
 
@@ -22,11 +21,8 @@ pub fn kind(path: &Path) -> Option<&'static str> {
     ["pdf", "docx", "docm", "odt", "ott", "ods", "ots", "odp", "otp", "xlsx", "xlsm", "pptx", "pptm", "epub"].into_iter().find(|k| k.eq_ignore_ascii_case(ext))
 }
 
-/// The text of a document. None when it is damaged, locked or too large, or took too long.
+/// The text of a document. None when it is damaged or locked, or took too long.
 pub fn of(path: &Path, kind: &str, cancel: &Cancel) -> Option<String> {
-    if path.metadata().ok()?.len() > LARGEST {
-        return None;
-    }
     if kind == "pdf" {
         return PDF.get()?(path, cancel);
     }

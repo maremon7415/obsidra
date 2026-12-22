@@ -14,10 +14,12 @@ use obsidra_core::{Cancel, format};
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A list older than this is brought up to date when someone is about to search.
 const FRESH: Duration = Duration::from_secs(5 * 60);
+/// Looking whether it is old costs a little too, so not at every letter.
+const LOOK: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Want {
@@ -52,6 +54,7 @@ type Listener = Box<dyn Fn(&State) -> bool>;
 
 thread_local! {
     static WORK: RefCell<Option<Work>> = const { RefCell::new(None) };
+    static LOOKED: Cell<Option<Instant>> = const { Cell::new(None) };
     static SAVING: Cell<bool> = const { Cell::new(false) };
     static TROUBLE: RefCell<Option<String>> = const { RefCell::new(None) };
     static ABOUT: RefCell<Option<About>> = const { RefCell::new(None) };
@@ -120,6 +123,7 @@ fn forget() {
     stop();
     glib::spawn_future_local(async {
         let gone = gio::spawn_blocking(index::delete).await.unwrap_or(Ok(()));
+        LOOKED.set(None);
         TROUBLE.set(gone.err().map(|e| format!("{e:#}")));
         ABOUT.take();
         SAVING.set(false);
@@ -127,11 +131,18 @@ fn forget() {
     });
 }
 
+/// A drive came or went.
+pub fn places_changed() {
+    LOOKED.set(None);
+    glib::timeout_add_seconds_local_once(3, || refresh(Want::WhenOld));
+}
+
 /// Brings the list up to date, unless that is being done already.
 pub fn refresh(want: Want) {
-    if !settings::get().index || !possible() {
+    if !settings::get().index || !possible() || want == Want::WhenOld && LOOKED.get().is_some_and(|t| t.elapsed() < LOOK) {
         return;
     }
+    LOOKED.set(Some(Instant::now()));
     if let Some(now) = WORK.with_borrow(|w| w.as_ref().map(|w| w.want)) {
         if want <= now {
             return;
