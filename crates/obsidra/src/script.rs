@@ -14,6 +14,7 @@
 //! menu X Y      right-click there
 //! names A|B     select by name              filter TEXT   narrow the listing
 //! scroll N      scroll N pixels a frame, print frame times
+//! say            print the place and the selection  sh COMMAND  run a command
 //! git Mname|?name   mark files as git would
 //! time PATH     navigate and print how long until the rows are in and drawn
 
@@ -84,16 +85,28 @@ pub fn run(window: &Window) {
                     let work = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
                     let begin = clock.connect_before_paint(glib::clone!(#[strong] started, move |_| started.set(Some(std::time::Instant::now()))));
                     let end = clock.connect_after_paint(glib::clone!(#[strong] work, move |_| work.borrow_mut().extend(started.take().map(|t| t.elapsed().as_micros()))));
-                    while work.borrow().len() < 40 {
+                    for frame in 0..20 {
+                        let t = std::time::Instant::now();
                         pane.scroll_by(step);
-                        glib::timeout_future(Duration::from_millis(8)).await;
+                        let bound = t.elapsed().as_micros();
+                        while work.borrow().len() <= frame {
+                            glib::timeout_future(Duration::from_millis(4)).await;
+                        }
+                        work.borrow_mut()[frame] += bound;
+                        work.borrow_mut().truncate(frame + 1);
                     }
                     clock.disconnect(begin);
                     clock.disconnect(end);
                     let mut all = work.take();
                     all.sort();
-                    println!("40 frames: middle {} us, 95% {} us, slowest {} us", all[20], all[37], all[39]);
+                    println!("20 frames: middle {} us, slowest {} us", all[10], all[19]);
                 }
+                "say" => {
+                    let pane = window.pane();
+                    let picked: Vec<_> = pane.selected().iter().map(|e| e.display_name().into_owned()).collect();
+                    println!("{:?}, {} rows, selected {picked:?}", pane.location(), pane.entry_count());
+                }
+                "sh" => _ = std::process::Command::new("sh").args(["-c", rest]).status(),
                 "git" => window.pane().set_git_status(rest.split('|').filter_map(|m| Some((m.get(1..)?.into(), m.chars().next()?))).collect()),
                 "filter" => window.pane().set_filter(rest),
                 "time" => {

@@ -86,6 +86,20 @@ impl Pane {
         }
     }
 
+    /// Check marks are set when a menu is about to show them.
+    pub fn refresh_choices(&self) {
+        let sort = self.sort();
+        let set = |name: &str, state: glib::Variant| {
+            if let Some(action) = self.imp().choices.borrow().as_ref().and_then(|g| g.lookup_action(name)).and_downcast::<gio::SimpleAction>() {
+                action.set_state(&state);
+            }
+        };
+        set("sort", SORTS.iter().find(|s| s.0 == sort.by).map_or("", |s| s.1).to_variant());
+        set("descending", sort.descending.to_variant());
+        set("folders-first", sort.folders_first.to_variant());
+        Column::ALL.into_iter().for_each(|c| set(&format!("column-{}", c.title(false)), (!self.column_hidden(c)).to_variant()));
+    }
+
     /// The choices of the right-click menus that carry a state or a value.
     pub(super) fn install_choices(&self) {
         let group = gio::SimpleActionGroup::new();
@@ -111,22 +125,38 @@ impl Pane {
                 crate::transfers::start(&window, obsidra_core::ops::Request::Copy { sources: vec![source], to: to.into() });
             }
         });
-        add("column", |pane, title| {
-            if let Some(c) = Column::ALL.into_iter().find(|c| c.title(false) == title) {
-                pane.toggle_column(c);
+        let sort = gio::SimpleAction::new_stateful("sort", text, &"".to_variant());
+        sort.connect_activate(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_, v| {
+                if let Some((by, _)) = SORTS.iter().find(|s| v.and_then(|v| v.str()) == Some(s.1)) {
+                    pane.change_sort(|s| s.by = *by);
+                }
             }
-        });
-        add("sort", |pane, by| match by {
-            "name" => pane.change_sort(|s| s.by = SortBy::Name),
-            "modified" => pane.change_sort(|s| s.by = SortBy::Modified),
-            "type" => pane.change_sort(|s| s.by = SortBy::Type),
-            "size" => pane.change_sort(|s| s.by = SortBy::Size),
-            "descending" => pane.change_sort(|s| s.descending ^= true),
-            _ => pane.change_sort(|s| s.folders_first ^= true),
-        });
+        ));
+        group.add_action(&sort);
+        let switch = |name: &str, run: Box<dyn Fn(&Pane)>| {
+            let action = gio::SimpleAction::new_stateful(name, None, &false.to_variant());
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |_, _| run(&pane)
+            ));
+            group.add_action(&action);
+        };
+        switch("descending", Box::new(|pane| pane.change_sort(|s| s.descending ^= true)));
+        switch("folders-first", Box::new(|pane| pane.change_sort(|s| s.folders_first ^= true)));
+        for c in Column::ALL {
+            switch(&format!("column-{}", c.title(false)), Box::new(move |pane| pane.toggle_column(c)));
+        }
+        self.imp().choices.replace(Some(group.clone()));
         self.insert_action_group("listing", Some(&group));
     }
 }
+
+/// The orders on offer, with their names in the "listing.sort" action.
+pub const SORTS: [(SortBy, &str); 4] = [(SortBy::Name, "Name"), (SortBy::Modified, "Modified"), (SortBy::Type, "Type"), (SortBy::Size, "Size")];
 
 async fn content_type(path: PathBuf) -> glib::GString {
     let info = gio::File::for_path(&path).query_info_future("standard::content-type", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await;
@@ -214,6 +244,7 @@ fn app_dialog(window: &Window, paths: Vec<PathBuf>, mime: &str) {
     let name = paths.first().and_then(|p| p.file_name()).unwrap_or(OsStr::new("")).to_string_lossy().into_owned();
     let kind = gio::content_type_get_description(mime);
     let mut apps = gio::AppInfo::recommended_for_type(mime);
+    apps.retain(|a| a.should_show());
     let fitting = apps.len();
     let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !apps.iter().any(|b| b.id() == a.id())).collect();
     rest.sort_by_key(|a| a.display_name().to_lowercase());

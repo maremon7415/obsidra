@@ -286,7 +286,16 @@ mod tests {
         assert!(plain.iter().zip(&new).all(|(a, b)| same_file(a, b)) && plain.len() == new.len());
     }
 
+    // One test, because GTK belongs to the thread that started it. Without a display there is nothing to test.
     #[test]
+    fn list() {
+        if gtk::init().is_err() {
+            return eprintln!("skipped: no display");
+        }
+        edits_are_small();
+        selecting();
+    }
+
     fn selecting() {
         let list = EntryList::default();
         list.apply(listing("a b c d e"), &[Edit { at: 0, removed: 0, added: 5 }]);
@@ -298,7 +307,6 @@ mod tests {
         assert_eq!((list.selection().size(), list.selection().minimum()), (1, 4));
     }
 
-    #[test]
     fn edits_are_small() {
         check("a b c d", "a b c d", 0);
         check("a b=1 c d", "a b=2 c d", 0);

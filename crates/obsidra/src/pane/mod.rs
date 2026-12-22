@@ -11,6 +11,7 @@ mod state;
 mod view;
 
 pub use columns::Column;
+pub use open::SORTS;
 
 use crate::actions::Action;
 use crate::clipboard;
@@ -134,6 +135,7 @@ mod imp {
         pub turn: Cell<bool>,
         pub renaming: RefCell<Option<rename::Renaming>>,
         pub drop: RefCell<dnd::Hover>,
+        pub choices: RefCell<Option<gio::SimpleActionGroup>>,
     }
 
     impl Default for Pane {
@@ -181,6 +183,7 @@ mod imp {
                 turn: Cell::default(),
                 renaming: RefCell::default(),
                 drop: RefCell::default(),
+                choices: RefCell::default(),
             }
         }
     }
@@ -685,7 +688,8 @@ impl Pane {
     pub fn select_made(&self, made: &[PathBuf]) {
         let at = self.location();
         let names: Vec<_> = made.iter().filter(|p| p.parent() == at.folder()).filter_map(|p| p.file_name().map(Into::into)).collect();
-        if at.folder().is_some() && !names.is_empty() {
+        // While the next name is being edited, the selection stays with it.
+        if at.folder().is_some() && !names.is_empty() && self.imp().renaming.borrow().is_none() {
             self.select_names(&names);
         }
     }

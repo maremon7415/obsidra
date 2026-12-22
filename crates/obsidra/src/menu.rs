@@ -2,7 +2,7 @@
 //! exist (yet) is simply left out.
 
 use crate::actions;
-use crate::pane::{Column, Pane};
+use crate::pane::{Column, Pane, SORTS};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::{Location, archive, tags};
@@ -44,11 +44,6 @@ fn choice(menu: &gio::Menu, label: &str, action: &str, value: &str) {
     let item = gio::MenuItem::new(Some(label), None);
     item.set_action_and_target_value(Some(action), Some(&value.to_variant()));
     menu.append_item(&item);
-}
-
-/// "✓" stands in for a check mark: these commands also work without a state.
-fn marked(label: &str, on: bool) -> String {
-    if on { format!("{label}  ✓") } else { label.to_string() }
 }
 
 pub fn popup(pane: &Pane, x: f64, y: f64) {
@@ -132,15 +127,12 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)]) {
     if new.n_items() > 0 {
         places.append_submenu(Some("New"), &new);
     }
-    let sort = pane.sort();
+    pane.refresh_choices();
     let by = gio::Menu::new();
-    use obsidra_core::sort::SortBy;
-    for (label, kind, value) in [("Name", SortBy::Name, "name"), ("Modified", SortBy::Modified, "modified"), ("Type", SortBy::Type, "type"), ("Size", SortBy::Size, "size")] {
-        choice(&by, &marked(label, sort.by == kind), "listing.sort", value);
-    }
+    SORTS.iter().for_each(|(_, name)| choice(&by, name, "listing.sort", name));
     let order = gio::Menu::new();
-    choice(&order, &marked("Reverse order", sort.descending), "listing.sort", "descending");
-    choice(&order, &marked("Folders first", sort.folders_first), "listing.sort", "folders-first");
+    order.append(Some("Reverse order"), Some("listing.descending"));
+    order.append(Some("Folders first"), Some("listing.folders-first"));
     let sorting = gio::Menu::new();
     sorting.append_section(None, &by);
     sorting.append_section(None, &order);
@@ -170,11 +162,15 @@ fn templates() -> Vec<(String, String)> {
 pub fn columns(pane: &Pane, at: &gtk::Widget, x: f64, y: f64) {
     let menu = gio::Menu::new();
     let list = gio::Menu::new();
+    pane.refresh_choices();
     for c in Column::ALL.into_iter().filter(|c| *c != Column::Folder) {
-        choice(&list, &marked(c.title(false), !pane.column_hidden(c)), "listing.column", c.title(false));
+        let title = c.title(false);
+        list.append(Some(title), Some(&format!("listing.column-{title}")));
     }
     menu.append_section(Some("Columns"), &list);
-    present(at, &menu, x, y, None);
+    // The header is too low a widget to hold a popover: GTK would cut it to fit.
+    let point = at.compute_point(pane, &gtk::graphene::Point::new(x as f32, y as f32)).map_or((x, y), |p| (p.x() as f64, p.y() as f64));
+    present(pane.upcast_ref(), &menu, point.0, point.1, None);
 }
 
 fn show(pane: &Pane, menu: &gio::Menu, x: f64, y: f64) {
