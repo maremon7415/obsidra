@@ -1,0 +1,461 @@
+//! Runs file operations and shows them. `start` is the way in; `indicator` belongs in the header.
+
+mod bulk;
+mod conflict;
+mod panel;
+mod parts;
+mod properties;
+
+use crate::actions::{self, Action};
+use crate::settings;
+use crate::window::Window;
+use adw::prelude::*;
+use gtk::{gio, glib};
+use obsidra_core::ops::{self, Choice, Conflict, Control, Failure, Report, Request, Undo, names};
+use obsidra_core::{Location, format};
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+
+#[allow(unused_imports)] // For the header and the close button of the window.
+pub use panel::{indicator, is_busy};
+
+pub const ACTIONS: &[Action] = &[
+    Action { name: "undo", label: "Undo", group: "Edit", icon: "edit-undo-symbolic", keys: &["<Ctrl>z"], run: |w| if !typing(w, "text.undo") { turn_back(w, Stack::Undo, None) }, enabled: Some(|_| Stack::Undo.with(|s| !s.is_empty())) },
+    Action { name: "redo", label: "Redo", group: "Edit", icon: "edit-redo-symbolic", keys: &["<Ctrl><Shift>z", "<Ctrl>y"], run: |w| if !typing(w, "text.redo") { turn_back(w, Stack::Redo, None) }, enabled: Some(|_| Stack::Redo.with(|s| !s.is_empty())) },
+    Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(in_folder) },
+    Action { name: "new-file", label: "New file", group: "Files", icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(in_folder) },
+    Action { name: "duplicate", label: "Duplicate", group: "Files", icon: "edit-copy-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
+    Action { name: "bulk-rename", label: "Rename many", group: "Files", icon: "document-edit-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(on_disk) },
+    Action { name: "trash", label: "Move to trash", group: "Files", icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| on_disk(w) || in_trash(w) && picked(w)) },
+    Action { name: "delete-permanently", label: "Delete permanently", group: "Files", icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| on_disk(w) || in_trash(w) && picked(w)) },
+    Action { name: "restore", label: "Restore", group: "Trash", icon: "edit-undo-symbolic", keys: &[], run: |w| start(w, Request::Restore(selected(w))), enabled: Some(|w| in_trash(w) && picked(w)) },
+    Action { name: "empty-trash", label: "Empty trash", group: "Trash", icon: "user-trash-full-symbolic", keys: &[], run: |w| start(w, Request::EmptyTrash), enabled: None },
+    Action { name: "properties", label: "Properties", group: "Files", icon: "document-properties-symbolic", keys: &["<Alt>Return"], run: |w| properties::show(w, here_or_selected(w)), enabled: Some(|w| picked(w) || in_folder(w)) },
+];
+
+fn in_folder(w: &Window) -> bool {
+    w.pane().location().folder().is_some()
+}
+
+fn in_trash(w: &Window) -> bool {
+    w.pane().location() == Location::Trash
+}
+
+fn picked(w: &Window) -> bool {
+    !w.pane().selected().is_empty()
+}
+
+/// The selection is real files in their usual places.
+fn on_disk(w: &Window) -> bool {
+    matches!(w.pane().location(), Location::Path(_) | Location::Search { .. } | Location::Tag(_) | Location::Recent) && picked(w)
+}
+
+fn selected(w: &Window) -> Vec<PathBuf> {
+    w.pane().selected().iter().map(|e| e.path()).collect()
+}
+
+fn here_or_selected(w: &Window) -> Vec<PathBuf> {
+    let paths = selected(w);
+    if paths.is_empty() { w.pane().location().folder().map(Path::to_path_buf).into_iter().collect() } else { paths }
+}
+
+/// Window shortcuts come before the focused widget. While someone edits text, or a dialog is open,
+/// Delete and Ctrl+Z must never reach the files: they do `edit` in the text field instead.
+/// A palette in a dialog must therefore close before it runs a command.
+fn typing(w: &Window, edit: &str) -> bool {
+    let Some(focus) = gtk::prelude::GtkWindowExt::focus(w) else { return w.visible_dialog().is_some() };
+    if focus.is::<gtk::Text>() || focus.is::<gtk::TextView>() {
+        if edit == "delete" {
+            focus.emit_by_name::<()>("delete-from-cursor", &[&gtk::DeleteType::Chars, &1i32]);
+        } else if !edit.is_empty() {
+            let _ = focus.activate_action(edit, None);
+        }
+        return true;
+    }
+    w.visible_dialog().is_some()
+}
+
+fn trash(w: &Window) {
+    if typing(w, "delete") {
+        return;
+    }
+    let paths = selected(w);
+    start(w, if in_trash(w) { Request::Delete(paths) } else { Request::Trash(paths) });
+}
+
+/// The one way the interface changes files. Returns at once. Asks before anything that can't be undone.
+pub fn start(window: &Window, request: Request) {
+    let empty = match &request {
+        Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Link { sources, .. } => sources.is_empty(),
+        Request::Duplicate(p) | Request::Trash(p) | Request::Restore(p) | Request::Delete(p) => p.is_empty(),
+        Request::Rename(p) => p.is_empty(),
+        _ => false,
+    };
+    if empty {
+        return;
+    }
+    let question = match &request {
+        Request::Delete(paths) => Some((format!("Delete {} permanently?", what(paths)), "This skips the trash and can not be undone.", "Delete permanently")),
+        Request::EmptyTrash => Some(("Empty the trash?".into(), "Everything in it will be deleted permanently, on every connected drive. This can not be undone.", "Empty trash")),
+        Request::Trash(paths) if settings::get().confirm_trash => Some((format!("Move {} to the trash?", what(paths)), "You can restore it from there.", "Move to trash")),
+        _ => None,
+    };
+    let Some((heading, body, yes)) = question else { return go(window, vec![request]) };
+    let dialog = adw::AlertDialog::new(Some(&heading), Some(body));
+    dialog.add_responses(&[("cancel", "Cancel"), ("yes", yes)]);
+    dialog.set_response_appearance("yes", if matches!(request, Request::Trash(_)) { adw::ResponseAppearance::Suggested } else { adw::ResponseAppearance::Destructive });
+    dialog.set_default_response(Some(if matches!(request, Request::Trash(_)) { "yes" } else { "cancel" }));
+    dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| {
+        if answer == "yes" {
+            go(&window, vec![request]);
+        }
+    }));
+}
+
+fn go(window: &Window, requests: Vec<Request>) {
+    let words = Words::of(&requests[0]);
+    let many = requests.len() > 1 || matches!(&requests[0], Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Restore(sources) if sources.len() > 1);
+    let work = {
+        let requests = requests.clone();
+        move |control: &Control, ask: &Ask| {
+            let mut all = Report::default();
+            for request in &requests {
+                if !all.cancelled {
+                    all.absorb(ops::run(request, control, ask));
+                }
+            }
+            all
+        }
+    };
+    run_job(window, format!("{} {}", words.doing, words.what), words.places.clone(), many, work, move |window, mut report| {
+        let undoable = report.undo.take().map(|undo| {
+            Stack::Redo.with(Vec::clear);
+            ("Undo", Stack::Undo, Stack::Undo.push(undo))
+        });
+        settle(window);
+        // A new or renamed item is its own message.
+        let quiet = matches!(&requests[0], Request::NewFolder(_) | Request::NewFile { .. }) || matches!(&requests[0], Request::Rename(p) if p.len() == 1);
+        if !report.failed.is_empty() {
+            show_failures(window, &words, report);
+        } else if report.cancelled {
+            let text = if report.made.is_empty() { format!("{} cancelled", words.noun) } else { format!("{} cancelled, {} already done", words.noun, format::count(report.made.len(), "item", "items")) };
+            toast(window, &text, undoable);
+        } else if !quiet {
+            let all_skipped = report.skipped > 0 && report.made.is_empty();
+            let mut text = if all_skipped { "Nothing changed".to_string() } else { format!("{} {}{}", words.done, words.what, words.target) };
+            if report.skipped > 0 {
+                text += &format!(", {} skipped", report.skipped);
+            }
+            toast(window, &text, undoable);
+        }
+    });
+}
+
+/// How to talk about a request.
+struct Words {
+    noun: &'static str,
+    doing: &'static str,
+    done: &'static str,
+    what: String,
+    /// " to Pictures", at the end of a sentence.
+    target: String,
+    /// "Photos → Backup", under the title of a job.
+    places: String,
+}
+
+impl Words {
+    fn of(request: &Request) -> Self {
+        let name = |p: &Path| ops::name_of(p).to_string_lossy().into_owned();
+        let parent = |p: &[PathBuf]| p.first().and_then(|p| p.parent()).map(name).unwrap_or_default();
+        let into = |to: &Path| format!(" to {}", name(to));
+        let way = |from: &[PathBuf], to: &str| format!("{} \u{2192} {to}", parent(from));
+        let (noun, doing, done, what, target, places) = match request {
+            Request::Copy { sources, to } => ("Copy", "Copying", "Copied", what(sources), into(to), way(sources, &name(to))),
+            Request::Move { sources, to } => ("Move", "Moving", "Moved", what(sources), into(to), way(sources, &name(to))),
+            Request::Link { sources, to } => ("Link", "Linking", "Linked", what(sources), format!(" in {}", name(to)), way(sources, &name(to))),
+            Request::Duplicate(p) => ("Duplicate", "Duplicating", "Duplicated", what(p), String::new(), parent(p)),
+            Request::Rename(p) => {
+                let olds: Vec<_> = p.iter().map(|p| p.0.clone()).collect();
+                ("Rename", "Renaming", "Renamed", what(&olds), String::new(), parent(&olds))
+            }
+            Request::NewFolder(p) | Request::NewFile { path: p, .. } => ("Create", "Creating", "Created", what(std::slice::from_ref(p)), String::new(), parent(std::slice::from_ref(p))),
+            Request::Trash(p) => ("Move to trash", "Trashing", "Moved", what(p), " to the trash".into(), way(p, "Trash")),
+            Request::Restore(p) => ("Restore", "Restoring", "Restored", what(p), String::new(), "From the trash".into()),
+            Request::Delete(p) => ("Delete", "Deleting", "Deleted", what(p), String::new(), parent(p)),
+            Request::EmptyTrash => ("Empty trash", "Emptying", "Emptied", "the trash".into(), String::new(), String::new()),
+        };
+        Words { noun, doing, done, what, target, places }
+    }
+}
+
+fn what(paths: &[PathBuf]) -> String {
+    match paths {
+        [one] => format!("\u{201c}{}\u{201d}", ops::name_of(one).to_string_lossy()),
+        many => format::count(many.len(), "item", "items"),
+    }
+}
+
+pub type Ask<'a> = dyn Fn(&Conflict) -> Choice + 'a;
+
+/// Runs `work` on a thread of its own with a row in the transfers panel; `done` gets its report back here.
+/// For work that is not a `Request`, such as unpacking an archive. `many`: offer "do this for all".
+pub fn run_job(
+    window: &Window,
+    title: String,
+    places: String,
+    many: bool,
+    work: impl FnOnce(&Control, &Ask) -> Report + Send + 'static,
+    done: impl FnOnce(&Window, Report) + 'static,
+) {
+    enum Event {
+        Ask(Box<Conflict>, async_channel::Sender<Choice>),
+        Done(Report),
+    }
+    let job = panel::Job::new(title, places);
+    let control = job.control.clone();
+    let (tx, rx) = async_channel::unbounded();
+    // Not the shared pool: a paused job would keep a thread from the folder listings.
+    let spawned = std::thread::Builder::new().name("transfer".into()).spawn(move || {
+        let ask = |c: &Conflict| {
+            let (answer, wait) = async_channel::bounded(1);
+            let _ = tx.send_blocking(Event::Ask(Box::new(c.clone()), answer));
+            wait.recv_blocking().unwrap_or(Choice { answer: ops::Answer::Cancel, for_all: false })
+        };
+        let report = work(&control, &ask);
+        let _ = tx.send_blocking(Event::Done(report));
+    });
+    match spawned {
+        Ok(thread) => job.thread.replace(Some(thread)),
+        Err(e) => return toast(window, &format!("This could not be started: {e}"), None),
+    };
+    panel::add(&job);
+    let app = window.application();
+    thread_local!(static WATCHED: Cell<bool> = const { Cell::new(false) });
+    if let Some(app) = app.as_ref().filter(|_| !WATCHED.replace(true)) {
+        app.connect_shutdown(|_| panel::stop_all());
+    }
+    let weak = window.downgrade();
+    glib::spawn_future_local(async move {
+        // Closing the window does not stop a copy half way.
+        let _open = app.as_ref().map(|a| a.hold());
+        let awake = app.as_ref().map(|a| (a, a.inhibit(weak.upgrade().as_ref(), gtk::ApplicationInhibitFlags::SUSPEND | gtk::ApplicationInhibitFlags::LOGOUT, Some(&job.title))));
+        let mut report = None;
+        let mut many = many;
+        while let Ok(event) = rx.recv().await {
+            match event {
+                Event::Ask(conflict, answer) => {
+                    job.waiting.set(true);
+                    // Without a window there is nobody to ask, and dropping `answer` cancels.
+                    if let Some(window) = weak.upgrade().filter(|w| w.is_visible()) {
+                        let _ = answer.send(conflict::ask(&window, &conflict, many).await).await;
+                    }
+                    job.waiting.set(false);
+                    // A merged folder may ask about each file in it.
+                    many |= conflict.can_merge();
+                }
+                Event::Done(r) => report = Some(r),
+            }
+        }
+        if let Some((app, cookie)) = awake.filter(|(_, c)| *c != 0) {
+            app.uninhibit(cookie);
+        }
+        panel::end(&job);
+        let report = report.unwrap_or_else(|| Report {
+            failed: vec![Failure { path: PathBuf::new(), why: "Obsidra ran into an unexpected problem. Check the files before you try again.".into(), no_trash: false }],
+            ..Report::default()
+        });
+        if let Some(window) = weak.upgrade() {
+            done(&window, report);
+        }
+    });
+}
+
+struct Entered {
+    id: u64,
+    undo: Undo,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stack {
+    Undo,
+    Redo,
+}
+
+thread_local! {
+    /// Shared by all windows: a file moved in one can be brought back in another. By `Stack`.
+    static STACKS: RefCell<[Vec<Entered>; 2]> = const { RefCell::new([vec![], vec![]]) };
+    static NEXT: Cell<u64> = const { Cell::new(0) };
+}
+
+impl Stack {
+    fn with<R>(self, f: impl FnOnce(&mut Vec<Entered>) -> R) -> R {
+        STACKS.with_borrow_mut(|s| f(&mut s[self as usize]))
+    }
+
+    fn push(self, undo: Undo) -> u64 {
+        let id = NEXT.replace(NEXT.get() + 1);
+        self.with(|s| {
+            s.push(Entered { id, undo });
+            let extra = s.len().saturating_sub(100);
+            s.drain(..extra);
+        });
+        id
+    }
+}
+
+/// Records what other tools changed (an unpacked archive), so Ctrl+Z covers it too.
+#[allow(dead_code)] // Called from `tools`.
+pub fn remember(window: &Window, undo: Undo) {
+    Stack::Redo.with(Vec::clear);
+    Stack::Undo.push(undo);
+    settle(window);
+}
+
+/// Undoes or redoes the last entry of `stack`, or the one a toast was about.
+fn turn_back(window: &Window, stack: Stack, id: Option<u64>) {
+    let entry = stack.with(|s| match id {
+        Some(id) => s.iter().position(|e| e.id == id).map(|at| s.remove(at)),
+        None => s.pop(),
+    });
+    let Some(Entered { undo, .. }) = entry else { return };
+    settle(window);
+    let undoing = stack == Stack::Undo;
+    let label = undo.label.clone();
+    let title = format!("{}: {label}", if undoing { "Undoing" } else { "Redoing" });
+    run_job(window, title, String::new(), false, move |control, _| ops::undo(&undo, control), move |window, mut report| {
+        if let Some(left) = report.left.take() {
+            stack.push(left);
+        }
+        let other = if undoing { Stack::Redo } else { Stack::Undo };
+        let id = report.undo.take().map(|back| other.push(back));
+        settle(window);
+        if report.failed.is_empty() {
+            let text = format!("{}: {label}", if undoing { "Undone" } else { "Done again" });
+            toast(window, &text, id.map(|id| (if undoing { "Redo" } else { "Undo" }, other, id)));
+        } else {
+            let words = Words { noun: "Undo", doing: "", done: if undoing { "undone" } else { "done again" }, what: String::new(), target: String::new(), places: String::new() };
+            show_failures(window, &words, report);
+        }
+    });
+}
+
+/// After a change: fresh listings, and undo and redo greyed out or not, in every window.
+fn settle(window: &Window) {
+    for window in window.application().iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast::<Window>().ok()) {
+        actions::refresh(&window);
+        window.pane().reload();
+    }
+}
+
+fn toast(window: &Window, text: &str, button: Option<(&str, Stack, u64)>) {
+    let Some(overlay) = window.pane().ancestor(adw::ToastOverlay::static_type()).and_downcast::<adw::ToastOverlay>() else { return };
+    let toast = adw::Toast::builder().title(text).use_markup(false).build();
+    if let Some((label, stack, id)) = button {
+        toast.set_button_label(Some(label));
+        toast.connect_button_clicked(glib::clone!(#[weak] window, move |_| turn_back(&window, stack, Some(id))));
+    }
+    overlay.add_toast(toast);
+}
+
+fn show_failures(window: &Window, words: &Words, report: Report) {
+    let past = format!("{}{}", words.done.to_lowercase(), words.target);
+    let not = |path: &Path| if path.as_os_str().is_empty() { "Something went wrong".to_string() } else { format!("\u{201c}{}\u{201d} was not {past}", ops::name_of(path).to_string_lossy()) };
+    let dialog = adw::AlertDialog::new(None, None);
+    match report.failed.as_slice() {
+        [one] => {
+            dialog.set_heading(Some(&not(&one.path)));
+            dialog.set_body(&one.why);
+        }
+        many => {
+            dialog.set_heading(Some(&format!("{} were not {past}", format::count(many.len(), "item", "items"))));
+            if !report.made.is_empty() {
+                dialog.set_body("Everything else is done.");
+            }
+            let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["ops-failures"]).build();
+            for failure in many.iter().take(200) {
+                let row = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                row.append(&parts::label(&ops::name_of(&failure.path).to_string_lossy(), &["heading"]));
+                row.append(&gtk::Label::builder().label(&failure.why).xalign(0.0).wrap(true).css_classes(["soft"]).build());
+                row.set_tooltip_text(Some(&failure.path.to_string_lossy()));
+                list.append(&row);
+            }
+            if many.len() > 200 {
+                list.append(&parts::label(&format!("and {} more", many.len() - 200), &["soft"]));
+            }
+            let scroll = gtk::ScrolledWindow::builder().child(&list).propagate_natural_height(true).max_content_height(300).hscrollbar_policy(gtk::PolicyType::Never).build();
+            scroll.add_css_class("ops-slab");
+            dialog.set_extra_child(Some(&scroll));
+        }
+    }
+    dialog.add_responses(&[("close", "Close")]);
+    let no_trash: Vec<PathBuf> = report.failed.iter().filter(|f| f.no_trash).map(|f| f.path.clone()).collect();
+    if !no_trash.is_empty() {
+        dialog.add_response("delete", "Delete permanently");
+        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    } else if !report.retry.is_empty() {
+        dialog.add_response("again", "Try again");
+        dialog.set_response_appearance("again", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("again"));
+    }
+    dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| match answer.as_str() {
+        "again" => go(&window, report.retry),
+        // The button named the consequence, so there is no second question.
+        "delete" => go(&window, vec![Request::Delete(no_trash)]),
+        _ => {}
+    }));
+}
+
+/// Asks for the name of a new folder or file, filled in with one that is free.
+fn ask_name(window: &Window, folder: bool) {
+    let Some(dir) = window.pane().location().folder().map(Path::to_path_buf) else { return };
+    glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+        let first = dir.join(if folder { "New folder" } else { "New file.txt" });
+        let taken = |path: PathBuf| gio::spawn_blocking(move || std::fs::symlink_metadata(path).is_ok());
+        let path = gio::spawn_blocking(move || if std::fs::symlink_metadata(&first).is_ok() { names::free(&first, folder, false, |_| false) } else { first }).await;
+        let Ok(path) = path else { return };
+        let name = ops::name_of(&path).to_string_lossy().into_owned();
+        let entry = gtk::Entry::builder().text(&name).activates_default(true).build();
+        entry.update_property(&[gtk::accessible::Property::Label("Name")]);
+        let problem = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["ops-problem", "caption"]).build();
+        // The line keeps its height, so the dialog does not jump while typing.
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        body.append(&entry);
+        body.append(&problem);
+        let place = ops::name_of(&dir).to_string_lossy().into_owned();
+        let dialog = adw::AlertDialog::new(Some(if folder { "New folder" } else { "New file" }), Some(&format!("In {place}")));
+        dialog.set_extra_child(Some(&body));
+        dialog.add_responses(&[("cancel", "Cancel"), ("create", "Create")]);
+        dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("create"));
+        entry.connect_changed(glib::clone!(#[weak] dialog, #[weak] problem, #[strong] dir, move |entry| {
+            let text = entry.text();
+            let show = move |dialog: &adw::AlertDialog, why: Option<&str>| {
+                problem.set_label(why.unwrap_or_default());
+                dialog.set_response_enabled("create", why.is_none());
+            };
+            let why = names::problem(std::ffi::OsStr::new(text.trim()));
+            show(&dialog, why);
+            if why.is_some() {
+                return;
+            }
+            let path = dir.join(text.trim());
+            glib::spawn_future_local(glib::clone!(#[weak] entry, async move {
+                if taken(path).await.unwrap_or(false) && entry.text() == text {
+                    show(&dialog, Some("Something with this name is already here"));
+                }
+            }));
+        }));
+        let stem = names::split(std::ffi::OsStr::new(&name), folder).0.len();
+        let stem = name[..stem].chars().count() as i32;
+        entry.connect_map(move |entry| {
+            glib::idle_add_local_once(glib::clone!(#[weak] entry, move || {
+                entry.grab_focus();
+                entry.select_region(0, stem);
+            }));
+        });
+        if dialog.choose_future(Some(&window)).await == "create" {
+            let path = dir.join(entry.text().trim());
+            start(&window, if folder { Request::NewFolder(path) } else { Request::NewFile { path, contents: vec![] } });
+        }
+    }));
+}
