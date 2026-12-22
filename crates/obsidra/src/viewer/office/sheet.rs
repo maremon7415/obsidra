@@ -123,6 +123,9 @@ pub struct Sheets {
     fonts: RefCell<Fonts>,
     table: RefCell<Option<Table>>,
     now: Cell<usize>,
+    /// Rows and columns that stay in view. Kept here because drawing holds the sheet's lock, and asking for it
+    /// twice waits for ever when the reader wants it in between.
+    still: Cell<(u32, u32)>,
     zoom: Cell<f64>,
     rows: RefCell<Axis>,
     columns: RefCell<Axis>,
@@ -249,6 +252,7 @@ impl Sheets {
             fonts: fonts.into(),
             table: RefCell::default(),
             now: Cell::default(),
+            still: Cell::default(),
             zoom: Cell::new(1.0),
             rows: RefCell::default(),
             columns: RefCell::default(),
@@ -476,10 +480,7 @@ impl Sheets {
 
     /// Rows and columns that stay in place.
     fn frozen(&self) -> (u32, u32) {
-        match self.sheet() {
-            Some(s) => s.body().frozen,
-            None => (u32::from(self.headed.get()), 0),
-        }
+        self.still.get()
     }
 
     /// The row of the file that is shown at a place.
@@ -497,6 +498,7 @@ impl Sheets {
 
     fn measure_axes(&self) {
         let now = self.now.get();
+        self.still.set(self.sheet().map_or((u32::from(self.headed.get()), 0), |s| s.body().frozen));
         let widths = self.widths.borrow();
         match &*self.table.borrow() {
             Some(Table::Grid(g)) => {
@@ -1151,7 +1153,10 @@ impl Sheets {
     /// Rows and columns that hold anything.
     fn used(&self) -> (u32, u32) {
         match &*self.table.borrow() {
-            Some(Table::Grid(g)) => g.sheets().get(self.now.get()).map_or((0, 0), |s| (s.body().tall(), s.body().wide)),
+            Some(Table::Grid(g)) => g.sheets().get(self.now.get()).map_or((0, 0), |s| {
+                let body = s.body();
+                (body.tall(), body.wide)
+            }),
             Some(Table::Text(t)) => {
                 let t = t.read().unwrap_or_else(|e| e.into_inner());
                 (t.tall() as u32, t.wide as u32)
@@ -1311,9 +1316,9 @@ impl Sheets {
     fn fit(&self, column: u32) {
         let grid = match &*self.table.borrow() { Some(Table::Grid(g)) => Some(g.clone()), _ => None };
         let sheet = self.sheet();
-        let body = sheet.as_ref().map(|s| s.body());
         let from = self.cell_at(0.0, self.head() + 1.0).0;
         let (tall, _) = self.used();
+        let body = sheet.as_ref().map(|s| s.body());
         let mut most = 0f64;
         // The rows around the seen ones, and the first.
         for row in (0..tall.min(100)).chain(from..(from + 300).min(tall)) {
