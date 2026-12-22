@@ -142,6 +142,11 @@ pub fn encode(text: &str, coding: Coding) -> Result<Vec<u8>, char> {
     }
 }
 
+/// Every "\n" among some bytes.
+pub fn line_feeds(bytes: &[u8]) -> impl Iterator<Item = usize> {
+    memchr::memchr_iter(b'\n', bytes)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Ends {
     /// Linux, macOS

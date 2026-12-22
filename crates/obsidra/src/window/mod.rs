@@ -440,7 +440,7 @@ impl Window {
     fn quit(&self) {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
             let programs: Vec<String> = window.application().iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast::<Window>().ok()).flat_map(|w| w.programs()).collect();
-            if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, "Quit Obsidra?", "Quit").await) {
+            if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, "Quit Obsidra?", "Quit").await) && crate::viewer::may_quit().await {
                 session::save();
                 if let Some(app) = window.application() {
                     app.quit();

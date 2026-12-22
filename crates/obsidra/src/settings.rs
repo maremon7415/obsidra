@@ -80,6 +80,9 @@ pub struct Settings {
     pub maximized: bool,
     /// Kinds of files that open in Obsidra itself.
     pub open_here: crate::viewer::Here,
+    pub viewer_size: (i32, i32),
+    pub viewer_maximized: bool,
+    pub editor: crate::viewer::text::Look,
     /// How the last archive was made. Never its password.
     pub pack_format: Format,
     pub pack_level: Level,
@@ -141,6 +144,9 @@ impl Default for Settings {
             window_size: (1180, 740),
             maximized: false,
             open_here: Default::default(),
+            viewer_size: (980, 760),
+            viewer_maximized: false,
+            editor: Default::default(),
             pack_format: Format::default(),
             pack_level: Level::default(),
             pack_split: None,

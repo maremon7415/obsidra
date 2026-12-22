@@ -37,21 +37,26 @@ fn read(path: &Path) -> Option<Details> {
 }
 
 pub fn show(window: &Window, paths: Vec<PathBuf>) {
+    show_on(window, window.upcast_ref(), paths);
+}
+
+/// `on` is the window the person looks at; `window` does the work and tells about it.
+pub fn show_on(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>) {
     if paths.is_empty() {
         return;
     }
-    glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+    glib::spawn_future_local(glib::clone!(#[weak] window, #[weak] on, async move {
         let all = paths.clone();
         // One at a time would be slow over a network, and more than a few thousand only matter as a sum.
         let read = gio::spawn_blocking(move || all.iter().take(5000).filter_map(|p| read(p)).collect::<Vec<_>>()).await;
         match read {
-            Ok(items) if !items.is_empty() => build(&window, paths, items),
+            Ok(items) if !items.is_empty() => build(&window, &on, paths, items),
             _ => toast(&window, &format!("{} is no longer there", what(&paths)), None),
         }
     }));
 }
 
-fn build(window: &Window, paths: Vec<PathBuf>, items: Vec<Details>) {
+fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Details>) {
     let control = Control::default();
     let stack = adw::ViewStack::new();
     let single = if let [one] = items.as_slice() { Some(one) } else { None };
@@ -88,7 +93,7 @@ fn build(window: &Window, paths: Vec<PathBuf>, items: Vec<Details>) {
     let dialog = adw::Dialog::builder().title("Properties").content_width(640).content_height(640).css_classes(["ops-properties"]).child(&page).build();
     // Counting a big folder or a big file stops with the window.
     dialog.connect_closed(move |_| control.cancel());
-    dialog.present(Some(window));
+    dialog.present(Some(on));
 }
 
 fn attributes(all: &[(String, String)]) -> adw::PreferencesPage {
