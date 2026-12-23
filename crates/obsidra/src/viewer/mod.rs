@@ -79,7 +79,8 @@ pub struct Kind {
     pub group: Group,
     /// Endings in lower case, or whole names such as "makefile".
     pub ends: &'static [&'static str],
-    /// "image/" stands for all pictures; "text/plain" for everything that is plain text underneath.
+    /// "image/" stands for all pictures; "text/plain" for everything that is plain text underneath,
+    /// and "=" for this type alone.
     pub mimes: &'static [&'static str],
     pub make: fn(&Rc<Frame>, &Arc<Entry>) -> Rc<dyn Reader>,
 }
@@ -97,7 +98,7 @@ fn kind_of(name: &str, mime: &str) -> Option<&'static Kind> {
         return text::KINDS.first();
     }
     let by_name = |k: &&Kind| k.ends.iter().any(|e| *e == ending || *e == name);
-    let by_mime = |k: &&Kind| k.mimes.iter().any(|m| if m.ends_with('/') { mime.starts_with(m) } else { gio::content_type_is_a(mime, m) });
+    let by_mime = |k: &&Kind| k.mimes.iter().any(|m| if let Some(only) = m.strip_prefix('=') { mime == only } else if m.ends_with('/') { mime.starts_with(m) } else { gio::content_type_is_a(mime, m) });
     kinds().find(by_name).or_else(|| kinds().find(by_mime))
 }
 

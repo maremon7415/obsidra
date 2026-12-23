@@ -87,7 +87,7 @@ fn unquote(text: &[u8], header: bool) -> Vec<u8> {
 }
 
 /// Base64 that may be cut off or have other signs in between.
-fn base64(text: &[u8]) -> Vec<u8> {
+pub(crate) fn base64(text: &[u8]) -> Vec<u8> {
     let clean: Vec<u8> = text.iter().copied().filter(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'-' | b'_' | b'=')).collect();
     let mut out = vec![];
     // Parts that were packed on their own have their own end in the middle.

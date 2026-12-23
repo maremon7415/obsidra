@@ -7,9 +7,10 @@ use crate::viewer::syntax;
 use adw::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, pango};
+use obsidra_core::lang::tr;
 use obsidra_core::t;
 use obsidra_core::text::secret::{Finder, Hide, is_secret};
-use obsidra_core::text::tree::{Form, Item, Key, Kids, TOP, Tree, What};
+use obsidra_core::text::tree::{ini, Form, Item, Key, Kids, TOP, Tree, What};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -99,6 +100,8 @@ pub struct Outline {
     split: adw::OverlaySplitView,
     list: gtk::ListView,
     path: gtk::Label,
+    /// What a setting means.
+    means: gtk::Label,
     stage: gtk::Stack,
     said: gtk::Label,
     form: Form,
@@ -141,6 +144,8 @@ impl Outline {
         }
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["outline-side"]).build();
         side.append(&stage);
+        let means = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["soft", "caption", "outline-means"]).visible(false).build();
+        side.append(&means);
         side.append(&foot);
         let split = adw::OverlaySplitView::builder().content(content).sidebar(&side).sidebar_position(gtk::PackType::End).min_sidebar_width(260.0).max_sidebar_width(560.0).sidebar_width_fraction(0.4).show_sidebar(false).css_classes(["kind-split"]).build();
         let widget = adw::BreakpointBin::builder().width_request(240).height_request(160).child(&split).hexpand(true).vexpand(true).build();
@@ -158,6 +163,7 @@ impl Outline {
             split,
             list,
             path,
+            means,
             stage,
             said,
             form,
@@ -381,6 +387,9 @@ impl Outline {
 
     fn tell(&self, parts: &[Item]) {
         if let Some((tree, _)) = &*self.now.borrow() {
+            let means = parts.last().filter(|_| self.form == Form::Ini).and_then(|p| if let Key::Name(name) = &p.key { ini::meaning(name) } else { None });
+            self.means.set_visible(means.is_some());
+            self.means.set_label(means.map_or("", tr));
             let path = tree.path(parts.iter());
             self.path.set_tooltip_text(Some(&path));
             self.path.set_label(&path);
