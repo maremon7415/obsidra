@@ -363,7 +363,7 @@ impl Cell {
             let layout = self.name_layout(&pane, &entry, &soft);
             layout.set_width((area.width().max(1.0) as i32) * pango::SCALE);
             let tw = layout.pixel_size().0;
-            let y = if view == ViewMode::Grid { area.y() } else { pane.line_top(height, layout) };
+            let y = if view == ViewMode::Grid { area.y() + (pane.imp().base.get() - layout.baseline() / pango::SCALE) as f32 } else { pane.line_top(height, layout) };
             if view == ViewMode::Grid {
                 draw_text(snapshot, layout, area.x(), y, &text);
             } else {

@@ -10531,7 +10531,7 @@ msgid "Browse, make and unpack archives"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
-msgid "Drives, phones and network servers in the sidebar"
+msgid "Drives, phones, cloud drives and network servers in the sidebar, and sharing by a link or QR code"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
@@ -10543,7 +10543,11 @@ msgid "Obsidra is a file manager for every Linux desktop. Large folders open at 
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
-msgid "Quick look for pictures, PDF, video, code, fonts and archives"
+msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Quick look with the space bar"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml

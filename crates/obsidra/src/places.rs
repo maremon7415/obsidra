@@ -23,8 +23,9 @@ const FOLDERS: [(glib::UserDirectory, &str); 8] = [
 
 /// The first pins of a new user: the folders they already keep things in.
 pub fn user_folders() -> Vec<PathBuf> {
-    let home = glib::home_dir();
-    FOLDERS[..6].iter().filter_map(|(dir, _)| glib::user_special_dir(*dir)).filter(|p| *p != home && p.is_dir()).collect()
+    // Several of them may be one folder, and somebody who wants none has them all at home.
+    let mut seen = std::collections::HashSet::from([glib::home_dir()]);
+    FOLDERS[..6].iter().filter_map(|(dir, _)| glib::user_special_dir(*dir)).filter(|p| p.is_dir() && seen.insert(p.clone())).collect()
 }
 
 pub fn icon(at: &Location) -> &'static str {

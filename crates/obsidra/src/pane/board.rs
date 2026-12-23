@@ -271,15 +271,15 @@ impl Board {
     /// When the focused file goes, GTK gives the focus to the first one, and a selection from elsewhere leaves it
     /// where it was. The arrows go on from the cursor, so the ring has to be there too.
     fn keep_focus(&self) {
-        let astray = |b: &Self| b.imp().cells.borrow().iter().any(|(at, cell)| cell.is_focus() && Some(*at) != b.cursor());
-        if !astray(self) {
+        let cell = |b: &Self| b.cursor().and_then(|at| b.imp().cells.borrow().get(&at).cloned());
+        if cell(self).is_none_or(|c| c.is_focus()) {
             return;
         }
-        // Not now: this may be in the middle of placing the cells.
+        // Not now: this may be in the middle of placing the cells, and GTK moves the focus only after the frame is drawn.
         glib::idle_add_local_once(glib::clone!(#[weak(rename_to = board)] self, move || {
-            if astray(&board) {
-                let cell = board.cursor().and_then(|at| board.imp().cells.borrow().get(&at).cloned());
-                cell.inspect(|c| _ = c.grab_focus());
+            let astray = board.imp().cells.borrow().iter().any(|(at, cell)| cell.is_focus() && Some(*at) != board.cursor());
+            if let Some(cell) = cell(&board).filter(|_| astray) {
+                cell.grab_focus();
             }
         }));
     }
@@ -305,7 +305,7 @@ impl Board {
         imp.cells.replace(cells);
         // The keyboard stays at its place on the screen when its file goes.
         let last = self.list().n_items().checked_sub(1);
-        let near = |at: &Cell<Option<u32>>| at.set(at.get().and_then(|r| moved(r).or(Some(r))).zip(last).map(|(r, last)| r.min(last)));
+        let near = |at: &Cell<Option<u32>>| at.set(at.get().zip(last).map(|(r, last)| edits.iter().fold(r, |r, e| e.near(r)).min(last)));
         near(&imp.cursor);
         near(&imp.anchor);
         imp.groups.replace(groups);

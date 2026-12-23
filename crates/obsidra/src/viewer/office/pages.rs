@@ -131,12 +131,17 @@ impl Pages {
         headings.update_property(&[gtk::accessible::Property::Label(t!("Headings"))]);
         let list = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&headings).build();
         let split = adw::OverlaySplitView::builder().content(&scroll).sidebar(&list).min_sidebar_width(190.0).max_sidebar_width(300.0).sidebar_width_fraction(0.26).show_sidebar(false).css_classes(["document"]).build();
+        // On a narrow window the headings lie over the text and go away once one is chosen.
+        let hold = adw::BreakpointBin::builder().width_request(240).height_request(160).child(&split).build();
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").expect("is well written"));
+        narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        hold.add_breakpoint(narrow);
         let stage = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).vexpand(true).build();
         // A small file is there before anyone needs to be told to wait.
         let wait = gtk::Spinner::builder().spinning(true).width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
         stage.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("empty"));
         stage.add_named(&wait, Some("wait"));
-        stage.add_named(&split, Some("text"));
+        stage.add_named(&hold, Some("text"));
         let banner = adw::Banner::new("");
         let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         outer.append(&banner);
@@ -565,12 +570,6 @@ impl Pages {
             let on = b.is_active();
             settings::update(|s| s.documents.contents = on);
         });
-        // On a narrow window the headings lie over the text and go away once one is chosen.
-        self.outer.connect_realize(glib::clone!(#[weak(rename_to = p)] self, move |_| if let Some(frame) = p.frame.upgrade() {
-            let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").expect("is well written"));
-            narrow.add_setter(&p.split, "collapsed", Some(&true.to_value()));
-            frame.window.add_breakpoint(narrow);
-        }));
         self.headings.set_factory(Some(&self.heading_rows()));
         self.headings.connect_activate(glib::clone!(#[weak(rename_to = p)] self, move |_, at| {
             let Some(para) = p.outline.borrow().get(at as usize).map(|o| o.2) else { return };
@@ -831,6 +830,16 @@ impl Scene for Pages {
         let Some(book) = self.book.borrow().clone() else { return (0.0, 0.0) };
         let (tall, count) = book.whole();
         (self.content_width(), PAD * 2.0 + tall as f64 * self.scale_in(view.0) + self.gap() * (count as f64 - 1.0).max(0.0))
+    }
+
+    /// Pages that fit the width grow and shrink with the window: the same lines stay at the top.
+    fn resized(&self, old: (f64, f64), new: (f64, f64), (_, y): (f64, f64)) -> Option<(f64, f64)> {
+        if self.zoom.get().is_some() || self.column.get() {
+            return None;
+        }
+        let k = self.scale_in(new.0) / self.scale_in(old.0);
+        let gaps = PAD + self.gap() * self.book.borrow().as_ref().and_then(|b| self.sheet_at(b, y * k)).unwrap_or(0) as f64;
+        Some(((self.content_width() - new.0).max(0.0) / 2.0, if y > gaps { (y - gaps) * k + gaps } else { y }))
     }
 
     fn draw(&self, snapshot: &gtk::Snapshot, at: (f64, f64), view: (f64, f64)) {

@@ -279,7 +279,9 @@ fn graph(job: &Rc<Job>) -> gtk::DrawingArea {
         let y = |speed: f64| h - 1.0 - (h - 2.0) * speed / top;
         let color = |name: &str| area.style_context().lookup_color(name).unwrap_or(area.color());
         let set = |c: gtk::gdk::RGBA, alpha: f64| cr.set_source_rgba(c.red() as f64, c.green() as f64, c.blue() as f64, alpha);
-        cr.move_to(first.0 * w, y(first.1));
+        // The first speed is known a moment after the start; the line begins at the start all the same.
+        cr.move_to(0.0, y(first.1));
+        cr.line_to(first.0 * w, y(first.1));
         for pair in curve.windows(2) {
             let ((x0, s0), (x1, s1)) = (pair[0], pair[1]);
             let middle = (x0 + x1) / 2.0 * w;
@@ -287,7 +289,7 @@ fn graph(job: &Rc<Job>) -> gtk::DrawingArea {
         }
         let Ok(line) = cr.copy_path() else { return };
         cr.line_to(last.0 * w, h);
-        cr.line_to(first.0 * w, h);
+        cr.line_to(0.0, h);
         cr.close_path();
         set(color("sheen_b"), 0.18);
         let _ = cr.fill();

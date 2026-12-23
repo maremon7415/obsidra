@@ -10447,8 +10447,8 @@ msgid "Browse, make and unpack archives"
 msgstr "আর্কাইভ দেখা, বানানো আর এক্সট্র্যাক্ট করা"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
-msgid "Drives, phones and network servers in the sidebar"
-msgstr "সাইডবারে ড্রাইভ, ফোন আর নেটওয়ার্ক সার্ভার"
+msgid "Drives, phones, cloud drives and network servers in the sidebar, and sharing by a link or QR code"
+msgstr "সাইডবারে ড্রাইভ, ফোন, ক্লাউড ড্রাইভ আর নেটওয়ার্ক সার্ভার, আর লিংক বা QR কোড দিয়ে শেয়ার"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Its window for opening and saving files in other apps too, when you switch that on"
@@ -10459,8 +10459,12 @@ msgid "Obsidra is a file manager for every Linux desktop. Large folders open at 
 msgstr "Obsidra সব লিনাক্স ডেস্কটপের জন্য একটি ফাইল ম্যানেজার। বড় ফোল্ডার সঙ্গে সঙ্গে খোলে, আর সবকিছু এক-দুই কি চাপলেই পাওয়া যায়।"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
-msgid "Quick look for pictures, PDF, video, code, fonts and archives"
-msgstr "ছবি, PDF, ভিডিও, কোড, ফন্ট আর আর্কাইভের ঝটপট প্রিভিউ"
+msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
+msgstr "PDF, Word, Excel, PowerPoint, ই-বুক, ছবি, অডিও, ভিডিও, টেক্সট আর কোড অ্যাপের ভেতরেই খোলে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Quick look with the space bar"
+msgstr "স্পেস বার চাপলেই ঝটপট প্রিভিউ"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Search by name or inside files, with filters for type, size and date"

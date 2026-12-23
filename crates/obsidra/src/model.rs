@@ -56,6 +56,11 @@ impl Edit {
         let (at, end) = (self.at as u32, (self.at + self.removed) as u32);
         if row < at { Some(row) } else if row < end { None } else { Some(row - self.removed as u32 + self.added as u32) }
     }
+
+    /// The same, and for a row that went the place of what came after it.
+    pub fn near(self, row: u32) -> u32 {
+        self.moves(row).unwrap_or_else(|| self.at as u32 + (row - self.at as u32).min(self.added as u32))
+    }
 }
 
 fn same_file(a: &Entry, b: &Entry) -> bool {
@@ -199,6 +204,15 @@ mod tests {
         check("a b c", "c b a", 1);
         check("a", "b", 1);
         check("a b", "", 1);
+    }
+
+    #[test]
+    fn near_what_went() {
+        // The last of three deleted rows: the first one behind them, not two further.
+        let gone = Edit { at: 2, removed: 3, added: 0 };
+        assert_eq!([1, 2, 4, 5].map(|r| gone.near(r)), [1, 2, 2, 2]);
+        // Renamed in its place.
+        assert_eq!(Edit { at: 2, removed: 1, added: 1 }.near(2), 2);
     }
 
     #[test]

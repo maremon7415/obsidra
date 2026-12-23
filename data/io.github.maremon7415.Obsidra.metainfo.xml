@@ -12,14 +12,16 @@
     <ul>
       <li>Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs</li>
       <li xml:lang="bn">ট্যাব, পাশাপাশি দুই প্যান, আর কমান্ড, ফোল্ডার ও খোলা ট্যাব খোঁজার প্যালেট</li>
-      <li>Quick look for pictures, PDF, video, code, fonts and archives</li>
-      <li xml:lang="bn">ছবি, PDF, ভিডিও, কোড, ফন্ট আর আর্কাইভের ঝটপট প্রিভিউ</li>
+      <li>PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app</li>
+      <li xml:lang="bn">PDF, Word, Excel, PowerPoint, ই-বুক, ছবি, অডিও, ভিডিও, টেক্সট আর কোড অ্যাপের ভেতরেই খোলে</li>
+      <li>Quick look with the space bar</li>
+      <li xml:lang="bn">স্পেস বার চাপলেই ঝটপট প্রিভিউ</li>
       <li>Browse, make and unpack archives</li>
       <li xml:lang="bn">আর্কাইভ দেখা, বানানো আর এক্সট্র্যাক্ট করা</li>
       <li>Search by name or inside files, with filters for type, size and date</li>
       <li xml:lang="bn">নাম দিয়ে বা ফাইলের ভেতরে খোঁজা, সাথে ধরন, সাইজ আর তারিখের ফিল্টার</li>
-      <li>Drives, phones and network servers in the sidebar</li>
-      <li xml:lang="bn">সাইডবারে ড্রাইভ, ফোন আর নেটওয়ার্ক সার্ভার</li>
+      <li>Drives, phones, cloud drives and network servers in the sidebar, and sharing by a link or QR code</li>
+      <li xml:lang="bn">সাইডবারে ড্রাইভ, ফোন, ক্লাউড ড্রাইভ আর নেটওয়ার্ক সার্ভার, আর লিংক বা QR কোড দিয়ে শেয়ার</li>
       <li>Its window for opening and saving files in other apps too, when you switch that on</li>
       <li xml:lang="bn">চাইলে অন্য অ্যাপেও ফাইল খোলা আর সেভ করার জন্য এর উইন্ডো</li>
     </ul>
