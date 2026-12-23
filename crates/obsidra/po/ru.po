@@ -9596,6 +9596,10 @@ msgid "The file changed meanwhile."
 msgstr ""
 
 #: crates/obsidra/src/viewer/office/sheet.rs
+msgid "There is nothing on this sheet to print"
+msgstr ""
+
+#: crates/obsidra/src/viewer/office/sheet.rs
 msgid "This table can’t be shown"
 msgstr ""
 

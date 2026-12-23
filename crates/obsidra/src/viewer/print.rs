@@ -44,7 +44,8 @@ pub fn run(op: &gtk::PrintOperation, frame: &Rc<Frame>) {
     });
 }
 
-fn paper(wide: bool) -> gtk::PageSetup {
+/// A sheet of paper, upright or lying, with room at its edges.
+pub fn paper(wide: bool) -> gtk::PageSetup {
     let setup = gtk::PageSetup::new();
     setup.set_orientation(if wide { gtk::PageOrientation::Landscape } else { gtk::PageOrientation::Portrait });
     setup.set_top_margin(EDGE, gtk::Unit::Mm);
