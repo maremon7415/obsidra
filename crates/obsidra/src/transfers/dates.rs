@@ -122,7 +122,7 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(Str
     let page = adw::ToolbarView::builder().content(&body).build();
     page.add_top_bar(&header);
     let title = if paths.len() == 1 { "Change dates".to_owned() } else { format!("Change dates of {}", what(&paths)) };
-    let dialog = adw::Dialog::builder().title(title).content_width(480).child(&page).default_widget(&apply).focus_widget(&form.time).build();
+    let dialog = adw::Dialog::builder().title(title).content_width(560).child(&page).default_widget(&apply).focus_widget(&form.time).build();
     cancel.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
 
     let more = paths.len() - files.len();
