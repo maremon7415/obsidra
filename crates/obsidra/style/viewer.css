@@ -140,3 +140,6 @@ sheets { background-color: @window_bg_color; }
 .todo-mark { margin-top: 12px; }
 .todo-mark.done { color: @accent_color; }
 .today-title { color: @accent_color; border-bottom: 1px solid alpha(@accent_color, 0.45); padding-bottom: 4px; }
+.structure-row { padding: 7px 10px; }
+.structure-kind { font-family: monospace; font-size: 0.9em; color: @ink_soft; }
+.sql { padding: 10px 8px 10px 14px; }

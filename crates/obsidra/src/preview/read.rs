@@ -85,7 +85,7 @@ pub fn knows(name: &str, mime: &str) -> bool {
 
 fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
     let ext = entry.extension();
-    if entry.size > 0 && kinds::knows(&entry.display_name(), mime) {
+    if kinds::fits(entry, mime) {
         send(Shown::Own(mime.into()));
         return None;
     }

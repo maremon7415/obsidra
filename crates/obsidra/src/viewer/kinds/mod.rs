@@ -3,6 +3,7 @@
 
 mod calendar;
 mod contacts;
+mod database;
 mod letter;
 
 use super::{Frame, Group, Kind, Reader, office};
@@ -29,14 +30,20 @@ pub const KINDS: &[Kind] = &[
     kind(&["eml", "mbox"], &["message/rfc822", "application/mbox"], |f, _| letter::make(Rc::downgrade(f), f.path())),
     kind(&["ics", "ical", "ifb", "icalendar"], &["text/calendar"], |f, _| calendar::make(Rc::downgrade(f), f.path())),
     kind(&["vcf", "vcard"], &["text/vcard"], |f, _| contacts::make(Rc::downgrade(f), f.path())),
+    kind(&["db", "db3", "sqlite", "sqlite3", "sqlitedb"], &["application/vnd.sqlite3", "application/x-sqlite3"], |f, _| database::make(Rc::downgrade(f), f.path())),
 ];
 
 /// The same in the same order, for a quick look.
-const MADE: &[Make] = &[letter::make, calendar::make, contacts::make];
+const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make];
 
 /// Whether one of the readers here shows it.
 pub fn knows(name: &str, mime: &str) -> bool {
     of(name, mime).is_some()
+}
+
+/// The same after a look into the file: many are called ".db" and are something else.
+pub fn fits(entry: &obsidra_core::Entry, mime: &str) -> bool {
+    entry.size > 0 && super::kind_of(&entry.display_name(), mime).filter(|k| KINDS.iter().any(|o| o.ends == k.ends)).is_some_and(|k| !k.ends.contains(&"sqlite") || obsidra_core::kinds::database::is_database(&entry.path()))
 }
 
 fn of(name: &str, mime: &str) -> Option<Make> {
@@ -226,6 +233,7 @@ fn save_inside(frame: &Rc<Frame>, files: Vec<(String, Arc<[u8]>)>) {
 // ---- the list at the side
 
 /// A row of the list at the side.
+#[derive(Default)]
 struct Row {
     title: String,
     under: String,
@@ -307,6 +315,21 @@ impl Side {
         if let Some(now) = now {
             self.select(now);
         }
+    }
+
+    /// Makes some rows anew, whose words changed.
+    fn again(&self, which: impl Iterator<Item = usize>) {
+        self.quiet.set(true);
+        let picked = self.pick.selected();
+        for i in which {
+            let name = i.to_string();
+            // They stand in their order unless a search narrowed them.
+            if self.rows.string(i as u32).is_some_and(|s| s == name) {
+                self.rows.splice(i as u32, 1, &[&name]);
+            }
+        }
+        self.pick.set_selected(picked);
+        self.quiet.set(false);
     }
 
     /// Shows the list when there is something to choose from. Best before it is seen: it slides in otherwise. A narrow

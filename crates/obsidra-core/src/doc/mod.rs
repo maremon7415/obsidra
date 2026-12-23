@@ -661,6 +661,8 @@ pub enum Trouble {
     Empty,
     Unknown,
     TooLarge,
+    /// Databases are read with the system's library.
+    NoLibrary,
 }
 
 impl std::fmt::Display for Trouble {
@@ -672,6 +674,7 @@ impl std::fmt::Display for Trouble {
             Trouble::Empty => t!("There is nothing in this file."),
             Trouble::Unknown => t!("Obsidra can’t read this kind of file."),
             Trouble::TooLarge => t!("The file is too large to be opened here."),
+            Trouble::NoLibrary => t!("Databases need the library libsqlite3.so.0. Install the package “sqlite”, on Debian and Ubuntu “libsqlite3-0”."),
         })
     }
 }

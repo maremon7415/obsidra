@@ -3,6 +3,7 @@
 //! gives what could be read, and nothing is ever fetched, run or written.
 
 pub mod cards;
+pub mod database;
 pub mod letter;
 
 /// Days since 1970 of a day in our calendar.
