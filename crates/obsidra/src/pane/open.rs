@@ -60,6 +60,8 @@ impl Pane {
             _ if entry.is_dir() => Some(Location::Path(entry.path())),
             Location::Trash => None,
             _ if self.is_choosing() => None,
+            // Packages say what they are first; from there a button leads into them.
+            _ if obsidra_core::kinds::package::is_package(&entry.display_name()) && viewer::opens(&entry.display_name(), "").is_some() => None,
             _ => archive::is_archive(&entry.display_name()).then(|| Location::Archive { file: entry.path(), inner: PathBuf::new() }),
         }
     }

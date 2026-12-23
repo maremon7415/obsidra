@@ -37,7 +37,7 @@ pub enum Change {
 /// By name only: whether it is worth offering to change this archive. `change` has the last word.
 pub fn may_change(file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-    is_archive(&name) && !name.ends_with(".rar") && !name.ends_with(".001") && !BSDTAR_NAMES.iter().any(|e| name.ends_with(&format!(".{e}")))
+    is_archive(&name) && ![".rar", ".deb", ".apk"].iter().any(|e| name.ends_with(e)) && !name.ends_with(".001") && !BSDTAR_NAMES.iter().any(|e| name.ends_with(&format!(".{e}")))
 }
 
 /// Whether the archive has something at this path. False when it can't be read either.

@@ -23,7 +23,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -59,6 +59,8 @@ enum Packing {
     Zst,
     /// Read by `bsdtar`, which turns the archive into a tar stream: iso, lz4, cab, rpm, cpio.
     Bsdtar,
+    /// The files of a Debian package: a tar inside of an "ar".
+    Deb,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,8 +72,8 @@ enum Family {
     Single(Packing),
 }
 
-const NAMES: [&str; 19] =
-    ["zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "zip.001", "7z.001", "tar.gz", "tar.bz2", "tar.xz", "tar.zst"];
+const NAMES: [&str; 21] =
+    ["zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "zip.001", "7z.001", "tar.gz", "tar.bz2", "tar.xz", "tar.zst", "deb", "apk"];
 const BSDTAR_NAMES: [&str; 5] = ["iso", "tar.lz4", "cab", "rpm", "cpio"];
 
 fn has_bsdtar() -> bool {
@@ -126,6 +128,9 @@ fn family(file: &Path) -> Result<Family> {
     }
     if is_tar_header(&head) {
         return Ok(Family::Tar(Packing::None));
+    }
+    if starts(b"!<arch>\ndebian-binary") {
+        return Ok(Family::Tar(Packing::Deb));
     }
     let packing = if starts(b"\x1f\x8b") {
         Packing::Gz
@@ -209,21 +214,48 @@ impl Drop for Piped {
 
 /// The decompressed bytes of `file`. `at` follows the position in the file itself.
 fn unpack(file: &Path, packing: Packing, at: &Arc<AtomicU64>) -> Result<Box<dyn Read>> {
-    let raw = || -> io::Result<_> { Ok(BufReader::with_capacity(256 << 10, Tracked { file: File::open(file)?, at: at.clone() })) };
-    Ok(match packing {
-        Packing::None => Box::new(raw()?),
-        Packing::Gz => Box::new(flate2::bufread::MultiGzDecoder::new(raw()?)),
-        Packing::Bz2 => Box::new(bzip2::bufread::MultiBzDecoder::new(raw()?)),
-        // A hostile header can ask for a 4 GB dictionary.
-        Packing::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(raw()?, true, 1 << 20)),
-        Packing::Zst => Box::new(zstd::Decoder::with_buffer(raw()?)?),
+    match packing {
         Packing::Bsdtar => {
             let mut from = OsString::from("@");
             from.push(std::path::absolute(file)?);
             let child = Command::new("bsdtar").args(["-c", "-f", "-", "--format=pax"]).arg(from).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-            Box::new(Piped(child))
+            Ok(Box::new(Piped(child)))
         }
+        Packing::Deb => debian(file, "data.tar", at),
+        _ => decode(BufReader::with_capacity(256 << 10, Tracked { file: File::open(file)?, at: at.clone() }), packing),
+    }
+}
+
+pub(crate) fn decode_as(raw: impl BufRead + 'static, name: &str) -> Result<Box<dyn Read>> {
+    decode(raw, match name { "gz" | "gzip" => Packing::Gz, "bz2" | "bzip2" => Packing::Bz2, "xz" | "lzma" => Packing::Xz, "zst" | "zstd" => Packing::Zst, "" => Packing::None, _ => bail!(t!("This is not an archive Obsidra can read")) })
+}
+
+fn decode(raw: impl BufRead + 'static, packing: Packing) -> Result<Box<dyn Read>> {
+    Ok(match packing {
+        Packing::Gz => Box::new(flate2::bufread::MultiGzDecoder::new(raw)),
+        Packing::Bz2 => Box::new(bzip2::bufread::MultiBzDecoder::new(raw)),
+        // A hostile header can ask for a 4 GB dictionary.
+        Packing::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(raw, true, 1 << 20)),
+        Packing::Zst => Box::new(zstd::Decoder::with_buffer(raw)?),
+        _ => Box::new(raw),
     })
+}
+
+/// One of the tars in a Debian package: "control.tar" says what it is, "data.tar" has the files.
+fn debian(file: &Path, part: &str, at: &Arc<AtomicU64>) -> Result<Box<dyn Read>> {
+    let mut raw = BufReader::with_capacity(256 << 10, Tracked { file: File::open(file)?, at: at.clone() });
+    raw.seek(SeekFrom::Start(8))?;
+    for _ in 0..20 {
+        let mut head = [0; 60];
+        raw.read_exact(&mut head).map_err(damaged)?;
+        let name = String::from_utf8_lossy(&head[..16]).trim_end().trim_end_matches('/').to_owned();
+        let size: u64 = std::str::from_utf8(&head[48..58]).ok().and_then(|n| n.trim().parse().ok()).with_context(|| t!("This is not an archive Obsidra can read"))?;
+        if let Some(rest) = name.strip_prefix(part) {
+            return decode_as(raw.take(size), rest.trim_start_matches('.'));
+        }
+        raw.seek(SeekFrom::Current((size + size % 2) as i64))?;
+    }
+    bail!(t!("This is not an archive Obsidra can read"))
 }
 
 /// Longest run of headers (long names, pax records) before one member. `tar` keeps them in
@@ -296,6 +328,30 @@ fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cance
         let mut member = member.map_err(damaged)?;
         budget.set(u64::MAX);
         each(&mut member)?;
+    }
+}
+
+/// Every file of a package or of the part of one that describes it: its path, its size and its bytes.
+pub(crate) fn walk(file: &Path, control: bool, cancel: &Cancel, mut each: impl FnMut(PathBuf, u64, &mut dyn Read) -> bool) -> Result<()> {
+    let packing = match family(file)? { Family::Tar(packing) => packing, _ => bail!(t!("This is not an archive Obsidra can read")) };
+    let from = if control && packing == Packing::Deb { debian(file, "control.tar", &Arc::default())? } else { unpack(file, packing, &Arc::default())? };
+    let budget = Rc::new(Cell::new(HEADERS_MAX));
+    let mut tar = tar::Archive::new(TarSource { from: From::Stream(from), budget: budget.clone(), cancel, at: 0 });
+    let mut members = tar.entries()?;
+    loop {
+        budget.set(HEADERS_MAX);
+        let Some(member) = members.next() else { return Ok(()) };
+        let mut member = member.map_err(damaged)?;
+        budget.set(u64::MAX);
+        if member.header().entry_type().is_dir() {
+            continue;
+        }
+        let (path, size) = (member.path()?.into_owned(), member.size());
+        if !each(path, size, &mut member) {
+            return Ok(());
+        }
+        // Skipped here, so that a large file does not count as headers.
+        io::copy(&mut member, &mut io::sink()).map_err(damaged)?;
     }
 }
 

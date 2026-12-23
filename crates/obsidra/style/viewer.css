@@ -143,3 +143,8 @@ sheets { background-color: @window_bg_color; }
 .structure-row { padding: 7px 10px; }
 .structure-kind { font-family: monospace; font-size: 0.9em; color: @ink_soft; }
 .sql { padding: 10px 8px 10px 14px; }
+.kind-tree { background: none; padding: 20px 20px 28px 20px; }
+.kind-tree > row { padding: 0; border-radius: 8px; }
+.kind-tree > row:not(.activatable), .kind-tree > row:first-child:hover { background: none; }
+.kind-head { padding-bottom: 12px; }
+.tree-row { padding: 5px 10px 5px 4px; min-height: 22px; }

@@ -90,7 +90,7 @@ fn kinds() -> impl Iterator<Item = &'static Kind> {
 
 fn kind_of(name: &str, mime: &str) -> Option<&'static Kind> {
     let name = name.to_lowercase();
-    let ending = name.rsplit_once('.').map_or("", |(_, e)| e);
+    let ending = if obsidra_core::kinds::package::is_arch(&name) { "pkg.tar" } else { name.rsplit_once('.').map_or("", |(_, e)| e) };
     let by_name = |k: &&Kind| k.ends.iter().any(|e| *e == ending || *e == name);
     let by_mime = |k: &&Kind| k.mimes.iter().any(|m| if m.ends_with('/') { mime.starts_with(m) } else { gio::content_type_is_a(mime, m) });
     kinds().find(by_name).or_else(|| kinds().find(by_mime))

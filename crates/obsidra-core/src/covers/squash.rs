@@ -47,6 +47,16 @@ pub fn app_icon(path: &Path) -> Option<Vec<u8>> {
     image.read(root, ".DirIcon", 0)
 }
 
+/// The file that says what the app is called and does.
+pub fn app_note(path: &Path) -> Option<Vec<u8>> {
+    let file = File::open(path).ok()?;
+    let base = elf_end(&file)?;
+    let image = Image::open(file, base)?;
+    let root = image.root()?;
+    let name = image.names(root)?.into_iter().find(|n| n.0.ends_with(b".desktop"))?.0;
+    image.read(root, std::str::from_utf8(&name).ok()?, 0)
+}
+
 impl Image {
     fn open(file: File, base: u64) -> Option<Self> {
         let mut head = [0; 96];
@@ -131,21 +141,24 @@ impl Image {
     }
 
     fn find(&self, folder: u64, wanted: &str) -> Option<u64> {
+        self.names(folder)?.into_iter().find(|n| n.0 == wanted.as_bytes()).map(|n| n.1)
+    }
+
+    /// What is in a folder, and where each of them is described.
+    fn names(&self, folder: u64) -> Option<Vec<(Vec<u8>, u64)>> {
         let Node::Folder { start, offset, size } = self.node(folder)? else { return None };
         let list = self.table(self.folders.checked_add(start)?, offset, size.checked_sub(3)?)?;
-        let mut at = 0;
+        let (mut at, mut out) = (0, vec![]);
         while at < list.len() {
             let (count, block) = (n(&list, at, 4)? + 1, n(&list, at + 4, 4)?);
             at += 12;
             for _ in 0..count.min(256) {
                 let (offset, len) = (n(&list, at, 2)?, n(&list, at + 6, 2)? as usize + 1);
-                if list.get(at + 8..at + 8 + len)? == wanted.as_bytes() {
-                    return Some(block << 16 | offset);
-                }
+                out.push((list.get(at + 8..at + 8 + len)?.to_vec(), block << 16 | offset));
                 at += 8 + len;
             }
         }
-        None
+        Some(out)
     }
 
     fn read(&self, root: u64, path: &str, hops: u32) -> Option<Vec<u8>> {

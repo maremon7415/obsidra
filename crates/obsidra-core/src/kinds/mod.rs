@@ -5,6 +5,8 @@
 pub mod cards;
 pub mod database;
 pub mod letter;
+pub mod package;
+pub mod torrent;
 
 /// Days since 1970 of a day in our calendar.
 pub fn days(year: i64, month: i64, day: i64) -> i64 {

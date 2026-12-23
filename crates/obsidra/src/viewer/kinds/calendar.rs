@@ -284,23 +284,7 @@ impl Days {
             detail("insert-link-symbolic", &event.link);
         }
         if !event.about.is_empty() {
-            // Not by the label: it counts the lines of each paragraph on its own.
-            let end = event.about.char_indices().nth(320).map(|c| c.0).into_iter().chain(event.about.match_indices('\n').nth(3).map(|m| m.0)).min();
-            let about = column(0);
-            about.append(&linked(&self.frame, end.map_or(&event.about, |e| &event.about[..e]), &["event-about"]));
-            card.append(&about);
-            if end.is_some() {
-                let more = gtk::Button::builder().label(t!("Show all")).halign(gtk::Align::Start).css_classes(["flat", "more"]).build();
-                let (frame, whole) = (self.frame.clone(), event.about.clone());
-                more.connect_clicked(move |more| {
-                    if let Some(short) = about.first_child() {
-                        about.remove(&short);
-                    }
-                    about.append(&linked(&frame, &whole, &["event-about"]));
-                    more.set_visible(false);
-                });
-                card.append(&more);
-            }
+            card.append(&long(&self.frame, &event.about));
         }
         let text = [event.title.clone(), event.start.as_ref().and_then(local).map(|d| say(&d, t!("%A, %-d %B %Y"))).unwrap_or_default(), span(event), event.place.clone(), event.link.clone(), event.about.clone()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");
         let frame = self.frame.clone();

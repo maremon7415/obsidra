@@ -351,7 +351,7 @@ impl<'a> Squeezer<'a> {
                 packed.multithread(rarchive::threads() as u32)?;
                 Squeezer::Zst(packed)
             }
-            Packing::Bsdtar => bail!(t!("This kind of archive can only be read")),
+            Packing::Deb | Packing::Bsdtar => bail!(t!("This kind of archive can only be read")),
         })
     }
 

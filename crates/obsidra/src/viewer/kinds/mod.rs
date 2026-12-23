@@ -5,6 +5,9 @@ mod calendar;
 mod contacts;
 mod database;
 mod letter;
+mod package;
+mod torrent;
+mod tree;
 
 use super::{Frame, Group, Kind, Reader, office};
 use crate::chooser::{self, Ask, What};
@@ -31,10 +34,13 @@ pub const KINDS: &[Kind] = &[
     kind(&["ics", "ical", "ifb", "icalendar"], &["text/calendar"], |f, _| calendar::make(Rc::downgrade(f), f.path())),
     kind(&["vcf", "vcard"], &["text/vcard"], |f, _| contacts::make(Rc::downgrade(f), f.path())),
     kind(&["db", "db3", "sqlite", "sqlite3", "sqlitedb"], &["application/vnd.sqlite3", "application/x-sqlite3"], |f, _| database::make(Rc::downgrade(f), f.path())),
+    // "pkg.tar" stands for all endings of Arch.
+    kind(&["deb", "rpm", "apk", "appimage", "flatpakref", "pkg.tar"], &["application/vnd.debian.binary-package", "application/x-rpm", "application/vnd.android.package-archive", "application/vnd.appimage", "application/vnd.flatpak.ref"], |f, _| package::make(Rc::downgrade(f), f.path())),
+    kind(&["torrent"], &["application/x-bittorrent"], |f, _| torrent::make(Rc::downgrade(f), f.path())),
 ];
 
 /// The same in the same order, for a quick look.
-const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make];
+const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make, package::make, torrent::make];
 
 /// Whether one of the readers here shows it.
 pub fn knows(name: &str, mime: &str) -> bool {
@@ -170,6 +176,27 @@ fn linked(frame: &Weak<Frame>, text: &str, classes: &[&str]) -> gtk::Label {
         glib::Propagation::Stop
     });
     label
+}
+
+/// The beginning of a text, and a button that shows the rest.
+fn long(frame: &Weak<Frame>, text: &str) -> gtk::Box {
+    // Not by the label: it counts the lines of each paragraph on its own.
+    let end = text.char_indices().nth(320).map(|c| text[..c.0].rfind(char::is_whitespace).unwrap_or(c.0)).into_iter().chain(text.match_indices('\n').nth(3).map(|m| m.0)).min();
+    let all = column(0);
+    all.append(&linked(frame, end.map_or(text, |e| &text[..e]), &["event-about"]));
+    if end.is_some() {
+        let more = gtk::Button::builder().label(t!("Show all")).halign(gtk::Align::Start).css_classes(["flat", "more"]).build();
+        let (frame, whole) = (frame.clone(), text.to_owned());
+        more.connect_clicked(glib::clone!(#[weak] all, move |more| {
+            if let Some(short) = all.first_child() {
+                all.remove(&short);
+            }
+            all.prepend(&linked(&frame, &whole, &["event-about"]));
+            more.set_visible(false);
+        }));
+        all.append(&more);
+    }
+    all
 }
 
 /// Most of a window further, in the quick look, where the list itself has no keys.
