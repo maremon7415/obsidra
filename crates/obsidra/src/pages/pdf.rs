@@ -18,9 +18,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// Trees in a file can be circles.
-const DEPTH: usize = 40;
+pub(super) const DEPTH: usize = 40;
 /// Entries of an outline, links of a page.
-const MOST: usize = 20_000;
+pub(super) const MOST: usize = 20_000;
 /// Letters taken from one page.
 const LETTERS: usize = 100_000;
 /// What the drawing keeps between pages may grow to this.
@@ -248,7 +248,7 @@ impl Doc for Paper {
         if let Some(d) = about.creation_date {
             facts.push(("Made on".into(), format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)));
         }
-        More { labels: self.labels(), outline: self.outline(), facts, sizes: vec![], text: true }
+        More { labels: self.labels(), outline: self.outline(), facts, sizes: vec![], text: true, fixed: super::write::may_change(self.pdf).map(|why| why.why().into()) }
     }
 
     fn draw(&mut self, n: usize, turn: u8, scale: f32, put: Put) -> Option<Picture> {
@@ -304,7 +304,7 @@ fn said(bytes: &[u8]) -> String {
     text.chars().map(|c| if c.is_control() { ' ' } else { c }).take(1000).collect()
 }
 
-fn named(tree: &Dict<'static>, name: &[u8], depth: usize) -> Option<Object<'static>> {
+pub(super) fn named<'a>(tree: &Dict<'a>, name: &[u8], depth: usize) -> Option<Object<'a>> {
     if depth > DEPTH {
         return None;
     }
@@ -323,7 +323,7 @@ fn named(tree: &Dict<'static>, name: &[u8], depth: usize) -> Option<Object<'stat
     tree.get::<Array>(b"Kids".as_slice())?.iter::<Dict>().take(MOST).filter(inside).find_map(|kid| named(&kid, name, depth + 1))
 }
 
-fn numbers(tree: &Dict<'static>, out: &mut Vec<(usize, Dict<'static>)>, depth: usize) {
+pub(super) fn numbers<'a>(tree: &Dict<'a>, out: &mut Vec<(usize, Dict<'a>)>, depth: usize) {
     if depth > DEPTH || out.len() > MOST {
         return;
     }

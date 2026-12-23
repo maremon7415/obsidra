@@ -9,6 +9,7 @@ mod tools;
 pub mod view;
 pub mod words;
 pub mod worker;
+pub mod write;
 
 use crate::thumbs::sandbox::{Desk, end};
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,8 @@ pub struct More {
     pub sizes: Vec<[f32; 2]>,
     /// Whether there are words to find and copy.
     pub text: bool,
+    /// Why its pages can’t be changed.
+    pub fixed: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

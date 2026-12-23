@@ -34,6 +34,37 @@
 .small-picture { border-radius: 7px; background-color: @hover; }
 .picture-facts { padding: 18px; min-width: 250px; }
 
+/* Changing the pages of a PDF. */
+.page-bar { padding: 6px 8px; border-top: 1px solid @hairline; }
+.page-bar button { min-width: 30px; min-height: 30px; padding: 0; }
+.dragged-page { box-shadow: 0 2px 10px alpha(black, 0.4); margin: 8px; }
+.dragged-count { min-width: 20px; min-height: 20px; border-radius: 10px; background-color: @accent_bg_color; color: @accent_fg_color; font-size: 0.8em; font-weight: 700; }
+
+/* Files that become one PDF. */
+.join-list > row { padding: 8px 10px; }
+.join-list > row.lifted { opacity: 0.35; }
+.join-page { background-color: alpha(@ink_soft, 0.12); border-radius: 3px; }
+
+/* Changing a picture. */
+.edit-bar { padding: 8px 10px; border-bottom: 1px solid @hairline; }
+.edit-modes > button { padding: 2px 14px; min-height: 28px; font-weight: 500; }
+.edit-modes > button:checked { background-color: @picked; color: @accent_color; }
+.edit-panel { padding: 8px 12px; min-height: 36px; }
+.picture-edit > breakpointbin, .picture-edit > widget { border-top: 1px solid @hairline; }
+.edit-size { font-weight: 600; }
+.edit-panel button.flat { min-width: 32px; min-height: 32px; padding: 0; }
+.edit-panel button.flat:checked { background-color: @picked; color: @accent_color; }
+.edit-panel button.spot { min-width: 26px; min-height: 26px; border-radius: 13px; }
+.edit-panel button.spot:checked { background: none; box-shadow: inset 0 0 0 2px @accent_bg_color; }
+.edit-panel button.spot:disabled { opacity: 0.35; }
+.edit-panel scale { padding: 6px 4px; }
+/* Round also with a mark below, which only is there to stop at. */
+.edit-panel scale.marks-after > trough > slider { border-radius: 50%; }
+.edit-panel scale marks { color: @ink_soft; }
+board:focus-visible { outline: none; }
+.typing, .typing > text { background: none; }
+.typing { padding: 3px; border-radius: 4px; outline: 1px dashed @accent_bg_color; box-shadow: 0 0 0 1px alpha(@view_bg_color, 0.5); }
+
 /* Sound and films. */
 .player { outline: none; }
 .player.dark-stage > overlay { background-color: #000000; }

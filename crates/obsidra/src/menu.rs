@@ -129,7 +129,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         let own = if picked.len() > 1 { "*extract-own" } else { "" };
         group(menu, Some("Archive"), &["extract-here", own, "extract-to", "*test-archive", "*join-parts"]);
     } else {
-        group(menu, None, &["compress", "*convert", "*join-parts"]);
+        group(menu, None, &["compress", "*convert", "*join-pdf", "*make-pdf", "*join-parts"]);
     }
     if actions::all().any(|a| a.name == "tag-red") {
         let row = gio::Menu::new();

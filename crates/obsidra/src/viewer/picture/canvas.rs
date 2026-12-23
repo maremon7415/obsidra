@@ -74,6 +74,19 @@ fn turned((x, y): (f64, f64), quarters: i32) -> (f64, f64) {
     }
 }
 
+/// The squares that stand for "nothing here", only where they can be seen.
+pub fn squares(snapshot: &gtk::Snapshot, all: &graphene::Rect, seen: &graphene::Rect) {
+    let side = 9.0;
+    let (x, y) = (all.x() + ((seen.x() - all.x()) / (2.0 * side)).floor() * 2.0 * side, all.y() + ((seen.y() - all.y()) / (2.0 * side)).floor() * 2.0 * side);
+    let (light, dark) = if adw::StyleManager::default().is_dark() { (0.20, 0.15) } else { (1.0, 0.91) };
+    let grey = |v: f32| gdk::RGBA::new(v, v, v, 1.0);
+    snapshot.append_color(&grey(light), seen);
+    snapshot.push_repeat(seen, Some(&graphene::Rect::new(x, y, 2.0 * side, 2.0 * side)));
+    snapshot.append_color(&grey(dark), &graphene::Rect::new(x, y, side, side));
+    snapshot.append_color(&grey(dark), &graphene::Rect::new(x + side, y + side, side, side));
+    snapshot.pop();
+}
+
 impl Canvas {
     pub fn new() -> Self {
         let canvas: Self = glib::Object::builder().property("hexpand", true).property("vexpand", true).property("focusable", true).property("overflow", gtk::Overflow::Hidden).build();
@@ -278,17 +291,7 @@ impl Canvas {
         let on = |p: &Part| graphene::Rect::new(((p.x - cx) * scale) as f32, ((p.y - cy) * scale) as f32, (p.w * scale) as f32, (p.h * scale) as f32);
         let all = on(&Part { x: 0.0, y: 0.0, w: pw, h: ph });
         if imp.alpha.get() {
-            // The squares that stand for "nothing here", only where they can be seen.
-            let seen = on(&self.seen());
-            let side = 9.0;
-            let (x, y) = (all.x() + ((seen.x() - all.x()) / (2.0 * side)).floor() * 2.0 * side, all.y() + ((seen.y() - all.y()) / (2.0 * side)).floor() * 2.0 * side);
-            let (light, dark) = if adw::StyleManager::default().is_dark() { (0.20, 0.15) } else { (1.0, 0.91) };
-            let grey = |v: f32| gdk::RGBA::new(v, v, v, 1.0);
-            snapshot.append_color(&grey(light), &seen);
-            snapshot.push_repeat(&seen, Some(&graphene::Rect::new(x, y, 2.0 * side, 2.0 * side)));
-            snapshot.append_color(&grey(dark), &graphene::Rect::new(x, y, side, side));
-            snapshot.append_color(&grey(dark), &graphene::Rect::new(x + side, y + side, side, side));
-            snapshot.pop();
+            squares(snapshot, &all, &on(&self.seen()));
         }
         let put = |texture: &gdk::Texture, rect: &graphene::Rect| {
             let one = f64::from(rect.width()) / f64::from(texture.width()) * f64::from(self.scale_factor());

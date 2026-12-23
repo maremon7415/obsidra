@@ -11,7 +11,7 @@ mod tests;
 
 pub(crate) use create::dos_time;
 pub use create::{Format, Level, Options, create};
-pub use edit::{Change, Clash, Tested, change, clashes, holds, may_change, test};
+pub use edit::{Change, Clash, Tested, change, clashes, holds, may_change, rewrite, test, write_new};
 pub(crate) use edit::put_in_place;
 pub use extract::{Extracted, cache_file, convert, extract, extract_to_own_folder, files, open_member, origin, read_members, take_out};
 pub use parts::{is_part, join, parts, split};

@@ -3,6 +3,7 @@
 use crate::pages::view::{Sheets, Told};
 use crate::pages::{Mark, More};
 use adw::prelude::*;
+use crate::ui;
 use gtk::{gio, glib, pango};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -20,6 +21,11 @@ pub struct Side {
     list: gtk::ListView,
     marks: RefCell<Rc<Vec<Mark>>>,
     pick: Rc<RefCell<Option<Pick>>>,
+    told: Rc<RefCell<Option<Box<dyn Fn(Told)>>>>,
+    /// What can be done with the chosen pages.
+    bar: gtk::Box,
+    /// Why nothing can be done with them.
+    fixed: gtk::Label,
 }
 
 impl Side {
@@ -27,13 +33,30 @@ impl Side {
         let stack = gtk::Stack::builder().vexpand(true).build();
         let list = gtk::ListView::builder().single_click_activate(true).css_classes(["navigation-sidebar", "contents"]).build();
         list.update_property(&[gtk::accessible::Property::Label("Contents")]);
-        stack.add_titled(&gtk::ScrolledWindow::builder().child(&small).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("pages"), "Pages");
+        let pages = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        pages.append(&gtk::ScrolledWindow::builder().child(&small).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+        let bar = gtk::Box::builder().halign(gtk::Align::Fill).homogeneous(true).visible(false).css_classes(["page-bar"]).build();
+        for (icon, name, action) in [
+            ("object-rotate-left-symbolic", "Turn these pages left", "page-left"),
+            ("object-rotate-right-symbolic", "Turn these pages right", "page-right"),
+            ("obsidra-page-take-symbolic", "Save these pages as a new PDF…", "page-take"),
+            ("obsidra-page-add-symbolic", "Add pages of other PDFs, or pictures…", "page-add"),
+            ("edit-delete-symbolic", "Delete these pages (Delete)", "page-delete"),
+        ] {
+            let button = ui::icon_button(icon, name);
+            button.set_action_name(Some(&format!("pages.{action}")));
+            bar.append(&button);
+        }
+        let fixed = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).css_classes(["caption", "soft", "page-bar"]).build();
+        pages.append(&bar);
+        pages.append(&fixed);
+        stack.add_titled(&pages, Some("pages"), "Pages");
         stack.add_titled(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("contents"), "Contents");
         let switch = gtk::StackSwitcher::builder().stack(&stack).halign(gtk::Align::Center).visible(false).css_classes(["side-switch"]).build();
         let widget = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["pages-side"]).build();
         widget.append(&switch);
         widget.append(&stack);
-        let side = Side { widget, small, stack, switch, list, marks: RefCell::default(), pick: Rc::default() };
+        let side = Side { widget, small, stack, switch, list, marks: RefCell::default(), pick: Rc::default(), told: Rc::default(), bar, fixed };
         side.list.set_factory(Some(&factory()));
         side
     }
@@ -41,7 +64,22 @@ impl Side {
     pub fn on_pick(&self, pick: impl Fn(usize, f32) + 'static) {
         let pick: Pick = Rc::new(pick);
         self.pick.replace(Some(pick.clone()));
-        self.small.on_told(move |told| if let Told::Picked(page) = told { pick(page, 0.0) });
+        let on = self.told.clone();
+        self.small.on_told(move |told| match told {
+            Told::Picked(page) => pick(page, 0.0),
+            told => if let Some(on) = &*on.borrow() { on(told) },
+        });
+    }
+
+    /// What happens to the small pages, apart from picking one.
+    pub fn on_told(&self, told: impl Fn(Told) + 'static) {
+        self.told.replace(Some(Box::new(told)));
+    }
+
+    pub fn set_change(&self, shown: bool, why_not: Option<&str>) {
+        self.bar.set_visible(shown && why_not.is_none());
+        self.fixed.set_visible(shown && why_not.is_some());
+        self.fixed.set_label(&why_not.map(|w| format!("These pages can’t be changed. {w}")).unwrap_or_default());
     }
 
     pub fn set(&self, more: &More) {

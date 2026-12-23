@@ -79,6 +79,11 @@ impl Tools {
         })
     }
 
+    /// Whether ImageMagick writes this format.
+    pub(crate) fn paints(&self, name: &str) -> bool {
+        self.magick.is_some() && self.pictures.contains(name)
+    }
+
     fn encodes(&self, name: &str) -> bool {
         self.encoders.contains(name)
     }

@@ -710,6 +710,25 @@ impl rarchive::Sink for Reader<'_> {
     }
 }
 
+/// Changes a file: `write` makes the new one beside it, which then takes its place. The old one goes to the trash.
+pub fn rewrite(file: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<Vec<Step>> {
+    let real = file.canonicalize()?;
+    let before = std::fs::metadata(&real)?;
+    let scratch = Scratch::new(real.parent().context("That is no place for a file")?)?;
+    let part = scratch.0.join(real.file_name().context("That is no place for a file")?);
+    write(&part)?;
+    put_in_place(&part, &real, &before)
+}
+
+/// Makes a new file, never half of one. What is there already goes to the trash: the file dialog has asked.
+pub fn write_new(to: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    let scratch = Scratch::new(to.parent().context("That is no place for a file")?)?;
+    let part = scratch.0.join(to.file_name().context("That is no place for a file")?);
+    write(&part)?;
+    if to.symlink_metadata().is_ok() { _ = ops::replace(&part, to, &Control::default())? } else { std::fs::rename(&part, to)? }
+    Ok(())
+}
+
 /// Gives `part` the owner, permissions and attributes of `file` and lets it take its place.
 pub(crate) fn put_in_place(part: &Path, file: &Path, before: &std::fs::Metadata) -> Result<Vec<Step>> {
     let (old, new) = (File::open(file)?, File::options().read(true).write(true).open(part)?);

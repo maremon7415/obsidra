@@ -130,10 +130,10 @@ fn tiff_orientation(tiff: &[u8]) -> Option<(usize, bool, u16)> {
 }
 
 /// Marker, start and end, the marker included.
-type Segment = (u8, usize, usize);
+pub(crate) type Segment = (u8, usize, usize);
 
 /// The segments of a JPEG up to the picture data, and where that starts.
-fn segments(bytes: &[u8]) -> Option<(Vec<Segment>, usize)> {
+pub(crate) fn segments(bytes: &[u8]) -> Option<(Vec<Segment>, usize)> {
     let (mut at, mut out) = (2, vec![]);
     loop {
         // Any number of FF may stand in front of a marker.
@@ -161,6 +161,11 @@ fn orientation(bytes: &[u8]) -> Option<(usize, bool, u16)> {
     let (segments, _) = segments(bytes)?;
     let (_, start, end) = segments.into_iter().find(|&(m, s, e)| m == 0xe1 && bytes[s + 4..e].starts_with(b"Exif\0\0"))?;
     tiff_orientation(&bytes[start + 10..end]).map(|(at, big, value)| (start + 10 + at, big, value))
+}
+
+/// Which way up a JPEG lies, as cameras count it.
+pub(crate) fn lies(bytes: &[u8]) -> u16 {
+    orientation(bytes).map_or(1, |(_, _, value)| value)
 }
 
 fn noted(mut bytes: Vec<u8>, at: usize, big: bool, value: u16) -> Vec<u8> {

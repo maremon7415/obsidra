@@ -261,11 +261,35 @@ impl Frame {
         }));
     }
 
+    /// Tells that the file was written anew, with a way back; in the file manager when this window is closing.
+    pub fn saved(self: &Rc<Self>, name: &str, undo: ops::Undo) {
+        let title = format!("Saved “{name}”. The one before is in the trash.");
+        if self.closing.get() {
+            if let Some(window) = self.app().and_then(|a| crate::window::all(&a).into_iter().next()) {
+                crate::transfers::told(&window, &title, undo);
+            }
+            return;
+        }
+        if undo.steps.is_empty() {
+            return self.toast(&format!("Saved “{name}”"));
+        }
+        let toast = adw::Toast::builder().title(title).use_markup(false).button_label("Undo").timeout(8).build();
+        let undo = std::cell::Cell::new(Some(undo));
+        toast.connect_button_clicked(glib::clone!(#[weak(rename_to = frame)] self, move |_| if let Some(undo) = undo.take() {
+            glib::spawn_future_local(async move {
+                let back = gio::spawn_blocking(move || ops::undo(&undo, &Control::default()).failed.is_empty()).await;
+                frame.toast(if back.unwrap_or(false) { "It is as it was before" } else { "It could not be brought back. Look for it in the trash." });
+            });
+        }));
+        self.show_toast(toast);
+    }
+
     /// Asks for a name and saves there what is on the screen, or a copy of the file.
     pub fn save_as(self: &Rc<Self>) {
         let from = self.path();
         let folder = from.parent().filter(|d| text::may_write(d)).map(Into::into);
-        let question = Ask { what: What::Save, title: "Save as".into(), name: Some(ops::name_of(&from).into()), folder, app: "obsidra:view".into(), ..Default::default() };
+        let name = self.reader().and_then(|r| r.copy_name()).unwrap_or_else(|| ops::name_of(&from).into());
+        let question = Ask { what: What::Save, title: "Save as".into(), name: Some(name), folder, app: "obsidra:view".into(), ..Default::default() };
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
             if let Some(to) = chooser::ask(&frame.window, question).await.and_then(|a| a.path()) {
                 frame.save_to(to);

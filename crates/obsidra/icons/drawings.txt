@@ -867,3 +867,57 @@ gesture-swipe-left-symbolic gesture-two-finger-swipe-left-symbolic
   solid M6 4 V12 L1.5 8 Z
 gesture-swipe-right-symbolic gesture-two-finger-swipe-right-symbolic
   mirror gesture-swipe-left-symbolic
+
+# ---- changing a picture or a page
+
+obsidra-crop-symbolic
+  line M4.5 0.5 V11.5 H15.5 M0.5 4.5 H9.5 L11.5 6.5 V15.5
+  face M5 5 H9.3 L11 6.7 V11 H5 Z
+obsidra-draw-symbolic
+  line M2.5 14.5 H13.5 M4.5 11.5 L5 8.5 L11 2.5 L13.5 5 L7.5 11 Z
+  solid M4 12 L4.6 9.6 L6.4 11.4 Z
+  face M2 12.5 H14 V14 H2 Z
+obsidra-pick-symbolic
+  line M3.5 1.8 V12.6 L6.4 9.9 L8.4 14.3 L10.5 13.3 L8.6 9.1 H12.4 Z
+  face M4 3 V11.5 L6.5 9 H11 Z
+obsidra-draw-arrow-symbolic
+  line M2 14 L11 5
+  solid M14.5 1.5 L13 9 L7 3 Z
+obsidra-draw-line-symbolic
+  line M3.5 12.5 L12.5 3.5
+  solid O 3 13 1.6 O 13 3 1.6
+obsidra-draw-box-symbolic
+  line M1.5 3.5 H12.5 L14.5 5.5 V12.5 H1.5 Z
+obsidra-draw-ellipse-symbolic
+  line O 8 8 5.8
+obsidra-draw-pen-symbolic
+  line M1.5 12.5 A 2.6 2.6 0 0 1 6 10 A 2.6 2.6 0 0 0 10.5 7.5 A 2.6 2.6 0 0 1 14.5 4
+  solid O 14 3.8 1.4
+obsidra-draw-marker-symbolic
+  line M5.5 8.5 L10.5 1.9 L14 4.6 L9 11.2 Z M5.5 8.5 L4.8 11.5 L6.3 12.6 L9 11.2
+  face M1 13 H13 V15.5 H1 Z
+  solid M4.6 11 L6.8 12.7 L3 13 Z
+obsidra-draw-text-symbolic
+  line M2.5 4.5 V2.5 H13.5 V4.5 M8 2.5 V13.5 M5.5 13.5 H10.5
+obsidra-draw-number-symbolic
+  line O 8 8 6.3 M6 6 L8.2 4.6 V11.5 M6 11.5 H10.4
+  face O 8 8 5.8
+obsidra-draw-pixels-symbolic
+  solid M2 2 H6 V6 H2 Z M10 2 H14 V6 H10 Z M6 6 H10 V10 H6 Z M2 10 H6 V14 H2 Z M10 10 H14 V14 H10 Z
+  face M6 2 H10 V6 H6 Z M2 6 H6 V10 H2 Z M10 6 H14 V10 H10 Z M6 10 H10 V14 H6 Z
+obsidra-draw-cover-symbolic
+  line M1.5 1.5 H14.5 V14.5 H1.5 Z
+  solid M4 5 H12 V11 H4 Z
+obsidra-page-take-symbolic
+  line M8.5 1.5 H2.5 V14.5 H11.5 V11.5 M7 7.5 H14 M11.5 5 L14 7.5 L11.5 10
+  face M3 2 H8.5 V7 H6 V8 H8.5 V14 H3 Z
+obsidra-page-add-symbolic
+  line M11.5 6.5 V4 L9 1.5 H2.5 V14.5 H7 M11.5 8.5 V14.5 M8.5 11.5 H14.5
+  face M3 2 H8.8 L11 4.2 V7 H8 V14 H3 Z
+obsidra-join-pdf-symbolic
+  line M1.5 1.5 H6.5 V6 M1.5 1.5 V14.5 H6.5 V10 M9.5 3.5 H14.5 V12.5 H9.5 M4 8 H11.5 M9 5.8 L11.3 8 L9 10.2
+  face M10 4 H14 V12 H10 Z
+obsidra-make-pdf-symbolic
+  line M3.5 14.5 V1.5 H10 L12.5 4 V14.5 Z M5 12 L7.5 8.5 L9 10.5 L10 9.5 L11 12 Z
+  solid O 9.6 6.3 1.1
+  face M4 2 H9.8 L12 4.2 V14 H4 Z

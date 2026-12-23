@@ -186,3 +186,48 @@ fn damaged_files() {
         assert!(wait.recv_timeout(Duration::from_secs(20)).is_ok(), "file {i} keeps process {pid} busy");
     }
 }
+
+/// Lets the app write a new file and opens it again.
+fn write(plan: Value, to: &Path) -> i32 {
+    let out = std::fs::File::create(to).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_obsidra")).arg("--page-writer").stdin(Stdio::piped()).stdout(out).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(plan.to_string().as_bytes()).unwrap();
+    child.wait().unwrap().code().unwrap()
+}
+
+fn leaf(file: usize, page: usize, turn: u8) -> Value {
+    json!({"file": file, "page": page, "turn": turn})
+}
+
+#[test]
+fn pages_in_a_new_order() {
+    let t = tempfile::tempdir().unwrap();
+    let (file, made) = (t.path().join("a.pdf"), t.path().join("b.pdf"));
+    std::fs::write(&file, pdf()).unwrap();
+    // The last page first, the first one turned, and the second one gone.
+    assert_eq!(write(json!({"files": [[file, ""]], "leaves": [leaf(0, 2, 0), leaf(0, 0, 1)], "names": []}), &made), 0);
+    let mut worker = Worker::new("pdf", &made);
+    assert_eq!(worker.open().unwrap()["Ready"], json!([[400.0, 300.0], [400.0, 300.0]]));
+    let more = worker.ask(json!("More")).unwrap().0["More"].clone();
+    assert_eq!(more["labels"], json!(["1", "i"]), "pages keep their names");
+    assert_eq!((&more["outline"][0]["title"], &more["outline"][0]["page"]), (&json!("Last part"), &json!(0)));
+    let text = worker.ask(json!({"Text": {"page": 1, "turn": 0}})).unwrap().0["Text"].clone();
+    assert_eq!((text["text"].as_str().unwrap().trim(), &text["links"][0]["to"]["Page"]["page"]), ("Hello tea", &json!(0)));
+    assert!(!std::fs::read(&made).unwrap().windows(8).any(|w| w == b"More tea"), "a page that went is not in the file");
+
+    // Without the last page its line in the contents goes too.
+    assert_eq!(write(json!({"files": [[file, ""]], "leaves": [leaf(0, 0, 0)], "names": []}), &made), 0);
+    let mut worker = Worker::new("pdf", &made);
+    worker.open().unwrap();
+    assert_eq!(worker.ask(json!("More")).unwrap().0["More"]["outline"], json!([]));
+
+    // The same file twice, joined.
+    assert_eq!(write(json!({"files": [[file, ""], [file, ""]], "leaves": [leaf(0, 0, 0), leaf(1, 0, 0), leaf(1, 2, 0)], "names": ["One", "Zwei ä"]}), &made), 0);
+    let mut worker = Worker::new("pdf", &made);
+    assert_eq!(worker.open().unwrap()["Ready"].as_array().unwrap().len(), 3);
+    let outline = worker.ask(json!("More")).unwrap().0["More"]["outline"].clone();
+    let lines: Vec<_> = outline.as_array().unwrap().iter().map(|l| (l["title"].as_str().unwrap(), l["depth"].as_u64().unwrap(), l["page"].as_u64())).collect();
+    assert_eq!(lines, [("One", 0, Some(0)), ("Zwei ä", 0, Some(1)), ("Last part", 1, Some(2))]);
+    // Nonsense is refused.
+    assert_ne!(write(json!({"files": [[file, ""]], "leaves": [leaf(0, 9, 0)], "names": []}), &made), 0);
+}

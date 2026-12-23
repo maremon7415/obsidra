@@ -56,6 +56,9 @@ fn main() -> glib::ExitCode {
     if std::env::args_os().nth(1).is_some_and(|a| a == "--page-worker") {
         return if pages::worker::run() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--page-writer") {
+        return glib::ExitCode::from(pages::write::run() as u8);
+    }
     if std::env::args_os().nth(1).is_some_and(|a| a == "--portal") {
         return portal::run();
     }

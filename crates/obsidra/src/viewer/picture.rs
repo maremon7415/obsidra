@@ -1,19 +1,23 @@
 //! Pictures: one at a time, the next ones ready before they are asked for.
 
 mod canvas;
+mod edit;
 pub mod load;
 mod strip;
 
-use super::{Can, Frame, Group, Kind, Reader, Zoom, kind_of, text};
+use super::{Can, Done, Frame, Group, Kind, Reader, Zoom, kind_of, text};
 use crate::{settings, ui, wallpaper};
 use adw::prelude::*;
 pub use canvas::Canvas;
 pub use load::texture;
+use edit::Editor;
 use gtk::{gdk, gio, glib, pango};
 use load::{How, Loaded, Part};
 use obsidra_core::{Cancel, Entry, format, picture as file, shot};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,6 +38,8 @@ const SLIDE: u32 = 4;
 struct Picture {
     me: Weak<Picture>,
     frame: Weak<Frame>,
+    /// Looking at it, or changing it.
+    pages: gtk::Stack,
     body: gtk::Box,
     stage: gtk::Stack,
     canvas: Canvas,
@@ -53,12 +59,16 @@ struct Picture {
     slides: RefCell<Option<glib::SourceId>>,
     actions: gio::SimpleActionGroup,
     fullscreen: RefCell<Option<glib::SignalHandlerId>>,
+    editor: RefCell<Option<Rc<Editor>>>,
+    /// The buttons in the header, which are for looking.
+    tools: gtk::Box,
 }
 
 fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
     let picture = Rc::new_cyclic(|me: &Weak<Picture>| Picture {
         me: me.clone(),
         frame: Rc::downgrade(frame),
+        pages: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).build(),
         body: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
         stage: gtk::Stack::new(),
         canvas: Canvas::new(),
@@ -75,6 +85,8 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         slides: RefCell::default(),
         actions: gio::SimpleActionGroup::new(),
         fullscreen: RefCell::default(),
+        editor: RefCell::default(),
+        tools: gtk::Box::builder().spacing(2).build(),
     });
     picture.stage.add_named(&picture.canvas, Some("picture"));
     picture.stage.add_named(&gtk::Spinner::builder().spinning(true).width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build(), Some("wait"));
@@ -85,6 +97,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
     line.append(&picture.info);
     picture.body.append(&line);
     picture.body.append(&picture.strip.widget);
+    picture.pages.add_child(&picture.body);
     picture.canvas.on_view(glib::clone!(#[weak] picture, move || picture.viewed()));
     picture.connect();
     picture.load();
@@ -208,6 +221,9 @@ impl Picture {
 
     fn show(self: &Rc<Self>, loaded: Loaded) {
         let entry = self.entry.borrow().clone();
+        if let Some(editor) = &*self.editor.borrow() {
+            editor.load(&loaded);
+        }
         self.canvas.update_property(&[gtk::accessible::Property::Label(&entry.display_name())]);
         self.canvas.show(loaded.base.clone(), loaded.size, loaded.alpha, loaded.how == How::Drawn);
         self.stage.set_visible_child_name("picture");
@@ -329,6 +345,7 @@ impl Picture {
         add("real", "1", |p| p.canvas.real_size());
         add("left", "<Shift>r", |p| p.turn(-1));
         add("right", "r", |p| p.turn(1));
+        add("edit", "e", Self::edit);
         add("save-turned", "", Self::save_turned);
         add("copy", "<Ctrl>c", Self::copy);
         add("wallpaper", "", |p| if let Some(frame) = p.frame() {
@@ -360,7 +377,7 @@ impl Picture {
                 Box::new(move || _ = canvas.activate_action(action, None))
             };
             type Item = (&'static str, Box<dyn Fn()>);
-            let mut items: Vec<Item> = vec![("Copy picture", run("read.copy")), ("Turn right", run("read.right")), ("Turn left", run("read.left"))];
+            let mut items: Vec<Item> = vec![("Edit", run("read.edit")), ("Copy picture", run("read.copy")), ("Turn right", run("read.right")), ("Turn left", run("read.left"))];
             if wallpaper::known() {
                 items.push(("Set as wallpaper", run("read.wallpaper")));
             }
@@ -376,6 +393,41 @@ impl Picture {
             }));
             self.fullscreen.replace(Some(id));
         }
+    }
+
+    /// Crop, draw on it, change its light.
+    fn edit(self: &Rc<Self>) {
+        let (Some(frame), Some(shown)) = (self.frame(), self.shown.borrow().clone()) else { return };
+        if self.editor.borrow().is_some() {
+            return;
+        }
+        self.stop_slides();
+        if frame.window.is_fullscreen() {
+            frame.window.set_fullscreened(false);
+        }
+        let editor = Editor::new(&frame, self.entry.borrow().path(), &shown, glib::clone!(#[weak(rename_to = picture)] self, move || picture.stop_editing()));
+        self.pages.add_child(&editor.widget);
+        self.pages.set_visible_child(&editor.widget);
+        self.tools.set_visible(false);
+        self.editor.replace(Some(editor.clone()));
+        editor.begin();
+        self.told();
+    }
+
+    fn stop_editing(&self) {
+        let Some(editor) = self.editor.take() else { return };
+        editor.stop();
+        self.tools.set_visible(true);
+        self.pages.set_visible_child(&self.body);
+        self.canvas.grab_focus();
+        let pages = self.pages.downgrade();
+        // It fades away first.
+        glib::timeout_add_local_once(Duration::from_millis(140), move || if let Some(pages) = pages.upgrade() { pages.remove(&editor.widget) });
+        self.told();
+    }
+
+    fn editor(&self) -> Option<Rc<Editor>> {
+        self.editor.borrow().clone()
     }
 
     fn step(&self, by: isize) {
@@ -470,30 +522,64 @@ impl Picture {
 
 impl Reader for Picture {
     fn widget(&self) -> gtk::Widget {
-        self.body.clone().upcast()
+        self.pages.clone().upcast()
     }
 
     fn can(&self) -> Can {
-        Can { zoom: self.shown.borrow().is_some(), ..Default::default() }
+        Can { zoom: self.shown.borrow().is_some(), type_in: self.editor.borrow().is_some(), ..Default::default() }
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {
         let button = |icon: &str, name: &str, action: &str| {
             let button = ui::icon_button(icon, name);
             button.set_action_name(Some(action));
-            button.upcast()
+            button
         };
-        vec![button("object-rotate-right-symbolic", "Turn right (R)", "read.right"), button("media-playback-start-symbolic", "Slide show (F5)", "read.slides"), button("dialog-information-symbolic", "About this picture (I)", "read.info")]
+        for one in [button("document-edit-symbolic", "Edit: crop, draw, light (E)", "read.edit"), button("object-rotate-right-symbolic", "Turn right (R)", "read.right"), button("media-playback-start-symbolic", "Slide show (F5)", "read.slides"), button("dialog-information-symbolic", "About this picture (I)", "read.info")] {
+            self.tools.append(&one);
+        }
+        vec![self.tools.clone().upcast()]
     }
 
     fn facts(&self) -> String {
+        if let Some(editor) = self.editor() {
+            return editor.facts();
+        }
         let shown = self.shown.borrow();
         let Some(shown) = &*shown else { return String::new() };
         let zoom = (self.canvas.sharpness() * 100.0).round();
         format!("{} × {}  ·  {}  ·  {zoom} %", shown.size.0, shown.size.1, format::size(self.entry.borrow().size))
     }
 
+    fn unsaved(&self) -> bool {
+        self.editor().is_some_and(|e| e.unsaved())
+    }
+
+    fn save(&self, done: Done) {
+        match self.editor() {
+            Some(editor) => editor.save(done),
+            None => done(true),
+        }
+    }
+
+    fn save_to(&self, to: PathBuf, done: Done) -> Option<Done> {
+        let Some(editor) = self.editor() else { return Some(done) };
+        editor.save_to(to, done, false);
+        None
+    }
+
+    fn copy_name(&self) -> Option<OsString> {
+        self.editor().map(|e| e.copy_name())
+    }
+
+    fn forget(&self) {
+        self.stop_editing();
+    }
+
     fn zoom(&self, how: Zoom) {
+        if let Some(editor) = self.editor() {
+            return editor.zoom(how);
+        }
         match how {
             Zoom::In => self.canvas.zoom_by(1.3),
             Zoom::Out => self.canvas.zoom_by(1.0 / 1.3),
@@ -504,6 +590,7 @@ impl Reader for Picture {
 
     fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
         let menu = gio::Menu::new();
+        menu.append(Some("Edit"), Some("read.edit"));
         menu.append(Some("Copy picture"), Some("read.copy"));
         if wallpaper::known() {
             menu.append(Some("Set as wallpaper"), Some("read.wallpaper"));
@@ -531,6 +618,7 @@ impl Reader for Picture {
     fn go_on(&self, entry: &Arc<Entry>) -> bool {
         let mime = gio::content_type_guess(Some(&entry.name), None::<&[u8]>).0;
         let Some(me) = self.me.upgrade().filter(|_| kind_of(&entry.display_name(), &mime).is_some_and(|k| k.group == Group::Pictures)) else { return false };
+        self.stop_editing();
         self.entry.replace(entry.clone());
         me.load();
         true
@@ -557,6 +645,7 @@ impl Reader for Picture {
     }
 
     fn leave(&self) {
+        self.stop_editing();
         self.cancel.borrow().cancel();
         self.turn.set(self.turn.get() + 1);
         self.view.set(self.view.get() + 1);
