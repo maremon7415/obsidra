@@ -500,6 +500,7 @@ msgstr "কার্নেলের মডিউল"
 #: crates/obsidra/src/pane/header.rs
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/tools/join.rs
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/transfers/access.rs
@@ -588,6 +589,7 @@ msgstr "শেয়ার্ড লাইব্রেরি"
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/prefs.rs
 #: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/properties.rs
 #: crates/obsidra/src/viewer/kinds/package.rs
@@ -2573,6 +2575,7 @@ msgstr "শিল্পী"
 #: crates/obsidra-core/src/shot.rs
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Camera"
 msgstr "ক্যামেরা"
@@ -5226,6 +5229,7 @@ msgid "Created"
 msgstr "তৈরি"
 
 #: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Date taken"
 msgstr "তোলার তারিখ"
@@ -7424,11 +7428,6 @@ msgid "800 pixels, web"
 msgstr "800 পিক্সেল, ওয়েব"
 
 #: crates/obsidra/src/tools/convert.rs
-#: crates/obsidra/src/tools/parts.rs
-msgid "Another size…"
-msgstr "অন্য সাইজ…"
-
-#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/viewer/media/film.rs
 msgid "As it is"
 msgstr "যেমন আছে"
@@ -7448,20 +7447,51 @@ msgstr[0] "{n}টি ফাইলের পর বাতিল করা হয�
 msgstr[1] "{n}টি ফাইলের পর বাতিল করা হয়েছে"
 
 #: crates/obsidra/src/tools/convert.rs
+msgid "Changing {what}"
+msgstr "{what} বদলানো হচ্ছে"
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Convert"
 msgstr "কনভার্ট"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Converted"
+msgstr "রূপান্তরিত ফাইল"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Converting {what} to {ending}"
 msgstr "{what} কে {ending} করা হচ্ছে"
 
 #: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Current name"
+msgstr "এখনকার নাম"
+
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Date changed"
+msgstr "বদলানোর তারিখ"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Height…"
+msgstr "উচ্চতা…"
+
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Insert"
+msgstr "বসান"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Into a new folder"
+msgstr "নতুন ফোল্ডারে"
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Keep details about the file"
 msgstr "ফাইলের তথ্য রেখে দিন"
 
 #: crates/obsidra/src/tools/convert.rs
-msgid "Longest side"
-msgstr "লম্বা পাশ"
+msgid "Longest side…"
+msgstr "লম্বা পাশ…"
 
 #: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/tools/parts.rs
@@ -7479,6 +7509,18 @@ msgid "Makes {count} files, starting with {name}"
 msgstr "{count}টি ফাইল হবে, প্রথমটি {name}"
 
 #: crates/obsidra/src/tools/convert.rs
+msgid "Name and folder"
+msgstr "নাম আর ফোল্ডার"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Name of the folder"
+msgstr "ফোল্ডারের নাম"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Name, folder and words on it"
+msgstr "নাম, ফোল্ডার আর ছবির ওপর লেখা"
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Nothing to convert to"
 msgstr "কনভার্ট করার মতো কিছু নেই"
 
@@ -7491,9 +7533,26 @@ msgid "Nothing was converted"
 msgstr "কিছুই কনভার্ট হয়নি"
 
 #: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Number"
+msgstr "সংখ্যা"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Only another size or name"
+msgstr "শুধু সাইজ বা নাম বদলান"
+
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/viewer/media/film.rs
 msgid "Only the sound"
 msgstr "শুধু অডিও"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Percent"
+msgstr "শতাংশ"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Percent…"
+msgstr "শতাংশ…"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Pixels"
@@ -7520,8 +7579,8 @@ msgid "Resize"
 msgstr "সাইজ বদলান"
 
 #: crates/obsidra/src/tools/convert.rs
-msgid "Resizing {what}"
-msgstr "সাইজ বদলানো হচ্ছে: {what}"
+msgid "Resized"
+msgstr "নতুন মাপের ছবি"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Saves the pages next to the PDF, in a folder when there are several"
@@ -7534,10 +7593,6 @@ msgstr "আরও ছোট ফাইল"
 #: crates/obsidra/src/tools/convert.rs
 msgid "Takes out camera, place, dates, names and comments. The picture itself does not change. The version with the details goes to the trash."
 msgstr "ক্যামেরা, জায়গা, তারিখ, নাম আর মন্তব্য মুছে দেয়। ছবিটি বদলায় না। তথ্যসহ আগেরটি ট্র্যাশে যায়।"
-
-#: crates/obsidra/src/tools/convert.rs
-msgid "There is not enough memory for this picture"
-msgstr "এই ছবির জন্য যথেষ্ট মেমোরি নেই"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "There were no details to remove"
@@ -7554,6 +7609,14 @@ msgstr "শিরোনাম, শিল্পী, তারিখ, অধ্য
 #: crates/obsidra/src/tools/convert.rs
 msgid "Turning {what}"
 msgstr "{what} ঘোরানো হচ্ছে"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Width…"
+msgstr "প্রস্থ…"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Words in the corner of the picture"
+msgstr "ছবির কোণায় লেখা"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "{n} picture cleaned"
@@ -8528,6 +8591,10 @@ msgid "700 MB, for a CD"
 msgstr "700 MB, সিডির জন্য"
 
 #: crates/obsidra/src/tools/parts.rs
+msgid "Another size…"
+msgstr "অন্য সাইজ…"
+
+#: crates/obsidra/src/tools/parts.rs
 msgid "In {name}"
 msgstr "{name} এ"
 
@@ -9234,14 +9301,6 @@ msgid "Count from"
 msgstr "যে সংখ্যা থেকে শুরু"
 
 #: crates/obsidra/src/transfers/bulk.rs
-msgid "Current name"
-msgstr "এখনকার নাম"
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Date changed"
-msgstr "বদলানোর তারিখ"
-
-#: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/viewer/mod.rs
 msgid "Find"
 msgstr "যা খুঁজবে"
@@ -9253,10 +9312,6 @@ msgstr "উচ্চতা"
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Include extension"
 msgstr "এক্সটেনশনসহ"
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Insert"
-msgstr "বসান"
 
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Keep as it is"
@@ -9278,10 +9333,6 @@ msgstr "কিছু না"
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Nothing changes yet"
 msgstr "এখনো কিছু বদলাবে না"
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Number"
-msgstr "সংখ্যা"
 
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Old and new names"

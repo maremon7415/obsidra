@@ -503,6 +503,7 @@ msgstr ""
 #: crates/obsidra/src/pane/header.rs
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/tools/join.rs
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/transfers/access.rs
@@ -591,6 +592,7 @@ msgstr ""
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/prefs.rs
 #: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/properties.rs
 #: crates/obsidra/src/viewer/kinds/package.rs
@@ -2581,6 +2583,7 @@ msgstr ""
 #: crates/obsidra-core/src/shot.rs
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Camera"
 msgstr ""
@@ -5244,6 +5247,7 @@ msgid "Created"
 msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Date taken"
 msgstr ""
@@ -7461,11 +7465,6 @@ msgid "800 pixels, web"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
-#: crates/obsidra/src/tools/parts.rs
-msgid "Another size…"
-msgstr ""
-
-#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/viewer/media/film.rs
 msgid "As it is"
 msgstr ""
@@ -7486,7 +7485,15 @@ msgstr[1] ""
 msgstr[2] ""
 
 #: crates/obsidra/src/tools/convert.rs
+msgid "Changing {what}"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Convert"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Converted"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
@@ -7494,11 +7501,34 @@ msgid "Converting {what} to {ending}"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Current name"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Date changed"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Height…"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Insert"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Into a new folder"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Keep details about the file"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
-msgid "Longest side"
+msgid "Longest side…"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
@@ -7518,6 +7548,18 @@ msgid "Makes {count} files, starting with {name}"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
+msgid "Name and folder"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Name of the folder"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Name, folder and words on it"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Nothing to convert to"
 msgstr ""
 
@@ -7530,8 +7572,25 @@ msgid "Nothing was converted"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Number"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Only another size or name"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/viewer/media/film.rs
 msgid "Only the sound"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Percent"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Percent…"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
@@ -7559,7 +7618,7 @@ msgid "Resize"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
-msgid "Resizing {what}"
+msgid "Resized"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
@@ -7572,10 +7631,6 @@ msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Takes out camera, place, dates, names and comments. The picture itself does not change. The version with the details goes to the trash."
-msgstr ""
-
-#: crates/obsidra/src/tools/convert.rs
-msgid "There is not enough memory for this picture"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
@@ -7592,6 +7647,14 @@ msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Turning {what}"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Width…"
+msgstr ""
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Words in the corner of the picture"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
@@ -8584,6 +8647,10 @@ msgid "700 MB, for a CD"
 msgstr ""
 
 #: crates/obsidra/src/tools/parts.rs
+msgid "Another size…"
+msgstr ""
+
+#: crates/obsidra/src/tools/parts.rs
 msgid "In {name}"
 msgstr ""
 
@@ -9300,14 +9367,6 @@ msgid "Count from"
 msgstr ""
 
 #: crates/obsidra/src/transfers/bulk.rs
-msgid "Current name"
-msgstr ""
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Date changed"
-msgstr ""
-
-#: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/viewer/mod.rs
 msgid "Find"
 msgstr ""
@@ -9318,10 +9377,6 @@ msgstr ""
 
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Include extension"
-msgstr ""
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Insert"
 msgstr ""
 
 #: crates/obsidra/src/transfers/bulk.rs
@@ -9343,10 +9398,6 @@ msgstr ""
 
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Nothing changes yet"
-msgstr ""
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Number"
 msgstr ""
 
 #: crates/obsidra/src/transfers/bulk.rs

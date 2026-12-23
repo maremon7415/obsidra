@@ -474,7 +474,8 @@ fn picture(path: &Path, px: i32) -> Made {
         return if by_system.is_some() || covers::may_have(&ext) || office::has_page(&ext) { Made::Refused } else { Made::NoTool };
     }
     // Films, and picture formats nothing above has a loader for.
-    if let Some(tool) = &*FFMPEGTHUMBNAILER {
+    // This one paints clear parts of a picture black.
+    if let Some(tool) = FFMPEGTHUMBNAILER.as_ref().filter(|_| film || FFMPEG.is_none()) {
         let args = ["-s".into(), px.to_string().into(), "-i".into(), path.into(), "-o".into(), desk.at("film.png").into()];
         if let Some(p) = tool_made(&desk, tool, &args, path, "film.png", px) {
             return Made::Picture(p);
@@ -490,7 +491,7 @@ fn picture(path: &Path, px: i32) -> Made {
         args.extend(["-frames:v".into(), "1".into(), "-vf".into(), format!("scale={px}:{px}:force_original_aspect_ratio=decrease").into(), desk.at("frame.png").into()]);
         tool_made(&desk, tool, &args, path, "frame.png", px)
     };
-    frame("1").or_else(|| frame("0")).into()
+    film.then(|| frame("1")).flatten().or_else(|| frame("0")).into()
 }
 
 fn first_page(path: &Path, kind: pages::Kind, px: i32, desk: &Desk) -> Made {

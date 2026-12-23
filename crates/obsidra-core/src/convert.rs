@@ -1,8 +1,7 @@
 //! Converting pictures, sound, video, documents and archives with whatever programs are installed.
 //! A program never sees the real name of a file: it gets links and results in a hidden folder of our own.
 
-use crate::{mark, t};
-use crate::Cancel;
+use crate::{Cancel, list, mark, meta, ops, raster, rename, t};
 use crate::archive::{self, Format, Level, OnProgress, Progress, Scratch};
 use anyhow::{Context, Result, bail};
 use std::collections::HashSet;
@@ -11,7 +10,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +41,8 @@ pub fn kind(name: &str) -> Option<Kind> {
         return Some(Kind::Archive);
     }
     let ending = Path::new(name).extension()?.to_str()?.to_lowercase();
-    ENDINGS.iter().find(|(_, all)| all.contains(&ending.as_str())).map(|(k, _)| *k)
+    let ours = || (raster::knows(&ending) && !ending.starts_with("blend")).then_some(Kind::Picture);
+    ENDINGS.iter().find(|(_, all)| all.contains(&ending.as_str())).map(|(k, _)| *k).or_else(ours)
 }
 
 /// The programs that do the work, and what this copy of them can write.
@@ -226,17 +226,60 @@ pub fn missing(kinds: &[Kind], tools: &Tools) -> Option<&'static str> {
     }
 }
 
-/// Reads a picture and writes it as PNG or JPEG ("png", "jpg") without any program: quality, longest side.
-pub type Painter = fn(&Path, &Path, &str, u32, Option<u32>) -> Result<()>;
+/// Reads a picture and writes it as PNG or JPEG, whichever the name of the second file ends in, without any program.
+/// The number is the quality.
+pub type Painter = fn(&Path, &Path, &How, u32, &Cancel) -> Result<()>;
+
+/// The size of a picture that is made from another one. Only `Percent` ever makes one larger.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Fit {
+    #[default]
+    Same,
+    Longest(u32),
+    Width(u32),
+    Height(u32),
+    Percent(u32),
+}
+
+impl Fit {
+    pub fn of(self, (w, h): (usize, usize)) -> (usize, usize) {
+        let by = match self {
+            Fit::Same => 1.0,
+            Fit::Longest(n) => (f64::from(n) / w.max(h) as f64).min(1.0),
+            Fit::Width(n) => (f64::from(n) / w as f64).min(1.0),
+            Fit::Height(n) => (f64::from(n) / h as f64).min(1.0),
+            Fit::Percent(n) => f64::from(n) / 100.0,
+        };
+        let one = |n: usize| ((n as f64 * by).round() as usize).max(1);
+        (one(w), one(h))
+    }
+
+    /// The same for ImageMagick.
+    fn asked(self) -> Option<String> {
+        Some(match self {
+            Fit::Same => return None,
+            Fit::Longest(n) => format!("{n}x{n}>"),
+            Fit::Width(n) => format!("{n}x>"),
+            Fit::Height(n) => format!("x{n}>"),
+            Fit::Percent(n) => format!("{n}%"),
+        })
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct How {
     pub target: Target,
     pub quality: Level,
-    /// The most pixels the longer side of a picture may have. Smaller ones stay as they are.
-    pub longest: Option<u32>,
+    pub size: Fit,
     /// Camera, date, place, artist and title.
     pub keep_metadata: bool,
+    /// Words in the corner of a picture.
+    pub words: String,
+    /// A template as in `rename::Rule`, and the number of this file. Empty: the name it has.
+    pub names: String,
+    pub number: u64,
+    /// A folder beside the file for what is made.
+    pub folder: Option<String>,
     pub painter: Painter,
 }
 
@@ -251,16 +294,47 @@ pub fn result_name(from: &Path, ending: &str) -> OsString {
     name
 }
 
+impl How {
+    /// The name of what is made from this file. Reads the file when the template asks for something in it.
+    pub fn name_for(&self, from: &Path) -> OsString {
+        if self.names.is_empty() {
+            return result_name(from, self.target.ending);
+        }
+        let Some(entry) = list::entry_for(from).map(Arc::new) else { return result_name(from, self.target.ending) };
+        if rename::WORDS.iter().any(|w| self.names.contains(w)) {
+            meta::learn(std::slice::from_ref(&entry), meta::Need::MEDIA, None, &Cancel::default());
+        }
+        let mut name = rename::filled(&entry, &self.names, self.number);
+        name.push(".");
+        name.push(self.target.ending);
+        name
+    }
+}
+
 /// Converts one file into a new one beside it and returns that. A name that is taken becomes "name (2)".
 /// A PDF of several pages becomes a folder of pictures.
 pub fn convert(from: &Path, how: &How, cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
     let name = from.file_name().context(t!("Pick a file"))?.to_string_lossy().into_owned();
     let kind = kind(&name).context(t!("This kind of file can't be converted"))?;
     let dir = from.parent().context(t!("Pick a file"))?;
-    let result = result_name(from, how.target.ending);
+    let result = how.name_for(from);
+    let place = match &how.folder {
+        Some(name) => {
+            if let Some(why) = ops::names::problem(OsStr::new(name)) {
+                bail!(why);
+            }
+            let place = dir.join(name);
+            std::fs::create_dir_all(&place)?;
+            place
+        }
+        None => dir.to_owned(),
+    };
+    if let Some(why) = ops::names::problem(&result) {
+        bail!(why);
+    }
     if let Some(format) = how.target.archive {
         let options = archive::Options { format, ..Default::default() };
-        let done = archive::convert(from, &dir.join(result), &options, cancel, tell)?;
+        let done = archive::convert(from, &place.join(result), &options, cancel, tell)?;
         return done.items.into_iter().next().context(t!("Nothing came out"));
     }
     if !std::fs::metadata(from)?.is_file() {
@@ -290,7 +364,7 @@ pub fn convert(from: &Path, how: &How, cancel: &Cancel, tell: OnProgress) -> Res
     match &made[..] {
         [] => bail!(t!("The program that converts it made no file")),
         [one] if std::fs::metadata(one)?.len() == 0 => bail!(t!("The program that converts it made an empty file")),
-        [one] => archive::place(one, dir, &result),
+        [one] => archive::place(one, &place, &result),
         _ if kind != Kind::Pdf => bail!(t!("The program that converts it made several files instead of one")),
         _ => {
             made.sort();
@@ -298,7 +372,7 @@ pub fn convert(from: &Path, how: &How, cancel: &Cancel, tell: OnProgress) -> Res
             for (at, page) in made.iter().enumerate() {
                 std::fs::rename(page, out.join(t!("Page {number}.{ending}", number = format_args!("{:0digits$}", at + 1), ending = how.target.ending)))?;
             }
-            archive::place(&out, dir, from.file_stem().unwrap_or(OsStr::new(t!("Pages"))))
+            archive::place(&out, &place, from.file_stem().unwrap_or(OsStr::new(t!("Pages"))))
         }
     }
 }
@@ -335,19 +409,35 @@ impl Job<'_> {
         })
     }
 
+    /// By what is built in, which also reads what other programs don't.
+    fn painted(&self, from: &Path, to: &Path) -> Result<()> {
+        (self.how.painter)(from, to, self.how, self.picture_quality(), self.cancel)
+    }
+
     fn picture(&self) -> Result<()> {
         let to = self.how.target.ending;
         let coder = if to == "jpg" { "jpeg" } else { to };
-        let Some(magick) = self.tools.magick.as_ref().filter(|_| self.tools.pictures.contains(coder)) else {
-            // ffmpeg would lose the turn of a photo or the transparency of a drawing where the app itself does not.
-            if matches!(to, "jpg" | "png") {
-                let done = (self.how.painter)(self.input, self.output, to, self.picture_quality(), self.how.longest);
-                if done.is_ok() || self.tools.ffmpeg.is_none() {
+        let magick = self.tools.magick.as_ref().filter(|_| self.tools.pictures.contains(coder));
+        let ending = self.input.extension().unwrap_or_default().to_string_lossy();
+        let ours = raster::knows(&ending) && !matches!(&*ending, "ico" | "ppm" | "tga");
+        if matches!(to, "jpg" | "png") {
+            // Twice as many bits for each colour are only kept by the other program.
+            let fine = to == "png" && self.how.words.is_empty() && !ours && raster::is_fine(self.input);
+            if magick.is_none() || !fine {
+                let done = self.painted(self.input, self.output);
+                if done.is_ok() || self.cancel.is_cancelled() || (magick.is_none() && self.tools.ffmpeg.is_none()) {
                     return done;
                 }
+                let _ = std::fs::remove_file(self.output);
             }
-            return self.picture_by_ffmpeg();
-        };
+        } else if ours || !self.how.words.is_empty() {
+            // It has its size and its words already when the other program gets it.
+            let middle = self.scratch.join("middle.png");
+            self.painted(self.input, &middle)?;
+            let how = How { size: Fit::Same, words: String::new(), ..self.how.clone() };
+            return Job { input: &middle, how: &how, ..*self }.picture();
+        }
+        let Some(magick) = magick else { return self.picture_by_ffmpeg() };
         let mut source = self.input.as_os_str().to_owned();
         // Others would become one file for each frame or layer.
         if !matches!(to, "gif" | "webp" | "tiff" | "pdf") {
@@ -355,9 +445,11 @@ impl Job<'_> {
         }
         let mut args: Vec<OsString> = vec![source, "-auto-orient".into()];
         let mut add = |more: &[&str]| args.extend(more.iter().map(OsString::from));
-        let longest = if to == "ico" { Some(self.how.longest.unwrap_or(256).min(256)) } else { self.how.longest };
-        if let Some(side) = longest {
-            add(&["-resize", &format!("{side}x{side}>")]);
+        if let Some(size) = self.how.size.asked() {
+            add(&["-resize", &size]);
+        }
+        if to == "ico" {
+            add(&["-resize", "256x256>"]);
         }
         if matches!(to, "jpg" | "bmp" | "pdf") {
             add(&["-background", "white", "-alpha", "remove", "-alpha", "off"]);
@@ -379,8 +471,15 @@ impl Job<'_> {
 
     fn picture_by_ffmpeg(&self) -> Result<()> {
         let mut command = self.ffmpeg()?;
-        if let Some(side) = self.how.longest {
-            command.args(["-vf", &format!("scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease")]);
+        let scale = match self.how.size {
+            Fit::Same => None,
+            Fit::Longest(n) => Some(format!("scale='min({n},iw)':'min({n},ih)':force_original_aspect_ratio=decrease")),
+            Fit::Width(n) => Some(format!("scale='min({n},iw)':-1")),
+            Fit::Height(n) => Some(format!("scale=-1:'min({n},ih)'")),
+            Fit::Percent(n) => Some(format!("scale=iw*{n}/100:-1")),
+        };
+        if let Some(scale) = scale {
+            command.args(["-vf", &scale]);
         }
         command.args(["-frames:v", "1"]);
         match self.how.target.ending {
@@ -466,7 +565,7 @@ impl Job<'_> {
         } else {
             command.args(["-jpeg", "-jpegopt", &format!("quality={}", self.picture_quality())]);
         }
-        if let Some(side) = self.how.longest {
+        if let Fit::Longest(side) = self.how.size {
             command.args(["-scale-to", &side.to_string()]);
         }
         command.arg(self.input).arg(self.output.with_file_name("page"));
@@ -564,14 +663,21 @@ fn uri(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::retouch;
 
-    fn no_painter(_: &Path, _: &Path, _: &str, _: u32, _: Option<u32>) -> Result<()> {
-        bail!("not here")
+    fn painter(from: &Path, to: &Path, how: &How, quality: u32, cancel: &Cancel) -> Result<()> {
+        let how = retouch::Copy { size: &|old| how.size.of(old), quality: quality as u8, keep: how.keep_metadata, painter: None };
+        retouch::copy(from, to, &how, |_| bail!("not here"), cancel)
+    }
+
+    fn measured(file: &Path) -> (usize, usize) {
+        let size = imagesize::size(file).unwrap();
+        (size.width, size.height)
     }
 
     fn how(kind: Kind, ending: &str) -> How {
         let target = *targets_of(kind, Tools::get()).iter().find(|t| t.ending == ending).unwrap();
-        How { target, quality: Level::Normal, longest: None, keep_metadata: true, painter: no_painter }
+        How { target, quality: Level::Normal, size: Fit::Same, keep_metadata: true, words: String::new(), names: String::new(), number: 1, folder: None, painter }
     }
 
     fn go(from: &Path, how: &How) -> Result<PathBuf> {
@@ -608,20 +714,38 @@ mod tests {
         let from = t.path().join("-size @x%d:[1].png");
         assert!(Command::new(magick).args(["-size", "300x200", "gradient:red-blue", "-set", "comment", "secret place"]).arg(format!("png:{}", t.path().join("p").display())).status().unwrap().success());
         std::fs::rename(t.path().join("p"), &from).unwrap();
-        let small = How { longest: Some(100), keep_metadata: false, ..how(Kind::Picture, "jpg") };
+        let small = How { size: Fit::Longest(100), keep_metadata: false, ..how(Kind::Picture, "jpg") };
         let made = go(&from, &small).unwrap();
         assert_eq!(made, t.path().join("-size @x%d:[1].jpg"));
         let bytes = std::fs::read(&made).unwrap();
         assert!(bytes.starts_with(b"\xff\xd8") && !bytes.windows(6).any(|w| w == b"secret"));
-        std::fs::copy(&made, t.path().join("plain")).unwrap();
-        let size = Command::new(magick).arg(t.path().join("plain")).args(["-format", "%wx%h", "info:"]).output().unwrap();
-        assert_eq!(String::from_utf8_lossy(&size.stdout), "100x67");
+        assert_eq!(measured(&made), (100, 67));
         // Never over something that is there.
         assert_eq!(go(&from, &small).unwrap(), t.path().join("-size @x%d:[1] (2).jpg"));
         std::fs::write(t.path().join("bad.png"), "no picture").unwrap();
         let why = go(&t.path().join("bad.png"), &small).unwrap_err().to_string();
         assert!(why.starts_with("ImageMagick could not convert it") && !why.contains(".obsidra"), "{why}");
-        assert_eq!(std::fs::read_dir(t.path()).unwrap().count(), 5);
+        assert_eq!(std::fs::read_dir(t.path()).unwrap().count(), 4);
+    }
+
+    #[test]
+    fn many_at_once() {
+        let t = tempfile::tempdir().unwrap();
+        let from = t.path().join("trip.png");
+        let mut encoder = png::Encoder::new(std::fs::File::create(&from).unwrap(), 60, 40);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.write_header().unwrap().write_image_data(&[90; 60 * 40 * 3]).unwrap();
+        let web = How { size: Fit::Percent(50), names: "{name}-{nn}-{width}".into(), number: 7, folder: Some("web".into()), ..how(Kind::Picture, "jpg") };
+        let made = go(&from, &web).unwrap();
+        assert_eq!((made.clone(), measured(&made)), (t.path().join("web/trip-07-60.jpg"), (30, 20)));
+        assert_eq!(go(&from, &web).unwrap(), t.path().join("web/trip-07-60 (2).jpg"));
+        for bad in ["../up", "", ".."] {
+            assert!(go(&from, &How { folder: Some(bad.into()), ..web.clone() }).is_err(), "{bad}");
+        }
+        assert!(go(&from, &How { names: "a/b".into(), ..web.clone() }).is_err());
+        let sizes = [Fit::Same, Fit::Longest(30), Fit::Width(30), Fit::Height(10), Fit::Width(500), Fit::Percent(200)].map(|f| f.of((60, 40)));
+        assert_eq!(sizes, [(60, 40), (30, 20), (30, 20), (15, 10), (60, 40), (120, 80)]);
+        assert_eq!((kind("a.kra"), kind("a.NEF"), kind("a.blend")), (Some(Kind::Picture), Some(Kind::Picture), None));
     }
 
     #[test]
