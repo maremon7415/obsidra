@@ -19,11 +19,13 @@ pub struct Cx<'a> {
     pub stop: AtomicBool,
     clone: AtomicBool,
     range: AtomicBool,
+    /// The target is slow to write: nothing gets far ahead of it.
+    pub behind: AtomicBool,
 }
 
 impl<'a> Cx<'a> {
     pub fn new(ctl: &'a Control) -> Self {
-        Cx { ctl, stop: false.into(), clone: true.into(), range: true.into() }
+        Cx { ctl, stop: false.into(), clone: true.into(), range: true.into(), behind: false.into() }
     }
 
     /// Waits while paused; an error once cancelled or stopped.
@@ -91,6 +93,11 @@ pub fn at(top: &Path, rel: &Path) -> PathBuf {
     if rel.as_os_str().is_empty() { top.into() } else { top.join(rel) }
 }
 
+/// Side by side in the pool of a job, one after the other anywhere else.
+fn every<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
+    if rayon::current_thread_index().is_some() { items.par_iter().filter_map(&f).collect() } else { items.iter().filter_map(f).collect() }
+}
+
 /// `stay`: leave out other drives mounted inside, and report them.
 pub fn scan(top: &Path, cx: &Cx, stay: bool) -> io::Result<Tree> {
     let mut tree = Tree::default();
@@ -103,39 +110,51 @@ pub fn scan(top: &Path, cx: &Cx, stay: bool) -> io::Result<Tree> {
     tree.dirs.push(Node { rel: PathBuf::new(), st });
     let mut next = 0;
     let mut seen = HashMap::new();
-    while next < tree.dirs.len() {
-        cx.check()?;
-        let rel = tree.dirs[next].rel.clone();
-        next += 1;
-        let dir = at(top, &rel);
-        let names: Vec<_> = match std::fs::read_dir(&dir).and_then(|d| d.map(|e| e.map(|e| e.file_name())).collect()) {
+    let read = |dir: &Node| {
+        if let Err(e) = cx.check() {
+            return Some(Err((PathBuf::new(), e)));
+        }
+        let (rel, path) = (&dir.rel, at(top, &dir.rel));
+        let names: Vec<_> = match std::fs::read_dir(&path).and_then(|d| d.map(|e| e.map(|e| e.file_name())).collect()) {
             Ok(names) => names,
-            Err(e) => {
-                tree.failed.push((rel, e));
-                continue;
-            }
+            Err(e) => return Some(Err((rel.clone(), e))),
         };
-        let look = |name| (rel.join(&name), std::fs::symlink_metadata(dir.join(&name)));
-        let found: Vec<_> = if names.len() < 64 { names.into_iter().map(look).collect() } else { names.into_par_iter().with_min_len(32).map(look).collect() };
-        for (rel, st) in found {
-            match st {
-                Ok(st) if st.is_dir() => {
-                    if mount.is_some() && sys::mount_id(&top.join(&rel)) != mount {
-                        tree.failed.push((rel, io::Error::other(t!("Another drive is mounted here, so it was left alone."))));
-                    } else {
-                        tree.dirs.push(Node { rel, st });
-                    }
+        let look = |name| (rel.join(&name), std::fs::symlink_metadata(path.join(&name)));
+        Some(Ok(if names.len() < 64 { names.into_iter().map(look).collect::<Vec<_>>() } else { names.into_par_iter().with_min_len(32).map(look).collect() }))
+    };
+    // All folders of one depth, then the next.
+    while next < tree.dirs.len() {
+        let level = every(&tree.dirs[next..], read);
+        cx.check()?;
+        next = tree.dirs.len();
+        for found in level {
+            let found = match found {
+                Ok(found) => found,
+                Err(failed) => {
+                    tree.failed.push(failed);
+                    continue;
                 }
-                Ok(st) if st.is_file() && st.nlink() > 1 => match seen.entry((st.dev(), st.ino())) {
-                    Entry::Occupied(first) => tree.twins.push((Node { rel, st }, PathBuf::clone(first.get()))),
-                    Entry::Vacant(free) => {
-                        free.insert(rel.clone());
-                        tree.files.push(Node { rel, st });
+            };
+            for (rel, st) in found {
+                match st {
+                    Ok(st) if st.is_dir() => {
+                        if mount.is_some() && sys::mount_id(&top.join(&rel)) != mount {
+                            tree.failed.push((rel, io::Error::other(t!("Another drive is mounted here, so it was left alone."))));
+                        } else {
+                            tree.dirs.push(Node { rel, st });
+                        }
                     }
-                },
-                Ok(st) => tree.files.push(Node { rel, st }),
-                Err(e) if e.kind() == ErrorKind::NotFound => {}
-                Err(e) => tree.failed.push((rel, e)),
+                    Ok(st) if st.is_file() && st.nlink() > 1 => match seen.entry((st.dev(), st.ino())) {
+                        Entry::Occupied(first) => tree.twins.push((Node { rel, st }, PathBuf::clone(first.get()))),
+                        Entry::Vacant(free) => {
+                            free.insert(rel.clone());
+                            tree.files.push(Node { rel, st });
+                        }
+                    },
+                    Ok(st) => tree.files.push(Node { rel, st }),
+                    Err(e) if e.kind() == ErrorKind::NotFound => {}
+                    Err(e) => tree.failed.push((rel, e)),
+                }
             }
         }
     }
@@ -455,9 +474,32 @@ pub fn contents(from: &File, to: &File, ctl: &Control) -> io::Result<u64> {
     copy_data(from, to, &from.metadata()?, 0, &Cx::new(ctl))
 }
 
+/// Has what was written up to `pos` put on the drive, and waits until all but the last few megabytes are.
+/// Without it a slow drive gets gigabytes promised, the bar runs ahead, and whatever else writes waits.
+fn drain(to: &File, pos: u64, sent: &mut u64, cx: &Cx) -> io::Result<()> {
+    const STEP: u64 = 8 << 20;
+    if !cx.behind.load(Relaxed) || pos < *sent + STEP {
+        return Ok(());
+    }
+    let ask = |from: u64, len: u64, how| {
+        // SAFETY: the descriptor is open. This only moves pages that are written anyway.
+        sys::check(unsafe { libc::sync_file_range(to.as_raw_fd(), from as _, len as _, how) } as i64)
+    };
+    let before = sent.saturating_sub(STEP);
+    let done = ask(*sent, pos - *sent, libc::SYNC_FILE_RANGE_WRITE)
+        .and_then(|_| ask(before, *sent - before, libc::SYNC_FILE_RANGE_WAIT_BEFORE | libc::SYNC_FILE_RANGE_WRITE | libc::SYNC_FILE_RANGE_WAIT_AFTER));
+    *sent = pos;
+    match done {
+        // The kernel tells about a failed write once.
+        Err(e) if sys::is(&e, &[libc::EIO, libc::ENOSPC, libc::EDQUOT]) => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// Copies from `pos` to `end`, or to the end of the file, and returns where it stopped.
 fn copy_range(from: &File, to: &File, mut pos: u64, end: Option<u64>, len: u64, cx: &Cx) -> io::Result<u64> {
     let stop = end.unwrap_or(len);
+    let mut sent = pos;
     while pos < stop && cx.range.load(Relaxed) {
         cx.check()?;
         let (mut read, mut write) = (pos as libc::loff_t, pos as libc::loff_t);
@@ -469,6 +511,7 @@ fn copy_range(from: &File, to: &File, mut pos: u64, end: Option<u64>, len: u64, 
             Ok(0) => break,
             Ok(n) => {
                 pos += n as u64;
+                drain(to, pos, &mut sent, cx)?;
                 cx.ctl.advance(0, n as u64);
                 cx.ctl.pace(n as u64)?;
             }
@@ -495,6 +538,7 @@ fn copy_range(from: &File, to: &File, mut pos: u64, end: Option<u64>, len: u64, 
         };
         to.write_all_at(&buffer[..n], pos)?;
         pos += n as u64;
+        drain(to, pos, &mut sent, cx)?;
         cx.ctl.advance(0, n as u64);
         cx.ctl.pace(n as u64)?;
         if end == Some(pos) {
@@ -515,7 +559,8 @@ fn insist(path: &Path, remove: fn(&Path) -> io::Result<()>) -> io::Result<()> {
         Err(e) if sys::is(&e, &[libc::EACCES]) => {
             let parent = path.parent().ok_or(ErrorKind::PermissionDenied)?;
             let mode = std::fs::metadata(parent)?.mode();
-            if mode & 0o200 != 0 || std::fs::set_permissions(parent, PermissionsExt::from_mode(mode | 0o700)).is_err() {
+            // Writable already may mean that a neighbour was faster.
+            if mode & 0o200 == 0 && std::fs::set_permissions(parent, PermissionsExt::from_mode(mode | 0o700)).is_err() {
                 return Err(e);
             }
             remove(path)
@@ -536,22 +581,35 @@ pub fn delete(path: &Path, cx: &Cx) -> Vec<(PathBuf, io::Error)> {
 
 fn remove(top: &Path, tree: Tree, cx: &Cx) -> Vec<(PathBuf, io::Error)> {
     let mut failed = tree.failed;
-    let steps = tree.files.iter().chain(tree.twins.iter().map(|t| &t.0)).map(|n| (n, false)).chain(tree.dirs.iter().rev().map(|n| (n, true)));
-    for (node, is_dir) in steps {
-        if let Err(e) = cx.check() {
-            failed.push((node.rel.clone(), e));
-            return failed;
+    let stopped = AtomicBool::new(false);
+    let one = |node: &Node, remove: fn(&Path) -> io::Result<()>, blame: bool| {
+        if stopped.load(Relaxed) || cx.check().is_err() {
+            stopped.store(true, Relaxed);
+            return None;
         }
         let path = at(top, &node.rel);
         cx.ctl.set_current(&path);
-        match insist(&path, if is_dir { |p| std::fs::remove_dir(p) } else { |p| std::fs::remove_file(p) }) {
-            Err(e) if e.kind() == ErrorKind::NotFound => {}
-            // A folder that is not empty because of an earlier failure needs no second message.
-            Err(e) if is_dir && !failed.is_empty() && sys::is(&e, &[libc::ENOTEMPTY, libc::EBUSY]) => {}
-            Err(e) => failed.push((node.rel.clone(), e)),
-            Ok(()) => {}
-        }
+        let done = insist(&path, remove);
         cx.ctl.advance(1, 0);
+        match done {
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            // A folder that is not empty because of an earlier failure needs no second message.
+            Err(e) if blame && sys::is(&e, &[libc::ENOTEMPTY, libc::EBUSY]) => None,
+            Err(e) => Some((node.rel.clone(), e)),
+            Ok(()) => None,
+        }
+    };
+    failed.extend(every(&tree.files, |n| one(n, |p| std::fs::remove_file(p), false)));
+    failed.extend(every(&tree.twins, |t| one(&t.0, |p| std::fs::remove_file(p), false)));
+    // From the deepest level up: what is in a folder goes before the folder.
+    let depth = |n: &Node| n.rel.components().count();
+    for level in tree.dirs.chunk_by(|a, b| depth(a) == depth(b)).rev() {
+        let blame = !failed.is_empty();
+        failed.extend(every(level, |n| one(n, |p| std::fs::remove_dir(p), blame)));
+    }
+    if stopped.load(Relaxed) {
+        // Last, where the caller looks for it.
+        failed.push((PathBuf::new(), cancelled()));
     }
     failed
 }
