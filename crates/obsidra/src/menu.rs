@@ -135,7 +135,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }
-    group(menu, None, &["*open-as-admin", "*delete-permanently", "*folder-icon", "properties"]);
+    group(menu, None, &["*open-as-admin", "*delete-permanently", "*folder-icon", "*versions", "properties"]);
 }
 
 fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outside: Option<&gio::Menu>) {

@@ -7,6 +7,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::ops::info::{self, Sums, Usage};
 use obsidra_core::ops::Control;
+use obsidra_core::versions::{self, Found};
 use obsidra_core::{Entry, format, list};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -40,6 +41,16 @@ pub fn show(window: &Window, paths: Vec<PathBuf>) {
     show_on(window, window.upcast_ref(), paths);
 }
 
+/// With the page of earlier versions in front. They have been found already.
+pub fn show_versions(window: &Window, path: PathBuf, found: Found) {
+    glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+        let one = path.clone();
+        if let Ok(Some(item)) = gio::spawn_blocking(move || read(&one)).await {
+            build(&window, window.upcast_ref(), vec![path], vec![item], Some(found));
+        }
+    }));
+}
+
 /// `on` is the window the person looks at; `window` does the work and tells about it.
 pub fn show_on(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>) {
     if paths.is_empty() {
@@ -50,13 +61,13 @@ pub fn show_on(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>) {
         // One at a time would be slow over a network, and more than a few thousand only matter as a sum.
         let read = gio::spawn_blocking(move || all.iter().take(5000).filter_map(|p| read(p)).collect::<Vec<_>>()).await;
         match read {
-            Ok(items) if !items.is_empty() => build(&window, &on, paths, items),
+            Ok(items) if !items.is_empty() => build(&window, &on, paths, items, None),
             _ => toast(&window, &format!("{} is no longer there", what(&paths)), None),
         }
     }));
 }
 
-fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Details>) {
+fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Details>, found: Option<Found>) {
     let control = Control::default();
     let stack = adw::ViewStack::new();
     let single = if let [one] = items.as_slice() { Some(one) } else { None };
@@ -94,6 +105,25 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     let page = adw::ToolbarView::builder().content(&stack).build();
     page.add_top_bar(&header);
     let dialog = adw::Dialog::builder().title("Properties").content_width(640).content_height(640).css_classes(["ops-properties"]).child(&page).build();
+    if let Some(one) = single.filter(|i| !i.entry.is_link && (i.entry.is_dir() || i.entry.kind == obsidra_core::Kind::File)) {
+        let (path, cancel) = (one.entry.path(), control.canceller().clone());
+        glib::spawn_future_local(glib::clone!(#[weak] window, #[weak] stack, #[weak] dialog, async move {
+            let first = found.is_some();
+            let found = match found {
+                Some(found) => Ok(found),
+                None => {
+                    let path = path.clone();
+                    gio::spawn_blocking(move || versions::find(&path, &cancel)).await
+                }
+            };
+            if let Ok(found) = found && (!found.versions.is_empty() || found.closed.is_some()) {
+                stack.add_titled_with_icon(&super::versions::page(&window, &dialog, &path, found), Some("versions"), "Versions", "obsidra-versions-symbolic");
+                if first {
+                    stack.set_visible_child_name("versions");
+                }
+            }
+        }));
+    }
     // Counting a big folder or a big file stops with the window.
     dialog.connect_closed(move |_| control.cancel());
     dialog.present(Some(on));

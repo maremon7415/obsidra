@@ -28,6 +28,7 @@ pub mod search;
 pub mod share;
 pub mod shot;
 pub mod smb;
+pub mod versions;
 pub mod sort;
 pub mod subtitles;
 pub mod table;

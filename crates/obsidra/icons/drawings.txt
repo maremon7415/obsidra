@@ -152,6 +152,8 @@ folder-projects-symbolic
 obsidra-share-link-symbolic
   line M1.5 1.5 H6.5 V6.5 H1.5 Z M9.5 1.5 H14.5 V6.5 H9.5 Z M1.5 9.5 H6.5 V14.5 H1.5 Z
   solid M3 3 H5 V5 H3 Z M11 3 H13 V5 H11 Z M3 11 H5 V13 H3 Z M9 9 H11 V11 H9 Z M13 9 H15 V11 H13 Z M11 11 H13 V13 H11 Z M9 13 H11 V15 H9 Z M13 13 H15 V15 H13 Z
+obsidra-versions-symbolic
+  line M4.5 1.5 H14.5 V11.5 M1.5 4.5 H11.5 V14.5 H1.5 Z M6.5 7 V10 H9
 obsidra-shared-symbolic
   line M5.5 1.5 H10.5 V6.5 H5.5 Z M1.5 10.5 H5.5 V14.5 H1.5 Z M10.5 10.5 H14.5 V14.5 H10.5 Z M8 6.5 V8.5 M3.5 10.5 V8.5 H12.5 V10.5
 obsidra-cloud-symbolic

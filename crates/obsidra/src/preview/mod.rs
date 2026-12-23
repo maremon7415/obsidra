@@ -131,13 +131,12 @@ impl Viewer {
     }
 
     /// Shows how two files differ.
-    fn compare(self: &Rc<Self>, a: Arc<Entry>, b: Arc<Entry>) {
+    pub fn compare(self: &Rc<Self>, a: Arc<Entry>, b: Arc<Entry>, names: [String; 2]) {
         self.now.take();
         self.stop();
         self.facts.set_label("");
         let cancel = self.work.borrow().clone();
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = viewer)] self, async move {
-            let names = [a.display_name().into_owned(), b.display_name().into_owned()];
             let stop = cancel.clone();
             let read = gio::spawn_blocking(move || compare::compare(&a, &b, &stop)).await;
             if cancel.is_cancelled() {
@@ -152,7 +151,7 @@ impl Viewer {
     }
 
     /// Whether there was something to turn.
-    fn turn(&self, by: i32) -> bool {
+    pub fn turn(&self, by: i32) -> bool {
         let turn = self.turn.borrow().clone();
         turn.inspect(|t| t(by)).is_some()
     }
@@ -507,7 +506,7 @@ impl Quick {
         self.head(true);
         self.name.set_label(&format!("{} and {}", a.display_name(), b.display_name()));
         self.count.set_label("");
-        self.viewer.compare(a.clone(), b.clone());
+        self.viewer.compare(a.clone(), b.clone(), [a.display_name().into_owned(), b.display_name().into_owned()]);
         if !self.is_open() {
             self.fly(&window);
         }
