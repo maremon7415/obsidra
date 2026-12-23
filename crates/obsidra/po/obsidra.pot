@@ -11110,6 +11110,10 @@ msgid "Search by name or inside files, with filters for type, size and date"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "So do letters, calendars, contacts, databases, notebooks and 3D models, and packages and torrents say what is in them"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs"
 msgstr ""
 
