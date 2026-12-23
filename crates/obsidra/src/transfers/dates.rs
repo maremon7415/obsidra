@@ -1,6 +1,6 @@
 //! Changing when files were modified and last opened, with the result in view before it happens.
 
-use super::parts::{date, label};
+use super::parts::label;
 use super::{start, what};
 use crate::window::Window;
 use adw::prelude::*;
@@ -141,9 +141,9 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(Str
                 if let (true, Some(when)) = (on, when) {
                     let line = row(8);
                     line.append(&label(title, &["soft"]));
-                    line.append(&label(&date(old), &["soft"]));
+                    line.append(&label(&format::stamp(old), &["soft"]));
                     line.append(&gtk::Image::from_icon_name("go-next-symbolic"));
-                    line.append(&label(&date(when.on(old)), &[]));
+                    line.append(&label(&format::stamp(when.on(old)), &[]));
                     one.append(&line);
                 }
             }

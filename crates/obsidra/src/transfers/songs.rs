@@ -63,7 +63,9 @@ fn build(window: &Window, paths: Vec<PathBuf>, old: [Option<String>; 7], picture
     let many = paths.len() > 1;
     let art = gtk::Picture::builder().paintable(&picture.map_or_else(|| gdk::Paintable::new_empty(1, 1), |t| t.upcast())).content_fit(gtk::ContentFit::Cover).build();
     let says = gtk::Label::builder().label(cover_says).css_classes(["soft"]).visible(cover_says != "Cover").build();
-    let face = gtk::Overlay::builder().child(&art).width_request(168).height_request(168).overflow(gtk::Overflow::Hidden).css_classes(["ops-slab", "song-cover"]).halign(gtk::Align::Center).build();
+    let face = gtk::Overlay::builder().child(&gtk::Box::builder().build()).width_request(168).height_request(168).overflow(gtk::Overflow::Hidden).css_classes(["ops-slab", "song-cover"]).halign(gtk::Align::Center).build();
+    // Laid over, not inside: a big picture must not make the dialog big.
+    face.add_overlay(&art);
     face.add_overlay(&says);
     let choose = gtk::Button::builder().label("Choose…").build();
     choose.update_property(&[gtk::accessible::Property::Label("Choose a picture for the cover")]);
