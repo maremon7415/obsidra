@@ -800,7 +800,7 @@ impl Window {
             match pane.location() {
                 Location::Below(_) if n >= below::MOST => t!("Showing the first {n} files", n = lang::number(n as u64)),
                 Location::Search { .. } if n == search::MOST => t!("Showing the best {n} results", n = lang::number(n as u64)),
-                _ => tn!("{n} item", "{n} items", n),
+                _ => tn!("{n} item", "{n} items", n = n),
             }
         } else {
             let size: u64 = picked.iter().map(|e| e.size).sum();
