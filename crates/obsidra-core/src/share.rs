@@ -26,9 +26,9 @@ use wire::{Body, Head, Patient};
 
 /// Always the same when it is free, so that it can be allowed in a firewall.
 pub const PORT: u16 = 8490;
-const MOST_CONNECTIONS: usize = 48;
-/// A browser opens six at a time.
-const MOST_EACH: usize = 14;
+const MOST_CONNECTIONS: usize = 96;
+/// A browser opens six at a time for each page, and a finished one counts until the other side has closed it too.
+const MOST_EACH: usize = 32;
 const MOST_ROWS: usize = 5000;
 const MOST_OFFERED: usize = 500;
 /// How long someone may think about an offer.
