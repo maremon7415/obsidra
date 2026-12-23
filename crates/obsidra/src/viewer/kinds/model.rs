@@ -180,7 +180,7 @@ impl Solid {
             let made = gio::spawn_blocking(move || {
                 let part = if fine { 1.0 } else { grain };
                 let (w, h) = (((w as f32 * part) as usize).max(1), ((h as f32 * part) as usize).max(1));
-                let bytes = if fine { solid::fine(&model, &view, w, h, colour) } else { solid::draw(&model, &view, w, h, colour) };
+                let bytes = if fine { solid::fine(&model, &view, w, h, colour) } else { solid::draw(model.moving(&view), &view, w, h, colour) };
                 // As large as the picture, whatever is asked of it: the largest size has an end.
                 let (w, h) = (w as i32, (bytes.len() / 4 / w.max(1)) as i32);
                 gdk::MemoryTexture::new(w, h, gdk::MemoryFormat::R8g8b8a8Premultiplied, &glib::Bytes::from_owned(bytes), w as usize * 4)
@@ -188,12 +188,9 @@ impl Solid {
             let Some(solid) = me.upgrade() else { return };
             solid.busy.set(false);
             let took = began.elapsed().as_secs_f32() * 1000.0;
-            if cfg!(debug_assertions) && std::env::var_os("OBSIDRA_MODEL_TIMES").is_some() {
-                eprintln!("model: fine {fine}, grain {grain}, {took:.1} ms");
-            }
             if !fine {
                 // Sixty pictures in a second, or nearly.
-                solid.grain.set((grain * (13.0 / took.max(1.0)).sqrt().clamp(0.8, 1.1)).clamp(0.3, 1.0));
+                solid.grain.set((grain * (13.0 / took.max(1.0)).sqrt().clamp(0.8, 1.1)).clamp(0.5, 1.0));
             }
             if let Ok(picture) = made {
                 solid.picture.set_paintable(Some(&picture));

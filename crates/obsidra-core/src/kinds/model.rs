@@ -29,11 +29,18 @@ pub struct Model {
     middle: Point,
     /// Of a ball around all of it.
     reach: f32,
+    /// The same with far fewer triangles, for while it moves.
+    rough: Option<Box<Model>>,
 }
 
 impl Model {
     pub fn triangles(&self) -> usize {
         self.faces.len()
+    }
+
+    /// What to draw while it turns: a few pixels off where there are too many triangles for sixty pictures in a second.
+    pub fn moving(&self, view: &solid::View) -> &Model {
+        self.rough.as_deref().filter(|_| view.zoom < 2.5).unwrap_or(self)
     }
 }
 
@@ -91,7 +98,29 @@ impl Model {
         self.reach = (dot(self.size, self.size).sqrt() / 2.0).max(1e-12);
         self.weld();
         self.smooth();
+        if self.faces.len() > 250_000 {
+            self.rough = Some(Box::new(self.rougher()));
+        }
         Ok(self)
+    }
+
+    /// All points in one small box become one.
+    fn rougher(&self) -> Model {
+        let side = self.reach / 90.0;
+        let mut boxes: HashMap<[i16; 3], u32> = HashMap::new();
+        let mut points: Vec<(Point, f32)> = vec![];
+        let new: Vec<u32> = self.points.iter().map(|p| {
+            let at = std::array::from_fn(|k| ((p[k] - self.middle[k]) / side) as i16);
+            let i = *boxes.entry(at).or_insert_with(|| { points.push(([0.0; 3], 0.0)); points.len() as u32 - 1 });
+            let sum = &mut points[i as usize];
+            (0..3).for_each(|k| sum.0[k] += p[k] - self.middle[k]);
+            sum.1 += 1.0;
+            i
+        }).collect();
+        let kept = self.faces.iter().zip(&self.normals).map(|(f, n)| (f.map(|i| new[i as usize]), *n)).filter(|(f, _)| f[0] != f[1] && f[1] != f[2] && f[0] != f[2]);
+        let (faces, normals) = kept.unzip();
+        let points = points.iter().map(|(p, n)| std::array::from_fn(|k| p[k] / n + self.middle[k])).collect();
+        Model { points, faces, normals, size: self.size, unit: self.unit, middle: self.middle, reach: self.reach, rough: None }
     }
 
     /// Corners at the same place become one point, so that light can flow over the edges between faces.
@@ -598,6 +627,29 @@ pub mod tests {
         check("h.glb", &glb, [4.0, 4.0, 3.0]);
         assert!(try_read("i.gltf", json.replace("\"byteLength\":168", "\"uri\":\"../../etc/passwd\"").as_bytes()).is_err());
         assert!(try_read("j.stl", b"solid nothing\nendsolid").is_err());
+    }
+
+    /// A sphere of 320,000 triangles.
+    #[test]
+    fn large_models_have_a_rough_copy() {
+        let (across, down) = (400u32, 400u32);
+        let points: Vec<Point> = (0..=down).flat_map(|v| (0..across).map(move |u| {
+            let (a, b) = (u as f32 / across as f32 * std::f32::consts::TAU, v as f32 / down as f32 * std::f32::consts::PI);
+            [a.cos() * b.sin() * 10.0, a.sin() * b.sin() * 10.0, b.cos() * 10.0]
+        })).collect();
+        let faces: Vec<[u32; 3]> = (0..down).flat_map(|v| (0..across).flat_map(move |u| {
+            let (a, b) = (v * across + u, v * across + (u + 1) % across);
+            [[a, b, b + across], [a, b + across, a + across]]
+        })).collect();
+        let m = try_read("a.stl", &stl_of(&points, &faces)).unwrap();
+        let view = solid::View::default();
+        let rough = m.moving(&view);
+        assert!(rough.triangles() > 5000 && rough.triangles() < m.triangles() / 3, "{}", rough.triangles());
+        // It covers nearly the same pixels.
+        let (one, two) = (solid::draw(&m, &view, 200, 200, [255; 3]), solid::draw(rough, &view, 200, 200, [255; 3]));
+        let other = one.chunks(4).zip(two.chunks(4)).filter(|(a, b)| a[3] != b[3]).count();
+        assert!(other < 600, "{other}");
+        assert_eq!(m.moving(&solid::View { zoom: 9.0, ..view }).triangles(), m.triangles());
     }
 
     fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
