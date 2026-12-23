@@ -1226,3 +1226,17 @@ fn old_leftovers_go() {
     want.sort();
     assert_eq!(listing(t.path()), want);
 }
+
+#[test]
+fn packs_text_that_only_looks_random() {
+    let t = tempfile::tempdir().unwrap();
+    let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let text: Vec<u8> = noise(3_000_000).iter().map(|b| letters[*b as usize % 64]).collect();
+    fs::write(t.path().join("mail"), &text).unwrap();
+    for format in [Format::Zip, Format::SevenZ, Format::TarGz] {
+        let to = t.path().join(format!("a.{}", format.extension()));
+        create(&to, &[t.path().join("mail")], &Options { format, ..Options::default() }, &Cancel::default(), &|_| {}).unwrap();
+        let size = fs::metadata(&to).unwrap().len() as usize;
+        assert!(size < text.len() * 80 / 100, "{format:?}: {size}");
+    }
+}

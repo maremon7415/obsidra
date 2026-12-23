@@ -37,6 +37,18 @@ pub fn wanted(window: &Window) -> Vec<Wanted> {
     }
 }
 
+/// The selected file that something else opens, but that is an archive underneath: an e-book, an app, a document.
+pub fn insides(window: &Window) -> Option<PathBuf> {
+    let one = window.pane().one_selected().filter(|e| !e.is_dir() && (is_archive(e) || archive::has_inside(&e.display_name())))?;
+    (window.chooser().is_none() && !matches!(window.pane().location(), Location::Archive { .. } | Location::Trash)).then(|| one.path())
+}
+
+pub fn look_inside(window: &Window) {
+    if let Some(file) = insides(window) {
+        window.pane().navigate(&Location::Archive { file, inner: PathBuf::new() });
+    }
+}
+
 /// Whether `wanted` finds something.
 pub fn possible(window: &Window) -> bool {
     matches!(window.pane().location(), Location::Archive { .. }) || possible_whole(window)
@@ -52,21 +64,6 @@ pub fn possible_own(window: &Window) -> bool {
 
 fn possible_whole(window: &Window) -> bool {
     super::all_are(window, is_archive)
-}
-
-/// The selected file that something else opens, but that is an archive underneath: an e-book, an app, a document.
-pub fn insides(window: &Window) -> Option<PathBuf> {
-    match (&window.pane().selected()[..], window.pane().location()) {
-        (_, Location::Archive { .. } | Location::Trash) => None,
-        ([one], _) if !one.is_dir() && window.chooser().is_none() && (is_archive(one) || archive::has_inside(&one.display_name())) => Some(one.path()),
-        _ => None,
-    }
-}
-
-pub fn look_inside(window: &Window) {
-    if let Some(file) = insides(window) {
-        window.pane().navigate(&Location::Archive { file, inner: PathBuf::new() });
-    }
 }
 
 /// The folder of the archive. For one inside another, whose own copy is private, that of the outer one.
