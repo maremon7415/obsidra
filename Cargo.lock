@@ -1625,6 +1625,7 @@ dependencies = [
  "anyhow",
  "bcdec_rs",
  "blake3",
+ "brotli-decompressor",
  "bzip2",
  "encoding_rs",
  "flate2",
