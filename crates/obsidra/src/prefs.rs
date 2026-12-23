@@ -132,7 +132,7 @@ pub fn present_at(window: &Window, page: &str) {
     let search = crate::index::page::page();
     let keys = make("shortcuts", t!("Shortcuts"), "preferences-desktop-keyboard-shortcuts-symbolic");
     for (title, commands) in groups() {
-        let group = adw::PreferencesGroup::builder().title(title).build();
+        let group = adw::PreferencesGroup::builder().title(tr(title)).build();
         for action in commands {
             group.add(&key_row(&dialog, action));
         }
@@ -496,7 +496,7 @@ pub fn shortcuts(window: &Window) {
         if lines.is_empty() {
             continue;
         }
-        column(title, lines);
+        column(tr(title), lines);
     }
     let own: Vec<(String, String)> = settings::get().commands.into_iter().filter_map(|o| gtk::accelerator_parse(&o.key).map(|(k, m)| (o.name, actions::key_label(k, m)))).collect();
     if !own.is_empty() {

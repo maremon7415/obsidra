@@ -2,7 +2,7 @@
 
 use crate::{lang::{self, tr}, mark, t, tn};
 use crate::entry::Entry;
-use crate::format::{self, local_time};
+use crate::format::local_time;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

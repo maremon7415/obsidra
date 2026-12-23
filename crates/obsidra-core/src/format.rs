@@ -1,5 +1,5 @@
-
 use crate::{lang::{self, tr}, mark};
+
 /// 1536 -> "1.5 KB", in steps of 1024.
 pub fn size(bytes: u64) -> String {
     const UNITS: [&str; 6] = [mark!("B"), mark!("KB"), mark!("MB"), mark!("GB"), mark!("TB"), mark!("PB")];

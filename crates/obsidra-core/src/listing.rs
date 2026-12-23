@@ -1,7 +1,8 @@
 //! A table written to a file: plain text, CSV, or a web page.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 use crate::lang;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
     Text,
     Csv,

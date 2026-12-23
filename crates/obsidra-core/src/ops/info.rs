@@ -1,6 +1,6 @@
 //! What the properties window needs: sizes, permissions, checksums.
 
-use crate::{t, tn};
+use crate::t;
 use super::{Control, Failure, Report, Step, Undo, copy, sys};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};

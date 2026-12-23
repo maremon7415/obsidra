@@ -10,7 +10,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::search::{How, MOST};
-use obsidra_core::{Kind, Location, format, list, sort};
+use obsidra_core::{Kind, Location, list, sort};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

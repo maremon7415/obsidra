@@ -8,7 +8,7 @@ use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::localsend::{self, Device, Me, Refusal};
-use obsidra_core::{Cancel, format};
+use obsidra_core::Cancel;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};

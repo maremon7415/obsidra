@@ -16,7 +16,7 @@ use obsidra_core::doc::grid::{self, Across, Body, Grid, Range, Tell, Value, lett
 use obsidra_core::doc::separated::Separated;
 use obsidra_core::doc::{self, Border, Rise, Stand, Under};
 use obsidra_core::text::{Refused, keep};
-use obsidra_core::{Cancel, Entry, format, ops};
+use obsidra_core::{Cancel, Entry, ops};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;

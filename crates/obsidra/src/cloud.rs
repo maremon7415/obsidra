@@ -12,7 +12,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::cloud::{self, Drives, EXPIRED, Held, Remote, SIGN_IN};
 use obsidra_core::ops::Control;
-use obsidra_core::{Cancel, Location, format};
+use obsidra_core::{Cancel, Location};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
 use std::rc::Rc;

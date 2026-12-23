@@ -11,7 +11,7 @@ use crate::settings::{self, Settings};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::index::{self, About, Done, Place, PlaceKind, Plan, places, possible};
-use obsidra_core::{Cancel, format};
+use obsidra_core::Cancel;
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};

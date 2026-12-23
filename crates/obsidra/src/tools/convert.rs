@@ -12,7 +12,7 @@ use gtk::{gdk_pixbuf, gio, glib, pango};
 use obsidra_core::archive::{self, Level};
 use obsidra_core::convert::{self, How, Kind, Target, Tools};
 use obsidra_core::ops::{Step, Undo};
-use obsidra_core::{Cancel, format, picture};
+use obsidra_core::{Cancel, picture};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

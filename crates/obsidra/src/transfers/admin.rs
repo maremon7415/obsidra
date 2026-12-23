@@ -112,7 +112,7 @@ pub fn report(job: &Job, control: &Control, ask: &Ask) -> Report {
             report.failed.iter_mut().for_each(|f| f.why = tr(&f.why).into());
             for undo in report.undo.iter_mut().chain(&mut report.left) {
                 match job {
-                    Job::Do(request) => undo.label = ops::label(request),
+                    Job::Do(request) => undo.label = obsidra_core::ops::label(request),
                     Job::Change { paths, .. } => undo.label = t!("Change permissions of {what}", what = super::what(paths)),
                     _ => {}
                 }

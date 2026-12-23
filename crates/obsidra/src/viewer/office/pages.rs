@@ -15,7 +15,7 @@ use crate::viewer::{Can, Frame, Reader, Zoom};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
 use obsidra_core::doc::{self, Doc, LINE, Look};
-use obsidra_core::{Cancel, Entry, format};
+use obsidra_core::{Cancel, Entry};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -12,7 +12,7 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::archive::{self, Change, Clash, Locked};
 use obsidra_core::ops::{self, Answer, Choice, Control, Request, Undo};
-use obsidra_core::{Location, format};
+use obsidra_core::Location;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

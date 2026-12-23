@@ -6,7 +6,6 @@ use crate::icons;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib};
-use obsidra_core::format;
 use obsidra_core::search::glob;
 
 /// "*.jpg, *.png": the alternatives. A word without `*` or `?` may be anywhere in the name.

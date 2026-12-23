@@ -7,7 +7,6 @@ use crate::ui;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
-use obsidra_core::format;
 use obsidra_core::ops::sums::{self, Line, Verdict};
 use obsidra_core::ops::{Control, name_of};
 use std::cell::{Cell, RefCell};

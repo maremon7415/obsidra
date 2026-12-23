@@ -11,7 +11,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::text::secret::{Hide, hides};
 use obsidra_core::text::{self, Coding, Ends, Indent, Refused, Stamp, json, keep};
-use obsidra_core::{format, ops};
+use obsidra_core::ops;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::path::{Path, PathBuf};

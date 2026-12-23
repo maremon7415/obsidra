@@ -9,7 +9,7 @@ use crate::ui;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
-use obsidra_core::{Location, format};
+use obsidra_core::Location;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::rc::Rc;

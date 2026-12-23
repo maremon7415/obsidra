@@ -19,7 +19,7 @@ mod terminal;
 mod treemap;
 mod usage;
 
-use obsidra_core::{mark, t};
+use obsidra_core::mark;
 pub use disc::{detach as unmount_image, mounted as mounted_images};
 pub use extract::{ask_password, open_member};
 pub use job::{failed as job_failed, start_with as start_job};
@@ -72,7 +72,7 @@ pub const ACTIONS: &[Action] = &[
 ];
 
 const fn tag(icon: &'static str, name: &'static str, label: &'static str, keys: &'static [&'static str], run: fn(&Window)) -> Action {
-    Action { name, label, group: t!("Tags"), icon, keys, run, enabled: Some(|w| !picked_files(w).is_empty()) }
+    Action { name, label, group: mark!("Tags"), icon, keys, run, enabled: Some(|w| !picked_files(w).is_empty()) }
 }
 
 /// The selected files, when they are real ones (not inside an archive or the trash).

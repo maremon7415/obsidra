@@ -35,6 +35,7 @@
 //! pages WHAT     in the reader opened last: ready (waits for sharp pages), say, print FILE, extract NUMBERS FILE, or one of its actions
 //! audit          print every control and mark of all open windows that shows only an icon and does not say what it is,
 //!                and every icon that is not from our set
+//! words          print every text and tooltip of all open windows, "cut" before those with too little room: shows what lacks a translation
 //! icons FILE     draw the sheet of all icons
 //! time PLACE    navigate as "go" does and print how long until the rows are in and drawn
 
@@ -296,6 +297,7 @@ pub fn run(window: &Window) {
                     let found: usize = tops.iter().filter(|w| w.is_mapped()).map(|w| audit(w, &w.widget_name(), false)).sum();
                     println!("audit: {found} to fix");
                 }
+                "words" => gtk::Window::list_toplevels().iter().filter(|w| w.is_mapped()).for_each(words),
                 "icons" => icon_sheet(rest),
                 "quit" => window.application().expect("has an app").quit(),
                 _ => eprintln!("script: unknown step {step}"),
@@ -401,6 +403,16 @@ fn audit(w: &gtk::Widget, at: &str, told: bool) -> usize {
     }
     let below: Vec<_> = std::iter::successors(w.first_child(), |c| c.next_sibling()).collect();
     found + below.iter().map(|c| audit(c, &at, told)).sum::<usize>()
+}
+
+fn words(w: &gtk::Widget) {
+    if let Some(label) = w.downcast_ref::<gtk::Label>().filter(|l| !l.label().is_empty() && l.is_mapped()) {
+        println!("{}: {}", if label.layout().is_ellipsized() { "cut" } else { "word" }, label.text().replace('\n', " / "));
+    }
+    if let Some(tip) = w.tooltip_text().filter(|t| !t.is_empty()) {
+        println!("tip: {}", tip.replace('\n', " / "));
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).for_each(|c| words(&c));
 }
 
 /// All icons of the app on dark and on light: symbolic ones at 16 and 32, files and folders at 16, 24 and 64.

@@ -9,7 +9,7 @@ pub mod sys;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use crate::{t, tn};
+use crate::t;
 use crate::{Cancel, Entry, songs, trash, wire};
 use copy::{Cx, Tree};
 use rayon::prelude::*;

@@ -19,7 +19,7 @@ use crate::window::{PaneExt, Window};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
-use obsidra_core::{Cancel, Entry, Location, format, subtitles};
+use obsidra_core::{Cancel, Entry, Location, subtitles};
 use read::Shown;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;

@@ -7,7 +7,7 @@ use crate::pages::{self, Answer, Ask, Put, layout};
 use crate::thumbs::sandbox::Desk;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use obsidra_core::{archive, format};
+use obsidra_core::archive;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

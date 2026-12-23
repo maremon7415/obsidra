@@ -9,7 +9,7 @@ use gtk::{gio, glib, pango};
 use obsidra_core::listing::{self, Form};
 use obsidra_core::meta::{self, Need};
 use obsidra_core::ops::{self, Control, Step, Undo};
-use obsidra_core::{Cancel, Entry, below, format, text};
+use obsidra_core::{Cancel, Entry, below, text};
 use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::path::{Path, PathBuf};

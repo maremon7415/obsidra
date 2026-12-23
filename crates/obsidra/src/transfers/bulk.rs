@@ -8,7 +8,7 @@ use gtk::{gio, glib, pango};
 use obsidra_core::ops::Request;
 use obsidra_core::rename::{Case, Line, Rule, plan};
 use obsidra_core::meta::{self, Need};
-use obsidra_core::{Cancel, Entry, format};
+use obsidra_core::{Cancel, Entry};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;

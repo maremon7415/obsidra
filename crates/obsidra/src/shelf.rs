@@ -10,7 +10,7 @@ use crate::{clipboard, places, tools, transfers};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::ops::Request;
-use obsidra_core::{Entry, format, list};
+use obsidra_core::{Entry, list};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
