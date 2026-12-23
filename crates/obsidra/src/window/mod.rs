@@ -73,6 +73,7 @@ pub const ACTIONS: &[Action] = &[
 #[derive(Default)]
 struct Status {
     left: gtk::Label,
+    branch: gtk::Label,
     right: gtk::Label,
     meter: OnceCell<Meter>,
 }
@@ -296,6 +297,15 @@ impl Window {
         status.left.set_xalign(0.0);
         status.left.set_ellipsize(gtk::pango::EllipsizeMode::End);
         bar.append(&status.left);
+        // A long name must not push the rest away.
+        status.branch.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        status.branch.set_max_width_chars(40);
+        let branch = gtk::Box::builder().spacing(5).build();
+        branch.append(&gtk::Image::from_icon_name("obsidra-branch-symbolic"));
+        branch.append(&status.branch);
+        status.branch.bind_property("visible", &branch, "visible").sync_create().build();
+        status.branch.set_visible(false);
+        bar.append(&branch);
         bar.append(&status.right);
         bar.append(status.meter.get().unwrap());
         bar
@@ -823,6 +833,21 @@ impl Window {
         match self.chooser() {
             Some(chooser) => chooser.follow(&pane, &picked, &text),
             None => imp.status.left.set_label(&text),
+        }
+        let branch = pane.branch();
+        imp.status.branch.set_visible(branch.is_some());
+        if let Some((name, apart)) = branch {
+            let (ahead, behind) = apart.unwrap_or_default();
+            let count = |mark: char, n: u32| if n > 0 { format!("  {mark}{}", lang::number(n.into())) } else { String::new() };
+            imp.status.branch.set_label(&format!("{name}{}{}", count('\u{2191}', ahead), count('\u{2193}', behind)));
+            let mut says = vec![t!("Git branch {name}", name)];
+            if ahead > 0 {
+                says.push(tn!("{n} commit is only here", "{n} commits are only here", n = ahead));
+            }
+            if behind > 0 {
+                says.push(tn!("{n} commit is only at the other side", "{n} commits are only at the other side", n = behind));
+            }
+            imp.status.branch.set_tooltip_text(Some(&says.join("\n")));
         }
         self.show_side(false);
         imp.side_preview.get().unwrap().follow(&picked);

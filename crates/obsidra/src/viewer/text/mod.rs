@@ -9,6 +9,7 @@ mod outline;
 mod pages;
 mod paint;
 mod paper;
+mod repo;
 mod sheet;
 mod sift;
 
@@ -277,7 +278,7 @@ impl Text {
             let (title, size) = (name.clone(), frame.entry.borrow().size);
             let inner: Rc<dyn Reader> = match loaded {
                 Ok(Ok(Loaded::Doc(doc))) => editor::Editor::new(&text, &frame, &name, *doc),
-                Ok(Ok(Loaded::Pages(coding, why, file))) => match paper::Paged::open(&text, &frame, file, path, name, pages::Kind::Text(coding), hide, None, wish).await {
+                Ok(Ok(Loaded::Pages(coding, why, file))) => match paper::Paged::open(&text, &frame, paper::Sheet { file, path, name, kind: pages::Kind::Text(coding), hide, log: None }, wish).await {
                     Ok(paged) => {
                         let mut buttons: Vec<super::Button> = vec![];
                         if is_json(&title) && !wish.format && size > EDIT && size <= Form::Json(false).largest() {
@@ -303,7 +304,7 @@ impl Text {
                         Loaded::Bytes(file) => (file, pages::Kind::Bytes(16), None),
                         _ => return,
                     };
-                    match paper::Paged::open(&text, &frame, file, path, name, kind, hide, log, wish).await {
+                    match paper::Paged::open(&text, &frame, paper::Sheet { file, path, name, kind, hide, log }, wish).await {
                         Ok(paged) => paged,
                         Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
                     }

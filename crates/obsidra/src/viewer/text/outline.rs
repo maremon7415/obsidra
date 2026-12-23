@@ -107,7 +107,7 @@ pub struct Outline {
     form: Form,
     hide: Hide,
     bare: Cell<bool>,
-    now: RefCell<Option<(Arc<Tree>, Arc<[u8]>)>>,
+    now: RefCell<Option<Read>>,
     model: RefCell<Option<gtk::TreeListModel>>,
     /// What the thread has read already, by the part it is in.
     ready: RefCell<HashMap<u32, Arc<Kids>>>,
@@ -120,6 +120,9 @@ pub struct Outline {
     go: Box<dyn Fn(Range<usize>)>,
     copied: Box<dyn Fn(&str)>,
 }
+
+/// A tree, and the text it was read from.
+type Read = (Arc<Tree>, Arc<[u8]>);
 
 impl Outline {
     /// `go` shows a part of the text; `copied` says so.

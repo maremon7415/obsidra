@@ -207,12 +207,22 @@ impl Tab {
     }
 
     pub fn toggle_console(&self) {
-        let console = self.imp().console.get_or_init(|| {
+        let console = self.made_console();
+        console.show(!console.is_open());
+    }
+
+    pub fn open_console(&self) -> &Rc<Console> {
+        let console = self.made_console();
+        console.show(true);
+        console
+    }
+
+    fn made_console(&self) -> &Rc<Console> {
+        self.imp().console.get_or_init(|| {
             let console = Console::new(self);
             self.imp().column.append(&console.widget);
             console
-        });
-        console.show(!console.is_open());
+        })
     }
 
     pub fn stack_halves(&self, vertical: bool) {

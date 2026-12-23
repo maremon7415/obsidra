@@ -940,8 +940,20 @@ pub struct Paged {
     dark: RefCell<Option<glib::SignalHandlerId>>,
 }
 
+/// The file of a page, and how it is to be read.
+pub struct Sheet {
+    pub file: File,
+    pub path: PathBuf,
+    pub name: String,
+    pub kind: Kind,
+    pub hide: Hide,
+    /// For a log: when it was written, which tells the year of its lines.
+    pub log: Option<i64>,
+}
+
 impl Paged {
-    pub async fn open(text: &Rc<Text>, frame: &Rc<Frame>, file: File, path: PathBuf, name: String, kind: Kind, hide: Hide, log: Option<i64>, wish: Wish) -> std::io::Result<Rc<Self>> {
+    pub async fn open(text: &Rc<Text>, frame: &Rc<Frame>, sheet: Sheet, wish: Wish) -> std::io::Result<Rc<Self>> {
+        let Sheet { file, path, name, kind, hide, log } = sheet;
         let title = name.clone();
         let (pages, told) = gio::spawn_blocking(move || Pages::open(file, kind, name, hide, log)).await.map_err(|_| std::io::Error::other(t!("Something went wrong.")))??;
         let paper = Paper::new(pages);

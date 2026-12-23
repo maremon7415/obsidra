@@ -5,9 +5,9 @@
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
-use std::io::Read;
+use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -25,6 +25,8 @@ pub enum Status {
 pub struct Git {
     /// The branch, or the start of the commit when none is checked out.
     pub branch: String,
+    /// Commits that are only here, and only at the other side. None when the branch follows no other.
+    pub apart: Option<(u32, u32)>,
     /// By name in the folder that was asked about. Unchanged files are not listed.
     pub files: HashMap<OsString, Status>,
 }
@@ -32,8 +34,20 @@ pub struct Git {
 /// None when the folder is in no repository, git is missing, or it takes longer than two seconds.
 pub fn status(dir: &Path) -> Option<Git> {
     let dir = dir.canonicalize().ok()?;
-    let root = dir.ancestors().find(|p| p.join(".git").symlink_metadata().is_ok())?;
-    // Filters run on changed files, and their commands may come from the repository's config.
+    let root = root(&dir)?;
+    let off = off(root)?;
+    let inside = dir.strip_prefix(root).ok()?;
+    let out = run(root, &off, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=all", "--", dir.to_str()?])?;
+    Some(parse(&out, inside))
+}
+
+/// The top folder of the repository that this lies in. Looks at the disk.
+pub fn root(path: &Path) -> Option<&Path> {
+    path.ancestors().find(|p| p.join(".git").symlink_metadata().is_ok())
+}
+
+/// Options that switch filters off. Those run on changed files, and their commands may come from the repository's config.
+fn off(root: &Path) -> Option<Vec<OsString>> {
     let mut off: Vec<OsString> = vec![];
     let names = run(root, &[], &["config", "--includes", "--show-scope", "--name-only", "-z", "--list"])?;
     let mut parts = names.split(|&b| b == 0);
@@ -46,9 +60,142 @@ pub fn status(dir: &Path) -> Option<Git> {
             }
         }
     }
-    let inside = dir.strip_prefix(root).ok()?;
-    let out = run(root, &off, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=all", "--", dir.to_str()?])?;
-    Some(parse(&out, inside))
+    Some(off)
+}
+
+/// One line of what git answers.
+fn ask(root: &Path, args: &[&str]) -> Option<String> {
+    run(root, &[], args).map(|o| String::from_utf8_lossy(&o).trim().to_owned()).filter(|o| !o.is_empty())
+}
+
+/// The contents of a file at the last commit, as git names them. None when it is new.
+pub fn last(path: &Path) -> Option<(PathBuf, String)> {
+    let path = path.canonicalize().ok()?;
+    let root = root(path.parent()?)?;
+    let inside = path.strip_prefix(root).ok()?.to_str()?;
+    let blob = ask(root, &["rev-parse", "--verify", "--quiet", &format!("HEAD:{inside}")])?;
+    blob.bytes().all(|b| b.is_ascii_hexdigit()).then(|| (root.to_owned(), blob))
+}
+
+/// Who wrote a line as it is now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Author {
+    pub name: String,
+    /// Seconds since 1970.
+    pub when: i64,
+    pub subject: String,
+    pub commit: String,
+}
+
+/// `line` counts from 1. None when it is not in a commit yet.
+pub fn author(path: &Path, line: u64) -> Option<Author> {
+    let path = path.canonicalize().ok()?;
+    let root = root(path.parent()?)?;
+    let inside = path.strip_prefix(root).ok()?.to_str()?;
+    let said = run(root, &off(root)?, &["blame", "--porcelain", "--no-textconv", "-L", &format!("{line},{line}"), "--", inside])?;
+    let said = String::from_utf8_lossy(&said).into_owned();
+    let of = |key: &str| said.lines().find_map(|l| l.strip_prefix(key)).unwrap_or_default().to_owned();
+    let commit: String = said.split(' ').next()?.chars().take(8).collect();
+    let when = of("author-time ").parse().ok()?;
+    commit.bytes().any(|b| b != b'0').then(|| Author { name: of("author "), when, subject: of("summary "), commit })
+}
+
+/// Where the website of the repository shows this file or folder, for those that are known. `line` counts from 1.
+pub fn web(path: &Path, line: Option<u64>) -> Option<String> {
+    let path = path.canonicalize().ok()?;
+    let root = root(&path)?;
+    let inside = path.strip_prefix(root).ok()?;
+    // The branch as the other side calls it. Without one, whatever is usual there.
+    let follows = ask(root, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
+    let remotes = ask(root, &["remote"])?;
+    let remote = remotes.lines().filter(|r| follows.as_ref().is_some_and(|f| f.strip_prefix(r).is_some_and(|f| f.starts_with('/')))).max_by_key(|r| r.len()).or_else(|| remotes.lines().find(|r| *r == "origin")).or(remotes.lines().next())?;
+    let branch = follows.as_ref().and_then(|f| f.strip_prefix(remote)?.strip_prefix('/')).unwrap_or("HEAD");
+    let at = address(&ask(root, &["remote", "get-url", remote])?)?;
+    link(&at, branch, inside, path.is_dir(), line)
+}
+
+/// "https://host/owner/name" for every way to write the address of a repository. Names and passwords are left out.
+fn address(remote: &str) -> Option<String> {
+    let (host, path) = match remote.split_once("://") {
+        Some(("https" | "http" | "ssh" | "git" | "git+ssh", rest)) => {
+            let (host, path) = rest.split_once('/')?;
+            let host = host.rsplit('@').next()?;
+            // The port is that of git, not of the website, unless it is one already.
+            (if remote.starts_with("http") { host } else { host.split(':').next()? }, path)
+        }
+        Some(_) => return None,
+        None => {
+            let (host, path) = remote.split_once(':')?;
+            (host.rsplit('@').next()?, path)
+        }
+    };
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let fine = |c: char| c.is_ascii_alphanumeric() || "-._~/:".contains(c);
+    (host.contains('.') && path.contains('/') && host.chars().chain(path.chars()).all(fine)).then(|| format!("https://{host}/{path}"))
+}
+
+fn link(at: &str, branch: &str, inside: &Path, folder: bool, line: Option<u64>) -> Option<String> {
+    let host = at.strip_prefix("https://")?.split('/').next()?;
+    let has = |name: &str| host.split(['.', '-', ':']).any(|p| p == name);
+    let kind = if folder { "tree" } else { "blob" };
+    let (middle, mark) = match () {
+        _ if has("github") => (format!("{kind}/{branch}"), "L"),
+        _ if has("gitlab") => (format!("-/{kind}/{branch}"), "L"),
+        _ if has("codeberg") || has("gitea") || has("forgejo") => (if branch == "HEAD" { "src/HEAD".into() } else { format!("src/branch/{branch}") }, "L"),
+        _ if has("bitbucket") => (format!("src/{branch}"), "lines-"),
+        _ => return None,
+    };
+    let mut out = format!("{at}/{}", encoded(middle.as_bytes()));
+    if !inside.as_os_str().is_empty() {
+        out += &format!("/{}", encoded(inside.as_os_str().as_bytes()));
+    }
+    if let Some(line) = line.filter(|_| !folder) {
+        out += &format!("#{mark}{line}");
+    }
+    Some(out)
+}
+
+fn encoded(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |out, b| if b.is_ascii_alphanumeric() || b"-._~/".contains(b) { out + char::from(*b).encode_utf8(&mut [0; 4]) } else { out + &format!("%{b:02X}") })
+}
+
+/// Adds new files and folders to the list of those that git leaves alone, at the top of the repository.
+pub fn ignore(paths: &[PathBuf]) -> io::Result<()> {
+    let first = paths.first().and_then(|p| p.parent()?.canonicalize().ok()).ok_or(ErrorKind::NotFound)?;
+    let root = root(&first).ok_or(ErrorKind::NotFound)?;
+    let list = root.join(".gitignore");
+    let old = match std::fs::read(&list) {
+        Err(e) if e.kind() == ErrorKind::NotFound => vec![],
+        other => other?,
+    };
+    let mut add = vec![];
+    if !old.is_empty() && !old.ends_with(b"\n") {
+        add.push(b'\n');
+    }
+    for path in paths {
+        let name = path.file_name().unwrap_or_default();
+        let Ok(inside) = first.join(name).strip_prefix(root).map(Path::to_owned) else { continue };
+        // A line can't hold a line break, and there is no way to write one.
+        if inside.as_os_str().as_bytes().contains(&b'\n') {
+            return Err(ErrorKind::InvalidFilename.into());
+        }
+        let mut line = vec![b'/'];
+        for &b in inside.as_os_str().as_bytes() {
+            if b"*?[]\\ ".contains(&b) {
+                line.push(b'\\');
+            }
+            line.push(b);
+        }
+        if path.symlink_metadata()?.is_dir() {
+            line.push(b'/');
+        }
+        if !old.split(|b| *b == b'\n').any(|l| l == line) {
+            add.extend(line);
+            add.push(b'\n');
+        }
+    }
+    std::fs::File::options().append(true).create(true).open(list)?.write_all(&add)
 }
 
 /// A git that runs nothing the repository names, except the filters that `config` has to switch off.
@@ -104,6 +251,8 @@ fn parse(out: &[u8], inside: &Path) -> Git {
                     commit = oid.chars().take(8).collect();
                 } else if let Some(head) = text.strip_prefix("# branch.head ") {
                     git.branch = head.into();
+                } else if let Some((ahead, behind)) = text.strip_prefix("# branch.ab +").and_then(|t| t.split_once(" -")) {
+                    git.apart = ahead.parse().ok().zip(behind.parse().ok());
                 }
                 continue;
             }
@@ -182,7 +331,7 @@ mod tests {
 
         let got = status(p).unwrap();
         assert!(!trap.exists(), "looking at a folder ran a program from it");
-        assert_eq!(got.branch, "trunk");
+        assert_eq!((got.branch.as_str(), got.apart), ("trunk", None));
         let mut files: Vec<_> = got.files.iter().map(|(n, s)| (n.to_str().unwrap(), *s)).collect();
         files.sort();
         use Status::*;
@@ -191,6 +340,79 @@ mod tests {
         let mut files: Vec<_> = src.files.iter().map(|(n, s)| (n.to_str().unwrap(), *s)).collect();
         files.sort();
         assert_eq!(files, [("a b.txt", New), ("b.log", Ignored), ("deep", Modified)]);
+    }
+
+    #[test]
+    fn what_was_and_who_did_it() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let t = tempfile::tempdir().unwrap();
+        let (far, p) = (t.path().join("far"), t.path().join("here"));
+        fs::create_dir(&far).unwrap();
+        git(&far, &["init", "-q", "-b", "main"]);
+        fs::write(far.join("a b.txt"), "one\ntwo\n").unwrap();
+        git(&far, &["add", "."]);
+        git(&far, &["commit", "-q", "-m", "Begin"]);
+        git(t.path(), &["clone", "-q", "far", "here"]);
+        git(&far, &["commit", "-q", "--allow-empty", "-m", "Far"]);
+        fs::write(p.join("a b.txt"), "one\nnew\nmore\n").unwrap();
+        for n in ["1", "2"] {
+            git(&p, &["commit", "-q", "--allow-empty", "-m", n]);
+        }
+        git(&p, &["fetch", "-q"]);
+        assert_eq!(status(&p).unwrap().apart, Some((2, 1)));
+
+        let trap = p.join(".git/trapped");
+        let touch = format!("touch '{}'; cat", trap.display());
+        for key in ["core.fsmonitor", "filter.evil.clean", "diff.evil.textconv", "diff.evil.command"] {
+            git(&p, &["config", key, &touch]);
+        }
+        fs::write(p.join(".git/info/attributes"), "* filter=evil diff=evil\n").unwrap();
+        let file = p.join("a b.txt");
+        let (root, blob) = last(&file).unwrap();
+        assert_eq!((root, blob.len()), (p.canonicalize().unwrap(), 40));
+        assert_eq!(last(&p.join("none")), None);
+        let who = author(&file, 1).unwrap();
+        assert_eq!((who.name.as_str(), who.subject.as_str()), ("t", "Begin"));
+        assert_eq!(author(&file, 2), None);
+        assert!(!trap.exists(), "asking about a file ran a program from its folder");
+
+        assert_eq!(web(&file, None), None);
+        git(&p, &["remote", "set-url", "origin", "git@github.com:me/it.git"]);
+        assert_eq!(web(&file, Some(2)).unwrap(), "https://github.com/me/it/blob/main/a%20b.txt#L2");
+        assert_eq!(web(&p, Some(2)).unwrap(), "https://github.com/me/it/tree/main");
+
+        fs::write(p.join(".gitignore"), "*.log").unwrap();
+        for f in ["n[1]*.txt", "#x", "!y "] {
+            fs::write(p.join(f), "").unwrap();
+        }
+        fs::create_dir(p.join("sub")).unwrap();
+        fs::write(p.join("sub/z"), "").unwrap();
+        ignore(&["n[1]*.txt", "#x", "!y ", "sub"].map(|f| p.join(f))).unwrap();
+        ignore(&[p.join("sub")]).unwrap();
+        assert_eq!(fs::read_to_string(p.join(".gitignore")).unwrap(), "*.log\n/n\\[1\\]\\*.txt\n/#x\n/!y\\ \n/sub/\n");
+        let new: Vec<_> = status(&p).unwrap().files.into_iter().filter(|f| f.1 == Status::New).map(|f| f.0).collect();
+        assert_eq!(new, [".gitignore"]);
+    }
+
+    #[test]
+    fn addresses_of_websites() {
+        for (remote, at) in [
+            ("https://me:secret@github.com/a/b.git", Some("https://github.com/a/b")),
+            ("ssh://git@gitlab.example.org:2222/g/s/b.git", Some("https://gitlab.example.org/g/s/b")),
+            ("git@codeberg.org:a/b", Some("https://codeberg.org/a/b")),
+            ("https://git.example.org:8443/a/b/", Some("https://git.example.org:8443/a/b")),
+            ("/srv/git/b.git", None),
+            ("file:///srv/b.git", None),
+            ("https://github.com/a/b\"><x", None),
+        ] {
+            assert_eq!(address(remote).as_deref(), at, "{remote}");
+        }
+        let of = |at: &str, line| link(at, "feature/x#1", Path::new("src/a.rs"), false, line);
+        assert_eq!(of("https://gitlab.example.org/g/b", Some(3)).unwrap(), "https://gitlab.example.org/g/b/-/blob/feature/x%231/src/a.rs#L3");
+        assert_eq!(of("https://codeberg.org/a/b", None).unwrap(), "https://codeberg.org/a/b/src/branch/feature/x%231/src/a.rs");
+        assert_eq!(of("https://example.org/a/b", None), None);
     }
 
     #[test]
