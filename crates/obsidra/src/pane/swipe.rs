@@ -3,6 +3,7 @@
 
 use super::Pane;
 use adw::prelude::*;
+use adw::subclass::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
