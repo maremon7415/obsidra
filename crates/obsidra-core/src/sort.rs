@@ -111,7 +111,8 @@ pub fn compare(a: &Entry, b: &Entry, how: Sort) -> Ordering {
     (if how.descending { main.reverse() } else { main }).then_with(names)
 }
 
-/// "img2" before "img10", ignoring case and a leading dot.
+/// "img2" before "img10", ignoring case and a leading dot. "a.txt" comes before "a (copy).txt" and that before
+/// "a (copy 2).txt": where a name or a bracket ends counts before everything that could follow.
 pub fn natural(a: &[u8], b: &[u8]) -> Ordering {
     if !a.is_ascii() || !b.is_ascii() {
         let fold = |s: &[u8]| String::from_utf8_lossy(s).to_lowercase().into_bytes();
@@ -123,6 +124,7 @@ pub fn natural(a: &[u8], b: &[u8]) -> Ordering {
 fn natural_bytes(a: &[u8], b: &[u8]) -> Ordering {
     let dot = |s: &'_ [u8]| usize::from(s.len() > 1 && s[0] == b'.');
     let (mut i, mut j) = (dot(a), dot(b));
+    let rank = |c: u8| match c { b'.' => 0, b')' => 1, c => c.to_ascii_lowercase() };
     while i < a.len() && j < b.len() {
         if a[i].is_ascii_digit() && b[j].is_ascii_digit() {
             let run = |s: &[u8], mut at: usize| {
@@ -142,7 +144,7 @@ fn natural_bytes(a: &[u8], b: &[u8]) -> Ordering {
             }
             (i, j) = (e1, e2);
         } else {
-            let by_letter = a[i].to_ascii_lowercase().cmp(&b[j].to_ascii_lowercase());
+            let by_letter = rank(a[i]).cmp(&rank(b[j]));
             if by_letter != Ordering::Equal {
                 return by_letter;
             }
@@ -174,5 +176,10 @@ mod tests {
         let mut v = ["img10", "IMG2", "img1", ".img3", "Édith", "zoo", "a01", "a1", "a"];
         v.sort_by(|a, b| natural(a.as_bytes(), b.as_bytes()));
         assert_eq!(v, ["a", "a01", "a1", "img1", "IMG2", ".img3", "img10", "zoo", "Édith"]);
+        let copies = ["a.txt", "a (copy).txt", "a (copy 2).txt", "a (copy 10).txt", "a-2.txt", "a2.txt"];
+        let mut v = copies;
+        v.reverse();
+        v.sort_by(|a, b| natural(a.as_bytes(), b.as_bytes()));
+        assert_eq!(v, copies);
     }
 }
