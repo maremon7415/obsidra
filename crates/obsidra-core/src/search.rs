@@ -637,8 +637,8 @@ mod tests {
 
     #[test]
     fn stars_and_comments() {
-        assert_eq!(["4", "<3", "<=3", ">3", "=2", "0", "3.5", ">"].map(|v| stars(v)), [Some(Some((8, 10))), Some(Some((0, 5))), Some(Some((0, 6))), Some(Some((7, 10))), Some(Some((4, 4))), Some(Some((0, 0))), Some(Some((7, 10))), Some(None)]);
-        assert_eq!(["six", "6", "<0", "><1"].map(|v| stars(v)), [None; 4]);
+        assert_eq!(["4", "<3", "<=3", ">3", "=2", "0", "3.5", ">"].map(stars), [Some(Some((8, 10))), Some(Some((0, 5))), Some(Some((0, 6))), Some(Some((7, 10))), Some(Some((4, 4))), Some(Some((0, 0))), Some(Some((7, 10))), Some(None)]);
+        assert_eq!(["six", "6", "<0", "><1"].map(stars), [None; 4]);
         let t = tree();
         let f = |q| find(t.path(), q, false);
         if notes::set_stars(&t.path().join("main.rs"), 9).is_err() {

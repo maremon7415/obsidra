@@ -285,6 +285,9 @@ fn times(one: &Details, change: &gtk::Button) -> adw::PreferencesGroup {
     group
 }
 
+/// What is done to every file.
+type Change = Box<dyn Fn(&Path) -> anyhow::Result<()> + Send>;
+
 /// Stars and a comment: what all the files share, and a change goes to all of them.
 fn notes_of(window: &Window, paths: &[PathBuf]) -> adw::PreferencesGroup {
     let paths: Arc<[PathBuf]> = paths.into();
@@ -306,7 +309,7 @@ fn notes_of(window: &Window, paths: &[PathBuf]) -> adw::PreferencesGroup {
     };
     let save = {
         let (window, paths) = (window.downgrade(), paths.clone());
-        Rc::new(move |change: Box<dyn Fn(&Path) -> anyhow::Result<()> + Send>| {
+        Rc::new(move |change: Change| {
             let (window, paths) = (window.clone(), paths.clone());
             async move {
                 let done = gio::spawn_blocking(move || {
