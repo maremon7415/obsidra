@@ -1,6 +1,7 @@
 //! Holding files against the checksums somebody published for them.
 
 use super::{job, picked_files};
+use crate::chooser::{self, Ask};
 use crate::ui;
 use crate::window::Window;
 use adw::prelude::*;
@@ -194,10 +195,9 @@ pub fn verify(window: &Window) {
     }));
     let wanted = files.clone();
     choose.connect_activated(glib::clone!(#[weak] window, #[strong] sheet, move |_| {
-        let picker = gtk::FileDialog::builder().title("Choose a checksum file").modal(true).build();
-        picker.set_initial_folder(wanted[0].parent().map(gio::File::for_path).as_ref());
+        let question = Ask { title: "Choose a checksum file".into(), folder: wanted[0].parent().map(Into::into), ..Default::default() };
         glib::spawn_future_local(glib::clone!(#[strong] sheet, #[strong] wanted, async move {
-            let Some(list) = picker.open_future(Some(&window)).await.ok().and_then(|f| f.path()) else { return };
+            let Some(list) = chooser::ask(&window, question).await.and_then(|a| a.path()) else { return };
             sheet.against(list, wanted).await;
         }));
     }));

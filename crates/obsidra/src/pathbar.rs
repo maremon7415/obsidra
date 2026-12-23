@@ -143,6 +143,11 @@ fn steps(at: &Location, drives: &[places::Drive]) -> Vec<Crumb> {
             }
             crumbs
         }
+        Location::Below(folder) => {
+            let mut crumbs = steps(&Location::Path(folder.clone()), drives);
+            crumbs.push(Crumb { label: "Everything below".into(), icon: themed(places::icon(at)), to: at.clone() });
+            crumbs
+        }
         Location::Archive { file, inner } => {
             // Above an archive in an archive is the outer one, not the private folder its copy is in.
             let above = Location::Archive { file: file.clone(), inner: PathBuf::new() }.parent();
@@ -399,6 +404,13 @@ impl PathBar {
         self.entry.remove_css_class("error");
         self.entry.grab_focus();
         self.entry.select_region(0, -1);
+    }
+
+    /// Someone began to type a whole path.
+    pub fn edit_from(&self, c: char) {
+        self.edit();
+        self.entry.set_text(&c.to_string());
+        self.entry.set_position(-1);
     }
 
     fn base(&self) -> PathBuf {

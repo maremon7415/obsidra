@@ -3,6 +3,7 @@
 .viewer-window .slab { margin: 0 8px; }
 .viewer-foot { padding: 4px 12px 6px 16px; min-height: 28px; }
 .viewer-foot button { min-width: 26px; min-height: 26px; padding: 0; }
+.viewer-foot button.elsewhere { padding: 0 8px; font-weight: 500; color: @ink_soft; }
 .foot-word > button { padding: 0 8px; font-weight: 500; color: @ink_soft; }
 .whole-screen .slab { margin: 0; border-radius: 0; box-shadow: none; }
 .whole-screen .viewer-foot, .whole-screen headerbar { background-color: @window_bg_color; }
@@ -55,6 +56,33 @@
 .player-list > row { border-radius: 7px; padding: 7px 8px; }
 .said { margin: 0 32px 24px 32px; padding: 4px 12px; border-radius: 7px; font-size: 1.5em; font-weight: 500; color: #ffffff; background-color: rgba(0, 0, 0, 0.55); transition: margin 180ms ease-out; }
 .said.raised { margin-bottom: 116px; }
+
+/* Documents: pages on the ground of the window; the colour is that of selected text. */
+plane { color: @accent_bg_color; }
+plane:focus-visible { outline: none; }
+.viewer-window .slab .document { background: none; }
+plane.paper-ground { background: @page_ground; }
+.headings { background: none; padding: 8px 6px; }
+.headings > row { min-height: 26px; padding: 2px 10px; border-radius: 6px; }
+.paper-choice { padding: 5px 8px; }
+/* Sheets. */
+.cell-line { padding: 4px 8px; border-bottom: 1px solid @hairline; }
+.cell-name { min-width: 72px; color: @ink_soft; font-weight: 600; font-size: 0.92em; }
+.cell-says, .cell-says:focus-within { min-height: 26px; background: none; box-shadow: none; outline: none; }
+.cell-line separator { margin: 4px 2px; }
+.cell-edit, .cell-edit:focus-within { min-height: 0; padding: 0 4px; border-radius: 0; background-color: @view_bg_color; outline: none; box-shadow: inset 0 0 0 2px @accent_bg_color, 0 3px 12px @glass_shade; }
+.sheet-tabs { padding: 4px 8px; border-top: 1px solid @hairline; }
+.sheet-tab { min-height: 24px; padding: 0 12px; font-weight: 500; color: @ink_soft; }
+.sheet-tab:checked { color: @accent_color; background-color: @picked; }
+
+/* Slides. */
+.slide-notes, .slide-notes > text { background: none; font-size: 1.02em; }
+revealer > scrolledwindow > .slide-notes { border-top: 1px solid @hairline; }
+window.slide-show { background: #000000; }
+
+popover.note > contents { padding: 10px 14px; }
+
+/* Pages of PDFs and comics. */
 .page-entry { min-height: 24px; padding: 0 6px; font-size: 0.9em; }
 .pages-side { border-right: 1px solid @hairline; }
 .side-switch { margin: 8px 8px 4px 8px; }

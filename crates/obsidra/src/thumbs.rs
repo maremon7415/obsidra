@@ -9,6 +9,7 @@ mod system;
 use crate::icons::{self, Icon};
 use crate::pages;
 use crate::settings;
+use crate::viewer::office;
 use gtk::{gdk, gdk_pixbuf::Pixbuf, gio, glib};
 use gtk::prelude::*;
 use obsidra_core::{Entry, Kind, covers, sort};
@@ -46,7 +47,7 @@ const BUDGET: usize = 96 << 20;
 /// Below this a page of text or a folder's contents are only noise.
 const READABLE: i32 = 90;
 
-struct Image {
+pub struct Image {
     width: i32,
     height: i32,
     stride: usize,
@@ -93,6 +94,7 @@ pub fn want(entry: &Entry, px: i32, dark: bool) -> Option<Want> {
         Icon::Video if FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some() => What::File,
         _ if pages::Kind::of(&entry.display_name(), "").is_some() => What::File,
         Icon::Program if ext == "desktop" => What::File,
+        _ if office::has_page(&ext) => What::File,
         Icon::Text | Icon::Markdown | Icon::Log | Icon::Config | Icon::Code(_) | Icon::Web | Icon::Script => (px >= READABLE).then_some(What::Text { dark })?,
         _ if covers::may_have(&ext) || system::may_show(&entry.display_name(), &ext) => What::File,
         Icon::Sheet if px >= READABLE && matches!(ext.as_str(), "csv" | "tsv") => What::Text { dark },
@@ -165,8 +167,7 @@ fn finished(want: Want, image: Option<Image>) {
         CACHE.with_borrow_mut(|c| c.failed.insert(want));
         return;
     };
-    let format = if i.alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
-    let texture: gdk::Texture = gdk::MemoryTexture::new(i.width, i.height, format, &i.bytes, i.stride).upcast();
+    let texture = i.texture();
     CACHE.with_borrow_mut(|c| {
         c.clock += 1;
         c.bytes += i.bytes.len();
@@ -243,7 +244,7 @@ fn inside(dir: &Path) -> Vec<Pixbuf> {
 fn has_picture(name: &std::ffi::OsStr) -> bool {
     let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let (kind, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
-    kind.starts_with("image/") || kind.starts_with("video/") || matches!(pages::Kind::of(&name.to_string_lossy(), &kind), Some(pages::Kind::Pdf | pages::Kind::Comic)) || covers::may_have(&ext)
+    kind.starts_with("image/") || kind.starts_with("video/") || matches!(pages::Kind::of(&name.to_string_lossy(), &kind), Some(pages::Kind::Pdf | pages::Kind::Comic)) || covers::may_have(&ext) || office::has_page(&ext)
 }
 
 /// The thumbnail of one file, from the shared cache or made now and put there.
@@ -285,7 +286,18 @@ fn file(path: &Path, modified: i64, px: i32) -> Option<Pixbuf> {
     }
 }
 
-fn raw(p: &Pixbuf) -> Option<Image> {
+impl Image {
+    pub fn texture(&self) -> gdk::Texture {
+        let format = if self.alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
+        gdk::MemoryTexture::new(self.width, self.height, format, &self.bytes, self.stride).upcast()
+    }
+
+    pub fn weight(&self) -> usize {
+        self.bytes.len()
+    }
+}
+
+pub fn raw(p: &Pixbuf) -> Option<Image> {
     Some(Image { width: p.width(), height: p.height(), stride: p.rowstride() as usize, alpha: p.has_alpha(), bytes: p.read_pixel_bytes() })
 }
 
@@ -323,6 +335,11 @@ impl From<Option<Pixbuf>> for Made {
 fn picture(path: &Path, px: i32) -> Made {
     let Some(desk) = Desk::new() else { return Made::NoTool };
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if office::has_page(&ext)
+        && let Some(p) = own("office", path, px, &desk)
+    {
+        return Made::Picture(p);
+    }
     if covers::may_have(&ext)
         && let Some(cover) = covers::cover(path)
     {
@@ -367,7 +384,7 @@ fn picture(path: &Path, px: i32) -> Made {
         return Made::Picture(p);
     }
     if !film && !kind.starts_with("image/") {
-        return if by_system.is_some() || covers::may_have(&ext) { Made::Refused } else { Made::NoTool };
+        return if by_system.is_some() || covers::may_have(&ext) || office::has_page(&ext) { Made::Refused } else { Made::NoTool };
     }
     // Films, and picture formats nothing above has a loader for.
     if let Some(tool) = &*FFMPEGTHUMBNAILER {
@@ -440,10 +457,15 @@ pub fn large(path: &Path) -> Option<Pixbuf> {
 
 /// A cover or first page that lies inside the file.
 pub fn cover(path: &Path) -> Option<Pixbuf> {
+    from_bytes(&covers::cover(path)?, 1024)
+}
+
+/// A picture that came inside another file, decoded as carefully as those on the disk.
+pub fn from_bytes(bytes: &[u8], px: i32) -> Option<Pixbuf> {
     let desk = Desk::new()?;
     let file = desk.at("cover");
-    std::fs::write(&file, covers::cover(path)?).ok()?;
-    decode(&file, 1024, &desk)
+    std::fs::write(&file, bytes).ok()?;
+    decode(&file, px, &desk)
 }
 
 /// Whether this font can be read without harm, tried out in the sandbox first.

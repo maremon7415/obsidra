@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 const FILE: &str = "folders.json";
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
     pub view: Option<ViewMode>,
@@ -23,15 +23,34 @@ pub struct Look {
 }
 
 thread_local! {
-    static KNOWN: RefCell<HashMap<String, Look>> =
-        RefCell::new(std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+    static KNOWN: RefCell<HashMap<String, Look>> = RefCell::new(on_disk().unwrap_or_default());
+}
+
+fn on_disk() -> Option<HashMap<String, Look>> {
+    std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok())
+}
+
+/// The file window of other apps is a process of its own and writes the same file.
+pub fn refresh() {
+    if let Some(now) = on_disk() {
+        KNOWN.set(now);
+    }
 }
 
 /// All searches share one look, and those over everything another, since they are in an order of their own. A path that is not UTF-8 has no key and is not remembered.
 fn key(at: &Location) -> Option<String> {
     match at {
         Location::Search { how, .. } => Some(if how.everywhere { "search everywhere" } else { "search" }.into()),
+        // Turning "everything below" on and off keeps the look.
+        Location::Below(p) => key(&Location::Path(p.clone())),
         _ => serde_json::to_string(at).ok(),
+    }
+}
+
+impl Look {
+    /// This place looks like this from now on.
+    pub fn keep(&self, at: &Location) {
+        update(at, |l| *l = self.clone());
     }
 }
 
@@ -52,6 +71,7 @@ pub fn sort(at: &Location) -> Sort {
 
 pub fn update(at: &Location, change: impl FnOnce(&mut Look)) {
     let Some(key) = key(at) else { return };
+    refresh();
     KNOWN.with_borrow_mut(|l| {
         if l.len() >= 2000 && !l.contains_key(&key) {
             // shortcut: forgets any one folder, keep dates if people miss them.
@@ -65,6 +85,7 @@ pub fn update(at: &Location, change: impl FnOnce(&mut Look)) {
 
 /// Every folder shows the columns of the preferences again.
 pub fn forget_columns() {
+    refresh();
     KNOWN.with_borrow_mut(|l| l.values_mut().for_each(|l| l.columns = None));
     save();
 }

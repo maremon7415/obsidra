@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 pub enum Location {
     Home,
     Path(PathBuf),
+    /// All files of a folder and the folders in it, as one list.
+    Below(PathBuf),
     /// A folder inside an archive; `inner` is empty at the archive's root.
     Archive { file: PathBuf, inner: PathBuf },
     /// `root` is where the search began, also when it goes everywhere.
@@ -28,6 +30,7 @@ impl Location {
         match self {
             Location::Home => "Home".into(),
             Location::Path(p) => name(p),
+            Location::Below(p) => format!("Everything in {}", name(p)),
             Location::Archive { file, inner } => name(if inner.as_os_str().is_empty() { file } else { inner }),
             Location::Search { query, .. } => format!("Search: {query}"),
             Location::Tag(t) => t.clone(),
@@ -47,7 +50,7 @@ impl Location {
                     None => Location::Path(file.parent()?.into()),
                 },
             }),
-            Location::Search { root, .. } => Some(Location::Path(root.clone())),
+            Location::Search { root, .. } | Location::Below(root) => Some(Location::Path(root.clone())),
             _ => None,
         }
     }
@@ -63,7 +66,7 @@ impl Location {
     /// The real folder new files go into, when there is one.
     pub fn folder(&self) -> Option<&Path> {
         match self {
-            Location::Path(p) => Some(p),
+            Location::Path(p) | Location::Below(p) => Some(p),
             _ => None,
         }
     }

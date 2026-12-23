@@ -75,8 +75,10 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     let general = adw::PreferencesPage::new();
     general.add(&hero(&paths, &items));
     general.add(&sizes(&paths, &items, &control));
+    let change_dates = gtk::Button::builder().label("Change…").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(!window.pane().is_admin()).build();
+    change_dates.update_property(&[gtk::accessible::Property::Label("Change the dates")]);
     if let Some(one) = single {
-        general.add(&times(one));
+        general.add(&times(one, &change_dates));
         if !one.entry.is_dir() && !one.entry.broken {
             general.add(&opens_with(window, &one.kind));
         }
@@ -87,6 +89,13 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     }
     if let Some(one) = single.filter(|i| i.entry.is_dir() && info::may_change(i.entry.uid)) {
         stack.add_titled_with_icon(&super::sharing::page(window, &one.entry.path()), Some("sharing"), "Sharing", "obsidra-shared-symbolic");
+    }
+    if single.is_none() {
+        let group = adw::PreferencesGroup::new();
+        let row = adw::ActionRow::builder().title("Dates").subtitle("When they were modified and last opened").build();
+        row.add_suffix(&change_dates);
+        group.add(&row);
+        general.add(&group);
     }
     if let Some(one) = single.filter(|i| i.entry.kind == obsidra_core::Kind::File && !i.entry.broken) {
         stack.add_titled_with_icon(&checksums(&one.entry.path(), &control), Some("checksums"), "Checksums", "obsidra-checksum-symbolic");
@@ -124,6 +133,11 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
             }
         }));
     }
+    change_dates.connect_clicked(glib::clone!(#[weak] window, #[weak] on, #[weak] dialog, move |_| {
+        // What it shows would be out of date.
+        dialog.close();
+        super::dates::show(&window, &on, paths.clone());
+    }));
     // Counting a big folder or a big file stops with the window.
     dialog.connect_closed(move |_| control.cancel());
     dialog.present(Some(on));
@@ -249,9 +263,11 @@ fn sizes(paths: &[PathBuf], items: &[Details], control: &Control) -> adw::Prefer
     group
 }
 
-fn times(one: &Details) -> adw::PreferencesGroup {
+fn times(one: &Details, change: &gtk::Button) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
-    group.add(&line("Modified", &date(one.entry.modified)));
+    let modified = line("Modified", &date(one.entry.modified));
+    modified.add_suffix(change);
+    group.add(&modified);
     if let Some(created) = one.entry.created {
         group.add(&line("Created", &date(created)));
     }

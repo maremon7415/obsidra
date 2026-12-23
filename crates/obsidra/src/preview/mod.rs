@@ -4,9 +4,7 @@ pub mod compare;
 pub mod font;
 mod pages;
 mod read;
-mod table;
 pub mod text;
-mod words;
 
 use crate::icons::{self, Icon};
 use crate::pages::layout::Fit;
@@ -14,6 +12,7 @@ use crate::pages::view::Sheets;
 use crate::places;
 use crate::settings;
 use crate::ui;
+use crate::viewer::office;
 use crate::viewer::picture::{Canvas, animate, load};
 use crate::window::{PaneExt, Window};
 use adw::prelude::*;
@@ -218,24 +217,11 @@ impl Viewer {
                 self.pages.replace(Some(view));
             }
             Shown::Missing(what) => self.message(Some(icons::of(entry)), &what),
-            Shown::Words { cover, title, words } => {
-                let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-                if cover.is_some() || title.is_some() {
-                    let head = gtk::Box::builder().spacing(20).css_classes(["book-head"]).build();
-                    if let Some(cover) = cover {
-                        let k = (170.0 / cover.height() as f64).min(200.0 / cover.width() as f64);
-                        let (w, h) = ((cover.width() as f64 * k) as i32, (cover.height() as f64 * k) as i32);
-                        head.append(&gtk::Picture::builder().paintable(&cover).width_request(w).height_request(h).halign(gtk::Align::Start).valign(gtk::Align::Center).css_classes(["page"]).build());
-                    }
-                    if let Some(title) = title {
-                        head.append(&gtk::Label::builder().label(title).wrap(true).xalign(0.0).hexpand(true).valign(gtk::Align::Center).css_classes(["title-2"]).build());
-                    }
-                    column.append(&head);
-                }
-                column.append(&text::view(&words));
-                self.put(&scroll(adw::Clamp::builder().maximum_size(760).child(&column).build().upcast_ref()));
+            Shown::Office => {
+                let (widget, turn) = office::glance(&entry.path());
+                self.put(&widget);
+                self.turn.replace(Some(turn));
             }
-            Shown::Table(rows) => self.put(&table::widget(rows)),
             Shown::Details(details) => self.tell(&details),
             Shown::Names { rows, total } => {
                 let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).css_classes(["names"]).build();
@@ -598,6 +584,9 @@ impl Quick {
 }
 
 pub fn open_file(window: &Window, path: &Path) {
+    if let Some(chooser) = window.chooser() {
+        return chooser.take(window, vec![path.into()]);
+    }
     let path = path.to_owned();
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let file = path.clone();

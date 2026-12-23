@@ -17,6 +17,11 @@ const KINDS: [(&str, &str, u16, &str); 6] = [
     ("NFS", "nfs", 2049, "Exported folder"),
 ];
 
+/// Whether an address like this is a place we can connect to.
+pub fn knows(scheme: &str) -> bool {
+    KINDS.iter().any(|k| k.1 == scheme)
+}
+
 /// Three ways to a place on another computer, a tab for each.
 pub fn present(window: &Window) {
     let pages = adw::NavigationView::new();

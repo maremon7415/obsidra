@@ -155,10 +155,10 @@ impl Drives {
 
     /// Reads only the kernel's table, never a drive.
     pub fn mounted(&self) -> Vec<String> {
-        self.from_table(&fs::read_to_string("/proc/self/mounts").unwrap_or_default())
+        self.table_mounts(&fs::read_to_string("/proc/self/mounts").unwrap_or_default())
     }
 
-    fn from_table(&self, table: &str) -> Vec<String> {
+    fn table_mounts(&self, table: &str) -> Vec<String> {
         let at = |line: &str| Some(line.split(' ').nth(1)?.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\"));
         table.lines().filter_map(at).filter_map(|at| self.name_of(Path::new(&at))).collect()
     }
@@ -414,7 +414,7 @@ mod tests {
         assert_eq!(all, [("Holiday photos", "alias"), ("old pictures", "google photos"), ("work", "drive")].map(|(a, b)| (a.to_owned(), b.to_owned())));
         let drives = Drives::new(Path::new("/run/user/7"));
         let table = "a: /run/user/7/obsidra/cloud/My\\040drive fuse.rclone rw 0 0\nb: /mnt/x fuse.rclone rw 0 0\nc: /run/user/7/obsidra/cloud/x/y ext4 rw 0 0\n";
-        assert_eq!(drives.from_table(table), ["My drive"]);
+        assert_eq!(drives.table_mounts(table), ["My drive"]);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! What a listing knows beyond names and dates: the text of the columns, the order and groups that
 //! follow from it, and the sizes of folders. Everything slow happens on worker threads.
 
-use super::{Column, Pane, columns};
+use super::{Column, Pane, columns, folder_name};
 use crate::icons::{self, Icon};
 use crate::settings::{self, ViewMode};
 use adw::prelude::*;
@@ -11,7 +11,7 @@ use obsidra_core::group::{self, Calendar, Group, GroupBy};
 use obsidra_core::meta::{self, Medium, Need};
 use obsidra_core::ops::info::owner_name;
 use obsidra_core::sort::{self, Sort, SortBy, Value};
-use obsidra_core::{Cancel, Entry, format, tags, usage};
+use obsidra_core::{Cancel, Entry, Location, format, tags, usage};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -53,13 +53,60 @@ fn permissions(mode: u32) -> String {
     String::from_utf8(out).expect("plain letters")
 }
 
+fn named(tags: &[u8]) -> String {
+    tags.iter().map(|&t| tags::TAGS[usize::from(t)]).collect::<Vec<_>>().join(", ")
+}
+
+/// The columns that say the same wherever they are shown.
+fn told(column: Column, entry: &Entry, date: &dyn Fn(i64) -> String) -> String {
+    let date = |at: Option<i64>| at.map(date).unwrap_or_default();
+    let words = |t: &Option<Box<str>>| t.as_deref().unwrap_or_default().to_owned();
+    match column {
+        Column::Created => date(entry.created),
+        Column::Permissions => permissions(entry.mode),
+        Column::Owner => owner(entry.uid, false).into(),
+        Column::Group => owner(entry.gid, true).into(),
+        Column::Extension => entry.extension(),
+        _ => {
+            let Some(m) = meta::known(entry, column.need()) else { return String::new() };
+            match column {
+                Column::Opened => date(m.opened),
+                Column::Items => m.items.map(|n| n.to_string()).unwrap_or_default(),
+                Column::Target => words(&m.target),
+                Column::Dimensions => m.pixels.map(|(w, h)| format!("{w} \u{d7} {h}")).unwrap_or_default(),
+                Column::Taken => date(m.taken),
+                Column::Camera => words(&m.camera),
+                Column::Duration => m.seconds.map(meta::length).unwrap_or_default(),
+                Column::Title => words(&m.title),
+                Column::Artist => words(&m.artist),
+                Column::Album => words(&m.album),
+                _ => String::new(),
+            }
+        }
+    }
+}
+
+/// A column in a list that is written to a file: whole dates, and bytes when `exact`.
+pub fn written(column: Column, entry: &Entry, root: Option<&Path>, exact: bool) -> String {
+    match column {
+        Column::Folder => folder_name(&entry.dir, root),
+        Column::Modified => format::stamp(entry.modified),
+        Column::Kind => icons::file_type(entry).label.to_string(),
+        Column::Size => size_of(entry).map(|s| if exact { s.to_string() } else { format::size(s) }).unwrap_or_default(),
+        Column::Tags => named(&tags::of(&entry.path())),
+        _ => told(column, entry, &format::stamp),
+    }
+}
+
 /// How a listing is put in order. Made on the interface thread, used on a worker.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Order {
     pub sort: Sort,
     pub group: GroupBy,
     /// Pictures and films only, by the day they were taken.
     pub photos: bool,
+    /// Folders are named from here on.
+    pub root: Option<PathBuf>,
 }
 
 impl Order {
@@ -96,6 +143,7 @@ impl Order {
             GroupBy::Name => self.sort.by == Name && !up,
             GroupBy::Date => matches!(self.sort.by, Modified | Created | Opened | Taken) && up,
             GroupBy::Size => self.sort.by == Size && up,
+            GroupBy::Folder => self.sort.by == Folder && !up,
             _ => false,
         };
         group::gather(shown, backwards, |e| match self.group {
@@ -104,6 +152,7 @@ impl Order {
             GroupBy::Date => calendar.group(self.date(e)),
             GroupBy::Size => size_of(e).map_or((-1, "Folders".into()), group::size),
             GroupBy::Tag => tags::of(&e.path()).first().map_or((99, "Not tagged".into()), |&t| (t.into(), tags::TAGS[usize::from(t)].into())),
+            GroupBy::Folder => (0, folder_name(&e.dir, self.root.as_deref())),
             GroupBy::Nothing => unreachable!("handled above"),
         })
     }
@@ -154,7 +203,8 @@ impl Order {
     }
 }
 
-fn kind(e: &Entry) -> (i64, String) {
+/// What sort of file it is, in the order the kinds are shown.
+pub fn kind(e: &Entry) -> (i64, String) {
     let titles = ["Folders", "Pictures", "Videos", "Music and sound", "Documents", "Code and text", "Archives", "Programs", "Fonts and disk images", "Everything else"];
     let at = match icons::file_type(e).icon {
         Icon::Folder(_) => 0,
@@ -240,18 +290,23 @@ impl WorkBar {
 }
 
 impl Pane {
-    pub(super) fn order(&self) -> Order {
+    pub fn order(&self) -> Order {
         let photos = self.view() == ViewMode::Photos;
         let mut sort = self.sort();
         if photos && sort.by != SortBy::Taken {
             sort = Sort { by: SortBy::Taken, descending: true, folders_first: false };
         }
-        Order { sort, photos, group: if photos { GroupBy::Date } else { self.group() } }
+        let at = self.location();
+        let group = match self.group() {
+            _ if photos => GroupBy::Date,
+            GroupBy::Folder if !self.lists_many_folders() => GroupBy::Nothing,
+            by => by,
+        };
+        let root = if let Location::Search { root, .. } | Location::Below(root) = at { Some(root) } else { None };
+        Order { sort, photos, group, root }
     }
 
     pub(super) fn column_text(&self, column: Column, entry: &Entry) -> String {
-        let date = |at: Option<i64>| at.map(|t| self.date(t)).unwrap_or_default();
-        let words = |t: &Option<Box<str>>| t.as_deref().unwrap_or_default().to_owned();
         match column {
             Column::Folder => self.folder_label(entry),
             Column::Line => self.imp().lines.borrow().lock().unwrap().get(&entry.path()).map(|l| l.to_string()).unwrap_or_default(),
@@ -262,29 +317,9 @@ impl Pane {
                 None if self.imp().measuring.borrow().is_some() && !entry.is_link => "\u{2026}".into(),
                 None => String::new(),
             },
-            Column::Created => date(entry.created),
-            Column::Permissions => if self.on_disk() { permissions(entry.mode) } else { String::new() },
-            Column::Owner | Column::Group if !self.on_disk() => String::new(),
-            Column::Owner => owner(entry.uid, false).into(),
-            Column::Group => owner(entry.gid, true).into(),
-            Column::Extension => entry.extension(),
-            Column::Tags => self.tags_of(entry).iter().map(|&t| tags::TAGS[usize::from(t)]).collect::<Vec<_>>().join(", "),
-            _ => {
-                let Some(m) = meta::known(entry, column.need()) else { return String::new() };
-                match column {
-                    Column::Opened => date(m.opened),
-                    Column::Items => m.items.map(|n| n.to_string()).unwrap_or_default(),
-                    Column::Target => words(&m.target),
-                    Column::Dimensions => m.pixels.map(|(w, h)| format!("{w} \u{d7} {h}")).unwrap_or_default(),
-                    Column::Taken => date(m.taken),
-                    Column::Camera => words(&m.camera),
-                    Column::Duration => m.seconds.map(meta::length).unwrap_or_default(),
-                    Column::Title => words(&m.title),
-                    Column::Artist => words(&m.artist),
-                    Column::Album => words(&m.album),
-                    _ => String::new(),
-                }
-            }
+            Column::Permissions | Column::Owner | Column::Group if !self.on_disk() => String::new(),
+            Column::Tags => named(&self.tags_of(entry)),
+            _ => told(column, entry, &|t| self.date(t)),
         }
     }
 

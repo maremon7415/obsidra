@@ -19,7 +19,7 @@ pub struct Action {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Action> {
-    [crate::window::ACTIONS, crate::pane::ACTIONS, crate::searches::ACTIONS, crate::transfers::ACTIONS, crate::tools::ACTIONS].into_iter().flatten()
+    [crate::window::ACTIONS, crate::pane::ACTIONS, crate::searches::ACTIONS, crate::transfers::ACTIONS, crate::tools::ACTIONS, crate::workspaces::ACTIONS].into_iter().flatten()
 }
 
 impl Action {
@@ -52,7 +52,7 @@ pub fn register(app: &adw::Application) {
 }
 
 pub fn install(window: &Window) {
-    for action in all() {
+    for action in all().filter(|a| window.chooser().is_none() || crate::chooser::ACTIONS.contains(&a.name)) {
         let simple = gio::SimpleAction::new(action.name, None);
         simple.connect_activate(glib::clone!(
             #[weak]

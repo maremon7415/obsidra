@@ -593,6 +593,78 @@ fn verified_copies_and_the_gate() {
     assert_eq!(fs::read_dir(to.path()).unwrap().count(), 1);
 }
 
+#[test]
+fn sorting_into_folders_and_back() {
+    let t = dir();
+    let p = t.path();
+    for f in ["a.pdf", "b.pdf", "c.txt", "d.jpg"] {
+        put(&p.join(f), f);
+    }
+    put(&p.join("pdf/a.pdf"), "older");
+    put(&p.join("jpg"), "a file in the way");
+    let before = tree(p);
+    let pairs: Vec<_> = [("a.pdf", "pdf"), ("b.pdf", "pdf"), ("c.txt", "txt"), ("gone.md", "md"), ("d.jpg", "jpg")].map(|(f, d)| (p.join(f), p.join(d).join(f))).into();
+    let r = go(Request::Sort(pairs[..4].to_vec()), &always(Answer::KeepBoth));
+    assert_eq!((r.made.len(), r.failed.len()), (3, 1), "{r:?}");
+    assert_eq!(read(p.join("pdf/a.pdf")), "older");
+    assert_eq!(read(p.join("txt/c.txt")), "c.txt");
+    let after = tree(p);
+    let back = undo(&r.undo.unwrap(), &Control::default());
+    fs::remove_dir(p.join("md")).ok();
+    assert_eq!(tree(p), before);
+    let again = undo(&back.undo.unwrap(), &Control::default());
+    fs::create_dir(p.join("md")).ok();
+    assert_eq!(tree(p), after);
+    undo(&again.undo.unwrap(), &Control::default());
+    fs::remove_dir(p.join("md")).ok();
+    // A file has the name of the folder: it and its pictures stay as they are.
+    let r = go(Request::Sort(pairs[4..].to_vec()), &never);
+    assert!(r.made.is_empty() && !r.failed.is_empty() && r.undo.is_none());
+    // Cancelled or skipped: no empty folder stays behind.
+    let r = go(Request::Sort(vec![(p.join("a.pdf"), p.join("pdf/a.pdf")), (p.join("c.txt"), p.join("txt/c.txt"))]), &always(Answer::Cancel));
+    assert!(r.cancelled);
+    assert_eq!(tree(p), before);
+}
+
+#[test]
+fn a_speed_limit_holds_and_can_be_lifted() {
+    let (from, to) = (dir(), far());
+    let a = put(&from.path().join("a"), &"x".repeat(6 << 20));
+    let copy = || {
+        let started = Instant::now();
+        good(run(&Request::Copy { sources: vec![a.clone()], to: to.path().into() }, &Control::default(), &always(Answer::Replace)));
+        started.elapsed()
+    };
+    limit_speed(12 << 20);
+    let slow = copy();
+    // A second one that would take minutes is let go half way.
+    limit_speed(32 << 10);
+    let later = std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(300));
+        limit_speed(0);
+    });
+    let freed = copy();
+    later.join().unwrap();
+    assert!(slow > Duration::from_millis(400), "{slow:?}");
+    assert!(freed < Duration::from_secs(20), "{freed:?}");
+    assert_eq!(fs::metadata(to.path().join("a")).unwrap().len(), 6 << 20);
+}
+
+#[test]
+fn checking_can_begin_in_the_middle() {
+    let ctl = Control::default();
+    ctl.verify_the_rest(true);
+    assert!(!ctl.is_verifying(), "a job that can not check does not say it does");
+    ctl.verify(false);
+    ctl.add_total(2, 100);
+    ctl.advance(1, 40);
+    ctl.verify_the_rest(true);
+    ctl.verify_the_rest(true);
+    assert_eq!((ctl.is_verifying(), ctl.progress().bytes_total), (true, 160));
+    ctl.verify_the_rest(false);
+    assert_eq!((ctl.is_verifying(), ctl.progress().bytes_total), (false, 100));
+}
+
 /// Runs again inside a namespace of its own, where an ordinary user may mount a tiny drive.
 #[test]
 fn a_full_drive_loses_nothing() {
@@ -629,4 +701,28 @@ fn a_full_drive_loses_nothing() {
     let Ok(out) = out else { return };
     let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() || text.contains("not permitted") || text.contains("unshare"), "{text}");
+}
+
+#[test]
+fn dates_there_and_back() {
+    use super::info::When;
+    let t = dir();
+    let p = t.path();
+    let (a, b) = (put(&p.join("a"), "a"), put(&p.join("b"), "b"));
+    std::os::unix::fs::symlink("a", p.join("link")).unwrap();
+    sys::put_times(&a, (1_000_000, 5), (2_000_000, 7)).unwrap();
+    sys::put_times(&b, (3_000_000, 0), (4_000_000, 0)).unwrap();
+    let times = |f: &Path| fs::metadata(f).map(|m| (m.mtime(), m.mtime_nsec(), m.atime())).unwrap();
+    let never = |_: &Conflict| -> Choice { panic!("nothing to ask") };
+    // The link and its file are one, and are shifted once.
+    let shift = Request::Dates { paths: vec![a.clone(), p.join("link"), b.clone(), p.join("gone")], modified: Some(When::Shift(-3600)), opened: None };
+    let r = run(&shift, &Control::default(), &never);
+    assert_eq!((times(&a), times(&b)), ((996_400, 5, 2_000_000), (2_996_400, 0, 4_000_000)));
+    assert_eq!((r.failed.len(), r.retry.len()), (1, 1));
+    let back = undo(&r.undo.unwrap(), &Control::default());
+    assert_eq!((times(&a), times(&b)), ((1_000_000, 5, 2_000_000), (3_000_000, 0, 4_000_000)));
+    undo(&back.undo.unwrap(), &Control::default());
+    assert_eq!(times(&a).0, 996_400);
+    run(&Request::Dates { paths: vec![a.clone()], modified: Some(When::At(77)), opened: Some(When::At(88)) }, &Control::default(), &never);
+    assert_eq!(times(&a), (77, 0, 88));
 }

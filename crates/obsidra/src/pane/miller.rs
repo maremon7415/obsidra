@@ -100,6 +100,10 @@ impl Strip {
         self.columns.borrow().get(self.active.get()).map(|c| c.pane.clone())
     }
 
+    pub fn panes(&self) -> Vec<Pane> {
+        self.columns.borrow().iter().map(|c| c.pane.clone()).collect()
+    }
+
     fn at(&self, i: usize) -> Option<Pane> {
         self.columns.borrow().get(i).map(|c| c.pane.clone())
     }

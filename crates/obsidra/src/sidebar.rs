@@ -77,7 +77,9 @@ impl Sidebar {
         });
         side.widget.append(&gtk::ScrolledWindow::builder().child(&column).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).css_classes(["sidebar-scroll"]).build());
         let shelf = Shelf::new(window);
-        side.widget.append(&shelf.widget);
+        if window.chooser().is_none() {
+            side.widget.append(&shelf.widget);
+        }
         let _ = side.shelf.set(shelf);
         column.append(&side.fixed.list);
         let pinned = side.section("Pinned", &side.pins.list);
@@ -170,10 +172,11 @@ impl Sidebar {
             });
         }));
         ui::on_context(&head, glib::clone!(#[weak(rename_to = window)] self.window.upgrade().unwrap(), #[weak] head, move |at| {
-            ui::popup(&head, at, vec![
-                ("Hide this section", Box::new(move || settings::update(|s| hide_section(s, title)))),
-                ("Choose what the sidebar shows…", Box::new(glib::clone!(#[weak] window, move || crate::prefs::present_at(&window, "panels")))),
-            ]);
+            let mut items: Vec<MenuItem> = vec![("Hide this section", Box::new(move || settings::update(|s| hide_section(s, title))))];
+            if window.chooser().is_none() {
+                items.push(("Choose what the sidebar shows…", Box::new(glib::clone!(#[weak] window, move || crate::prefs::present_at(&window, "panels")))));
+            }
+            ui::popup(&head, at, items);
         }));
         let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
         all.append(&head);
@@ -216,7 +219,8 @@ impl Sidebar {
         ui::clear(&self.fixed.list);
         self.fixed.rows.borrow_mut().clear();
         self.trash_icon.take();
-        for place in [Location::Home, Location::Recent, Location::Trash].into_iter().filter(|p| !is_hidden(&Target::Go(p.clone()))) {
+        let choosing = self.window.upgrade().is_some_and(|w| w.chooser().is_some());
+        for place in [Location::Home, Location::Recent, Location::Trash].into_iter().filter(|p| !is_hidden(&Target::Go(p.clone())) && !(choosing && *p == Location::Trash)) {
             let icon = gtk::Image::from_icon_name(places::icon(&place));
             if place == Location::Trash {
                 self.trash_icon.replace(Some(icon.clone()));
@@ -340,7 +344,9 @@ impl Sidebar {
                 });
                 true
             }));
-            dot.add_controller(drop);
+            if self.window.upgrade().is_some_and(|w| w.chooser().is_none()) {
+                dot.add_controller(drop);
+            }
             self.tags.append(&dot);
         }
     }
@@ -516,7 +522,10 @@ impl Sidebar {
             return;
         }
         let act = |new_tab: bool| -> Box<dyn Fn()> { Box::new(glib::clone!(#[weak] window, #[weak] list, move || window.sidebar().activate(&list, index, new_tab))) };
-        let mut items: Vec<MenuItem> = vec![("Open", act(false)), ("Open in new tab", act(true))];
+        let mut items: Vec<MenuItem> = vec![("Open", act(false))];
+        if window.chooser().is_none() {
+            items.push(("Open in new tab", act(true)));
+        }
         match target {
             Target::Go(Location::Trash) => items.push(("Empty trash…", Box::new(glib::clone!(#[weak] window, move || window.empty_trash())))),
             Target::Pin(path) => {

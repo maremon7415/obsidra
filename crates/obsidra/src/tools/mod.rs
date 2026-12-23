@@ -1,5 +1,7 @@
 //! Archives, disk usage, duplicates, tags and the terminal.
 
+mod arrange;
+mod cleanup;
 mod compress;
 mod convert;
 mod disc;
@@ -8,6 +10,7 @@ mod extract;
 mod inside;
 mod link;
 mod job;
+mod lists;
 mod nearby;
 mod parts;
 mod send;
@@ -19,6 +22,9 @@ mod usage;
 pub use disc::{detach as unmount_image, mounted as mounted_images};
 pub use extract::{ask_password, open_member};
 pub use job::{failed as job_failed, start_with as start_job};
+pub use lists::copy_names;
+#[cfg(debug_assertions)]
+pub use lists::save_now as save_list_now;
 pub use nearby::{begin as begin_receiving, own_name};
 pub use inside::{copy as copy_packed, dragged as dragged_packed, folder as packed_folder, folder_at as packed_folder_at, take};
 
@@ -50,6 +56,9 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "create-checksums", label: "Create checksum file", group: "Tools", icon: "obsidra-checksum-new-symbolic", keys: &[], run: sums::create, enabled: Some(only_files) },
     Action { name: "disk-usage", label: "Disk usage", group: "Tools", icon: "obsidra-usage-symbolic", keys: &["<Ctrl><Alt>u"], run: usage::open, enabled: Some(|w| folder(w).is_some()) },
     Action { name: "find-duplicates", label: "Find duplicates", group: "Tools", icon: "obsidra-twins-symbolic", keys: &["<Ctrl><Alt>d"], run: dupes::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "clean-up", label: "Clean up…", group: "Tools", icon: "obsidra-cleanup-symbolic", keys: &["<Ctrl><Alt>k"], run: cleanup::open, enabled: Some(|w| folder(w).is_some()) },
+    Action { name: "sort-into-folders", label: "Sort into folders…", group: "Tools", icon: "obsidra-arrange-symbolic", keys: &["<Ctrl><Alt>o"], run: arrange::open, enabled: Some(|w| folder(w).is_some() && !w.pane().is_admin()) },
+    Action { name: "save-list", label: "Save list of files…", group: "Tools", icon: "obsidra-save-list-symbolic", keys: &["<Ctrl><Shift>l"], run: lists::open, enabled: Some(|w| w.pane().on_disk() && w.pane().location() != Location::Trash && w.pane().entry_count() > 0) },
     Action { name: "open-terminal-here", label: "Open terminal here", group: "Tools", icon: "obsidra-terminal-here-symbolic", keys: &["<Shift>F4", "<Ctrl><Alt>t"], run: terminal::open, enabled: Some(|w| folder(w).is_some()) },
     tag("obsidra-tag-symbolic", "tag-red", "Red tag", &["<Ctrl><Alt>1"], |w| toggle_tag(w, 0)),
     tag("obsidra-tag-symbolic", "tag-orange", "Orange tag", &["<Ctrl><Alt>2"], |w| toggle_tag(w, 1)),

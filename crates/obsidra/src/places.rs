@@ -33,6 +33,7 @@ pub fn icon(at: &Location) -> &'static str {
         Location::Path(p) if p.parent().is_none() => "drive-harddisk-system-symbolic",
         Location::Path(p) => FOLDERS.iter().find(|(dir, _)| glib::user_special_dir(*dir).as_ref() == Some(p)).map_or("folder-symbolic", |(_, icon)| icon),
         Location::Archive { .. } => "package-x-generic-symbolic",
+        Location::Below(_) => "obsidra-below-symbolic",
         Location::Search { .. } => "system-search-symbolic",
         Location::Tag(_) => "obsidra-tag-symbolic",
         Location::Recent => "document-open-recent-symbolic",
@@ -260,6 +261,10 @@ pub fn drop_files(window: &Window, value: &glib::Value, to: Location, keys: gdk:
     let sources: Vec<PathBuf> = files.files().iter().filter_map(|f| f.path()).collect();
     if sources.is_empty() {
         return false;
+    }
+    if let Some(chooser) = window.chooser() {
+        chooser.dropped(window, sources);
+        return true;
     }
     match to {
         Location::Trash => transfers::start(window, Request::Trash(sources)),

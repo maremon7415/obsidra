@@ -29,7 +29,10 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
         controls.bind_property("empty", &controls, "visible").invert_boolean().sync_create().build();
         controls
     };
-    row.append(&controls(gtk::PackType::Start));
+    let choosing = window.chooser().is_some();
+    if !choosing {
+        row.append(&controls(gtk::PackType::Start));
+    }
     row.append(&ui::action_button("sidebar"));
     let steps = gtk::Box::builder().css_classes(["steps"]).build();
     steps.append(&ui::action_button("back"));
@@ -46,20 +49,27 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
     let menus = [view_menu(window), new_menu(), main_menu()];
     menus.iter().filter_map(|m| m.popover()).for_each(|p| ui::back_to_files(&p));
     row.append(&menus[0]);
-    row.append(&menus[1]);
+    row.append(&if choosing { ui::action_button("new-folder").upcast::<gtk::Widget>() } else { menus[1].clone().upcast() });
     let terminal = ui::action_button("terminal");
     follow(window, glib::clone!(#[weak] window, #[weak] terminal, move |_| {
         let open = window.try_tab().and_then(|t| t.console().map(|c| c.is_open())).unwrap_or(false);
         if open { terminal.add_css_class("engaged") } else { terminal.remove_css_class("engaged") }
         terminal.update_state(&[gtk::accessible::State::Pressed(if open { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
     }));
-    row.append(&terminal);
     let transfers = crate::transfers::indicator(window);
-    row.append(&transfers);
-    row.append(&menus[2]);
-    row.append(&controls(gtk::PackType::End));
+    if !choosing {
+        row.append(&terminal);
+        row.append(&transfers);
+        row.append(&menus[2]);
+        row.append(&controls(gtk::PackType::End));
+    }
     let second = gtk::Box::builder().css_classes(["header", "second"]).visible(false).build();
     let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if let Some(chooser) = window.chooser() {
+        // What is asked for has a line of its own: another program wrote it.
+        let title = gtk::Label::builder().label(chooser.title()).tooltip_text(chooser.title()).ellipsize(gtk::pango::EllipsizeMode::End).single_line_mode(true).css_classes(["heading"]).build();
+        rows.append(&gtk::CenterBox::builder().start_widget(&controls(gtk::PackType::Start)).center_widget(&title).end_widget(&controls(gtk::PackType::End)).css_classes(["asked"]).build());
+    }
     rows.append(&row);
     rows.append(&second);
     let arrange = move |small: bool| {
@@ -67,13 +77,10 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
             return;
         }
         path.unparent();
-        transfers.unparent();
-        if small {
-            second.append(&path);
-            second.append(&transfers);
-        } else {
-            row.insert_child_after(&path, Some(&steps));
-            row.insert_child_after(&transfers, Some(&terminal));
+        if small { second.append(&path) } else { row.insert_child_after(&path, Some(&steps)) }
+        if !choosing {
+            transfers.unparent();
+            if small { second.append(&transfers) } else { row.insert_child_after(&transfers, Some(&terminal)) }
         }
         row.set_spacing(if small { 1 } else { 4 });
         second.set_visible(small);
@@ -151,7 +158,11 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     let folders = gtk::CheckButton::with_label("Folders before files");
     let hidden = gtk::CheckButton::with_label("Hidden files");
     column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    [&down, &folders, &hidden].into_iter().for_each(|b| column.append(b));
+    let below = gtk::CheckButton::with_label("Everything below");
+    // A window for choosing a file has no such command.
+    below.set_visible(window.chooser().is_none());
+    below.set_tooltip_text(Some("One list of all files in this folder and the folders in it"));
+    [&down, &folders, &hidden, &below].into_iter().for_each(|b| column.append(b));
     column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     column.append(&group_line);
     column.append(&heading("Icon size"));
@@ -160,7 +171,7 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     column.append(&size);
 
     let quiet = Rc::new(Cell::new(true));
-    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] groups, #[strong] other, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] size, move |pane: &Pane| {
+    let show = glib::clone!(#[strong] quiet, #[strong] sorts, #[strong] groups, #[strong] other, #[strong] down, #[strong] folders, #[strong] hidden, #[strong] below, #[strong] size, move |pane: &Pane| {
         let (s, order) = (settings::get(), pane.sort());
         quiet.set(true);
         let known = sorts.iter().any(|(_, by)| order.by == *by);
@@ -172,6 +183,8 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
         down.set_active(order.descending);
         folders.set_active(order.folders_first);
         hidden.set_active(s.show_hidden);
+        below.set_active(pane.is_flat());
+        below.set_sensitive(pane.location().folder().is_some() && !pane.is_admin());
         size.set_value(s.icon_size as f64);
         quiet.set(false);
     });
@@ -192,6 +205,7 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     hidden.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() {
         settings::update(|s| s.show_hidden = b.is_active());
     }));
+    below.connect_toggled(glib::clone!(#[strong] quiet, move |b| if !quiet.get() { _ = b.activate_action("win.everything-below", None) }));
     groups.connect_selected_notify(glib::clone!(#[strong] quiet, move |g| if !quiet.get() && let Some(window) = g.root().and_downcast::<Window>() {
         let by = crate::pane::GROUPS[g.selected() as usize].0;
         settings::update(|s| s.group = by);
@@ -233,8 +247,17 @@ fn main_menu() -> gtk::MenuButton {
     let button = menu_button(
         "open-menu-symbolic",
         "Main menu",
-        &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates"], &["preferences", "shortcuts", "about", "quit"]],
+        &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates", "clean-up", "sort-into-folders"], &["preferences", "shortcuts", "about", "quit"]],
     );
+    let spaces = gio::Menu::new();
+    if let Some(all) = button.menu_model().and_downcast::<gio::Menu>() {
+        let part = gio::Menu::new();
+        part.append_submenu(Some("Workspaces"), &spaces);
+        all.insert_section(2, None, &part);
+    }
+    button.connect_active_notify(move |b| if let (true, Some(window)) = (b.is_active(), b.root().and_downcast::<Window>()) {
+        crate::workspaces::menu(&window, &spaces);
+    });
     button.set_primary(true);
     button.set_tooltip_text(Some("Main menu (F10)"));
     button

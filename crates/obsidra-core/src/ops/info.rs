@@ -142,6 +142,43 @@ pub fn change(paths: &[PathBuf], what: &Change, ctl: &Control) -> Report {
     report
 }
 
+/// What a date becomes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum When {
+    /// Seconds since 1970.
+    At(i64),
+    /// By so many seconds.
+    Shift(i64),
+}
+
+impl When {
+    pub fn on(self, old: i64) -> i64 {
+        match self {
+            When::At(at) => at,
+            When::Shift(by) => old.saturating_add(by),
+        }
+    }
+}
+
+/// Puts back what a `Step::Dates` holds and answers the step that turns this around again.
+pub(super) fn redate(path: &Path, modified: (i64, i64), opened: (i64, i64)) -> io::Result<Step> {
+    let st = std::fs::symlink_metadata(path)?;
+    sys::put_times(path, modified, opened)?;
+    Ok(Step::Dates { path: path.into(), modified: (st.mtime(), st.mtime_nsec()), opened: (st.atime(), st.atime_nsec()) })
+}
+
+/// `path` is no link: what was picked means its target.
+pub(super) fn set_dates(path: &Path, modified: Option<When>, opened: Option<When>) -> io::Result<Step> {
+    let st = std::fs::symlink_metadata(path)?;
+    // A shift keeps the fraction, a time that was typed has none.
+    let new = |when: Option<When>, old: (i64, i64)| match when {
+        Some(w @ When::Shift(_)) => (w.on(old.0), old.1),
+        Some(w) => (w.on(old.0), 0),
+        None => old,
+    };
+    redate(path, new(modified, (st.mtime(), st.mtime_nsec())), new(opened, (st.atime(), st.atime_nsec())))
+}
+
 pub fn what_of(paths: &[PathBuf]) -> String {
     match paths {
         [one] => format!("\u{201c}{}\u{201d}", sys::name(one).to_string_lossy()),

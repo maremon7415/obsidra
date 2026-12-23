@@ -373,7 +373,7 @@ mod tests {
         let p = t.path().canonicalize().unwrap();
         put(p.join("a.txt"), "now", 9000);
         fs::create_dir(p.join(".snapshots")).unwrap();
-        fs::set_permissions(p.join(".snapshots"), PermissionsExt::from_mode(0)).unwrap();
+        fs::set_permissions(p.join(".snapshots"), PermissionsExt::from_mode(0o000)).unwrap();
         let found = find_in(&p.join("a.txt"), &[], &Cancel::default());
         fs::set_permissions(p.join(".snapshots"), PermissionsExt::from_mode(0o700)).unwrap();
         if sys::uid() != 0 {

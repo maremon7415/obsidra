@@ -61,7 +61,7 @@ fn sample() -> (tempfile::TempDir, PathBuf) {
 #[test]
 fn pages_and_files() {
     let (_dir, folder) = sample();
-    let t = begin(&[folder.clone()], None);
+    let t = begin(std::slice::from_ref(&folder), None);
     let (status, page) = t.text("");
     assert_eq!(status, 200);
     assert!(page.contains("Holiday &amp; &lt;b&gt;</h1>") && page.contains("f/0/in%20ner") && page.contains("t/0/a.png"), "{page}");

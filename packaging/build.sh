@@ -26,7 +26,7 @@ Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), adwaita-icon-theme, libc6 (>= 2.39)
 Recommends: pkexec, acl, bubblewrap, gvfs, gvfs-backends, gstreamer1.0-plugins-good, gstreamer1.0-libav, poppler-utils, ffmpegthumbnailer
-Suggests: git, libarchive-tools
+Suggests: git, libarchive-tools, xdg-desktop-portal
 Description: $summary
  Tabs, split view, archives as folders, instant search, undo and quick look.
 C
@@ -61,6 +61,9 @@ cp -a $work/rpmroot/. %{buildroot}/
 /usr/share/icons/hicolor/*/apps/*
 /usr/share/licenses/obsidra
 /usr/share/dbus-1/services/*
+/usr/share/xdg-desktop-portal/portals/obsidra.portal
+/usr/share/krunner/dbusplugins/*
+/usr/share/gnome-shell/search-providers/*
 C
 rpmbuild -bb --quiet --define "_topdir $work/rpm" --define "_rpmdir $PWD/dist" --define '_rpmfilename %{NAME}-%{VERSION}.%{ARCH}.rpm' "$work/obsidra.spec"
 rm -rf "$work"

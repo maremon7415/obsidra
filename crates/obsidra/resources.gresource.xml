@@ -161,10 +161,14 @@
     <file alias="icons/scalable/actions/object-select-symbolic.svg">object-select-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-admin-symbolic.svg">obsidra-admin-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-archive-test-symbolic.svg">obsidra-archive-test-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-arrange-symbolic.svg">obsidra-arrange-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-below-symbolic.svg">obsidra-below-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-bin-empty-symbolic.svg">obsidra-bin-empty-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-book-symbolic.svg">obsidra-book-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-calendar-symbolic.svg">obsidra-calendar-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-checksum-new-symbolic.svg">obsidra-checksum-new-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-checksum-symbolic.svg">obsidra-checksum-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-cleanup-symbolic.svg">obsidra-cleanup-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-cloud-add-symbolic.svg">obsidra-cloud-add-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-cloud-symbolic.svg">obsidra-cloud-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-columns-symbolic.svg">obsidra-columns-symbolic.svg</file>
@@ -174,7 +178,9 @@
     <file alias="icons/scalable/actions/obsidra-compress-symbolic.svg">obsidra-compress-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-convert-symbolic.svg">obsidra-convert-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-copy-across-symbolic.svg">obsidra-copy-across-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-copy-names-symbolic.svg">obsidra-copy-names-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-copy-path-symbolic.svg">obsidra-copy-path-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-dates-symbolic.svg">obsidra-dates-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-duplicate-symbolic.svg">obsidra-duplicate-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-extract-folder-symbolic.svg">obsidra-extract-folder-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-extract-symbolic.svg">obsidra-extract-symbolic.svg</file>
@@ -199,6 +205,7 @@
     <file alias="icons/scalable/actions/obsidra-rename-symbolic.svg">obsidra-rename-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-resize-symbolic.svg">obsidra-resize-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-restore-symbolic.svg">obsidra-restore-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-save-list-symbolic.svg">obsidra-save-list-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-search-everywhere-symbolic.svg">obsidra-search-everywhere-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-search-save-symbolic.svg">obsidra-search-save-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-select-invert-symbolic.svg">obsidra-select-invert-symbolic.svg</file>
@@ -209,6 +216,7 @@
     <file alias="icons/scalable/actions/obsidra-shelf-add-symbolic.svg">obsidra-shelf-add-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-shelf-symbolic.svg">obsidra-shelf-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-show-in-folder-symbolic.svg">obsidra-show-in-folder-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-song-symbolic.svg">obsidra-song-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-sort-date-symbolic.svg">obsidra-sort-date-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-sort-match-symbolic.svg">obsidra-sort-match-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-sort-name-symbolic.svg">obsidra-sort-name-symbolic.svg</file>
@@ -234,6 +242,8 @@
     <file alias="icons/scalable/actions/obsidra-usage-symbolic.svg">obsidra-usage-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-versions-symbolic.svg">obsidra-versions-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-whole-words-symbolic.svg">obsidra-whole-words-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-workspace-new-symbolic.svg">obsidra-workspace-new-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-workspace-symbolic.svg">obsidra-workspace-symbolic.svg</file>
     <file alias="icons/scalable/actions/open-menu-symbolic.svg">open-menu-symbolic.svg</file>
     <file alias="icons/scalable/actions/orientation-landscape-inverse-symbolic.svg">orientation-landscape-inverse-symbolic.svg</file>
     <file alias="icons/scalable/actions/orientation-landscape-symbolic.svg">orientation-landscape-symbolic.svg</file>
@@ -281,6 +291,7 @@
     <file alias="icons/scalable/actions/video-display-symbolic.svg">video-display-symbolic.svg</file>
     <file alias="icons/scalable/actions/video-x-generic-symbolic.svg">video-x-generic-symbolic.svg</file>
     <file alias="icons/scalable/actions/view-conceal-symbolic.svg">view-conceal-symbolic.svg</file>
+    <file alias="icons/scalable/actions/view-continuous-symbolic.svg">view-continuous-symbolic.svg</file>
     <file alias="icons/scalable/actions/view-dual-symbolic.svg">view-dual-symbolic.svg</file>
     <file alias="icons/scalable/actions/view-fullscreen-symbolic.svg">view-fullscreen-symbolic.svg</file>
     <file alias="icons/scalable/actions/view-grid-symbolic.svg">view-grid-symbolic.svg</file>
@@ -296,6 +307,7 @@
     <file alias="icons/scalable/actions/view-sidebar-start-symbolic.svg">view-sidebar-start-symbolic.svg</file>
     <file alias="icons/scalable/actions/view-sort-ascending-symbolic.svg">view-sort-ascending-symbolic.svg</file>
     <file alias="icons/scalable/actions/view-sort-descending-symbolic.svg">view-sort-descending-symbolic.svg</file>
+    <file alias="icons/scalable/actions/weather-clear-symbolic.svg">weather-clear-symbolic.svg</file>
     <file alias="icons/scalable/actions/widget-split-views-symbolic.svg">widget-split-views-symbolic.svg</file>
     <file alias="icons/scalable/actions/window-close-symbolic.svg">window-close-symbolic.svg</file>
     <file alias="icons/scalable/actions/window-maximize-symbolic.svg">window-maximize-symbolic.svg</file>

@@ -89,11 +89,13 @@ pub fn is_mount_point(path: &Path) -> bool {
 }
 
 pub fn set_times(path: &Path, st: &Metadata) -> io::Result<()> {
+    put_times(path, (st.mtime(), st.mtime_nsec()), (st.atime(), st.atime_nsec()))
+}
+
+/// Seconds and nanoseconds of the last change and the last opening.
+pub fn put_times(path: &Path, modified: (i64, i64), opened: (i64, i64)) -> io::Result<()> {
     let path = c(path)?;
-    let times = [
-        libc::timespec { tv_sec: st.atime() as _, tv_nsec: st.atime_nsec() as _ },
-        libc::timespec { tv_sec: st.mtime() as _, tv_nsec: st.mtime_nsec() as _ },
-    ];
+    let times = [opened, modified].map(|t| libc::timespec { tv_sec: t.0 as _, tv_nsec: t.1 as _ });
     // SAFETY: `times` holds the two entries the call reads.
     check(unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), times.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) } as i64).map(drop)
 }
