@@ -1,6 +1,8 @@
 //! Files that are more than their text or bytes: letters, calendars, contacts, databases, packages, torrents and
 //! 3D models. The window and the quick look show the same reader; the quick look has no frame.
 
+mod calendar;
+mod contacts;
 mod letter;
 
 use super::{Frame, Group, Kind, Reader, office};
@@ -25,10 +27,12 @@ const fn kind(ends: &'static [&'static str], mimes: &'static [&'static str], mak
 
 pub const KINDS: &[Kind] = &[
     kind(&["eml", "mbox"], &["message/rfc822", "application/mbox"], |f, _| letter::make(Rc::downgrade(f), f.path())),
+    kind(&["ics", "ical", "ifb", "icalendar"], &["text/calendar"], |f, _| calendar::make(Rc::downgrade(f), f.path())),
+    kind(&["vcf", "vcard"], &["text/vcard"], |f, _| contacts::make(Rc::downgrade(f), f.path())),
 ];
 
 /// The same in the same order, for a quick look.
-const MADE: &[Make] = &[letter::make];
+const MADE: &[Make] = &[letter::make, calendar::make, contacts::make];
 
 /// Whether one of the readers here shows it.
 pub fn knows(name: &str, mime: &str) -> bool {
@@ -84,7 +88,10 @@ fn column(spacing: i32) -> gtk::Box {
 }
 
 fn words(text: &str, classes: &[&str]) -> gtk::Label {
-    gtk::Label::builder().label(text).xalign(0.0).wrap(true).wrap_mode(pango::WrapMode::WordChar).css_classes(classes.iter().copied().collect::<Vec<_>>()).build()
+    // A hyphen in an address would be taken for a part of it.
+    let plain = pango::AttrList::new();
+    plain.insert(pango::AttrInt::new_insert_hyphens(false));
+    gtk::Label::builder().label(text).attributes(&plain).xalign(0.0).yalign(0.0).wrap(true).wrap_mode(pango::WrapMode::WordChar).css_classes(classes.iter().copied().collect::<Vec<_>>()).build()
 }
 
 /// A page that scrolls, as wide as is good to read.
@@ -122,9 +129,9 @@ fn copy(on: &impl IsA<gtk::Widget>, frame: &Weak<Frame>, text: &str) {
 /// A line of a card: what it is, and its value, which a click copies.
 fn fact(frame: &Weak<Frame>, name: &str, value: &str) -> gtk::Button {
     let line = gtk::Box::builder().spacing(12).build();
-    line.append(&gtk::Label::builder().label(name).xalign(0.0).yalign(0.0).width_chars(12).max_width_chars(16).wrap(true).css_classes(["soft"]).build());
+    line.append(&gtk::Label::builder().label(name).xalign(0.0).yalign(0.0).valign(gtk::Align::Start).width_chars(12).max_width_chars(16).wrap(true).css_classes(["soft"]).build());
     let label = words(value, &[]);
-    label.set_hexpand(true);
+    (label.set_hexpand(true), label.set_valign(gtk::Align::Start));
     line.append(&label);
     let mark = gtk::Image::builder().icon_name("edit-copy-symbolic").css_classes(["copy-mark"]).valign(gtk::Align::Start).build();
     line.append(&mark);
@@ -133,6 +140,36 @@ fn fact(frame: &Weak<Frame>, name: &str, value: &str) -> gtk::Button {
     let (frame, value) = (frame.clone(), value.to_owned());
     button.connect_clicked(move |b| copy(b, &frame, &value));
     button
+}
+
+/// Text whose addresses can be clicked. They open in the browser once the user agreed.
+fn linked(frame: &Weak<Frame>, text: &str, classes: &[&str]) -> gtk::Label {
+    static LINK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"https?://[^\s<>"]+[^\s<>".,;:!?)']"#).expect("is well written"));
+    let label = words("", classes);
+    let (mut markup, mut at) = (String::new(), 0);
+    for m in LINK.find_iter(text) {
+        let link = glib::markup_escape_text(m.as_str());
+        markup.push_str(&glib::markup_escape_text(&text[at..m.start()]));
+        markup.push_str(&format!("<a href=\"{link}\">{link}</a>"));
+        at = m.end();
+    }
+    markup.push_str(&glib::markup_escape_text(&text[at..]));
+    label.set_markup(&markup);
+    let frame = frame.clone();
+    label.connect_activate_link(move |_, link| {
+        if let Some(frame) = frame.upgrade() {
+            office::pages::open_link(&frame, link);
+        }
+        glib::Propagation::Stop
+    });
+    label
+}
+
+/// Most of a window further, in the quick look, where the list itself has no keys.
+fn scroll_page(on: &impl IsA<gtk::Scrollable>, by: i32) {
+    if let Some(at) = on.vadjustment() {
+        at.set_value(at.value() + at.page_size() * 0.9 * by as f64);
+    }
 }
 
 // ---- files that lie inside of others
@@ -237,7 +274,7 @@ impl Side {
         let list = gtk::ListView::builder().model(&pick).factory(&factory).single_click_activate(false).css_classes(["navigation-sidebar", "kind-side"]).build();
         list.update_property(&[gtk::accessible::Property::Label(name)]);
         let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&list).build();
-        let split = adw::OverlaySplitView::builder().content(content).sidebar(&scroll).min_sidebar_width(200.0).max_sidebar_width(300.0).sidebar_width_fraction(0.3).show_sidebar(false).css_classes(["document"]).build();
+        let split = adw::OverlaySplitView::builder().content(content).sidebar(&scroll).min_sidebar_width(200.0).max_sidebar_width(300.0).sidebar_width_fraction(0.3).show_sidebar(false).css_classes(["kind-split"]).build();
         let widget = adw::BreakpointBin::builder().width_request(240).height_request(160).child(&split).vexpand(true).build();
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 640sp").expect("is well written"));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
@@ -291,6 +328,11 @@ impl Side {
         self.pick.set_selected(at);
         self.quiet.set(false);
         self.list.scroll_to(at, gtk::ListScrollFlags::FOCUS, None);
+    }
+
+    /// Which of the listed ones it is, from 1.
+    fn place(&self) -> usize {
+        if self.picked().is_some() { self.pick.selected() as usize + 1 } else { 0 }
     }
 
     /// The one so many places further.

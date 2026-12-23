@@ -61,7 +61,7 @@
 /* Documents: pages on the ground of the window; the colour is that of selected text. */
 plane { color: @accent_bg_color; }
 plane:focus-visible { outline: none; }
-.viewer-window .slab .document { background: none; }
+.viewer-window .slab .document, .kind-split { background: none; }
 plane.paper-ground { background: @page_ground; }
 .headings { background: none; padding: 8px 6px; }
 .headings > row { min-height: 26px; padding: 2px 10px; border-radius: 6px; }
@@ -120,3 +120,23 @@ sheets { background-color: @window_bg_color; }
 .file-chips { margin-left: 58px; }
 .file-chip { padding: 5px 10px 5px 8px; border-radius: 8px; font-weight: 500; background-color: @hover; }
 .file-chip:hover { background-color: alpha(@window_fg_color, 0.11); }
+.card-plain { background-color: @card_bg_color; border-radius: 10px; box-shadow: inset 0 1px 0 @glass_top, inset 0 0 0 1px @glass_edge; }
+.facts-card { padding: 5px; }
+.face { border-radius: 999px; }
+.kind-list { background: none; padding: 10px 20px 28px 12px; }
+.kind-list > row { padding: 4px 0; background: none; }
+.kind-list > row:hover, .kind-list > row:selected { background: none; }
+.kind-list > row:selected .event { box-shadow: inset 0 0 0 2px @accent_color; }
+.kind-title { font-size: 1.12em; font-weight: 700; margin: 14px 0 4px 58px; }
+.event { padding: 10px 14px 12px 14px; }
+.event-title { font-weight: 600; }
+.event-about { margin-top: 4px; color: @ink_soft; }
+.event.over { opacity: 0.62; }
+.event.over .event-title { text-decoration: line-through; }
+.event .more { min-height: 24px; padding: 0 8px; margin-left: -8px; font-size: 0.9em; }
+.detail-mark { margin-top: 2px; }
+.day-number { font-size: 1.5em; font-weight: 700; margin-top: 4px; }
+.today > .day-number, .today > .soft { color: @accent_color; }
+.todo-mark { margin-top: 12px; }
+.todo-mark.done { color: @accent_color; }
+.today-title { color: @accent_color; border-bottom: 1px solid alpha(@accent_color, 0.45); padding-bottom: 4px; }

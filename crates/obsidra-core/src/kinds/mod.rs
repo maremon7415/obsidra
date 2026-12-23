@@ -2,6 +2,7 @@
 //! 3D models. They come from anywhere: sizes, depths and counts in them are claims to be checked, a damaged file
 //! gives what could be read, and nothing is ever fetched, run or written.
 
+pub mod cards;
 pub mod letter;
 
 /// Days since 1970 of a day in our calendar.
