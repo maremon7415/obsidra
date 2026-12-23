@@ -585,6 +585,9 @@ impl Quick {
 }
 
 pub fn open_file(window: &Window, path: &Path) {
+    if let Some(chooser) = window.chooser() {
+        return chooser.take(window, vec![path.into()]);
+    }
     let path = path.to_owned();
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let file = path.clone();

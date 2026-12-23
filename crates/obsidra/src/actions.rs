@@ -52,7 +52,7 @@ pub fn register(app: &adw::Application) {
 }
 
 pub fn install(window: &Window) {
-    for action in all() {
+    for action in all().filter(|a| window.chooser().is_none() || crate::chooser::ACTIONS.contains(&a.name)) {
         let simple = gio::SimpleAction::new(action.name, None);
         simple.connect_activate(glib::clone!(
             #[weak]

@@ -287,3 +287,12 @@ button.pill-small { padding: 4px 14px; }
 .command-foot { padding: 8px 10px 8px 14px; }
 
 .font-choice button { padding: 0 12px; }
+
+/* ---- choosing files */
+
+.asked { padding: 7px 8px 0 8px; min-height: 30px; }
+.asked label { margin: 0 12px; }
+.choosing { padding: 10px 12px 12px 12px; border-top: 1px solid @hairline; }
+.choosing flowboxchild { padding: 0; background: none; }
+.choosing .answer { min-width: 84px; }
+.small .choosing .answer { min-width: 56px; }

@@ -1,6 +1,7 @@
 //! What the window can do with the file itself, whatever is in it.
 
 use super::{Done, Frame, always, open};
+use crate::chooser::{self, Ask, What};
 use crate::pane::{app_dialog, content_type, start_app};
 use crate::{dbus, ui};
 use adw::prelude::*;
@@ -61,7 +62,7 @@ impl Frame {
         add("rename", "F2", Frame::rename);
         add("save-as", "<Ctrl><Shift>s", Frame::save_as);
         add("properties", "<Alt>Return", |f| if let Some(app) = f.app() {
-            let window = app.windows().into_iter().find_map(|w| w.downcast::<crate::window::Window>().ok());
+            let window = crate::window::all(&app).into_iter().next();
             match window {
                 Some(window) => crate::transfers::properties_on(&window, f.window.upcast_ref(), vec![f.path()]),
                 None => dbus::show(&app, "ShowItemProperties", vec![f.path()]),
@@ -228,7 +229,7 @@ impl Frame {
             };
             if frame.beside.borrow().is_empty() {
                 // The way back stays in the file manager, if there is one.
-                if let Some(window) = frame.app().and_then(|a| a.windows().into_iter().find_map(|w| w.downcast::<crate::window::Window>().ok())) {
+                if let Some(window) = frame.app().and_then(|a| crate::window::all(&a).into_iter().next()) {
                     crate::transfers::told(&window, &format!("Moved “{name}” to the trash"), undo);
                 }
                 frame.closing.set(true);
@@ -263,14 +264,12 @@ impl Frame {
     /// Asks for a name and saves there what is on the screen, or a copy of the file.
     pub fn save_as(self: &Rc<Self>) {
         let from = self.path();
-        let ask = gtk::FileDialog::builder().title("Save as").initial_name(ops::name_of(&from).to_string_lossy()).modal(true).build();
-        if let Some(dir) = from.parent().filter(|d| text::may_write(d)) {
-            ask.set_initial_folder(Some(&gio::File::for_path(dir)));
-        }
+        let folder = from.parent().filter(|d| text::may_write(d)).map(Into::into);
+        let question = Ask { what: What::Save, title: "Save as".into(), name: Some(ops::name_of(&from).into()), folder, app: "obsidra:view".into(), ..Default::default() };
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
-            let Ok(chosen) = ask.save_future(Some(&frame.window)).await else { return };
-            let Some(to) = chosen.path() else { return frame.toast("Files can only be saved in folders of this computer") };
-            frame.save_to(to);
+            if let Some(to) = chooser::ask(&frame.window, question).await.and_then(|a| a.path()) {
+                frame.save_to(to);
+            }
         }));
     }
 

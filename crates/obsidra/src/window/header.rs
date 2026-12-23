@@ -29,7 +29,10 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
         controls.bind_property("empty", &controls, "visible").invert_boolean().sync_create().build();
         controls
     };
-    row.append(&controls(gtk::PackType::Start));
+    let choosing = window.chooser().is_some();
+    if !choosing {
+        row.append(&controls(gtk::PackType::Start));
+    }
     row.append(&ui::action_button("sidebar"));
     let steps = gtk::Box::builder().css_classes(["steps"]).build();
     steps.append(&ui::action_button("back"));
@@ -46,20 +49,27 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
     let menus = [view_menu(window), new_menu(), main_menu()];
     menus.iter().filter_map(|m| m.popover()).for_each(|p| ui::back_to_files(&p));
     row.append(&menus[0]);
-    row.append(&menus[1]);
+    row.append(&if choosing { ui::action_button("new-folder").upcast::<gtk::Widget>() } else { menus[1].clone().upcast() });
     let terminal = ui::action_button("terminal");
     follow(window, glib::clone!(#[weak] window, #[weak] terminal, move |_| {
         let open = window.try_tab().and_then(|t| t.console().map(|c| c.is_open())).unwrap_or(false);
         if open { terminal.add_css_class("engaged") } else { terminal.remove_css_class("engaged") }
         terminal.update_state(&[gtk::accessible::State::Pressed(if open { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
     }));
-    row.append(&terminal);
     let transfers = crate::transfers::indicator(window);
-    row.append(&transfers);
-    row.append(&menus[2]);
-    row.append(&controls(gtk::PackType::End));
+    if !choosing {
+        row.append(&terminal);
+        row.append(&transfers);
+        row.append(&menus[2]);
+        row.append(&controls(gtk::PackType::End));
+    }
     let second = gtk::Box::builder().css_classes(["header", "second"]).visible(false).build();
     let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if let Some(chooser) = window.chooser() {
+        // What is asked for has a line of its own: another program wrote it.
+        let title = gtk::Label::builder().label(chooser.title()).tooltip_text(chooser.title()).ellipsize(gtk::pango::EllipsizeMode::End).single_line_mode(true).css_classes(["heading"]).build();
+        rows.append(&gtk::CenterBox::builder().start_widget(&controls(gtk::PackType::Start)).center_widget(&title).end_widget(&controls(gtk::PackType::End)).css_classes(["asked"]).build());
+    }
     rows.append(&row);
     rows.append(&second);
     let arrange = move |small: bool| {
@@ -67,13 +77,10 @@ pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
             return;
         }
         path.unparent();
-        transfers.unparent();
-        if small {
-            second.append(&path);
-            second.append(&transfers);
-        } else {
-            row.insert_child_after(&path, Some(&steps));
-            row.insert_child_after(&transfers, Some(&terminal));
+        if small { second.append(&path) } else { row.insert_child_after(&path, Some(&steps)) }
+        if !choosing {
+            transfers.unparent();
+            if small { second.append(&transfers) } else { row.insert_child_after(&transfers, Some(&terminal)) }
         }
         row.set_spacing(if small { 1 } else { 4 });
         second.set_visible(small);
