@@ -163,7 +163,7 @@ async fn run(work: Work) {
     let made = std::thread::Builder::new().name("index".into()).spawn(move || {
         index::step_back();
         let (places, stop) = places();
-        let plan = Plan { roots: places.into_iter().filter(|p| is_chosen(&s, p)).map(|p| p.path).collect(), skip: s.index_skip };
+        let plan = Plan { roots: places.into_iter().filter(|p| is_chosen(&s, p)).map(|p| p.path).collect(), skip: s.index_skip.clone() };
         let about = index::about();
         let old = about.as_ref().is_none_or(|a| a.plan != plan || a.at.elapsed().is_ok_and(|e| e > FRESH));
         let result = if at_work.want == Want::WhenOld && (!old || saving) {

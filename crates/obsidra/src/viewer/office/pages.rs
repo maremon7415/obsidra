@@ -131,7 +131,7 @@ impl Pages {
 
     /// Shows what is made of a file in another way.
     pub fn of(frame: Weak<Frame>, path: PathBuf, read: Reading) -> Rc<Self> {
-        let shown = settings::get().documents;
+        let shown = settings::get().documents.clone();
         let plane = Plane::new();
         plane.add_css_class("paper-ground");
         plane.update_property(&[gtk::accessible::Property::Label(t!("Document"))]);

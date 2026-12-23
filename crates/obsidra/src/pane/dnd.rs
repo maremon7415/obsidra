@@ -8,9 +8,10 @@ use gtk::{gdk, gio, glib};
 use obsidra_core::ops::Request;
 use obsidra_core::{Entry, Location};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 /// The folder row under a drag, and the wait before it opens by itself.
@@ -75,9 +76,24 @@ fn files_in(value: Option<glib::Value>) -> Vec<PathBuf> {
     value.and_then(|v| v.get::<gdk::FileList>().ok()).map(|l| l.files().iter().filter_map(|f| f.path()).collect()).unwrap_or_default()
 }
 
-/// Whether these files can go there at all: not into themselves, and not to where they already are.
-fn fits(files: &[PathBuf], to: &Path, action: gdk::DragAction) -> bool {
-    !files.iter().any(|f| to.starts_with(f)) && (action == gdk::DragAction::COPY || !files.iter().any(|f| f.parent() == Some(to)))
+/// The files of a drag, in a form that answers questions about thousands of them at every move of the pointer.
+#[derive(Default)]
+pub struct Dragged {
+    files: Vec<PathBuf>,
+    set: HashSet<PathBuf>,
+    /// The folders they are in.
+    from: HashSet<PathBuf>,
+}
+
+impl Dragged {
+    fn new(files: Vec<PathBuf>) -> Self {
+        Dragged { set: files.iter().cloned().collect(), from: files.iter().filter_map(|f| f.parent().map(Into::into)).collect(), files }
+    }
+
+    /// Whether these files can go there at all: not into themselves, and not to where they already are.
+    fn fit(&self, to: &Path, action: gdk::DragAction) -> bool {
+        !to.ancestors().any(|a| self.set.contains(a)) && (action == gdk::DragAction::COPY || !self.from.contains(to))
+    }
 }
 
 impl Pane {
@@ -175,6 +191,15 @@ impl Pane {
         self.is_flat() && files.iter().any(|f| f.starts_with(to))
     }
 
+    /// Read once, when they are there to be read.
+    fn dragged(&self, target: &gtk::DropTarget) -> Rc<Dragged> {
+        let mut dragged = self.imp().dragged.borrow_mut();
+        if dragged.files.is_empty() {
+            *dragged = Rc::new(Dragged::new(files_in(target.value())));
+        }
+        dragged.clone()
+    }
+
     fn hover(&self, row: Option<PathBuf>) {
         let mut hover = self.imp().drop.borrow_mut();
         if hover.row == row {
@@ -221,15 +246,16 @@ impl Pane {
             gdk::DragAction::empty(),
             move |target: &gtk::DropTarget, x: f64, y: f64| {
                 pane.board().near_edge(y);
-                let files = files_in(target.value());
-                let place = pane.drop_folder(x, y).filter(|(to, row)| *row || !pane.has_already(&files, to));
+                let dragged = pane.dragged(target);
+                let files = &dragged.files;
+                let place = pane.drop_folder(x, y).filter(|(to, row)| *row || !pane.has_already(files, to));
                 let offered = offered(target, false);
                 let action = place.as_ref().map_or(gdk::DragAction::empty(), |(to, _)| {
-                    let same = pane.within(&files).unwrap_or_else(|| files.first().is_some_and(|f| device(f).is_some_and(|d| device(to) == Some(d))));
+                    let same = pane.within(files).unwrap_or_else(|| files.first().is_some_and(|f| device(f).is_some_and(|d| device(to) == Some(d))));
                     let action = if pane.is_choosing() { gdk::DragAction::COPY } else { choose(offered, ui::held_keys(&pane), same) };
-                    if pane.is_choosing() || fits(&files, to, action) { action } else { gdk::DragAction::empty() }
+                    if pane.is_choosing() || dragged.fit(to, action) { action } else { gdk::DragAction::empty() }
                 });
-                pane.hover(place.filter(|(to, row)| *row && !files.contains(to)).map(|p| p.0));
+                pane.hover(place.filter(|(to, row)| *row && !dragged.set.contains(to)).map(|p| p.0));
                 action
             }
         );
@@ -238,6 +264,9 @@ impl Pane {
             over,
             move |t, x, y| {
                 DEVICES.take();
+                if let Some(pane) = t.widget().and_then(|w| w.ancestor(Pane::static_type())).and_downcast::<Pane>() {
+                    pane.imp().dragged.take();
+                }
                 over(t, x, y)
             }
         ));
@@ -248,6 +277,7 @@ impl Pane {
             move |_| {
                 pane.board().drift(0.0);
                 pane.hover(None);
+                pane.imp().dragged.take();
             }
         ));
         target.connect_drop(glib::clone!(
@@ -275,9 +305,11 @@ impl Pane {
                         None => gio::spawn_blocking(move || matches!((first.symlink_metadata(), folder.metadata()), (Ok(a), Ok(b)) if a.dev() == b.dev())).await.unwrap_or(false),
                     };
                     let action = choose(offered, keys, same);
-                    if !fits(&files, &to, action) {
+                    let dragged = Dragged::new(files);
+                    if !dragged.fit(&to, action) {
                         return;
                     }
+                    let files = dragged.files;
                     let request = match action {
                         gdk::DragAction::MOVE => Request::Move { sources: files, to },
                         gdk::DragAction::LINK => Request::Link { sources: files, to },
@@ -305,10 +337,10 @@ mod tests {
         assert_eq!(choose(all, none, false), gdk::DragAction::COPY);
         assert_eq!(choose(all, gdk::ModifierType::CONTROL_MASK, true), gdk::DragAction::COPY);
         assert_eq!(choose(gdk::DragAction::COPY, gdk::ModifierType::SHIFT_MASK, true), gdk::DragAction::COPY);
-        let files = [PathBuf::from("/a/b")];
-        assert!(!fits(&files, Path::new("/a/b/c"), gdk::DragAction::COPY));
-        assert!(!fits(&files, Path::new("/a"), gdk::DragAction::MOVE));
-        assert!(fits(&files, Path::new("/a"), gdk::DragAction::COPY));
-        assert!(fits(&files, Path::new("/x"), gdk::DragAction::MOVE));
+        let files = Dragged::new(vec![PathBuf::from("/a/b")]);
+        assert!(!files.fit(Path::new("/a/b/c"), gdk::DragAction::COPY));
+        assert!(!files.fit(Path::new("/a"), gdk::DragAction::MOVE));
+        assert!(files.fit(Path::new("/a"), gdk::DragAction::COPY));
+        assert!(files.fit(Path::new("/x"), gdk::DragAction::MOVE));
     }
 }

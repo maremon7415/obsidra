@@ -1,13 +1,17 @@
 //! Preferences: one JSON file, one copy in memory, and a call to everyone who cares when it changes.
 
 use crate::pane::{Columns, standard_columns};
+use crate::save;
 use obsidra_core::archive::{Format, Level};
 use obsidra_core::group::GroupBy;
 use obsidra_core::sort::Sort;
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
+use gtk::glib;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ViewMode {
@@ -204,20 +208,25 @@ impl Default for Settings {
     }
 }
 
+const FILE: &str = "settings.json";
+
 type Listener = Box<dyn Fn(&Settings) -> bool>;
 
 thread_local! {
-    static NOW: RefCell<Settings> = RefCell::new(read());
+    static NOW: RefCell<Arc<Settings>> = RefCell::new(Arc::new(read()));
     static LISTENERS: RefCell<Vec<Listener>> = const { RefCell::new(vec![]) };
+    /// Shown already, but not in the settings yet.
+    static ICON_SIZE: Cell<Option<i32>> = const { Cell::new(None) };
+    static TURN: Cell<u32> = const { Cell::new(0) };
 }
 
 /// `~/.config/obsidra`, or `OBSIDRA_CONFIG_DIR` so a test never touches the real settings.
 pub fn config_dir() -> PathBuf {
-    std::env::var_os("OBSIDRA_CONFIG_DIR").map_or_else(|| gtk::glib::user_config_dir().join("obsidra"), PathBuf::from)
+    std::env::var_os("OBSIDRA_CONFIG_DIR").map_or_else(|| glib::user_config_dir().join("obsidra"), PathBuf::from)
 }
 
 fn read() -> Settings {
-    let Ok(bytes) = std::fs::read(config_dir().join("settings.json")) else { return Settings::default() };
+    let Ok(bytes) = std::fs::read(config_dir().join(FILE)) else { return Settings::default() };
     parse(&bytes)
 }
 
@@ -237,41 +246,67 @@ fn parse(bytes: &[u8]) -> Settings {
     serde_json::from_value(good.into()).unwrap_or_default()
 }
 
-pub fn get() -> Settings {
-    NOW.with_borrow(Clone::clone)
+pub fn get() -> Arc<Settings> {
+    NOW.with_borrow(Arc::clone)
 }
 
 /// Changes, saves and announces. Nothing happens when the values end up the same.
 /// The file window of other apps is a process of its own, so the change goes on top of what is on the disk now.
 pub fn update(change: impl FnOnce(&mut Settings)) {
-    let disk = on_disk();
-    let mut new = disk.clone().unwrap_or_else(get);
-    change(&mut new);
-    if new != disk.unwrap_or_else(get) && let Err(e) = write_atomic("settings.json", &serde_json::to_vec_pretty(&new).expect("settings are plain data")) {
-        eprintln!("obsidra: settings not saved: {e}");
+    take_in(changed(change));
+}
+
+fn changed(change: impl FnOnce(&mut Settings)) -> Settings {
+    let old = on_disk().unwrap_or_else(|| Settings::clone(&get()));
+    let mut new = old.clone();
+    if let Some(size) = ICON_SIZE.take() {
+        new.icon_size = size;
     }
-    take_in(&new);
+    change(&mut new);
+    if new != old {
+        save::write(FILE, serde_json::to_vec_pretty(&new).expect("settings are plain data"));
+    }
+    new
+}
+
+/// While the size is still being dragged or turned: kept once it has come to rest, or with the next other change.
+pub fn icon_size_soon(size: i32) {
+    ICON_SIZE.set(Some(size));
+    let turn = TURN.get() + 1;
+    TURN.set(turn);
+    glib::timeout_add_local_once(Duration::from_millis(300), move || if TURN.get() == turn {
+        update(|_| {});
+    });
+}
+
+/// At the very end: nothing is announced any more, but all of it is on the disk afterwards.
+pub fn finish() {
+    if ICON_SIZE.get().is_some() {
+        changed(|_| {});
+    }
+    save::finish();
 }
 
 fn on_disk() -> Option<Settings> {
-    serde_json::from_slice(&std::fs::read(config_dir().join("settings.json")).ok()?).ok()
+    serde_json::from_slice(&save::read(FILE)?).ok()
 }
 
 /// Another process may have changed the settings.
 pub fn refresh() {
     if let Some(new) = on_disk() {
-        take_in(&new);
+        take_in(new);
     }
 }
 
 /// Makes these the settings in use.
-fn take_in(new: &Settings) {
-    if NOW.with_borrow(|now| now == new) {
+fn take_in(new: Settings) {
+    if NOW.with_borrow(|now| **now == new) {
         return;
     }
+    let new = Arc::new(new);
     NOW.set(new.clone());
     let mut listeners = LISTENERS.take();
-    listeners.retain(|l| l(new));
+    listeners.retain(|l| l(&new));
     LISTENERS.with_borrow_mut(|added| {
         listeners.append(added);
         *added = listeners;
@@ -283,6 +318,7 @@ pub fn on_change(listener: impl Fn(&Settings) -> bool + 'static) {
     LISTENERS.with_borrow_mut(|l| l.push(Box::new(listener)));
 }
 
+/// Waits for the disk, unlike `save::write`.
 pub fn write_atomic(name: &str, bytes: &[u8]) -> std::io::Result<()> {
     let dir = config_dir();
     std::fs::create_dir_all(&dir)?;

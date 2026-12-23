@@ -150,11 +150,11 @@ fn attributes(styled: &Styled, dark: bool) -> pango::AttrList {
 
 /// "Ag" in the font itself, or the first letters it has.
 fn font(path: &Path, px: i32) -> Option<Pixbuf> {
-    let map = pangocairo::FontMap::new();
-    let family = crate::preview::font::family(path, &map)?;
+    let font = crate::preview::font::Font::open(path)?;
+    let map = font.map()?;
     let context = map.create_context();
     let mut look = pango::FontDescription::new();
-    look.set_family(&family);
+    look.set_family(&font.family);
     look.set_absolute_size(px as f64 * 0.5 * pango::SCALE as f64);
     let loaded = context.load_font(&look)?;
     let has = |c: char| loaded.has_char(c);

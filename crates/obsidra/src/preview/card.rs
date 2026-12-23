@@ -61,7 +61,7 @@ impl Room {
             }
             Shown::Office => Room::new(780.0, 640.0),
             Shown::Own(_) => Room::new(760.0, 560.0),
-            Shown::Font => Room::new(640.0, 480.0),
+            Shown::Font(_) => Room::new(640.0, 480.0),
             Shown::Names { rows, .. } => Room::new(440.0, (rows.len() as f32 * 27.0 + 40.0).clamp(150.0, 480.0)),
             Shown::Media { video: false, .. } => Room::SOUND,
             // Its size comes with the first picture.

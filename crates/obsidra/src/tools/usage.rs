@@ -11,9 +11,11 @@ use obsidra_core::ops::Request;
 use obsidra_core::usage::{self, Node};
 use obsidra_core::{Cancel, Location, format};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Rows the list shows; what is below that is a crumb in the map too.
@@ -23,18 +25,36 @@ struct View {
     window: Window,
     dialog: adw::Dialog,
     root: PathBuf,
-    tree: RefCell<Node>,
+    tree: RefCell<Arc<Node>>,
     /// The folder on show, below `root`.
     at: RefCell<Vec<OsString>>,
     /// False while the numbers still grow.
     done: Cell<bool>,
     map: Treemap,
     list: gtk::ListBox,
+    /// The rows of the folder on show by their names.
+    rows: RefCell<HashMap<OsString, Row>>,
     crumbs: gtk::Box,
     total: gtk::Label,
     count: gtk::Label,
     hint: gtk::Label,
     up: gtk::Button,
+}
+
+/// What changes in a row while its folder is measured.
+struct Row {
+    row: gtk::ListBoxRow,
+    size: gtk::Label,
+    bar: gtk::ProgressBar,
+    trash: gtk::Button,
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        // Every file of a big folder is in here.
+        let tree = (self.tree.take(), self.map.take_node());
+        gio::spawn_blocking(move || drop(tree));
+    }
 }
 
 pub fn open(window: &Window) {
@@ -79,7 +99,7 @@ pub fn open(window: &Window) {
     page.add_top_bar(&header);
     let dialog = adw::Dialog::builder().title(t!("Disk usage")).content_width(1060).content_height(680).child(&page).build();
 
-    let view = Rc::new(View { window: window.clone(), dialog, root, tree: RefCell::default(), at: RefCell::default(), done: Cell::new(false), map, list, crumbs, total, count, hint, up });
+    let view = Rc::new(View { window: window.clone(), dialog, root, tree: RefCell::default(), at: RefCell::default(), done: Cell::new(false), map, list, rows: RefCell::default(), crumbs, total, count, hint, up });
     view.up.connect_clicked(glib::clone!(#[weak] view, move |_| view.go_up()));
     view.map.connect_local("clicked", false, glib::clone!(#[weak] view, #[upgrade_or] None, move |v| {
         view.enter(&v[1].get::<String>().unwrap());
@@ -123,18 +143,18 @@ fn measure(view: Rc<View>) {
     glib::spawn_future_local(async move {
         while let Ok(node) = partial.recv().await {
             let Some(view) = view.upgrade() else { return };
-            view.tree.replace(node);
+            view.tree.replace(Arc::new(node));
             view.refresh(Go::Stay);
             drop(view);
             // Often enough to look alive, seldom enough to read.
-            glib::timeout_future(Duration::from_millis(260)).await;
+            glib::timeout_future(Duration::from_millis(500)).await;
         }
         let result = scan.await;
         let Some(view) = view.upgrade() else { return };
         view.done.set(true);
         match result {
             Ok(Ok(found)) => {
-                view.tree.replace(found.root);
+                view.tree.replace(Arc::new(found.root));
                 view.refresh(Go::Stay);
                 if found.unreadable > 0 {
                     view.hint.set_label(&tn!("{n} folder could not be read", "{n} folders could not be read", n = found.unreadable));
@@ -201,13 +221,17 @@ impl View {
         self.hint.set_label("");
         self.up.set_sensitive(!at.is_empty());
         self.show_crumbs(&at);
-        // The rows are made anew; the keyboard stays with them.
+        // Rows come, go and change places; the keyboard stays with them.
         let row = match &go {
             Go::In(_) => Some(0),
             Go::Out(name) => node.children.iter().position(|c| c.name == *name),
             Go::Stay if self.list.row_at_index(0).is_none() => Some(0),
             Go::Stay => (0..).map_while(|i| self.list.row_at_index(i)).position(|r| r.has_focus() || r.focus_child().is_some()),
         };
+        if !matches!(go, Go::Stay) {
+            self.list.remove_all();
+            self.rows.take();
+        }
         self.show_rows(node);
         if let Some(row) = row.and_then(|i| self.list.row_at_index(i as i32)) {
             row.grab_focus();
@@ -243,12 +267,29 @@ impl View {
     }
 
     fn show_rows(self: &Rc<Self>, node: &Node) {
-        self.list.remove_all();
+        let mut old = self.rows.take();
+        let mut rows = HashMap::new();
+        for (at, child) in (0..).zip(node.children.iter().take(ROWS)) {
+            let row = old.remove(&child.name).unwrap_or_else(|| self.row(child));
+            row.size.set_label(&format::size(child.size));
+            row.bar.set_fraction(child.size as f64 / node.size.max(1) as f64);
+            row.trash.set_sensitive(self.done.get());
+            row.row.set_tooltip_text(Some(&describe(child, node)));
+            if self.list.row_at_index(at).as_ref() != Some(&row.row) {
+                if row.row.parent().is_some() {
+                    self.list.remove(&row.row);
+                }
+                self.list.insert(&row.row, at);
+            }
+            rows.insert(child.name.clone(), row);
+        }
+        // What went, and the line at the end.
+        while let Some(rest) = self.list.row_at_index(rows.len() as i32) {
+            self.list.remove(&rest);
+        }
+        self.rows.replace(rows);
         if node.children.is_empty() && self.done.get() {
             self.list.append(&gtk::Label::builder().label(t!("This folder is empty")).css_classes(["soft"]).margin_top(24).build());
-        }
-        for child in node.children.iter().take(ROWS) {
-            self.list.append(&self.row(child, node));
         }
         let more = node.children.len().saturating_sub(ROWS) as u64 + node.rest.files;
         if more > 0 {
@@ -257,15 +298,15 @@ impl View {
         }
     }
 
-    fn row(self: &Rc<Self>, child: &Node, parent: &Node) -> gtk::ListBoxRow {
+    fn row(self: &Rc<Self>, child: &Node) -> Row {
         let mark: gtk::Widget = if child.is_dir {
             gtk::Image::builder().icon_name("folder-symbolic").css_classes(["soft"]).build().upcast()
         } else {
             gtk::Box::builder().css_classes(["dot", &format!("kind-{}", KINDS[kind_of(&child.name)].0)]).valign(gtk::Align::Center).margin_start(3).margin_end(4).build().upcast()
         };
         let name = gtk::Label::builder().label(child.name.to_string_lossy()).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).build();
-        let size = gtk::Label::builder().label(format::size(child.size)).css_classes(["soft", "row-size"]).build();
-        let bar = gtk::ProgressBar::builder().fraction(child.size as f64 / parent.size.max(1) as f64).css_classes(["share"]).build();
+        let size = gtk::Label::builder().css_classes(["soft", "row-size"]).build();
+        let bar = gtk::ProgressBar::builder().css_classes(["share"]).build();
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.append(&name);
         line.append(&size);
@@ -280,7 +321,7 @@ impl View {
             view.window.open_tab(&Location::Path(place.clone()));
             view.dialog.close();
         }));
-        let trash = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(t!("Move to trash")).css_classes(["flat", "row-tool"]).valign(gtk::Align::Center).sensitive(self.done.get()).build();
+        let trash = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(t!("Move to trash")).css_classes(["flat", "row-tool"]).valign(gtk::Align::Center).build();
         let gone = child.name.clone();
         trash.connect_clicked(glib::clone!(#[weak(rename_to = view)] self, move |b| {
             b.set_sensitive(false);
@@ -295,14 +336,14 @@ impl View {
         let all = gtk::Box::builder().spacing(10).build();
         all.append(&mark);
         all.append(&both);
-        let row = gtk::ListBoxRow::builder().child(&all).activatable(child.is_dir).tooltip_text(describe(child, parent)).build();
+        let row = gtk::ListBoxRow::builder().child(&all).activatable(child.is_dir).build();
         let (hovered, entered) = (child.name.clone(), child.name.to_string_lossy().into_owned());
         let motion = gtk::EventControllerMotion::new();
         motion.connect_enter(glib::clone!(#[weak(rename_to = view)] self, move |_, _, _| view.map.set_hover(Some(hovered.clone()))));
         motion.connect_leave(glib::clone!(#[weak(rename_to = view)] self, move |_| view.map.set_hover(None)));
         row.add_controller(motion);
         row.connect_activate(glib::clone!(#[weak(rename_to = view)] self, move |_| view.enter(&entered)));
-        row
+        Row { row, size, bar, trash }
     }
 
     /// The operation runs elsewhere and may ask or fail, so the numbers change once the file is really gone.
@@ -318,7 +359,7 @@ impl View {
                 let there = gio::spawn_blocking(move || look.symlink_metadata().is_ok()).await.unwrap_or(true);
                 let Some(view) = view.upgrade() else { return };
                 if !there {
-                    view.tree.borrow_mut().remove(&inside);
+                    Arc::make_mut(&mut view.tree.borrow_mut()).remove(&inside);
                     // Someone may have gone into it meanwhile.
                     if view.at.borrow().starts_with(&inside) {
                         view.at.borrow_mut().truncate(inside.len() - 1);

@@ -75,9 +75,9 @@ impl Pane {
             }
         ))));
         let weak = self.downgrade();
-        settings::on_change(move |now| weak.upgrade().map(|p| p.preferences_changed(now)).is_some());
+        settings::on_change(move |_| weak.upgrade().map(|p| p.preferences_changed()).is_some());
         let weak = self.downgrade();
-        thumbs::on_ready(move |want, picture| weak.upgrade().map(|p| p.cells(|c| c.arrived(want, picture))).is_some());
+        thumbs::on_ready(move |want, picture| weak.upgrade().map(|p| if p.is_mapped() { p.cells(|c| c.arrived(want, picture)) }).is_some());
         let dark = adw::StyleManager::default().connect_dark_notify(glib::clone!(
             #[weak(rename_to = pane)]
             self,
@@ -218,7 +218,11 @@ impl Pane {
                                 if pane.shows_thumbnails()
                                     && let Some(want) = c.missing()
                                 {
-                                    wants.push((away, want));
+                                    // It may have come while this pane was out of sight.
+                                    match thumbs::cached(&want) {
+                                        Some(picture) => c.arrived(&want, &picture),
+                                        None => wants.push((away, want)),
+                                    }
                                 }
                             }
                         }
@@ -233,7 +237,7 @@ impl Pane {
                     pane.learn_shown(near);
                     wants.sort_by(|a, b| b.0.total_cmp(&a.0));
                     if pane.is_mapped() {
-                        thumbs::request(pane.owner(), wants.into_iter().map(|w| w.1).collect());
+                        thumbs::request(pane.owner(), wants.into_iter().map(|w| w.1).collect(), pane.imp().far.get());
                     }
                 }
             ),

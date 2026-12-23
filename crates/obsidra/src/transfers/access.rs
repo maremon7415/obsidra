@@ -3,7 +3,7 @@
 use obsidra_core::{lang::tr, mark, t, tn};
 use super::parts::icon_button;
 use super::properties::{Details, line};
-use super::{Ask, Stack, Step, admin, run_job, settle, show_failures, toast, what, wire};
+use super::{Ask, Stack, Step, admin, parents, run_job, settle, show_failures, toast, what, wire};
 use crate::ui;
 use crate::window::Window;
 use adw::prelude::*;
@@ -230,6 +230,7 @@ fn in_group(gid: u32) -> bool {
 
 fn run_change(window: &Window, paths: Vec<PathBuf>, change: Change, helped: bool) {
     let text = t!("Changed permissions of {what}", what = what(&paths));
+    let folders = parents(&paths).collect();
     let title = t!("Changing permissions of {what}", what = what(&paths));
     let work = move |control: &Control, ask: &Ask| if helped { admin::report(&wire::Job::Change { paths, what: change }, control, ask) } else { info::change(&paths, &change, control) };
     run_job(window, title, String::new(), false, work, move |window, mut report| {
@@ -237,7 +238,7 @@ fn run_change(window: &Window, paths: Vec<PathBuf>, change: Change, helped: bool
             Stack::Redo.with(Vec::clear);
             (t!("Undo"), Stack::Undo, Stack::Undo.push(undo, helped))
         });
-        settle(window, &[]);
+        settle(window, &[], Some(folders));
         if !report.failed.is_empty() {
             show_failures(window, &|n, what| tn!("{what} was not changed", "{what} were not changed", n = n, what), report);
         } else if undoable.is_none() {

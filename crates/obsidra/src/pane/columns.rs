@@ -259,7 +259,7 @@ impl Pane {
 
     pub fn standard_columns(&self) {
         look::update(&self.location(), |l| l.columns = None);
-        self.set_columns(settings::get().columns, false);
+        self.set_columns(settings::get().columns.clone(), false);
     }
 }
 

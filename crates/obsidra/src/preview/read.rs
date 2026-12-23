@@ -38,7 +38,7 @@ pub enum Shown {
     Details(Vec<(&'static str, String)>),
     /// What there is to say about any file.
     About(Vec<(&'static str, String)>),
-    Font,
+    Font(super::font::Sample),
     Names { rows: Vec<(String, bool)>, total: usize },
     /// Nothing to draw, and why.
     Nothing(&'static str),
@@ -180,7 +180,8 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
     }
     if mime.starts_with("font/") || mime.contains("opentype") || mime.contains("x-font") || ["ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str()) {
         // A font made to break its reader breaks a process of its own, not the app.
-        send(if crate::thumbs::font_is_sound(path) { Shown::Font } else { Shown::Nothing(t!("This font can't be shown")) });
+        let sample = crate::thumbs::font_is_sound(path).then(|| super::font::Sample::of(path)).flatten();
+        send(sample.map_or_else(|| Shown::Nothing(t!("This font can't be shown")), Shown::Font));
         return None;
     }
     if entry.size == 0 {

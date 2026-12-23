@@ -16,7 +16,7 @@ pub mod text;
 use obsidra_core::t;
 use crate::pane::content_type;
 use crate::settings;
-use crate::ui;
+use crate::{ui, watch};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::Entry;
@@ -100,9 +100,21 @@ fn kind_of(name: &str, mime: &str) -> Option<&'static Kind> {
 
 /// The group a file opens in here, when the user wants that.
 pub fn opens(name: &str, mime: &str) -> Option<Group> {
-    let here = settings::get().open_here;
+    let settings = settings::get();
+    let here = &settings.open_here;
     let said = |list: &[String]| list.iter().any(|m| m == mime);
     kind_of(name, mime).map(|k| k.group).filter(|g| !said(&here.outside) && (here.has(*g) || said(&here.inside)))
+}
+
+/// The same for many files: those with the same ending are asked about once.
+pub fn opens_each() -> impl FnMut(&Entry) -> Option<Group> {
+    let mut known = std::collections::HashMap::new();
+    move |e| {
+        let (name, mime) = (e.display_name(), crate::icons::mime(e));
+        // What has no ending goes by its whole name, and some packages by two of them.
+        let ending = if obsidra_core::kinds::package::is_arch(&name.to_lowercase()) { "pkg.tar" } else { name.rsplit_once('.').map_or(&*name, |(_, e)| e) };
+        *known.entry((ending.to_lowercase(), mime)).or_insert_with_key(|(_, mime)| opens(&name, mime))
+    }
 }
 
 /// Whether there is a reader for it, whatever the user chose.
@@ -119,6 +131,7 @@ pub fn ours(app: &gio::AppInfo) -> bool {
 pub fn always(mime: &str, app: Option<&gio::AppInfo>) -> Result<(), glib::Error> {
     if let Some(app) = app {
         app.set_as_default_for_type(mime)?;
+        crate::apps::forget();
     }
     settings::update(|s| {
         let here = &mut s.open_here;
@@ -728,7 +741,15 @@ impl Frame {
     }
 
     fn watch(self: &Rc<Self>, entry: &Entry) {
-        let Ok(monitor) = gio::File::for_path(entry.path()).monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
+        let path = entry.path();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
+            if let Some(monitor) = watch::file(path.clone()).await && frame.path() == path {
+                frame.follow_file(monitor);
+            }
+        }));
+    }
+
+    fn follow_file(self: &Rc<Self>, monitor: gio::FileMonitor) {
         monitor.connect_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, _, event| {
             // Programs save in several steps, and some take the file away for a moment.
             if matches!(event, gio::FileMonitorEvent::AttributeChanged | gio::FileMonitorEvent::PreUnmount) || frame.looking.replace(true) {
@@ -765,15 +786,27 @@ impl Frame {
         if self.folder.borrow().is_some() || !self.grows {
             return;
         }
-        if let Ok(monitor) = gio::File::for_path(&*entry.dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
-            monitor.connect_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, _, event| if !matches!(event, gio::FileMonitorEvent::AttributeChanged | gio::FileMonitorEvent::Changed) {
-                frame.read_folder(500);
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
+            let Some(monitor) = watch::folder(entry.dir.to_path_buf()).await else { return };
+            monitor.connect_changed(glib::clone!(#[weak] frame, move |_, file, other, event| {
+                use gio::FileMonitorEvent::*;
+                if matches!(event, Created | Deleted | Renamed | MovedIn | MovedOut) && [Some(file), other].into_iter().flatten().filter_map(|f| f.path()).any(|p| frame.could_be_beside(&p)) {
+                    frame.read_folder(500);
+                }
             }));
-            self.folder.replace(Some(monitor));
-        }
+            frame.folder.replace(Some(monitor));
+        }));
         if self.beside.borrow().is_empty() {
             self.read_folder(0);
         }
+    }
+
+    /// Whether a file belongs to the neighbours, by its name.
+    fn could_be_beside(&self, path: &Path) -> bool {
+        let group = |p: &Path| p.file_name().and_then(|n| kind_of(&n.to_string_lossy(), &gio::content_type_guess(Some(n), None::<&[u8]>).0)).map(|k| k.group);
+        // What the open file is was seen from its contents, so a name without a group says nothing against it.
+        let ours = group(&self.path());
+        ours.is_none() || group(path) == ours || self.beside.borrow().iter().any(|e| e.path() == path)
     }
 
     fn read_folder(self: &Rc<Self>, wait: u64) {

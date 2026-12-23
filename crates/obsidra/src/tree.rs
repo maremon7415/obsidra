@@ -4,7 +4,7 @@
 use obsidra_core::t;
 use crate::ui::{self, MenuItem};
 use crate::window::Window;
-use crate::{clipboard, places, settings, transfers};
+use crate::{clipboard, places, settings, transfers, watch};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::ops::{Request, names};
@@ -151,6 +151,7 @@ impl Node {
         if self.open.get() {
             return;
         }
+        let watch = watch::folder(self.path.clone()).await;
         if let Err(e) = self.fill().await {
             if let Some(window) = self.window() {
                 window.toast(&t!("The folder can't be opened. {why}", why = obsidra_core::ops::explain(&e)));
@@ -158,8 +159,9 @@ impl Node {
             return;
         }
         self.mark_open(true);
-        if let Ok(watch) = gio::File::for_path(&self.path).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
-            watch.connect_changed(glib::clone!(#[weak(rename_to = node)] self, move |_, _, _, event| if event != gio::FileMonitorEvent::ChangesDoneHint {
+        if let Some(watch) = watch {
+            use gio::FileMonitorEvent::*;
+            watch.connect_changed(glib::clone!(#[weak(rename_to = node)] self, move |_, _, _, event| if matches!(event, Created | Deleted | Renamed | MovedIn | MovedOut) {
                 node.changed();
             }));
             self.watch.replace(Some(watch));

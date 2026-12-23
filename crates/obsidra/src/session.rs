@@ -1,6 +1,6 @@
 //! The tabs that were open, and the folders visited lately.
 
-use crate::settings;
+use crate::save;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::glib;
@@ -60,7 +60,7 @@ pub fn folders_on_disk() -> Vec<PathBuf> {
 }
 
 fn read() -> Session {
-    std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    save::read(FILE).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
 /// Folders visited lately, newest first.
@@ -149,9 +149,7 @@ pub fn save() {
             window.tabs.retain(|t| serde_json::to_value(t).is_ok());
         }
         match serde_json::to_vec(s) {
-            Ok(json) => if let Err(e) = settings::write_atomic(FILE, &json) {
-                eprintln!("obsidra: open tabs not saved: {e}");
-            },
+            Ok(json) => save::write(FILE, json),
             Err(e) => eprintln!("obsidra: open tabs not saved: {e}"),
         }
     });
