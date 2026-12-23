@@ -99,7 +99,7 @@ board:focus-visible { outline: none; }
 /* Documents: pages on the ground of the window; the colour is that of selected text. */
 plane { color: @accent_bg_color; }
 plane:focus-visible { outline: none; }
-.viewer-window .slab .document { background: none; }
+.viewer-window .slab .document, .kind-split { background: none; }
 plane.paper-ground { background: @page_ground; }
 .headings { background: none; padding: 8px 6px; }
 .headings > row { min-height: 26px; padding: 2px 10px; border-radius: 6px; }
@@ -128,3 +128,61 @@ popover.note > contents { padding: 10px 14px; }
 .contents { padding: 4px 6px; }
 .stage, .stage sheets { background-color: #000000; }
 sheets { background-color: @window_bg_color; }
+
+/* Letters, calendars, contacts, databases, packages, torrents and models. */
+.kind-page { padding: 20px 20px 32px 20px; }
+.kind-side { background: none; padding: 8px 6px; }
+.kind-side > row { min-height: 40px; padding: 4px 10px; border-radius: 7px; }
+.side-title { font-weight: 500; }
+.initials { border-radius: 999px; font-weight: 600; }
+.ink-0 { color: @kind_0; background-color: alpha(@kind_0, 0.17); }
+.ink-1 { color: @kind_1; background-color: alpha(@kind_1, 0.17); }
+.ink-2 { color: @kind_2; background-color: alpha(@kind_2, 0.17); }
+.ink-3 { color: @kind_3; background-color: alpha(@kind_3, 0.17); }
+.ink-4 { color: @kind_4; background-color: alpha(@kind_4, 0.17); }
+.ink-5 { color: @kind_5; background-color: alpha(@kind_5, 0.17); }
+@define-color kind_0 @term_1;
+@define-color kind_1 @term_2;
+@define-color kind_2 @term_3;
+@define-color kind_3 @term_4;
+@define-color kind_4 @term_5;
+@define-color kind_5 @term_6;
+.fact { padding: 7px 10px; border-radius: 7px; font-weight: 400; }
+.fact .copy-mark { opacity: 0; transition: opacity 120ms ease-out; }
+.fact:hover .copy-mark, .fact:focus-visible .copy-mark { opacity: 0.62; }
+.letter-head { border-bottom: 1px solid @hairline; }
+.letter-head > box { padding: 16px 20px 12px 20px; }
+.letter-subject { font-size: 1.36em; font-weight: 700; }
+.letter-people { padding: 1px 6px; margin-left: -6px; min-height: 22px; border-radius: 6px; font-weight: 400; }
+.letter-note { color: @ink_soft; margin-left: 58px; }
+.file-chips { margin-left: 58px; }
+.file-chip { padding: 5px 10px 5px 8px; border-radius: 8px; font-weight: 500; background-color: @hover; }
+.file-chip:hover { background-color: alpha(@window_fg_color, 0.11); }
+.card-plain { background-color: @card_bg_color; border-radius: 10px; box-shadow: inset 0 1px 0 @glass_top, inset 0 0 0 1px @glass_edge; }
+.facts-card { padding: 5px; }
+.face { border-radius: 999px; }
+.kind-list { background: none; padding: 10px 20px 28px 12px; }
+.kind-list > row { padding: 4px 0; background: none; }
+.kind-list > row:hover, .kind-list > row:selected { background: none; }
+.kind-list > row:selected .event { box-shadow: inset 0 0 0 2px @accent_color; }
+.kind-title { font-size: 1.12em; font-weight: 700; margin: 14px 0 4px 58px; }
+.event { padding: 10px 14px 12px 14px; }
+.event-title { font-weight: 600; }
+.event-about { margin-top: 4px; color: @ink_soft; }
+.event.over { opacity: 0.62; }
+.event.over .event-title { text-decoration: line-through; }
+.event .more { min-height: 24px; padding: 0 8px; margin-left: -8px; font-size: 0.9em; }
+.detail-mark { margin-top: 2px; }
+.day-number { font-size: 1.5em; font-weight: 700; margin-top: 4px; }
+.today > .day-number, .today > .soft { color: @accent_color; }
+.todo-mark { margin-top: 12px; }
+.todo-mark.done { color: @accent_color; }
+.today-title { color: @accent_color; border-bottom: 1px solid alpha(@accent_color, 0.45); padding-bottom: 4px; }
+.structure-row { padding: 7px 10px; }
+.structure-kind { font-family: monospace; font-size: 0.9em; color: @ink_soft; }
+.sql { padding: 10px 8px 10px 14px; }
+.kind-tree { background: none; padding: 20px 20px 28px 20px; }
+.kind-tree > row { padding: 0; border-radius: 8px; }
+.kind-tree > row:not(.activatable), .kind-tree > row:first-child:hover { background: none; }
+.kind-head { padding-bottom: 12px; }
+.tree-row { padding: 5px 10px 5px 4px; min-height: 22px; }

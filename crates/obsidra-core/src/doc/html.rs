@@ -130,23 +130,27 @@ pub fn markdown(path: &Path) -> Read<Doc> {
         let rows: String = front.iter().map(|(k, v)| format!("<tr><th>{}</th><td>{}</td></tr>", escape(k), escape(v))).collect();
         writer.page(&tree(format!("<table class='front'>{rows}</table>").as_bytes(), false), "");
     }
+    writer.page(&tree(flowing(body).as_bytes(), false), "");
+    Ok(writer.doc.finish(path))
+}
+
+/// Markdown as a page.
+pub fn flowing(body: &str) -> String {
     use pulldown_cmark::Options as O;
     let how = O::ENABLE_TABLES | O::ENABLE_FOOTNOTES | O::ENABLE_STRIKETHROUGH | O::ENABLE_TASKLISTS | O::ENABLE_GFM | O::ENABLE_HEADING_ATTRIBUTES;
     let mut html = String::with_capacity(body.len() * 3 / 2);
     pulldown_cmark::html::push_html(&mut html, pulldown_cmark::Parser::new_ext(body, how));
     // The number of a footnote stands in the line of its text.
-    let html = html.replace("</sup>\n<p>", "</sup> ");
-    writer.page(&tree(html.as_bytes(), false), "");
-    Ok(writer.doc.finish(path))
+    html.replace("</sup>\n<p>", "</sup> ")
 }
 
-const MARKDOWN: &str = "
+pub const MARKDOWN: &str = "
     h1, h2 { border-bottom: 1px solid #d8dcde } table, th, td { border: 1px solid #d0d5d8; padding: 5px 11px } th { background: #f1f4f4 }
     .front th { text-align: left; background: #f1f4f4 } .front { font-size: 90% }
     .markdown-alert-note { border-left: 3px solid #2f76ba } .markdown-alert-tip { border-left: 3px solid #3f8a38 } .markdown-alert-important { border-left: 3px solid #7a4aa3 }
     .markdown-alert-warning { border-left: 3px solid #a0720f } .markdown-alert-caution { border-left: 3px solid #b23b2a }";
 
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;")
 }
 
@@ -177,6 +181,8 @@ fn front_matter(text: &str) -> (Vec<(String, String)>, &str) {
 pub enum Files {
     Beside(PathBuf),
     Book(Box<pack::Pack>),
+    /// By the names in "cid:name". Nothing on the disk belongs to a letter, whatever it says.
+    Parts(HashMap<String, Arc<[u8]>>),
 }
 
 #[derive(Clone)]
@@ -207,6 +213,8 @@ pub struct Writer {
     margin: f32,
     marker: Option<(String, bool)>,
     names: Vec<String>,
+    /// Pictures that are only on the internet.
+    pub missing: usize,
 }
 
 impl Writer {
@@ -227,6 +235,7 @@ impl Writer {
             margin: 0.0,
             marker: None,
             names: vec![],
+            missing: 0,
         }
     }
 
@@ -634,6 +643,9 @@ impl Writer {
                 let size = picture_size(&b);
                 (Source::Bytes(b.into()), size)
             })
+        } else if let (Files::Parts(parts), Some(id)) = (&self.files, link.strip_prefix("cid:")) {
+            let id = String::from_utf8_lossy(&crate::wire::decode(id.as_bytes())).into_owned();
+            parts.get(&id).map(|b| (Source::Bytes(b.clone()), picture_size(b)))
         } else if let Some(path) = self.local(link) {
             let size = imagesize::size(&path).ok().map(|s| (s.width as f32, s.height as f32)).or_else(|| picture_size(&load(&path, 4 << 20).ok()?));
             Some((Source::File(path), size))
@@ -646,6 +658,10 @@ impl Writer {
             None
         };
         let Some((source, real)) = found else {
+            let dot = |name: &str| node.attr(name).is_some_and(|v| matches!(v.trim(), "0" | "1" | "0px" | "1px"));
+            if ["http:", "https:", "//"].iter().any(|s| link.get(..s.len()).is_some_and(|l| l.eq_ignore_ascii_case(s))) && !(dot("width") && dot("height")) {
+                self.missing += 1;
+            }
             if !alt.is_empty() {
                 let quiet = self.looks.letters(Look { italic: true, colour: Some([110, 120, 118]), ..state.look.clone() });
                 self.now.push(&format!("[{alt}]"), &quiet);

@@ -36,11 +36,15 @@ pub type Spot = (u32, u32);
 /// A match: paragraph, start and end.
 pub type Spots = (u32, u32, u32);
 
+/// Makes the document, away from the interface.
+pub type Reading = Arc<dyn Fn(&std::path::Path) -> doc::Read<Doc> + Send + Sync>;
+
 pub struct Pages {
     me: OnceCell<Weak<Self>>,
     /// None in a quick look, where the file is only shown.
     frame: Weak<Frame>,
     file: RefCell<PathBuf>,
+    read: Reading,
     outer: gtk::Box,
     banner: adw::Banner,
     stage: gtk::Stack,
@@ -122,6 +126,11 @@ fn colour_code(doc: &mut Doc) {
 
 impl Pages {
     pub fn new(frame: Weak<Frame>, path: PathBuf) -> Rc<Self> {
+        Self::of(frame, path, Arc::new(doc::read))
+    }
+
+    /// Shows what is made of a file in another way.
+    pub fn of(frame: Weak<Frame>, path: PathBuf, read: Reading) -> Rc<Self> {
         let shown = settings::get().documents;
         let plane = Plane::new();
         plane.add_css_class("paper-ground");
@@ -154,6 +163,7 @@ impl Pages {
             me: OnceCell::new(),
             frame,
             file: path.into(),
+            read,
             outer,
             banner,
             stage,
@@ -192,9 +202,9 @@ impl Pages {
         pages
     }
 
-    /// Markdown and web pages, which are written as text.
+    /// Markdown, web pages and notebooks, which are written as text.
     fn source(&self) -> bool {
-        self.file.borrow().extension().is_some_and(|e| ["md", "markdown", "mkd", "html", "htm", "xhtml"].iter().any(|k| e.eq_ignore_ascii_case(k)))
+        self.file.borrow().extension().is_some_and(|e| ["md", "markdown", "mkd", "html", "htm", "xhtml", "ipynb"].iter().any(|k| e.eq_ignore_ascii_case(k)))
     }
 
     fn me(&self) -> Weak<Self> {
@@ -205,13 +215,13 @@ impl Pages {
         if let Some(frame) = self.frame.upgrade() {
             self.file.replace(frame.path());
         }
-        let path = self.file.borrow().clone();
+        let (path, read) = (self.file.borrow().clone(), self.read.clone());
         glib::timeout_add_local_once(Duration::from_millis(250), glib::clone!(#[weak(rename_to = p)] self, move || if p.doc.borrow().is_none() {
             p.stage.set_visible_child_name("wait");
         }));
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = p)] self, async move {
             let read = gio::spawn_blocking(move || {
-                doc::read(&path).map(|mut doc| {
+                read(&path).map(|mut doc| {
                     colour_code(&mut doc);
                     (doc.outline(), weigh(&doc), doc.count().0, Arc::new(doc))
                 })
@@ -267,6 +277,11 @@ impl Pages {
         self.as_column.set_active(column);
         self.paper.set_visible(column);
         self.plane.set_cursor_from_name(Some("text"));
+    }
+
+    /// The colour of the paper, for readers that show a text among other things.
+    pub fn paper_button(&self) -> gtk::Widget {
+        self.paper.clone().upcast()
     }
 
     /// The next page, or the one before; in a column, as much as there is to see.
@@ -985,22 +1000,9 @@ impl Reader for Pages {
     }
 
     fn print(&self) {
-        let (Some(doc), Some(frame)) = (self.doc.borrow().clone(), self.frame.upgrade()) else { return };
-        glib::spawn_future_local(async move {
-            let again = doc.clone();
-            let starts = gio::spawn_blocking(move || {
-                let mut all = vec![];
-                super::book::paginate(&Setter::new(again, Tone::Paper, None), &Cancel::default(), |batch| {
-                    all.extend(batch);
-                    true
-                });
-                all
-            });
-            let Ok(starts) = starts.await else { return };
-            let set = Setter::new(doc.clone(), Tone::Paper, None);
-            set.set_count(starts.len());
-            print(&frame, doc, starts.iter().map(|s| (s.1, s.2)).collect(), move |i| set.page(&starts[i].0, true));
-        });
+        if let (Some(doc), Some(frame)) = (self.doc.borrow().clone(), self.frame.upgrade()) {
+            print_doc(&frame, doc);
+        }
     }
 
     fn changed(&self) {
@@ -1075,6 +1077,25 @@ pub fn pictures(page: &Page) -> Vec<u32> {
     out.sort_unstable();
     out.dedup();
     out
+}
+
+pub fn print_doc(frame: &Rc<Frame>, doc: Arc<Doc>) {
+    let frame = frame.clone();
+    glib::spawn_future_local(async move {
+        let again = doc.clone();
+        let starts = gio::spawn_blocking(move || {
+            let mut all = vec![];
+            super::book::paginate(&Setter::new(again, Tone::Paper, None), &Cancel::default(), |batch| {
+                all.extend(batch);
+                true
+            });
+            all
+        });
+        let Ok(starts) = starts.await else { return };
+        let set = Setter::new(doc.clone(), Tone::Paper, None);
+        set.set_count(starts.len());
+        print(&frame, doc, starts.iter().map(|s| (s.1, s.2)).collect(), move |i| set.page(&starts[i].0, true));
+    });
 }
 
 /// Prints pages of these sizes; `lay` makes each when its turn comes.

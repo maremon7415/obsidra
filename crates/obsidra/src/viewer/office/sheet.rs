@@ -14,9 +14,10 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::doc::grid::{self, Across, Body, Grid, Range, Tell, Value, letters};
 use obsidra_core::doc::separated::Separated;
+use obsidra_core::kinds::database::{self, Rows};
 use obsidra_core::doc::{self, Border, Rise, Stand, Under};
 use obsidra_core::text::{Refused, keep};
-use obsidra_core::{Cancel, Entry, ops};
+use obsidra_core::{Cancel, Entry, format, ops};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -39,6 +40,8 @@ const MOST_FOUND: usize = 50_000;
 enum Table {
     Grid(Arc<Grid>),
     Text(Arc<RwLock<Separated>>),
+    /// A table of a database, of which only what is looked at is in memory.
+    Far(Arc<Rows>),
 }
 
 /// Where rows or columns begin, in pixels at the original size.
@@ -176,6 +179,9 @@ pub struct Sheets {
     stop: RefCell<Cancel>,
     places: RefCell<HashMap<usize, ((u32, u32), (f64, f64))>>,
     rest: Cell<bool>,
+    /// Rows of a database that are on their way, or were seen last.
+    wanted: RefCell<Vec<u32>>,
+    fetching: Cell<bool>,
     /// What is drawn now is for the printer: black on white, from the first cell on.
     on_paper: Cell<bool>,
 }
@@ -227,6 +233,13 @@ fn write_number(n: f64) -> String {
 
 impl Sheets {
     pub fn new(frame: Weak<Frame>, path: PathBuf) -> Rc<Self> {
+        let sheets = Self::empty(frame, path);
+        sheets.load();
+        sheets
+    }
+
+    /// Without cells yet.
+    pub fn empty(frame: Weak<Frame>, path: PathBuf) -> Rc<Self> {
         let plane = Plane::new();
         plane.add_css_class("cells");
         plane.update_property(&[gtk::accessible::Property::Label(t!("Cells"))]);
@@ -301,13 +314,14 @@ impl Sheets {
             stop: RefCell::default(),
             places: RefCell::default(),
             rest: Cell::default(),
+            wanted: RefCell::default(),
+            fetching: Cell::default(),
             on_paper: Cell::default(),
         });
         let _ = sheets.me.set(Rc::downgrade(&sheets));
         let scene: Weak<dyn Scene> = Rc::downgrade(&sheets) as _;
         sheets.plane.set_scene(scene);
         sheets.connect();
-        sheets.load();
         sheets
     }
 
@@ -376,6 +390,96 @@ impl Sheets {
                 }
             }
         }));
+    }
+
+    /// Shows a table of a database, and more of it as it is read.
+    pub fn show_rows(self: &Rc<Self>, rows: Arc<Rows>) {
+        let stop = Cancel::default();
+        self.stop.replace(stop.clone()).cancel();
+        let (send, come) = async_channel::bounded(1);
+        let (all, work) = (rows.clone(), stop.clone());
+        gio::spawn_blocking(move || {
+            all.look(&work, || _ = send.force_send(()));
+            // The end must not be missed.
+            _ = send.force_send(());
+        });
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = s)] self, async move {
+            let mut first = true;
+            while come.recv().await.is_ok() {
+                if stop.is_cancelled() {
+                    return;
+                }
+                if first {
+                    first = false;
+                    // The first page tells how wide the columns have to be.
+                    let all = rows.clone();
+                    if gio::spawn_blocking(move || all.fetch(0)).await.is_err() || stop.is_cancelled() {
+                        return;
+                    }
+                    s.table.replace(Some(Table::Far(rows.clone())));
+                    s.widths.borrow_mut().clear();
+                    s.columns.replace(Axis::default());
+                    s.anchor.take();
+                    s.cursor.take();
+                    s.looking.take().1.cancel();
+                    s.found.borrow_mut().clear();
+                    s.sums.take().1.cancel();
+                    s.arrive();
+                    s.plane.go(0.0, 0.0);
+                }
+                if rows.done() {
+                    // Numbers grow: the last page shows how wide they get.
+                    let all = rows.clone();
+                    let _ = gio::spawn_blocking(move || all.fetch(all.tall().saturating_sub(1))).await;
+                    if stop.is_cancelled() {
+                        return;
+                    }
+                    s.painted.borrow_mut().clear();
+                    s.banner.set_title(rows.trouble().unwrap_or_default());
+                    s.banner.set_revealed(rows.trouble().is_some());
+                }
+                s.measure_axes();
+                s.told();
+            }
+        }));
+    }
+
+    /// A row of a database, if it is in memory. If not, it is drawn once it is.
+    fn far(&self, rows: &Arc<Rows>, row: u32) -> Option<Vec<database::Cell>> {
+        let ready = rows.ready(row);
+        if ready.is_none() && row < rows.tall() {
+            let mut wanted = self.wanted.borrow_mut();
+            let page = row / database::PAGE * database::PAGE;
+            if !wanted.contains(&page) {
+                wanted.push(page);
+            }
+            if !self.fetching.replace(true) {
+                let (me, rows) = (self.me(), rows.clone());
+                glib::spawn_future_local(async move {
+                    loop {
+                        let Some(s) = me.upgrade() else { return };
+                        // What was asked for last is what is seen now; the rest has scrolled by.
+                        let next = {
+                            let mut wanted = s.wanted.borrow_mut();
+                            let from = wanted.len().saturating_sub(8);
+                            wanted.drain(..from);
+                            wanted.pop()
+                        };
+                        let Some(next) = next else { return s.fetching.set(false) };
+                        drop(s);
+                        let work = rows.clone();
+                        let _ = gio::spawn_blocking(move || work.fetch(next)).await;
+                        let Some(s) = me.upgrade() else { return };
+                        s.texts.borrow_mut().clear();
+                        s.plane.queue_draw();
+                        if s.anchor.get().0 / database::PAGE * database::PAGE == next {
+                            s.say_cell();
+                        }
+                    }
+                });
+            }
+        }
+        ready
     }
 
     fn fail(&self, why: doc::Trouble) {
@@ -569,6 +673,19 @@ impl Sheets {
                     columns.ends.push(end);
                 }
             }
+            Some(Table::Far(all)) => {
+                self.rows.replace(Axis { ends: vec![], usual: 26.0, count: all.tall() });
+                let mut columns = self.columns.borrow_mut();
+                let first: Vec<_> = (0..all.tall().min(database::PAGE)).chain(all.tall().saturating_sub(40)..all.tall()).filter_map(|r| all.ready(r)).collect();
+                let mut end = 0.0;
+                let ends = all.columns.iter().enumerate().map(|(i, name)| {
+                    let most = first.iter().filter_map(|r| r.get(i)).map(|c| match c { database::Cell::Text(t) => t.lines().next().map_or(0, |l| l.chars().take(60).count()), database::Cell::Data(_) => 9, c => c.text().len().max(4) }).max().unwrap_or(0);
+                    let wide = (most.max(name.chars().count() + 1) as f64 * 7.4 + 22.0).clamp(56.0, 340.0);
+                    end += widths.get(&(now, i as u32)).copied().unwrap_or(wide).round();
+                    end
+                }).collect();
+                *columns = Axis { ends, usual: 80.0, count: all.columns.len() as u32 };
+            }
             Some(Table::Text(t)) => {
                 let t = t.read().unwrap_or_else(|e| e.into_inner());
                 self.rows.replace(Axis { ends: vec![], usual: 26.0, count: t.tall() as u32 + if t.whole && t.writable { SPARE_ROWS } else { 0 } });
@@ -653,6 +770,10 @@ impl Sheets {
             return known.clone();
         }
         let made = match &*self.table.borrow() {
+            Some(Table::Far(rows)) => match self.far(rows, row) {
+                Some(cells) => Rc::new(cells.iter().map(database::Cell::text).collect()),
+                None => return Rc::default(),
+            },
             Some(Table::Text(t)) => {
                 let t = t.read().unwrap_or_else(|e| e.into_inner());
                 Rc::new(if (row as usize) < t.tall() { t.row(row as usize) } else { vec![] })
@@ -670,7 +791,7 @@ impl Sheets {
     /// What a cell says, all of it: a formula, or a text or number with all its digits.
     fn contents(&self, row: u32, column: u32) -> String {
         match &*self.table.borrow() {
-            Some(Table::Text(_)) => self.row_texts(row).get(column as usize).cloned().unwrap_or_default(),
+            Some(Table::Text(_) | Table::Far(_)) => self.row_texts(row).get(column as usize).cloned().unwrap_or_default(),
             Some(Table::Grid(g)) => {
                 let Some(sheet) = g.sheets().get(self.now.get()).cloned() else { return String::new() };
                 let body = sheet.body();
@@ -680,6 +801,24 @@ impl Sheets {
                 }
             }
             None => String::new(),
+        }
+    }
+
+    /// What stands in place of a cell of a database that holds nothing, or data that is no text.
+    fn absent(&self, row: u32, column: u32) -> Option<String> {
+        let Some(Table::Far(rows)) = &*self.table.borrow() else { return None };
+        match rows.ready(row)?.get(column as usize)? {
+            database::Cell::Null => Some("NULL".into()),
+            database::Cell::Data(n) => Some(t!("Data, {size}", size = format::size(*n))),
+            _ => None,
+        }
+    }
+
+    /// What a column is called: by its name in a database, by letters elsewhere.
+    fn title(&self, column: u32) -> String {
+        match &*self.table.borrow() {
+            Some(Table::Far(rows)) => rows.columns.get(column as usize).map(|c| c.replace(['\n', '\r'], " ")).unwrap_or_default(),
+            _ => letters(column),
         }
     }
 
@@ -778,6 +917,12 @@ impl Sheets {
                 layout.set_justify(out.across == Across::Justify);
                 out.layout = Some(layout);
             }
+        } else if let Some(text) = self.absent(row, column) {
+            let layout = self.layout(&text, "sans-serif", 9.0, false, true);
+            out.size = size_of(&layout);
+            out.ink = tone.ink().with_alpha(0.45);
+            out.indent = 4.0;
+            out.layout = Some(layout);
         } else if let Some(text) = self.row_texts(row).get(column as usize).filter(|t| !t.is_empty()) {
             let head = self.headed.get() && row == 0;
             let one = text.replace("\r\n", "\u{23ce}").replace(['\n', '\r'], "\u{23ce}");
@@ -790,7 +935,9 @@ impl Sheets {
                 layout.set_ellipsize(pango::EllipsizeMode::End);
                 out.size = size_of(&layout);
             }
-            if is_number(text) {
+            // A database says itself what is a number.
+            let far = match &*self.table.borrow() { Some(Table::Far(rows)) => Some(rows.ready(row).and_then(|r| r.get(column as usize)?.number()).is_some()), _ => None };
+            if far.unwrap_or_else(|| is_number(text)) {
                 out.across = Across::Right;
             }
             out.indent = 4.0;
@@ -802,7 +949,8 @@ impl Sheets {
         }
         let out = Rc::new(out);
         // A row that was not read yet is only empty for now.
-        if grid.is_none_or(|(_, b)| b.done || row < b.tall()) {
+        let come = !matches!(&*self.table.borrow(), Some(Table::Far(rows)) if rows.ready(row).is_none());
+        if come && grid.is_none_or(|(_, b)| b.done || row < b.tall()) {
             painted.insert((row, column), out.clone());
         }
         out
@@ -1001,7 +1149,7 @@ impl Sheets {
                 if on {
                     canvas.colour(&Area::new(x as f32, 0.0, w as f32, head as f32), &accent.with_alpha(0.20));
                 }
-                let text = match sorted { Some((s, up)) if s == c => format!("{} {}", letters(c), if up { "\u{2191}" } else { "\u{2193}" }), _ => letters(c) };
+                let text = match sorted { Some((s, up)) if s == c => format!("{} {}", self.title(c), if up { "\u{2191}" } else { "\u{2193}" }), _ => self.title(c) };
                 name(&text, x, 0.0, w, head, on);
                 canvas.colour(&Area::new((x + w - 1.0) as f32, 0.0, 1.0, head as f32), faint);
             }
@@ -1198,11 +1346,13 @@ impl Sheets {
         let r = self.range();
         let (row, column) = self.anchor.get();
         let one = r.top == r.bottom && r.left == r.right;
-        self.name.set_label(&if one { format!("{}{}", letters(column), self.real(row) + 1) } else { format!("{} × {}", r.bottom - r.top + 1, r.right - r.left + 1) });
+        let far = matches!(&*self.table.borrow(), Some(Table::Far(_)));
+        self.name.set_label(&if one && far { format!("{} {}", self.title(column).chars().take(16).collect::<String>(), self.real(row) + 1) } else if one { format!("{}{}", letters(column), self.real(row) + 1) } else { format!("{} × {}", r.bottom - r.top + 1, r.right - r.left + 1) });
         if self.editing.borrow().is_none() && !self.says.has_focus() && !self.says.first_child().is_some_and(|t| t.has_focus()) {
             let text = self.contents(self.real(row), column);
             let end = (0..=text.len().min(20_000)).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
             self.says.set_text(&text[..end]);
+            self.says.set_placeholder_text(self.absent(self.real(row), column).as_deref());
         }
     }
 
@@ -1279,6 +1429,7 @@ impl Sheets {
                 let t = t.read().unwrap_or_else(|e| e.into_inner());
                 (t.tall() as u32, t.wide as u32)
             }
+            Some(Table::Far(rows)) => (rows.tall(), rows.columns.len() as u32),
             None => (0, 0),
         }
     }
@@ -1388,6 +1539,13 @@ impl Sheets {
         self.order.take();
         let Some(mut job) = self.job() else { return };
         let (tall, _) = self.used();
+        // shortcut: a sorted column is held in memory, so there is an end to it; an index of the database could do more.
+        if matches!(job.table, Table::Far(_)) && tall > 3_000_000 {
+            if let Some(frame) = self.frame.upgrade() {
+                frame.toast(t!("This table has too many rows to be sorted here."));
+            }
+            return;
+        }
         job.range = Range { top: job.head, bottom: tall.saturating_sub(1), left: column, right: column };
         job.empty = tall <= job.head;
         let head = job.head;
@@ -1992,6 +2150,11 @@ impl Job {
                     row += 5001;
                 }
             }
+            Table::Far(rows) => rows.each((r.top..=r.bottom).map(real), r.left as usize..r.right as usize + 1, stop, |row, c, cell| {
+                if !matches!(cell, database::Cell::Null | database::Cell::Data(_)) {
+                    visit(row + r.top, c as u32, &|| cell.text(), cell.number());
+                }
+            }),
             Table::Text(t) => {
                 let t = t.read().unwrap_or_else(|e| e.into_inner());
                 for row in r.top..=r.bottom {
@@ -2170,8 +2333,8 @@ impl Reader for Sheets {
         let (tall, wide) = self.used();
         let size = format!("{}, {}", tn!("{n} row", "{n} rows", n = tall), tn!("{n} column", "{n} columns", n = wide));
         match &*self.table.borrow() {
-            Some(Table::Grid(_)) => {
-                let done = self.sheet().is_none_or(|s| s.body().done);
+            Some(table @ (Table::Grid(_) | Table::Far(_))) => {
+                let done = match table { Table::Far(rows) => rows.done(), _ => self.sheet().is_none_or(|s| s.body().done) };
                 if done { t!("{size} · for viewing only", size) } else { t!("{size} so far…", size) }
             }
             Some(Table::Text(t)) => {
@@ -2210,6 +2373,15 @@ impl Reader for Sheets {
         let from = (self.now.get(), self.real(self.cursor.get().0), self.cursor.get().1);
         glib::spawn_future_local(async move {
             let work = stop.clone();
+            // The first one is shown while the rest of a long table is still being looked through.
+            let (send, first) = async_channel::bounded(1);
+            glib::spawn_future_local(glib::clone!(#[weak] me, #[strong] stop, async move {
+                if let Ok(first) = first.recv().await && !stop.is_cancelled() {
+                    me.found.replace(vec![first]);
+                    me.found_now.set(0);
+                    me.show_match();
+                }
+            }));
             let found = gio::spawn_blocking(move || {
                 let count = match &table { Table::Grid(g) => g.sheets().len(), _ => 1 };
                 let mut out = vec![];
@@ -2217,9 +2389,12 @@ impl Reader for Sheets {
                     if matches!(&table, Table::Grid(g) if g.sheets()[sheet].hidden) {
                         continue;
                     }
-                    let all = Range { top: 0, left: 0, bottom: match &table { Table::Grid(g) => g.sheets()[sheet].body().tall(), Table::Text(t) => t.read().unwrap_or_else(|e| e.into_inner()).tall() as u32 }.saturating_sub(1), right: grid::MOST_COLUMNS };
+                    let all = Range { top: 0, left: 0, bottom: match &table { Table::Grid(g) => g.sheets()[sheet].body().tall(), Table::Text(t) => t.read().unwrap_or_else(|e| e.into_inner()).tall() as u32, Table::Far(rows) => rows.tall() }.saturating_sub(1), right: grid::MOST_COLUMNS };
                     let job = Job { table: table.clone(), sheet, order: None, head: 0, range: all, empty: false };
                     job.each(&work, |row, column, text, _| if out.len() < MOST_FOUND && text().to_lowercase().contains(&words) {
+                        if (sheet, row, column) >= from {
+                            _ = send.try_send((sheet, row, column));
+                        }
                         out.push((sheet, row, column));
                     });
                 }

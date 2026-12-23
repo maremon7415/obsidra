@@ -18,6 +18,7 @@ pub mod format;
 pub mod git;
 pub mod group;
 pub mod index;
+pub mod kinds;
 pub mod lang;
 pub mod list;
 pub mod listing;

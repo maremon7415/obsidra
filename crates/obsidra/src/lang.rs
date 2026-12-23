@@ -185,6 +185,11 @@ fn short_month(n: i32) -> &'static str {
     }
 }
 
+/// From Monday, 1.
+pub fn weekday(n: u8) -> &'static str {
+    day(n.into())
+}
+
 fn day(n: i32) -> &'static str {
     match n {
         1 => t!("Monday"),

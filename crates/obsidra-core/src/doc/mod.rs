@@ -9,10 +9,11 @@ mod docx;
 mod epub;
 mod escher;
 pub mod grid;
-mod html;
+pub(crate) mod html;
 mod markup;
 mod msdoc;
 mod msppt;
+mod notebook;
 pub mod number;
 mod odf;
 mod odp;
@@ -462,7 +463,7 @@ impl Doc {
     }
 
     /// Fills in what follows from the rest. Every reader ends with it.
-    fn finish(mut self, file: &Path) -> Self {
+    pub(crate) fn finish(mut self, file: &Path) -> Self {
         self.file = file.into();
         if self.sections.is_empty() {
             self.sections.push(Section::default());
@@ -661,6 +662,8 @@ pub enum Trouble {
     Empty,
     Unknown,
     TooLarge,
+    /// Databases are read with the system's library.
+    NoLibrary,
 }
 
 impl std::fmt::Display for Trouble {
@@ -672,6 +675,7 @@ impl std::fmt::Display for Trouble {
             Trouble::Empty => t!("There is nothing in this file."),
             Trouble::Unknown => t!("Obsidra can’t read this kind of file."),
             Trouble::TooLarge => t!("The file is too large to be opened here."),
+            Trouble::NoLibrary => t!("Databases need the library libsqlite3.so.0. Install the package “sqlite”, on Debian and Ubuntu “libsqlite3-0”."),
         })
     }
 }
@@ -681,7 +685,7 @@ impl std::error::Error for Trouble {}
 pub type Read<T> = Result<T, Trouble>;
 
 /// Endings that `read` takes. ".dot" is not one of them: more often it is a graph, and the content type says which.
-pub const DOCUMENTS: &[&str] = &["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "doc", "epub", "html", "htm", "xhtml", "md", "markdown", "mkd"];
+pub const DOCUMENTS: &[&str] = &["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "doc", "epub", "html", "htm", "xhtml", "md", "markdown", "mkd", "ipynb"];
 pub const DECKS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "odp", "otp", "fodp", "ppt", "pps"];
 pub const SHEETS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "ods", "ots", "fods", "csv", "tsv", "tab"];
 
@@ -707,6 +711,7 @@ pub fn read(path: &Path) -> Read<Doc> {
     let doc = match ending(path).as_str() {
         "md" | "markdown" | "mkd" => html::markdown(path)?,
         "html" | "htm" | "xhtml" => html::page(path)?,
+        "ipynb" => notebook::read(path)?,
         _ if head.starts_with(b"{\\rt") => rtf::read(path)?,
         _ if head == ole::MAGIC => msdoc::read(path)?,
         "epub" => epub::read(path)?,

@@ -96,7 +96,7 @@ impl Frame {
         self.window.add_controller(keys);
     }
 
-    fn app(&self) -> Option<adw::Application> {
+    pub(super) fn app(&self) -> Option<adw::Application> {
         self.window.application().and_downcast()
     }
 

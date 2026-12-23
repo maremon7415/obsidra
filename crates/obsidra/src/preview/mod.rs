@@ -13,7 +13,7 @@ use crate::pages::view::Sheets;
 use crate::places;
 use crate::settings;
 use crate::ui;
-use crate::viewer::office;
+use crate::viewer::{kinds, office};
 use crate::viewer::picture::{Canvas, animate, load};
 use crate::window::{PaneExt, Window};
 use adw::prelude::*;
@@ -223,6 +223,10 @@ impl Viewer {
                 self.put(&widget);
                 self.turn.replace(Some(turn));
             }
+            Shown::Own(mime) => if let Some((widget, turn)) = kinds::glance(&entry.display_name(), &mime, entry.path()) {
+                self.put(&widget);
+                self.turn.replace(Some(turn));
+            },
             Shown::Details(details) => self.tell(&details),
             Shown::Names { rows, total } => {
                 let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).css_classes(["names"]).build();

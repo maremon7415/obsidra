@@ -169,6 +169,8 @@ msgstr "আর্কাইভ"
 #: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/tools/job.rs
 #: crates/obsidra/src/transfers/panel.rs
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
 msgid "Cancelled"
 msgstr "বাতিল করা হয়েছে"
 
@@ -750,6 +752,8 @@ msgstr "খুব পুরোনো অ্যাপের জন্য"
 
 #: crates/obsidra-core/src/convert.rs
 #: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+#: crates/obsidra/src/viewer/kinds/package.rs
 msgid "Web page"
 msgstr "ওয়েব পেজ"
 
@@ -780,6 +784,10 @@ msgstr "বইটির কয়েকটি অধ্যায় নষ্ট
 #: crates/obsidra-core/src/doc/epub.rs
 msgid "This book is too long to be shown whole"
 msgstr "বইটি এত বড় যে পুরোটা দেখানো যাচ্ছে না"
+
+#: crates/obsidra-core/src/doc/mod.rs
+msgid "Databases need the library libsqlite3.so.0. Install the package “sqlite”, on Debian and Ubuntu “libsqlite3-0”."
+msgstr "ডেটাবেস দেখাতে libsqlite3.so.0 লাইব্রেরি লাগে। “sqlite” প্যাকেজটি ইনস্টল করুন, Debian আর Ubuntu-তে “libsqlite3-0”।"
 
 #: crates/obsidra-core/src/doc/mod.rs
 msgid "Obsidra can’t read this kind of file."
@@ -1030,6 +1038,54 @@ msgstr "আপনার ফাইলের তালিকা রাখা য�
 #: crates/obsidra-core/src/index.rs
 msgid "There are too many files to list"
 msgstr "ফাইল এত বেশি যে তালিকা করা যাচ্ছে না"
+
+#: crates/obsidra-core/src/kinds/database.rs
+msgid "Another app is changing this database, or was stopped while it did. What is shown may not fit together."
+msgstr "অন্য একটি অ্যাপ ডেটাবেসটি বদলাচ্ছে, বা বদলানোর মাঝখানে থেমে গেছে। যা দেখানো হচ্ছে তাতে গরমিল থাকতে পারে।"
+
+#: crates/obsidra-core/src/kinds/database.rs
+msgid "Only the first rows are shown. The rest can’t be read, or takes too long."
+msgstr "শুধু প্রথম সারিগুলো দেখানো হচ্ছে। বাকিগুলো পড়া যাচ্ছে না, বা পড়তে অনেক সময় লাগছে।"
+
+#: crates/obsidra-core/src/kinds/database.rs
+msgid "Only the first rows are shown. There are more than can be kept at once."
+msgstr "শুধু প্রথম সারিগুলো দেখানো হচ্ছে। সব একসঙ্গে রাখার পক্ষে সারি অনেক বেশি।"
+
+#: crates/obsidra-core/src/kinds/database.rs
+msgid "The newest changes are still in a file beside this database, and are not shown."
+msgstr "সবচেয়ে নতুন বদলগুলো এখনো ডেটাবেসের পাশের একটি ফাইলে আছে, সেগুলো দেখানো হচ্ছে না।"
+
+#: crates/obsidra-core/src/kinds/database.rs
+msgid "These rows can’t be read."
+msgstr "এই সারিগুলো পড়া যাচ্ছে না।"
+
+#: crates/obsidra-core/src/kinds/package.rs
+msgid "Alpine package"
+msgstr "Alpine প্যাকেজ"
+
+#: crates/obsidra-core/src/kinds/package.rs
+msgid "Android app"
+msgstr "Android অ্যাপ"
+
+#: crates/obsidra-core/src/kinds/package.rs
+msgid "AppImage"
+msgstr "AppImage"
+
+#: crates/obsidra-core/src/kinds/package.rs
+msgid "Arch package"
+msgstr "Arch প্যাকেজ"
+
+#: crates/obsidra-core/src/kinds/package.rs
+msgid "Debian package"
+msgstr "Debian প্যাকেজ"
+
+#: crates/obsidra-core/src/kinds/package.rs
+msgid "Flatpak app"
+msgstr "Flatpak অ্যাপ"
+
+#: crates/obsidra-core/src/kinds/package.rs
+msgid "RPM package"
+msgstr "RPM প্যাকেজ"
 
 #: crates/obsidra-core/src/localsend.rs
 msgid "Other devices can't be looked for"
@@ -1679,6 +1735,8 @@ msgstr "উইন্ডোজ কম্পিউটার"
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/prefs.rs
 #: crates/obsidra/src/transfers/mod.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
+#: crates/obsidra/src/viewer/kinds/tree.rs
 #: crates/obsidra/src/window/mod.rs
 msgid "Files"
 msgstr "ফাইল"
@@ -2042,6 +2100,7 @@ msgstr "এখনো কোনো সার্ভার নেই"
 #: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/sidebar.rs
 #: crates/obsidra/src/tree.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "Open"
@@ -2188,6 +2247,7 @@ msgid "Replace “{name}”?"
 msgstr "“{name}” বদলে দেবেন?"
 
 #: crates/obsidra/src/chooser/mod.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
 msgid "Save the file"
 msgstr "ফাইল সেভ করুন"
 
@@ -2310,6 +2370,7 @@ msgstr "{names} এ অন্য একটি প্রোগ্রাম কি
 #: crates/obsidra/src/transfers/panel.rs
 #: crates/obsidra/src/transfers/songs.rs
 #: crates/obsidra/src/ui.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
 #: crates/obsidra/src/viewer/mod.rs
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/pdf.rs
@@ -3111,6 +3172,8 @@ msgstr "{count}টি শুধু ডানে"
 #: crates/obsidra/src/tools/sums.rs
 #: crates/obsidra/src/tools/usage.rs
 #: crates/obsidra/src/transfers/properties.rs
+#: crates/obsidra/src/viewer/kinds/package.rs
+#: crates/obsidra/src/viewer/kinds/torrent.rs
 msgid "{n} file"
 msgid_plural "{n} files"
 msgstr[0] "{n}টি ফাইল"
@@ -3123,6 +3186,7 @@ msgid "{one} and {other}"
 msgstr "{one} আর {other}"
 
 #: crates/obsidra/src/connect.rs
+#: crates/obsidra/src/viewer/kinds/contacts.rs
 msgid "Address"
 msgstr "ঠিকানা"
 
@@ -3188,6 +3252,9 @@ msgstr "{title} (না দিলেও চলে)"
 #: crates/obsidra/src/console/mod.rs
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/tree.rs
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/kinds/mod.rs
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
 #: crates/obsidra/src/viewer/office/slides.rs
@@ -3329,10 +3396,14 @@ msgstr[0] "{n}টি ফোল্ডার"
 msgstr[1] "{n}টি ফোল্ডার"
 
 #: crates/obsidra/src/home.rs
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+#: crates/obsidra/src/viewer/kinds/contacts.rs
 msgid "%-d %B"
 msgstr "%-d %B"
 
 #: crates/obsidra/src/home.rs
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+#: crates/obsidra/src/viewer/kinds/contacts.rs
 msgid "%-d %B %Y"
 msgstr "%-d %B %Y"
 
@@ -3930,6 +4001,7 @@ msgid "Made on"
 msgstr "তৈরির তারিখ"
 
 #: crates/obsidra/src/pages/pdf.rs
+#: crates/obsidra/src/viewer/kinds/torrent.rs
 msgid "Made with"
 msgstr "যা দিয়ে তৈরি"
 
@@ -4087,6 +4159,7 @@ msgstr "অ্যালবাম"
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
 #: crates/obsidra/src/transfers/properties.rs
+#: crates/obsidra/src/viewer/kinds/torrent.rs
 msgid "Comment"
 msgstr "মন্তব্য"
 
@@ -4178,6 +4251,7 @@ msgstr "রেটিং"
 #: crates/obsidra/src/prefs.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/properties.rs
+#: crates/obsidra/src/viewer/kinds/package.rs
 #: crates/obsidra/src/viewer/picture.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Size"
@@ -4233,6 +4307,7 @@ msgstr "যেখানে যায়"
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/tools/cleanup.rs
 #: crates/obsidra/src/tools/dupes.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
 msgid "%-d %b %Y"
 msgstr "%-d %b %Y"
 
@@ -4459,6 +4534,7 @@ msgstr "আজ %H:%M"
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
 #: crates/obsidra/src/window/mod.rs
 msgid "View"
 msgstr "ভিউ"
@@ -4489,6 +4565,8 @@ msgid "Could not remember that choice: {why}"
 msgstr "পছন্দটি মনে রাখা যায়নি: {why}"
 
 #: crates/obsidra/src/pane/open.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
+#: crates/obsidra/src/viewer/kinds/torrent.rs
 msgid "Date"
 msgstr "তারিখ"
 
@@ -5245,8 +5323,8 @@ msgid "Other apps get the desktop’s own window back after you log out and in a
 msgstr "লগ আউট করে আবার লগ ইন করলে অন্য অ্যাপে ডেস্কটপের নিজের উইন্ডো ফিরে আসবে। চালু থাকা অ্যাপ রিস্টার্ট করতে হবে।"
 
 #: crates/obsidra/src/prefs.rs
-msgid "PDF, Word, sheets, slides and books"
-msgstr "PDF, Word, শিট, স্লাইড আর বই"
+msgid "PDF, Word, sheets, books, letters, databases, 3D models and more"
+msgstr "PDF, Word, শিট, বই, চিঠি, ডেটাবেস, 3D মডেল এবং আরও অনেক কিছু"
 
 #: crates/obsidra/src/prefs.rs
 msgid "Panels"
@@ -7414,6 +7492,7 @@ msgid "Calculating the checksum of {files}"
 msgstr "{files} এর চেকসাম বের করা হচ্ছে"
 
 #: crates/obsidra/src/tools/sums.rs
+#: crates/obsidra/src/viewer/kinds/torrent.rs
 msgid "Checksum"
 msgstr "চেকসাম"
 
@@ -7956,6 +8035,7 @@ msgid "Keep as it is"
 msgstr "যেমন আছে তেমন"
 
 #: crates/obsidra/src/transfers/bulk.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
 msgid "Letters"
 msgstr "অক্ষর"
 
@@ -8813,6 +8893,7 @@ msgid "{percent}% copied and checked"
 msgstr "{percent}% কপি আর যাচাই হয়েছে"
 
 #: crates/obsidra/src/transfers/parts.rs
+#: crates/obsidra/src/viewer/kinds/calendar.rs
 msgid "%-d %B %Y, %H:%M"
 msgstr "%-d %B %Y, %H:%M"
 
@@ -9284,11 +9365,13 @@ msgid "Other app…"
 msgstr "অন্য অ্যাপ…"
 
 #: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/viewer/kinds/mod.rs
 #: crates/obsidra/src/viewer/text/mod.rs
 msgid "Save as"
 msgstr "অন্য নামে সেভ"
 
 #: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
 #: crates/obsidra/src/viewer/mod.rs
 #: crates/obsidra/src/viewer/pdf/save.rs
 #: crates/obsidra/src/viewer/text/editor.rs
@@ -9297,6 +9380,8 @@ msgid "Save as…"
 msgstr "অন্য নামে সেভ করুন…"
 
 #: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/kinds/mod.rs
 #: crates/obsidra/src/workspaces.rs
 msgid "Saved as “{name}”"
 msgstr "“{name}” নামে সেভ হয়েছে"
@@ -9311,6 +9396,8 @@ msgid "Show in folder"
 msgstr "ফোল্ডারে দেখান"
 
 #: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/kinds/mod.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
 #: crates/obsidra/src/viewer/text/editor.rs
 #: crates/obsidra/src/viewer/text/paper.rs
@@ -9333,6 +9420,463 @@ msgstr "“{name}” ট্র্যাশে পাঠানো যায়ন
 #: crates/obsidra/src/viewer/commands.rs
 msgid "“{old}” was not renamed. {why}"
 msgstr "“{old}” এর নাম বদলানো যায়নি। {why}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "%A, %-d %B %Y"
+msgstr "%A, %-d %B %Y"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "%B %Y"
+msgstr "%B %Y"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "All day"
+msgstr "সারাদিন"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Due {date}"
+msgstr "শেষ তারিখ {date}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Events"
+msgstr "অনুষ্ঠান"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every day"
+msgstr "প্রতিদিন"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every month"
+msgstr "প্রতি মাসে"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every week"
+msgstr "প্রতি সপ্তাহে"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every weekday"
+msgstr "সপ্তাহের প্রতি কাজের দিনে"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every year"
+msgstr "প্রতি বছর"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "প্রতি {n} দিনে"
+msgstr[1] "প্রতি {n} দিনে"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every {n} month"
+msgid_plural "Every {n} months"
+msgstr[0] "প্রতি {n} মাসে"
+msgstr[1] "প্রতি {n} মাসে"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every {n} week"
+msgid_plural "Every {n} weeks"
+msgstr[0] "প্রতি {n} সপ্তাহে"
+msgstr[1] "প্রতি {n} সপ্তাহে"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Every {n} year"
+msgid_plural "Every {n} years"
+msgstr[0] "প্রতি {n} বছরে"
+msgstr[1] "প্রতি {n} বছরে"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "No title"
+msgstr "নাম নেই"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "There are no events in this calendar."
+msgstr "এই ক্যালেন্ডারে কোনো অনুষ্ঠান নেই।"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "This calendar can’t be shown"
+msgstr "ক্যালেন্ডারটি দেখানো যাচ্ছে না"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "To do"
+msgstr "করার কাজ"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "Today, {date}"
+msgstr "আজ, {date}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "the first {day}"
+msgstr "প্রথম {day}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "the fourth {day}"
+msgstr "চতুর্থ {day}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "the last day"
+msgstr "শেষ দিন"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "the last {day}"
+msgstr "শেষ {day}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "the second {day}"
+msgstr "দ্বিতীয় {day}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "the third {day}"
+msgstr "তৃতীয় {day}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{from} to {to}"
+msgstr "{from} থেকে {to}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{from} – {to}"
+msgstr "{from} – {to}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{n} event"
+msgid_plural "{n} events"
+msgstr[0] "{n}টি অনুষ্ঠান"
+msgstr[1] "{n}টি অনুষ্ঠান"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{n} to-do"
+msgid_plural "{n} to-dos"
+msgstr[0] "{n}টি কাজ"
+msgstr[1] "{n}টি কাজ"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{often} on day {days}"
+msgstr "{often}, {days} তারিখে"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{often} on {days}"
+msgstr "{often}, {days}"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{often}, until {date}"
+msgstr "{often}, {date} পর্যন্ত"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{often}, {n} time"
+msgid_plural "{often}, {n} times"
+msgstr[0] "{often}, {n} বার"
+msgstr[1] "{often}, {n} বার"
+
+#: crates/obsidra/src/viewer/kinds/calendar.rs
+msgid "{people} and {n} more"
+msgid_plural "{people} and {n} more"
+msgstr[0] "{people} এবং আরও {n} জন"
+msgstr[1] "{people} এবং আরও {n} জন"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Anniversary"
+msgstr "বার্ষিকী"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Birthday"
+msgstr "জন্মদিন"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Chat"
+msgstr "চ্যাট"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Contacts"
+msgstr "কন্টাক্ট"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Fax"
+msgstr "ফ্যাক্স"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Mail"
+msgstr "মেইল"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Mobile"
+msgstr "মোবাইল"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "No name"
+msgstr "নাম নেই"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Note"
+msgstr "নোট"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Pager"
+msgstr "পেজার"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Phone"
+msgstr "ফোন"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "These contacts can’t be shown"
+msgstr "কন্টাক্টগুলো দেখানো যাচ্ছে না"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "home"
+msgstr "বাসা"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "work"
+msgstr "অফিস"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "{kind}, {of}"
+msgstr "{kind}, {of}"
+
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "{n} contact"
+msgid_plural "{n} contacts"
+msgstr[0] "{n}টি কন্টাক্ট"
+msgstr[1] "{n}টি কন্টাক্ট"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "Another app changed this database."
+msgstr "অন্য একটি অ্যাপ ডেটাবেসটি বদলেছে।"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "Read it again"
+msgstr "আবার পড়ুন"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "Save the table"
+msgstr "টেবিলটি সেভ করুন"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "Save the table as CSV…"
+msgstr "টেবিলটি CSV হিসেবে সেভ করুন…"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "Saving “{name}”…"
+msgstr "“{name}” সেভ হচ্ছে…"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "Structure of the table"
+msgstr "টেবিলের গঠন"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "Tables"
+msgstr "টেবিল"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "The rows of this table can’t be read here."
+msgstr "এই টেবিলের সারিগুলো এখানে পড়া যাচ্ছে না।"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "The table was not saved. {why}"
+msgstr "টেবিলটি সেভ করা যায়নি। {why}"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "There are no tables in this database."
+msgstr "এই ডেটাবেসে কোনো টেবিল নেই।"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "This database can’t be shown"
+msgstr "ডেটাবেসটি দেখানো যাচ্ছে না"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "key"
+msgstr "কি"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "never empty"
+msgstr "কখনো খালি নয়"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "otherwise {value}"
+msgstr "না থাকলে {value}"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/office/sheet.rs
+msgid "{n} row"
+msgid_plural "{n} rows"
+msgstr[0] "{n}টি সারি"
+msgstr[1] "{n}টি সারি"
+
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "{n} table"
+msgid_plural "{n} tables"
+msgstr[0] "{n}টি টেবিল"
+msgstr[1] "{n}টি টেবিল"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+#: crates/obsidra/src/viewer/kinds/torrent.rs
+msgid "%A, %-d %B %Y, %H:%M"
+msgstr "%A, %-d %B %Y, %H:%M"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "Copy to"
+msgstr "অনুলিপি"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "From"
+msgstr "প্রেরক"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "Letter {number} of {count} · {facts}"
+msgstr "{count}টির মধ্যে {number} নম্বর চিঠি · {facts}"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "No subject"
+msgstr "বিষয় নেই"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "Open {name}"
+msgstr "{name} খুলুন"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "Save all files"
+msgstr "সব ফাইল সেভ করুন"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "Show the addresses"
+msgstr "ঠিকানাগুলো দেখান"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "There is no text in this letter."
+msgstr "এই চিঠিতে কোনো লেখা নেই।"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "This letter can’t be shown"
+msgstr "চিঠিটি দেখানো যাচ্ছে না"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "This letter is encrypted. Only the app that holds your key can read it."
+msgstr "চিঠিটি এনক্রিপ্ট করা। যে অ্যাপে আপনার কি আছে শুধু সেটিই পড়তে পারবে।"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "To"
+msgstr "প্রাপক"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "Unknown sender"
+msgstr "অজানা প্রেরক"
+
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "{n} picture from the internet was not loaded"
+msgid_plural "{n} pictures from the internet were not loaded"
+msgstr[0] "ইন্টারনেটের {n}টি ছবি আনা হয়নি"
+msgstr[1] "ইন্টারনেটের {n}টি ছবি আনা হয়নি"
+
+#: crates/obsidra/src/viewer/kinds/mod.rs
+msgid "Copied “{text}”"
+msgstr "“{text}” কপি হয়েছে"
+
+#: crates/obsidra/src/viewer/kinds/mod.rs
+msgid "Not everything was saved. {why}"
+msgstr "সবকিছু সেভ করা যায়নি। {why}"
+
+#: crates/obsidra/src/viewer/kinds/mod.rs
+msgid "Save the files in"
+msgstr "ফাইলগুলো যেখানে সেভ হবে"
+
+#: crates/obsidra/src/viewer/kinds/mod.rs
+msgid "Saved {n} file in “{folder}”"
+msgid_plural "Saved {n} files in “{folder}”"
+msgstr[0] "“{folder}” ফোল্ডারে {n}টি ফাইল সেভ হয়েছে"
+msgstr[1] "“{folder}” ফোল্ডারে {n}টি ফাইল সেভ হয়েছে"
+
+#: crates/obsidra/src/viewer/kinds/mod.rs
+msgid "Show all"
+msgstr "সবটা দেখান"
+
+#: crates/obsidra/src/viewer/kinds/mod.rs
+#: crates/obsidra/src/viewer/office/sheet.rs
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Show as text"
+msgstr "টেক্সট হিসেবে দেখান"
+
+#: crates/obsidra/src/viewer/kinds/mod.rs
+msgid "This file could not be opened"
+msgstr "ফাইলটি খোলা যায়নি"
+
+#: crates/obsidra/src/viewer/kinds/model.rs
+msgid "3D model. Drag or use the arrow keys to turn it."
+msgstr "3D মডেল। ঘোরাতে টানুন বা তীর চিহ্নের কি চাপুন।"
+
+#: crates/obsidra/src/viewer/kinds/model.rs
+msgid "This model can’t be shown"
+msgstr "মডেলটি দেখানো যাচ্ছে না"
+
+#: crates/obsidra/src/viewer/kinds/model.rs
+msgid "{n} triangle"
+msgid_plural "{n} triangles"
+msgstr[0] "{n}টি ত্রিভুজ"
+msgstr[1] "{n}টি ত্রিভুজ"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Browse as a folder"
+msgstr "ফোল্ডারের মতো দেখুন"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Comes from"
+msgstr "উৎস"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Description"
+msgstr "বিবরণ"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Installed size"
+msgstr "ইনস্টলের পর সাইজ"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Licence"
+msgstr "লাইসেন্স"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Looking at the files…"
+msgstr "ফাইলগুলো দেখা হচ্ছে…"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Made by"
+msgstr "নির্মাতা"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Needs"
+msgstr "যা যা লাগে"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Open in {app}"
+msgstr "{app} দিয়ে খুলুন"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Open with…"
+msgstr "যা দিয়ে খুলবেন…"
+
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "This package can’t be shown"
+msgstr "প্যাকেজটি দেখানো যাচ্ছে না"
+
+#: crates/obsidra/src/viewer/kinds/torrent.rs
+msgid "Copied the magnet link"
+msgstr "ম্যাগনেট লিংক কপি হয়েছে"
+
+#: crates/obsidra/src/viewer/kinds/torrent.rs
+msgid "Copy the magnet link"
+msgstr "ম্যাগনেট লিংক কপি করুন"
+
+#: crates/obsidra/src/viewer/kinds/torrent.rs
+msgid "Private: only the trackers below know who has it"
+msgstr "প্রাইভেট: এটি কার কাছে আছে তা শুধু নিচের ট্র্যাকারগুলো জানে"
+
+#: crates/obsidra/src/viewer/kinds/torrent.rs
+msgid "This torrent can’t be shown"
+msgstr "টরেন্টটি দেখানো যাচ্ছে না"
+
+#: crates/obsidra/src/viewer/kinds/torrent.rs
+msgid "Trackers"
+msgstr "ট্র্যাকার"
 
 #: crates/obsidra/src/viewer/media.rs
 msgid "10 seconds back (J)"
@@ -9627,6 +10171,10 @@ msgid "Count {count}"
 msgstr "সংখ্যা {count}"
 
 #: crates/obsidra/src/viewer/office/sheet.rs
+msgid "Data, {size}"
+msgstr "ডেটা, {size}"
+
+#: crates/obsidra/src/viewer/office/sheet.rs
 msgid "First row has the names"
 msgstr "প্রথম সারিতে নাম আছে"
 
@@ -9654,11 +10202,6 @@ msgstr "আগে আপনার বদলগুলো সেভ করুন"
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "Semicolons"
 msgstr "সেমিকোলন"
-
-#: crates/obsidra/src/viewer/office/sheet.rs
-#: crates/obsidra/src/viewer/text/paper.rs
-msgid "Show as text"
-msgstr "টেক্সট হিসেবে দেখান"
 
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "Smallest first"
@@ -9698,6 +10241,10 @@ msgid "This table can’t be shown"
 msgstr "টেবিলটি দেখানো যাচ্ছে না"
 
 #: crates/obsidra/src/viewer/office/sheet.rs
+msgid "This table has too many rows to be sorted here."
+msgstr "এই টেবিলে সারি এত বেশি যে এখানে সাজানো যায় না।"
+
+#: crates/obsidra/src/viewer/office/sheet.rs
 msgid "This table is shown for reading. Open it in another app to change it."
 msgstr "টেবিলটি শুধু পড়ার জন্য দেখানো হচ্ছে। বদলাতে অন্য অ্যাপে খুলুন।"
 
@@ -9706,12 +10253,6 @@ msgid "{n} column"
 msgid_plural "{n} columns"
 msgstr[0] "{n}টি কলাম"
 msgstr[1] "{n}টি কলাম"
-
-#: crates/obsidra/src/viewer/office/sheet.rs
-msgid "{n} row"
-msgid_plural "{n} rows"
-msgstr[0] "{n}টি সারি"
-msgstr[1] "{n}টি সারি"
 
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "{size} so far…"
@@ -10056,10 +10597,6 @@ msgstr "লেখা হাইলাইট করুন"
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Medium"
 msgstr "মাঝারি"
-
-#: crates/obsidra/src/viewer/pdf/marks.rs
-msgid "Note"
-msgstr "নোট"
 
 #: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Put a note on the page"
@@ -11144,6 +11681,10 @@ msgstr "নাম দিয়ে বা ফাইলের ভেতরে খ�
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Search everywhere at once from an index that stays on your computer, also inside documents"
 msgstr "একবারে সব জায়গায় খোঁজা, ডকুমেন্টের ভেতরেও; ইনডেক্স আপনার কম্পিউটারেই থাকে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "So do letters, calendars, contacts, databases, notebooks and 3D models, and packages and torrents say what is in them"
+msgstr "চিঠি, ক্যালেন্ডার, কন্টাক্ট, ডেটাবেস, নোটবুক আর 3D মডেলও ভেতরেই খোলে, আর প্যাকেজ ও টরেন্টে কী আছে তা দেখা যায়"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Stars, comments and colour tags, kept where other file managers find them"

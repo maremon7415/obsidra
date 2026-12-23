@@ -5,7 +5,7 @@ use obsidra_core::{lang::tr, t, tn};
 use super::text::{self, Styled};
 use crate::pages::{self, Book, Opened};
 use crate::thumbs::{self, sandbox::Desk};
-use crate::viewer::office;
+use crate::viewer::{kinds, office};
 use crate::viewer::picture::load::{self, Loaded, texture};
 use gtk::{gdk, gio, glib, prelude::*};
 use obsidra_core::{Cancel, Entry, Kind, archive, format, list, shot, sort, subtitles};
@@ -26,6 +26,8 @@ pub enum Shown {
     Missing(String),
     /// Read by the viewer's own reader for documents, sheets and slides.
     Office,
+    /// The same for letters, contacts, databases and the like, by their type.
+    Own(String),
     /// `cover` for sound, `said` for films: the subtitle files beside it.
     Media { video: bool, cover: Option<gdk::Texture>, said: Vec<(String, Vec<subtitles::Line>)> },
     /// What a camera wrote into the picture.
@@ -71,6 +73,7 @@ pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) ->
 pub fn knows(name: &str, mime: &str) -> bool {
     let ext = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
     archive::is_archive(name)
+        || kinds::knows(name, mime)
         || ["image/", "video/", "audio/", "font/"].iter().any(|m| mime.starts_with(m))
         || mime == "application/pdf"
         || mime.contains("opentype")
@@ -82,6 +85,10 @@ pub fn knows(name: &str, mime: &str) -> bool {
 
 fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
     let ext = entry.extension();
+    if kinds::fits(entry, mime) {
+        send(Shown::Own(mime.into()));
+        return None;
+    }
     if archive::is_archive(&entry.display_name()) {
         return match archive::entries(path, Path::new("")) {
             Ok(all) => Some(names(all, send)),

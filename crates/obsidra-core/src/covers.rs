@@ -8,7 +8,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-mod squash;
+pub(crate) mod squash;
 
 /// The largest picture, and the most that is read to find one.
 const MOST: u64 = 24 << 20;
@@ -188,6 +188,11 @@ fn ogg(file: &mut impl Read) -> Option<Vec<u8>> {
     let size = u32::from_le_bytes(packets.get(at.checked_sub(4)?..at)?.try_into().ok()?) as usize;
     let text = packets.get(at + KEY.len()..at.checked_add(size)?)?;
     Some(flac_picture(&base64(text)?)?.1)
+}
+
+/// The picture an AppImage has for itself.
+pub(crate) fn cover_of_app(path: &Path) -> Option<Vec<u8>> {
+    squash::app_icon(path)
 }
 
 pub(crate) fn base64(text: &[u8]) -> Option<Vec<u8>> {

@@ -199,7 +199,7 @@ fn by_name(entry: &Entry) -> Rc<FileType> {
 
 fn guess(name: &str, ext: &str) -> FileType {
     let (mime, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
-    let known = by_extension(ext);
+    let known = if obsidra_core::kinds::package::is_arch(name) { Some(Icon::Package) } else { by_extension(ext) };
     if mime == NO_IDEA {
         let label = if name.len() > ext.len() { t!("{ending} file", ending = ext.to_uppercase()) } else { t!("File").into() };
         return FileType { icon: known.unwrap_or(Icon::Unknown), label: label.into(), mime };
