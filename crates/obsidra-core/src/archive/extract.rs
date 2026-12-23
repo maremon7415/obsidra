@@ -273,7 +273,7 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
             let (job, rar) = (&*job, is_rar(file));
             archive.extract_parallel(rarchive::threads(), || Writer { job, rar, out: Out::Nothing }).map_err(explain)?;
         }
-        Family::Tar(packing) => each_tar_member(file, packing, &at, job.meter.cancel, |e| {
+        Family::Tar(packing) => each_tar_member(file, packing, &at, job.meter.cancel, true, |e| {
             let name = e.path_bytes().into_owned();
             let Some(path) = job.target(&name) else { return Ok(()) };
             let kind = e.header().entry_type();
@@ -337,7 +337,7 @@ fn run(file: &Path, members: Option<&[PathBuf]>, scratch: &Scratch, cancel: &Can
         folders: Mutex::default(),
         skipped: Mutex::default(),
     };
-    unpack_into(file, &mut job)?;
+    cores::aside(|| unpack_into(file, &mut job))?;
     if cancel.is_cancelled() {
         bail!(Stopped);
     }
@@ -500,7 +500,7 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
         }
         Family::Tar(packing) => {
             let mut done = false;
-            let end = each_tar_member(file, packing, &Arc::default(), &Cancel::default(), |e| {
+            let end = each_tar_member(file, packing, &Arc::default(), &Cancel::default(), false, |e| {
                 let Some(path) = clean(&e.path_bytes()).filter(|p| e.header().entry_type().is_file() && wanted(p)) else { return Ok(()) };
                 let mut all = vec![];
                 e.take(most as u64 + 1).read_to_end(&mut all).map_err(damaged)?;

@@ -2,12 +2,14 @@
 //! reading and writing. zip, 7z and rar are read by `rarchive`; everything that is a tar inside
 //! some compression goes through `tar`. Nothing in an archive is trusted.
 
+mod cores;
 mod create;
 mod edit;
 mod extract;
 mod parts;
 #[cfg(test)]
 mod tests;
+mod zipped;
 
 pub(crate) use create::dos_time;
 use crate::t;
@@ -222,7 +224,16 @@ fn unpack(file: &Path, packing: Packing, at: &Arc<AtomicU64>) -> Result<Box<dyn 
             Ok(Box::new(Piped(child)))
         }
         Packing::Deb => debian(file, "data.tar", at),
-        _ => decode(BufReader::with_capacity(256 << 10, Tracked { file: File::open(file)?, at: at.clone() }), packing),
+        _ => {
+            let mut raw = File::open(file)?;
+            let plan = if packing == Packing::Xz { cores::xz_plan(&mut raw) } else { None };
+            raw.seek(SeekFrom::Start(if plan.is_some() { 12 } else { 0 }))?;
+            let raw = BufReader::with_capacity(256 << 10, Tracked { file: raw, at: at.clone() });
+            Ok(match plan {
+                Some(plan) => Box::new(cores::XzBlocks::new(raw, plan)),
+                None => decode(raw, packing)?,
+            })
+        }
     }
 }
 
@@ -234,8 +245,7 @@ fn decode(raw: impl BufRead + 'static, packing: Packing) -> Result<Box<dyn Read>
     Ok(match packing {
         Packing::Gz => Box::new(flate2::bufread::MultiGzDecoder::new(raw)),
         Packing::Bz2 => Box::new(bzip2::bufread::MultiBzDecoder::new(raw)),
-        // A hostile header can ask for a 4 GB dictionary.
-        Packing::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(raw, true, 1 << 20)),
+        Packing::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(raw, true, cores::DICTIONARY_MAX)),
         Packing::Zst => Box::new(zstd::Decoder::with_buffer(raw)?),
         _ => Box::new(raw),
     })
@@ -314,7 +324,8 @@ impl Seek for TarSource<'_> {
 
 type TarEntry<'a, 'b> = tar::Entry<'a, TarSource<'b>>;
 
-fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cancel: &'b Cancel, mut each: impl FnMut(&mut TarEntry<'_, 'b>) -> Result<()>) -> Result<()> {
+/// With `whole` it reads to the very end, where the compression has its own checksum.
+fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cancel: &'b Cancel, whole: bool, mut each: impl FnMut(&mut TarEntry<'_, 'b>) -> Result<()>) -> Result<()> {
     let from = match packing {
         Packing::None => From::Plain(BufReader::with_capacity(64 << 10, Tracked { file: File::open(file)?, at: at.clone() })),
         other => From::Stream(unpack(file, other, at)?),
@@ -324,11 +335,16 @@ fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cance
     let mut members = tar.entries_with_seek()?;
     loop {
         budget.set(HEADERS_MAX);
-        let Some(member) = members.next() else { return Ok(()) };
+        let Some(member) = members.next() else { break };
         let mut member = member.map_err(damaged)?;
         budget.set(u64::MAX);
         each(&mut member)?;
     }
+    if whole && packing != Packing::None {
+        budget.set(u64::MAX);
+        io::copy(&mut tar.into_inner(), &mut io::sink()).map_err(damaged)?;
+    }
+    Ok(())
 }
 
 /// Every file of a package or of the part of one that describes it: its path, its size and its bytes.
@@ -528,7 +544,7 @@ impl Index {
                     index.add(file, &path, Row { kind, is_link: e.is_link, size: e.size, modified: seconds(modified(e)), mode: unix_mode(e, rar) })?;
                 }
             }
-            Family::Tar(packing) => each_tar_member(file, packing, &Arc::default(), &Cancel::default(), |e| {
+            Family::Tar(packing) => each_tar_member(file, packing, &Arc::default(), &Cancel::default(), false, |e| {
                 let Some(path) = clean(&e.path_bytes()) else { return Ok(()) };
                 let kind = e.header().entry_type();
                 let row = |kind, is_link| Row {

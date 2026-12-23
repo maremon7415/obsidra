@@ -105,12 +105,12 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
     let part = scratch.0.join("part");
     let out = create::out(&part, u64::MAX, cancel)?;
     let secret = password.as_deref();
-    let written = match family {
+    let written = cores::aside(|| match family {
         Family::Packed if starts_with(file, b"7z\xbc\xaf\x27\x1c") => edit_7z(file, out, &plan, &items, secret, &meter),
         Family::Packed => edit_zip(file, out, &plan, &items, secret, &meter).map(|()| HashSet::new()),
         Family::Tar(packing) => edit_tar(file, packing, out, &plan, &items, &meter).map(|()| HashSet::new()),
         Family::Single(packing) => edit_single(packing, out, &items, &meter).map(|()| HashSet::new()),
-    };
+    });
     if cancel.is_cancelled() {
         bail!(Stopped);
     }
@@ -401,7 +401,7 @@ fn repack(file: &Path, old: &sevenz_rust2::Archive, block: usize, secret: &Passw
         let rx = Rc::new(rx);
         let pieces = entries.iter().map(|_| Piece { from: rx.clone(), now: io::Cursor::default(), over: false }).collect();
         drop(rx);
-        let packed = new.block(entries, pieces);
+        let packed = new.block(entries, pieces, true);
         // Its reason comes first: the packing side only sees that the data stopped.
         unpacking.join().map_err(|_| anyhow::anyhow!(t!("Unpacking failed")))??;
         packed
@@ -760,8 +760,13 @@ pub struct Tested {
 
 /// Unpacks everything into nothing. An error names what is damaged.
 pub fn test(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
+    cores::aside(|| test_here(file, cancel, tell))
+}
+
+fn test_here(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
     let family = family(file)?;
-    let mut meter = Meter::new(std::fs::metadata(file)?.len(), cancel, tell);
+    // How far `bsdtar` is in the file, nothing tells.
+    let mut meter = Meter::new(if family == Family::Tar(Packing::Bsdtar) { 0 } else { std::fs::metadata(file)?.len() }, cancel, tell);
     let (files, bytes) = (AtomicU64::new(0), AtomicU64::new(0));
     let mut buf = vec![0; 256 << 10];
     let mut drain = |from: &mut dyn Read, size: Option<u64>| -> Result<()> {
@@ -787,15 +792,7 @@ pub fn test(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
             let meter = &meter;
             archive.extract_parallel(rarchive::threads(), || Reader { only: None, cancel, bytes: &bytes, files: &files, tell: Some(meter) }).map_err(explain)
         }
-        Family::Tar(Packing::Bsdtar) => each_tar_member(file, Packing::Bsdtar, &Arc::default(), cancel, |e| if e.header().entry_type().is_file() { let size = e.size(); drain(e, Some(size)) } else { Ok(()) }),
-        Family::Tar(packing) => {
-            let done = each_tar_member(file, packing, &meter.done, cancel, |e| if e.header().entry_type().is_file() { let size = e.size(); drain(e, Some(size)) } else { Ok(()) });
-            // The compression's own checksum comes behind the tar's end.
-            done.and_then(|()| match packing {
-                Packing::None => Ok(()),
-                _ => io::copy(&mut unpack(file, packing, &Arc::default())?, &mut io::sink()).map(drop).map_err(damaged),
-            })
-        }
+        Family::Tar(packing) => each_tar_member(file, packing, &meter.done, cancel, true, |e| if e.header().entry_type().is_file() { let size = e.size(); drain(e, Some(size)) } else { Ok(()) }),
         Family::Single(packing) => drain(&mut *unpack(file, packing, &meter.done)?, None),
     };
     if cancel.is_cancelled() {
@@ -826,18 +823,21 @@ pub(super) fn repack_tar(file: &Path, to: &Path, how: &Options, cancel: &Cancel,
     let (dir, name) = (to.parent().context(t!("Pick a folder for the archive"))?, to.file_name().context(t!("Give the archive a name"))?);
     let scratch = Scratch::new(dir)?;
     let part = scratch.0.join("part");
-    let meter = Meter::new(std::fs::metadata(file)?.len(), cancel, tell);
-    let mut from = unpack(file, from, &meter.done)?;
-    let mut out = Squeezer::new(create::out(&part, u64::MAX, cancel)?, packing, how.level, cancel)?;
-    let mut buf = vec![0; 256 << 10];
-    loop {
-        let n = from.read(&mut buf).map_err(damaged)?;
-        if n == 0 {
-            break;
+    cores::aside(|| -> Result<()> {
+        let meter = Meter::new(std::fs::metadata(file)?.len(), cancel, tell);
+        let mut from = unpack(file, from, &meter.done)?;
+        let mut out = Squeezer::new(create::out(&part, u64::MAX, cancel)?, packing, how.level, cancel)?;
+        let mut buf = vec![0; 256 << 10];
+        loop {
+            let n = from.read(&mut buf).map_err(damaged)?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(&buf[..n])?;
+            meter.add(0, || name.to_string_lossy().into_owned())?;
         }
-        out.write_all(&buf[..n])?;
-        meter.add(0, || name.to_string_lossy().into_owned())?;
-    }
-    out.finish()?.finish()?;
+        out.finish()?.finish()?;
+        Ok(())
+    })?;
     place(&create::nth(&part, 1), dir, name).map(Some)
 }

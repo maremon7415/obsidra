@@ -533,8 +533,8 @@ fn changes_every_kind() {
             assert_eq!(entries(&copy, Path::new("")).is_err(), format == Format::SevenZ);
             fs::remove_file(copy).unwrap();
         }
-        // Another program agrees.
-        if Command::new("7z").stdout(Stdio::null()).status().is_ok() {
+        // Another program agrees. Not every 7z knows zst.
+        if format != Format::TarZst && Command::new("7z").stdout(Stdio::null()).status().is_ok() {
             let ok = Command::new("7z").args(["t", &format!("-p{}", password.unwrap_or_default())]).arg(&file).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
             assert!(ok.success(), "{format:?}");
         }
@@ -746,5 +746,110 @@ fn old_zip_encryption_stays() {
     let mut z = zip::ZipArchive::new(File::open(&file).unwrap()).unwrap();
     for i in 0..2 {
         assert!(z.by_index_raw(i).unwrap().encrypted() && z.get_aes_verification_key_and_salt(i).unwrap().is_none());
+    }
+}
+
+/// Bytes that don't pack.
+fn noise(len: usize) -> Vec<u8> {
+    let mut n = 1u64;
+    (0..len)
+        .map(|_| {
+            n ^= n << 13;
+            n ^= n >> 7;
+            n ^= n << 17;
+            (n >> 32) as u8
+        })
+        .collect()
+}
+
+#[test]
+fn packs_in_pieces() {
+    use super::cores::{Pieces, Way, XzBlocks, hopeless, xz_plan};
+    let text: Vec<u8> = (0..400_000).flat_map(|n: u32| format!("{} ", n % 7919).into_bytes()).collect();
+    assert!(hopeless(&noise(100_000)) && !hopeless(&text) && !hopeless(b"short"));
+    // Text, then noise, then text again, over the edges of the pieces.
+    let all = [&text[..1_500_000], &noise(2_200_000), &text[..], &noise(77)].concat();
+    for len in [0, 1, 1 << 20, (1 << 20) + 1, all.len()] {
+        for way in [Way::Deflate, Way::Gz, Way::Bz2] {
+            let mut w = Pieces::new(vec![], way, 6).unwrap();
+            // In uneven steps.
+            for part in all[..len].chunks(77_777) {
+                w.write_all(part).unwrap();
+            }
+            let (packed, sum, size) = w.finish().unwrap();
+            let mut back = vec![];
+            match way {
+                Way::Deflate => {
+                    assert_eq!(size, packed.len() as u64);
+                    let mut c = flate2::Crc::new();
+                    c.update(&all[..len]);
+                    assert_eq!(sum, c.sum());
+                    flate2::read::DeflateDecoder::new(&packed[..]).read_to_end(&mut back).unwrap()
+                }
+                // One member only: some readers stop after the first.
+                Way::Gz => flate2::read::GzDecoder::new(&packed[..]).read_to_end(&mut back).unwrap(),
+                Way::Bz2 => bzip2::read::MultiBzDecoder::new(&packed[..]).read_to_end(&mut back).unwrap(),
+            };
+            assert!(back == all[..len], "{len}");
+        }
+    }
+
+    let t = tempfile::tempdir().unwrap();
+    let file = t.path().join("a.xz");
+    let mut how = lzma_rust2::XzOptions::with_preset(1);
+    how.set_block_size(std::num::NonZeroU64::new(1 << 20));
+    let mut w = lzma_rust2::XzWriterMt::new(File::create(&file).unwrap(), how, 2).unwrap();
+    w.write_all(&all).unwrap();
+    w.finish().unwrap();
+    let read = |file: &Path| -> io::Result<Vec<u8>> {
+        let mut f = File::open(file)?;
+        let plan = xz_plan(&mut f).expect("several blocks");
+        f.seek(SeekFrom::Start(12))?;
+        let mut out = vec![];
+        XzBlocks::new(f, plan).read_to_end(&mut out)?;
+        Ok(out)
+    };
+    assert!(read(&file).unwrap() == all);
+    // Damage in the middle is found.
+    let mut bytes = fs::read(&file).unwrap();
+    let half = bytes.len() / 2;
+    bytes[half] ^= 1;
+    fs::write(&file, &bytes).unwrap();
+    assert!(read(&file).is_err());
+    bytes.truncate(half);
+    fs::write(&file, &bytes).unwrap();
+    assert!(xz_plan(&mut File::open(&file).unwrap()).is_none(), "without its end the usual reader takes it");
+}
+
+#[test]
+fn large_and_packed_files() {
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("Größe");
+    fs::create_dir(&src).unwrap();
+    // Larger than what is packed whole, one that packs and one that does not.
+    fs::write(src.join("a text"), "obsidra ".repeat(700_000)).unwrap();
+    fs::write(src.join("film.mp4"), noise(5_000_000)).unwrap();
+    fs::write(src.join("photo.jpg"), noise(200_000)).unwrap();
+    for n in 0..300 {
+        fs::write(src.join(format!("small {n}")), format!("number {n}")).unwrap();
+    }
+    for (format, password) in [(Format::Zip, None), (Format::Zip, Some("key")), (Format::SevenZ, None), (Format::SevenZ, Some("key")), (Format::TarGz, None), (Format::TarXz, None)] {
+        let how = Options { format, level: Level::Normal, password: password.map(Into::into), split: None };
+        let made = create(&t.path().join(format!("a.{}", format.extension())), std::slice::from_ref(&src), &how, &Cancel::default(), QUIET).unwrap();
+        assert!(made.metadata().unwrap().len() < 5_400_000, "{format:?}");
+        if let Some(password) = password {
+            unlock(&made, password).unwrap();
+        }
+        let out = tempfile::tempdir().unwrap();
+        go(&made, out.path()).unwrap();
+        let same = Command::new("diff").arg("-r").arg(&src).arg(out.path().join("Größe")).status().unwrap();
+        assert!(same.success(), "{format:?}");
+        for program in [&["7z", "t"][..], &["bsdtar", "tf"], &["unzip", "-tq"]] {
+            let fits = match program[0] { "7z" => true, "unzip" => format == Format::Zip && password.is_none(), _ => password.is_none() };
+            if fits && let Ok(o) = Command::new(program[0]).env("LC_ALL", "C.UTF-8").args(&program[1..]).args(password.filter(|_| program[0] == "7z").map(|p| format!("-p{p}"))).arg(&made).output() {
+                assert!(o.status.success(), "{format:?} {program:?} {}", String::from_utf8_lossy(&o.stdout));
+            }
+        }
+        fs::remove_file(made).unwrap();
     }
 }
