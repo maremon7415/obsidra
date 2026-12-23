@@ -12,11 +12,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 pub fn open(reader: &Rc<Paged>) {
-    let (Some(frame), Some(book)) = (reader.frame.upgrade(), reader.book.borrow().clone()) else { return };
+    let Some(frame) = reader.frame.upgrade() else { return };
     let view = Sheets::new(Look { stage: true, cover: false, ..reader.view.look() }, Fit::Page);
     let hold = gtk::ScrolledWindow::builder().child(&view).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::External).build();
     let window = gtk::Window::builder().application(&frame.window.application().expect("belongs to the app")).transient_for(&frame.window).destroy_with_parent(true).title(t!("Presentation")).child(&hold).css_classes(["stage"]).build();
-    view.show(&book, reader.view.sizes());
+    view.show_same(&reader.view);
     view.set_turn(reader.view.turn());
     view.go(reader.view.now(), 0.0, false);
     view.on_told(glib::clone!(#[weak] view, move |told| if let Told::Follow(Target::Page { page, .. }) = told { view.go(page, 0.0, false) }));

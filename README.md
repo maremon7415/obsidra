@@ -58,7 +58,7 @@ Any other distro, with Rust and the GTK 4 and libadwaita development files:
 cargo build --release --locked && sudo packaging/install.sh /usr/local
 ```
 
-Optional helpers, which the packages recommend or suggest under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), GStreamer plugins (sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `qpdf` (saving some pages of a PDF), `git`, `bsdtar` (iso and other rare archives), ImageMagick, ffmpeg and LibreOffice (converting).
+Optional helpers, which the packages recommend or suggest under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), GStreamer plugins (sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `git`, `bsdtar` (iso and other rare archives), ImageMagick, ffmpeg and LibreOffice (converting).
 
 "Share by link" answers on TCP port 8490, receiving from nearby devices on port 53317 (TCP and UDP). Obsidra never changes a firewall; `man obsidra` says how to let them through.
 

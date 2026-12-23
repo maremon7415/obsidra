@@ -1,6 +1,6 @@
 //! The process that reads the file: `obsidra --page-worker KIND FILE`. It answers one question after the other, and may die of any of them.
 
-use super::{Answer, Ask, More, Opened, Picture, Put, Text, comic::Comic, pdf::Paper, words};
+use super::{Answer, Ask, More, Opened, Picture, Put, Text, comic::Comic, notes::{Field, Seen}, pdf::Paper, words};
 use std::io::{BufRead, Write};
 use std::os::fd::AsRawFd;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -12,6 +12,12 @@ pub trait Doc {
     fn more(&mut self) -> More;
     fn draw(&mut self, page: usize, turn: u8, scale: f32, put: Put) -> Option<Picture>;
     fn text(&mut self, page: usize, turn: u8) -> Option<Text>;
+    fn notes(&mut self, _page: usize) -> Vec<Seen> {
+        vec![]
+    }
+    fn fields(&mut self) -> Vec<Field> {
+        vec![]
+    }
 }
 
 pub fn open(kind: &str, file: &Path, password: &str) -> Result<Box<dyn Doc>, Opened> {
@@ -83,6 +89,8 @@ fn answer(doc: &mut Option<Box<dyn Doc>>, texts: &mut Texts, kind: &str, file: &
             return Some((Answer::Picture { w: made.w, h: made.h, poor: made.poor }, made.rgb));
         }
         Ask::Text { page, turn } => Answer::Text(doc.text(page, turn)?),
+        Ask::Notes { page } => Answer::Notes(doc.notes(page)),
+        Ask::Fields => Answer::Fields(doc.fields()),
         Ask::Find { from, to, turn, words } => {
             let mut page = |n: usize| {
                 if let Some(known) = texts.0.get(&n) && words::find(known, &words).is_empty() {

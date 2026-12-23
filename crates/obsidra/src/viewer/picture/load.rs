@@ -1,6 +1,8 @@
 //! Reads pictures, small first. However large one is, only so much of it is ever held:
 //! a small version of all of it, and the part on the screen as sharp as the screen can show.
 
+use anyhow::Context;
+use obsidra_core::retouch::Pixels;
 use obsidra_core::t;
 use crate::thumbs;
 use gtk::{gdk, gdk_pixbuf, gio, glib, prelude::*};
@@ -427,6 +429,18 @@ pub fn play(path: &Path, out: &async_channel::Sender<(gdk::Texture, Duration)>) 
         now += stay;
         iter.advance(now);
     }
+}
+
+/// A drawing has no pixels of its own: its copy gets this many on the longer side.
+pub const DRAWN: i32 = 2048;
+
+/// Formats that are neither JPEG nor PNG, by GTK or whatever draws the small pictures.
+pub fn pixels(path: &Path) -> anyhow::Result<Pixels> {
+    let drawn = gdk_pixbuf::Pixbuf::file_info(path).is_some_and(|(f, ..)| f.name().is_some_and(|n| n.contains("svg")));
+    let read = if drawn { gdk_pixbuf::Pixbuf::from_file_at_scale(path, DRAWN, DRAWN, true) } else { gdk_pixbuf::Pixbuf::from_file(path) };
+    let p = read.ok().or_else(|| crate::thumbs::large(path)).context(t!("This picture can’t be read"))?;
+    let lies = p.option("orientation").and_then(|o| o.parse().ok()).unwrap_or(1);
+    Pixels::new(p.read_pixel_bytes().to_vec(), (p.width() as usize, p.height() as usize), p.rowstride() as usize, p.n_channels() as usize, lies).context(t!("This picture can’t be read"))
 }
 
 #[cfg(test)]

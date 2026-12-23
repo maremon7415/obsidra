@@ -8,6 +8,7 @@ mod disc;
 mod dupes;
 mod extract;
 mod inside;
+pub mod join;
 mod link;
 mod job;
 mod lists;
@@ -50,6 +51,8 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "rotate-left", label: mark!("Rotate left"), group: mark!("Pictures"), icon: "object-rotate-left-symbolic", keys: &[], run: convert::turn_left, enabled: Some(convert::can_turn) },
     Action { name: "rotate-right", label: mark!("Rotate right"), group: mark!("Pictures"), icon: "object-rotate-right-symbolic", keys: &[], run: convert::turn_right, enabled: Some(convert::can_turn) },
     Action { name: "strip-details", label: mark!("Remove details…"), group: mark!("Pictures"), icon: "obsidra-strip-details-symbolic", keys: &[], run: convert::strip, enabled: Some(convert::can_strip) },
+    Action { name: "join-pdf", label: mark!("Join into one PDF…"), group: mark!("Tools"), icon: "obsidra-join-pdf-symbolic", keys: &[], run: join::join, enabled: Some(join::can_join) },
+    Action { name: "make-pdf", label: mark!("Make a PDF"), group: mark!("Pictures"), icon: "obsidra-make-pdf-symbolic", keys: &[], run: join::make, enabled: Some(join::can_make) },
     Action { name: "send-to", label: mark!("Send to…"), group: mark!("Tools"), icon: "document-send-symbolic", keys: &["<Ctrl><Alt>s"], run: send::open, enabled: Some(|w| !picked_files(w).is_empty()) },
     Action { name: "share-link", label: mark!("Share by link…"), group: mark!("Tools"), icon: "obsidra-share-link-symbolic", keys: &["<Ctrl><Alt>l"], run: link::open, enabled: Some(|w| !link::wanted(w).is_empty()) },
     Action { name: "mount-image", label: mark!("Mount as a drive"), group: mark!("Tools"), icon: "media-optical-symbolic", keys: &[], run: disc::mount, enabled: Some(|w| disc::picked(w).is_some()) },
