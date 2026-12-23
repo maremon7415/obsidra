@@ -79,9 +79,9 @@ URL: https://github.com/maremon7415/obsidra
 AutoProv: no
 Requires: (gtk4 >= 4.14 or libgtk-4-1 >= 4.14), (libadwaita >= 1.5 or libadwaita-1-0 >= 1.5), (librsvg2 or gdk-pixbuf-loader-rsvg), adwaita-icon-theme, shared-mime-info
 Recommends: polkit, acl, bubblewrap, gvfs, gvfs-fuse, gvfs-smb, gvfs-mtp, gvfs-backends, udisks2, ffmpegthumbnailer, bsdtar, xdg-utils
-Recommends: vte291-gtk4, gstreamer1-plugins-good, gstreamer1-plugins-bad-free, gstreamer1-plugin-libav, webp-pixbuf-loader, poppler-utils
-Recommends: libvte-2_91-gtk4-0, gstreamer-plugins-base, gstreamer-plugins-good, gstreamer-plugins-bad, gstreamer-plugins-libav, gdk-pixbuf-loader-libheif, poppler-tools
-Suggests: git, rclone, fuse3, avahi, samba, qpdf, djvulibre, ghostscript, mupdf, ImageMagick, ffmpeg, libreoffice, libjpeg-turbo, libjpeg-turbo-utils, xdg-desktop-portal
+Recommends: libvte-2.91-gtk4.so.0()(64bit), gstreamer1-plugins-good, gstreamer1-plugins-bad-free, gstreamer1-plugin-libav, webp-pixbuf-loader, poppler-utils
+Recommends: gstreamer-plugins-base, gstreamer-plugins-good, gstreamer-plugins-bad, gstreamer-plugins-libav, gdk-pixbuf-loader-libheif, gdk-pixbuf-loader-jxl, poppler-tools
+Suggests: git, rclone, fuse3, avahi, samba, qpdf, djvulibre, ghostscript, mupdf, ImageMagick, ffmpeg, ffmpeg-free, libreoffice, libjpeg-turbo, libjpeg-turbo-utils, xdg-desktop-portal
 %description
 $about
 %install

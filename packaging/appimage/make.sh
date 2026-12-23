@@ -28,9 +28,27 @@ cp "$sys"/gconv/gconv-modules "$sys"/gconv/ISO8859-*.so "$sys"/gconv/CP125*.so "
 cp -r "$sys"/gconv/gconv-modules.d "$lib/gconv"
 gcc -O2 -Wall -Wextra -Werror -shared -fPIC -o "$lib/libown.so" $from/own.c
 
+# A third of all bytes would be encoders, film effects with their speaking voices, and tables of old character sets, which the
+# libraries below demand but Obsidra never calls. An empty library of the same name takes their place: its functions say no.
+stubs=$(mktemp -d)
+for full in "$sys"/libavfilter.so.9 "$sys"/libx265.so.199 "$sys"/libx264.so.164 "$sys"/libxvidcore.so.4 "$sys"/libSvtAv1Enc.so.1 "$sys"/librav1e.so.0 "$sys"/libcodec2.so.1.2 "$sys"/libicudata.so.*[0-9]; do
+    name=$(objdump -p "$full" | awk '$1 == "SONAME" { print $2 }')
+    [ ! -e "$stubs/$name" ] || continue
+    nm -D --undefined-only "$sys"/libavcodec.so.60 "$sys"/libavif.so.16 "$sys"/libheif.so.1 "$sys"/libicuuc.so.[0-9]* "$sys"/gstreamer-1.0/libgstlibav.so | awk '$1 == "U" { print $2 }' | sort -u > "$stubs/asked"
+    nm -D -S --defined-only "$full" | awk -v map="$stubs/map" '
+        NR == FNR { split($1, a, "@"); asked[a[1]] = a[2]; next }
+        { split($4, a, "@"); if (a[1] in asked) {
+            print ($3 ~ /[TWi]/) ? "long " a[1] "(void) { return 0; }" : "char " a[1] "[0x" $2 "];"
+            if (asked[a[1]]) version = asked[a[1]] } }
+        END { if (version) print version " { global: *; };" > map }' "$stubs/asked" - > "$stubs/stub.c"
+    [ -s "$stubs/stub.c" ] || { echo "nothing asks for $name" >&2; exit 1; }
+    gcc -O2 -w -fno-builtin -shared -fPIC -Wl,-soname,"$name" $([ ! -s "$stubs/map" ] || echo "-Wl,--version-script=$stubs/map") -o "$stubs/$name" "$stubs/stub.c"
+    rm -f "$stubs/map"
+done
+
 # The driver of the graphics card needs these as new as itself, so the system's own go first where they are.
-driver=' libstdc++ libgcc_s libdrm libgbm libEGL libGL libGLX libGLdispatch libGLESv2 libOpenGL libvulkan libwayland-client libwayland-server libwayland-egl libwayland-cursor libX11 libX11-xcb libXext libXau libXdmcp libXfixes libXrandr libXrender libXi libXcursor libXdamage libXcomposite libXinerama libxshmfence libz libzstd libexpat libelf libffi libbsd libmd liblzma '
-find "$dir" -name '*.so*' -o -name obsidra | xargs ldd | awk '$3 ~ /^\// { print $3 }' | sort -u | while read -r file; do
+driver=' libstdc++ libgcc_s libdrm libgbm libEGL libGL libGLX libGLdispatch libGLESv2 libOpenGL libvulkan libwayland-client libwayland-server libwayland-egl libwayland-cursor libX11 libX11-xcb libXext libXau libXdmcp libXfixes libXrandr libXrender libXi libXcursor libXdamage libXcomposite libXinerama libxshmfence libz libzstd libfontconfig libfreetype libharfbuzz libpng16 libgraphite2 libbz2 libbrotlidec libbrotlicommon libexpat libelf libffi libbsd libmd liblzma '
+find "$dir" -name '*.so*' -o -name obsidra | LD_LIBRARY_PATH=$stubs xargs ldd | awk '$3 ~ /^\// { print $3 }' | sort -u | while read -r file; do
     name=${file##*/}
     case $name in
     libown.so) continue ;;
@@ -40,8 +58,14 @@ find "$dir" -name '*.so*' -o -name obsidra | xargs ldd | awk '$3 ~ /^\// { print
     esac
     cp -L "$file" "$to/$name"
 done
+rm -r "$stubs"
 cp -L "$system_ld" "$lib/glibc"
+# All of it: the system's drivers ask for parts that Obsidra does not, and halves of two C libraries don't mix.
+for name in libc.so.6 libm.so.6 libmvec.so.1 libpthread.so.0 libdl.so.2 librt.so.1 libutil.so.1 libanl.so.1 libresolv.so.2 libnsl.so.1; do
+    [ ! -e "$sys/$name" ] || cp -L "$sys/$name" "$lib/glibc"
+done
 cp -L "$sys"/libnss_*.so.2 "$lib/glibc"
+mkdir "$lib/locale" && cp -r /usr/lib/locale/C.utf8 "$lib/locale"
 
 cp /usr/share/glib-2.0/schemas/org.gtk.gtk4.*.xml /usr/share/glib-2.0/schemas/org.gnome.desktop.*.xml "$dir/share/glib-2.0/schemas"
 glib-compile-schemas "$dir/share/glib-2.0/schemas"

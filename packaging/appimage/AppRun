@@ -40,6 +40,10 @@ else
     # Without this list the system has another C library (Alpine), and its drivers can't be loaded.
     if [ ! -e /etc/ld.so.cache ]; then
         own GSK_RENDERER cairo
+        # Its locales are of another kind as well. The language is still the user's.
+        own LOCPATH "$lib/locale"
+        own LANGUAGE "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
+        own LC_ALL C.UTF-8
         own GDK_DEBUG "gl-disable,vulkan-disable${GDK_DEBUG:+,$GDK_DEBUG}"
     fi
 fi
