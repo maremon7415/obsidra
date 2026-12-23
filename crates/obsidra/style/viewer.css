@@ -31,6 +31,7 @@
 .outline-side { border-left: 1px solid @hairline; background-color: @view_bg_color; }
 .outline { background: none; padding: 6px 4px; }
 .outline > row { min-height: 24px; padding: 0 6px; border-radius: 5px; font-size: 0.94em; }
+.outline-means { padding: 8px 12px; border-top: 1px solid @hairline; }
 .outline-foot { padding: 4px 6px 4px 12px; border-top: 1px solid @hairline; min-height: 34px; }
 .flaw { color: @error_color; font-size: 0.9em; padding: 0 8px; min-height: 24px; }
 
@@ -217,6 +218,17 @@ sheets { background-color: @window_bg_color; }
 .fact { padding: 7px 10px; border-radius: 7px; font-weight: 400; }
 .fact .copy-mark { opacity: 0; transition: opacity 120ms ease-out; }
 .fact:hover .copy-mark, .fact:focus-visible .copy-mark { opacity: 0.62; }
+.fact.code label:not(.soft) { font-family: monospace; font-size: 0.94em; }
+.about-strip { border-bottom: 1px solid @hairline; }
+.about-tabs { margin: 8px 12px; }
+.about-tabs > button { min-height: 28px; padding: 0 14px; }
+.about-note { padding: 9px 14px; border-radius: 10px; background-color: @hover; }
+.about-note.good image { color: @success_color; }
+.about-note.warned image { color: @warning_color; }
+.about-note.bad image { color: @error_color; }
+.about-list { background: none; }
+.about-list > header > button { padding: 2px 12px; }
+.about-list > listview > row > cell { padding: 4px 12px; }
 .letter-head { border-bottom: 1px solid @hairline; }
 .letter-head > box { padding: 16px 20px 12px 20px; }
 .letter-subject { font-size: 1.36em; font-weight: 700; }

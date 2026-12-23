@@ -296,9 +296,9 @@ mod tests {
         let size = u.root.size;
         let mut root = Arc::new(u.root);
         assert!(root.at(&names).unwrap().is_dir);
-        let gone = Arc::get_mut(&mut root).unwrap().remove(&names).unwrap();
+        let gone = Arc::make_mut(&mut root).remove(&names).unwrap();
         assert_eq!(root.size, size - gone.size);
-        assert!(root.at(&names).is_none() && Arc::get_mut(&mut root).unwrap().remove(&names).is_none());
+        assert!(root.at(&names).is_none() && Arc::make_mut(&mut root).remove(&names).is_none());
     }
 
     #[test]

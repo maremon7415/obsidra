@@ -30,7 +30,7 @@ use crate::{thumbs, watch};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
-use obsidra_core::git::{self, Status};
+use obsidra_core::git::{self, Git, Status};
 use obsidra_core::group::{Group, GroupBy};
 use obsidra_core::meta::{self, Need};
 use obsidra_core::sort::{Sort, SortBy};
@@ -180,7 +180,7 @@ mod imp {
         pub origins: RefCell<HashMap<PathBuf, PathBuf>>,
         /// Search inside files only: the line that has the words. The search under way adds to it.
         pub lines: RefCell<Lines>,
-        pub git: RefCell<HashMap<OsString, Status>>,
+        pub git: RefCell<Git>,
         pub git_busy: Cell<bool>,
         /// Which folder git was asked about last, and when.
         pub git_asked: RefCell<Option<(PathBuf, Instant)>>,
@@ -577,7 +577,11 @@ impl Pane {
         from.stop_renaming();
         if from.imp().arriving.get().is_none() {
             let names = from.names_picked();
-            imp.left.borrow_mut().insert(self.location(), names);
+            let mut left = imp.left.borrow_mut();
+            if left.len() >= 1000 {
+                left.clear();
+            }
+            left.insert(self.location(), names);
         }
     }
 
@@ -1165,6 +1169,23 @@ impl Pane {
         ));
     }
 
+    /// The branch of the folder on screen, with the commits that are only here and only at the other side.
+    pub fn branch(&self) -> Option<(String, Option<(u32, u32)>)> {
+        let git = self.imp().git.borrow();
+        (!git.branch.is_empty()).then(|| (git.branch.clone(), git.apart))
+    }
+
+    /// What git says about a file or folder on screen. None when nothing changed.
+    pub fn git_status(&self, entry: &Entry) -> Option<Status> {
+        self.imp().git.borrow().files.get(&entry.name).copied()
+    }
+
+    /// After a change of our own to what git keeps an eye on.
+    pub fn ask_git_again(&self) {
+        self.imp().git_asked.take();
+        self.read_git();
+    }
+
     /// One git at a time.
     fn read_git(&self) {
         // Its marks go by name, so they need one folder.
@@ -1189,7 +1210,7 @@ impl Pane {
             self,
             async move {
                 let asked = dir.clone();
-                let found = gio::spawn_blocking(move || git::status(&asked)).await.ok().flatten().unwrap_or_default().files;
+                let found = gio::spawn_blocking(move || git::status(&asked)).await.ok().flatten().unwrap_or_default();
                 let imp = pane.imp();
                 imp.git_busy.set(false);
                 imp.git_asked.replace(Some((dir.clone(), Instant::now())));
@@ -1199,6 +1220,9 @@ impl Pane {
                 if *imp.git.borrow() != found {
                     imp.git.replace(found);
                     pane.cells(|c| c.queue_draw());
+                    if let Some(window) = pane.window() {
+                        window.queue_status();
+                    }
                 }
             }
         ));
@@ -1213,11 +1237,11 @@ impl Pane {
         });
     }
 
-    pub fn connect(&self, signal: &str, f: impl Fn(&Self) + 'static) {
+    pub fn connect(&self, signal: &str, f: impl Fn(&Self) + 'static) -> glib::SignalHandlerId {
         self.connect_local(signal, false, move |v| {
             f(&v[0].get::<Self>().unwrap());
             None
-        });
+        })
     }
 }
 
@@ -1610,7 +1634,7 @@ impl Pane {
 
     /// Letters like git's own, shown behind the names.
     fn git_mark(&self, entry: &Entry) -> Option<char> {
-        Some(match self.imp().git.borrow().get(&entry.name)? {
+        Some(match self.imp().git.borrow().files.get(&entry.name)? {
             Status::Ignored => return None,
             Status::New => '?',
             Status::Staged => 'A',

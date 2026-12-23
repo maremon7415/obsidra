@@ -4,6 +4,7 @@
 use obsidra_core::{lang::tr, t};
 use crate::actions;
 use crate::commands;
+use crate::icons;
 use crate::pane::{Column, GROUPS, Pane, column_action, sort_name};
 use crate::settings::ViewMode;
 use crate::window::Window;
@@ -16,6 +17,14 @@ use obsidra_core::{Location, archive, tags};
 /// A group of commands. `*` in front hides a command instead of greying it out.
 fn group(menu: &gio::Menu, title: Option<&str>, names: &[&str]) -> gio::Menu {
     let section = gio::Menu::new();
+    fill(&section, names);
+    if section.n_items() > 0 {
+        menu.append_section(title, &section);
+    }
+    section
+}
+
+fn fill(section: &gio::Menu, names: &[&str]) {
     for name in names {
         let (name, hide) = name.strip_prefix('*').map_or((*name, false), |n| (n, true));
         if let Some(item) = item(name) {
@@ -25,10 +34,6 @@ fn group(menu: &gio::Menu, title: Option<&str>, names: &[&str]) -> gio::Menu {
             section.append_item(&item);
         }
     }
-    if section.n_items() > 0 {
-        menu.append_section(title, &section);
-    }
-    section
 }
 
 fn item(name: &str) -> Option<gio::MenuItem> {
@@ -82,7 +87,7 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
             return show(pane, &menu, x, y);
         }
         group(&menu, None, &["*new-folder", "*new-file", "*paste"]);
-        group(&menu, None, &["extract-here", "extract-to", "test-archive"]);
+        group(&menu, None, &["extract-here", "extract-to", "test-archive", "*read-names"]);
         group(&menu, None, &["filter", "select-all"]);
         return show(pane, &menu, x, y);
     }
@@ -123,14 +128,26 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some(t!("Open with")), &with);
     }
-    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*copy-names", "*send-to", "*share-link"]);
+    if pane.on_disk() && pane.selected().iter().all(|e| icons::is_for_editors(e)) {
+        open_in(&opening);
+        group(&opening, None, &["*run-in-terminal"]);
+    }
+    let editing = group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path"]);
+    let copies = gio::Menu::new();
+    if pane.on_disk() {
+        crate::tools::handy::copy_choices(pane, picked).into_iter().for_each(|(how, name)| choice(&copies, name, "listing.copy-as", how));
+    }
+    group(&copies, None, &["copy-names"]);
+    editing.append_submenu(Some(t!("Copy as")), &copies);
+    fill(&editing, &["*send-to", "*share-link"]);
+    group(menu, None, &["*git-changes", "*git-link", "*git-ignore"]);
     let packed = picked.iter().all(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         // One archive already gets a folder when it needs one.
         let own = if picked.len() > 1 { "*extract-own" } else { "" };
-        group(menu, Some(t!("Archive")), &["extract-here", own, "extract-to", "*test-archive", "*join-parts"]);
+        group(menu, Some(t!("Archive")), &["extract-here", own, "extract-to", "*test-archive", "*read-names", "*join-parts"]);
     } else {
-        group(menu, None, &["compress", "*convert", "*join-pdf", "*make-pdf", "*join-parts"]);
+        group(menu, None, &["*look-inside", "compress", "*convert", "*join-pdf", "*make-pdf", "*join-parts"]);
     }
     if actions::all().any(|a| a.name == "tag-red") {
         let row = gio::Menu::new();
@@ -141,7 +158,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     }
     let more = gio::Menu::new();
     group(&more, None, &["*rotate-left", "*rotate-right", "*resize-picture", "*strip-details"]);
-    group(&more, None, &["*music-details", "*change-dates", "*split-file", "*verify-checksums", "*create-checksums"]);
+    group(&more, None, &["*music-details", "*change-dates", "*split-file", "*verify-checksums", "*create-checksums", "*make-executable"]);
     let tools = group(menu, None, &["*mount-image", "*open-terminal-here", "*disk-usage", "*wallpaper"]);
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
         tools.append_submenu(Some(t!("Tools")), &more);
@@ -163,6 +180,12 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     if made.n_items() > 0 {
         new.append_section(Some(t!("From a template")), &made);
     }
+    let kinds = gio::Menu::new();
+    crate::tools::handy::new_kinds().for_each(|(ending, name)| choice(&kinds, name, "listing.new-kind", ending));
+    new.append_section(Some(t!("New file")), &kinds);
+    if pane.on_disk() {
+        open_in(&places);
+    }
     if new.n_items() > 0 {
         places.append_submenu(Some(t!("New")), &new);
     }
@@ -172,7 +195,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
         places.append_submenu(Some(t!("Paste as link")), &links);
     }
     order(pane, &places);
-    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
+    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path", "*git-link"]);
     group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "save-list", "share-link", "pin-folder"]);
     if let Some(outside) = outside {
         menu.append_section(None, outside);
@@ -210,6 +233,15 @@ fn order(pane: &Pane, menu: &gio::Menu) {
     GROUPS.iter().filter(|g| mixed || g.0 != GroupBy::Folder).for_each(|(_, name)| choice(&grouping, tr(name), "listing.group", name));
     group(&grouping, None, &["*fold-groups"]);
     menu.append_submenu(Some(t!("Group by")), &grouping);
+}
+
+/// The editors that are installed.
+fn open_in(menu: &gio::Menu) {
+    let editors = gio::Menu::new();
+    crate::tools::handy::editors().iter().for_each(|(id, name)| choice(&editors, name, "listing.open-in", id));
+    if editors.n_items() > 0 {
+        menu.append_submenu(Some(t!("Open in editor")), &editors);
+    }
 }
 
 /// Name without its ending, and path, of every file in the desktop's templates folder.
@@ -302,5 +334,8 @@ fn present(parent: &gtk::Widget, menu: &gio::Menu, x: f64, y: f64, dots: Option<
         let p = p.clone();
         glib::idle_add_local_once(move || p.unparent());
     });
+    // A desktop without a mouse, where the script runs, would close it at once.
+    #[cfg(debug_assertions)]
+    popover.set_autohide(std::env::var_os("OBSIDRA_SCRIPT").is_none());
     popover.popup();
 }

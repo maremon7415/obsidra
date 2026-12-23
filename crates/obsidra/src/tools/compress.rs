@@ -2,11 +2,12 @@
 
 use obsidra_core::{lang::tr, mark, t, tn};
 use super::{job, parts::SizeRows, picked_files, short};
-use crate::settings;
+use crate::{settings, transfers};
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{glib, pango};
 use obsidra_core::archive::{self, Format, Level, Options};
+use obsidra_core::ops::{self, Control, Request, Step};
 use std::cell::Cell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -19,7 +20,11 @@ const FORMATS: [(Format, &str); 5] = [
     (Format::TarXz, mark!("Small, slower")),
     (Format::TarZst, mark!("Fastest")),
 ];
-const LEVELS: [(Level, &str); 3] = [(Level::Fast, mark!("Fast")), (Level::Normal, mark!("Balanced")), (Level::Small, mark!("Smallest"))];
+const LEVELS: [(Level, &str, &str); 3] = [
+    (Level::Fast, mark!("Fast"), mark!("Done soonest. Good for sending something once.")),
+    (Level::Normal, mark!("Balanced"), mark!("Nearly as small as it gets, in much less time.")),
+    (Level::Small, mark!("Smallest"), mark!("Takes several times as long to save a little more space.")),
+];
 
 /// A row of toggles where exactly one is on. `picked` gets its position.
 pub fn choice(items: impl Iterator<Item = gtk::ToggleButton>, first: usize, holder: &gtk::Box, picked: impl Fn(usize) + 'static) {
@@ -77,20 +82,25 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
     locked.append(&secret);
     locked.append(&hides);
 
-    let result = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
-    let create = gtk::Button::builder().label(t!("Create archive")).css_classes(["suggested-action", "pill"]).build();
-    let foot = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(22).build();
+    let about = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["soft", "caption"]).margin_top(6).margin_start(4).build();
+    let more = More::new(&last, sources.len());
+
+    let result = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
+    let create = gtk::Button::builder().label(t!("Create archive")).css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).build();
+    // Below the page, so that it stays in sight however many options are open.
+    let foot = gtk::Box::builder().spacing(12).css_classes(["tool-foot", "wide"]).build();
     foot.append(&result);
     foot.append(&create);
 
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(24).margin_end(24).margin_top(4).margin_bottom(24).build();
-    for part in [top.upcast_ref::<gtk::Widget>(), heading(t!("Format")).upcast_ref(), cards.upcast_ref(), heading(t!("Compression")).upcast_ref(), levels.upcast_ref(), locked.upcast_ref(), foot.upcast_ref()] {
+    for part in [top.upcast_ref::<gtk::Widget>(), heading(t!("Format")).upcast_ref(), cards.upcast_ref(), heading(t!("Compression")).upcast_ref(), levels.upcast_ref(), about.upcast_ref(), locked.upcast_ref(), more.list.upcast_ref()] {
         body.append(part);
     }
     let page = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(&body).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build()).build();
     let what = tn!("{n} item", "{n} items", n = sources.len());
     let title = if let [one] = &sources[..] { one.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { what };
     page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Compress"), &title)).build());
+    page.add_bottom_bar(&foot);
     let dialog = adw::Dialog::builder().title(t!("Compress")).content_width(600).child(&page).default_widget(&create).focus_widget(&name).build();
 
     let (format, level) = (Rc::new(Cell::new(FORMATS.iter().position(|f| f.0 == last.pack_format).unwrap_or(0))), Rc::new(Cell::new(last.pack_level as usize)));
@@ -113,8 +123,15 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
         folder,
         #[strong]
         split,
+        #[strong]
+        more,
+        #[strong]
+        sources,
         move || {
             let format = FORMATS[format.get()].0;
+            more.apart.set_visible(format == Format::SevenZ);
+            let each = more.each.is_active();
+            name.set_sensitive(!each);
             extension.set_label(&format!(".{}", format.extension()));
             secret.set_sensitive(format.can_encrypt());
             hides.set_label(match format {
@@ -124,6 +141,7 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
             });
             let text = name.text();
             let problem = match text.trim() {
+                _ if each => None,
                 "" => Some(t!("Give the archive a name")),
                 n if n.contains('/') => Some(t!("A name can't have / in it")),
                 n if n.len() > 240 => Some(t!("That name is too long")),
@@ -133,6 +151,9 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
             create.set_sensitive(problem.is_none());
             result.set_label(&problem.map_or_else(
                 || {
+                    if each {
+                        return tn!("Saves {n} archive to {path}, named after what is in it", "Saves {n} archives to {path}, each named after what is in it", n = sources.len(), path = short(&folder));
+                    }
                     let first = if format.can_split() && split.size().is_some() { ".001" } else { "" };
                     let wish = format!("{}.{}{first}", text.trim(), format.extension());
                     let free = archive::free_name(&folder, OsStr::new(&wish));
@@ -154,9 +175,14 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
         format.set(at);
         update();
     }));
-    choice(LEVELS.iter().map(|(_, label)| gtk::ToggleButton::with_label(tr(label))), level.get(), &levels, glib::clone!(#[strong] level, move |at| level.set(at)));
+    choice(LEVELS.iter().map(|(_, label, _)| gtk::ToggleButton::with_label(tr(label))), level.get(), &levels, glib::clone!(#[strong] level, #[weak] about, move |at| {
+        level.set(at);
+        about.set_label(tr(LEVELS[at].2));
+    }));
+    about.set_label(tr(LEVELS[level.get()].2));
     name.connect_changed(glib::clone!(#[strong] update, move |_| update()));
     split.on_change(glib::clone!(#[strong] update, move || update()));
+    more.each.connect_active_notify(glib::clone!(#[strong] update, move |_| update()));
     update();
 
     create.connect_clicked(glib::clone!(
@@ -171,29 +197,142 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
         move |_| {
             let format = FORMATS[format.get()].0;
             let secret = Some(password.text().to_string()).filter(|p| !p.is_empty() && format.can_encrypt());
-            let options = Options { format, level: LEVELS[level.get()].0, password: secret, split: split.size().filter(|_| format.can_split()) };
-            settings::update(|s| (s.pack_format, s.pack_level, s.pack_split) = (options.format, options.level, split.size()));
-            let to = folder.join(format!("{}.{}", name.text().trim(), format.extension()));
-            let sources = sources.clone();
-            dialog.close();
-            let title = t!("Compressing to “{name}”", name = to.file_name().unwrap_or_default().to_string_lossy());
-            let places = t!("In {folder}", folder = short(&folder));
-            let work = move |cancel: &obsidra_core::Cancel, tell: archive::OnProgress| {
-                let path = archive::create(&to, &sources, &options, cancel, tell)?;
-                // Undo takes all parts of a split archive.
-                Ok((archive::parts(&path).unwrap_or_else(|_| vec![path.clone()]), path))
-            };
-            job::start(&window, title, places, work, |window, done| match done {
-                Ok((all, path)) => {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    window.toast(&t!("Created {name}", name));
-                    job::made(window, t!("Create “{name}”", name), &all);
-                }
-                Err(e) => job::failed(window, t!("The archive was not created"), &e),
+            let leaves_out = more.leaves_out.is_active();
+            let leave_out = if leaves_out { more.names.text().split(',').map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).collect() } else { vec![] };
+            let options = Options { format, level: LEVELS[level.get()].0, password: secret, split: split.size().filter(|_| format.can_split()), apart: more.apart.is_active(), leave_out };
+            settings::update(|s| {
+                (s.pack_format, s.pack_level, s.pack_split, s.pack_apart) = (options.format, options.level, split.size(), options.apart);
+                (s.pack_leaves_out, s.pack_leave_out) = (leaves_out, more.names.text().into());
             });
+            // Each new archive with what goes in it.
+            let all: Vec<(PathBuf, Vec<PathBuf>)> = if more.each.is_active() {
+                sources.iter().map(|s| (folder.join(named_after(s, format)), vec![s.clone()])).collect()
+            } else {
+                vec![(folder.join(format!("{}.{}", name.text().trim(), format.extension())), sources.clone())]
+            };
+            dialog.close();
+            make(&window, all, options, more.trash.is_active() && !leaves_out);
         }
     ));
     dialog.present(Some(window));
     // The whole name is selected, so typing replaces it.
     name.grab_focus();
+}
+
+fn named_after(source: &Path, format: Format) -> std::ffi::OsString {
+    let mut name = if source.is_dir() { source.file_name().unwrap_or_default().to_owned() } else { archive::stem(source) };
+    name.push(".");
+    name.push(format.extension());
+    name
+}
+
+/// What only some need, folded away.
+#[derive(Clone)]
+struct More {
+    list: gtk::ListBox,
+    /// An archive for each item.
+    each: adw::SwitchRow,
+    apart: adw::SwitchRow,
+    leaves_out: adw::SwitchRow,
+    names: adw::EntryRow,
+    trash: adw::SwitchRow,
+}
+
+impl More {
+    fn new(last: &settings::Settings, count: usize) -> More {
+        let switch = |title: &str, subtitle: &str, on: bool| adw::SwitchRow::builder().title(title).subtitle(subtitle).active(on).build();
+        let each = switch(t!("An archive for each item"), t!("Instead of one with everything in it"), false);
+        each.set_visible(count > 1);
+        let apart = switch(t!("Quick to open single files"), t!("Packs files in small groups. The archive gets a little bigger."), last.pack_apart);
+        let leaves_out = switch(t!("Leave out files by name"), t!("Things that a program can make again, for example"), last.pack_leaves_out);
+        let names = adw::EntryRow::builder().title(t!("Names, with commas between them. * stands for anything")).text(&last.pack_leave_out).build();
+        // Not remembered: nothing should go to the trash because it did so last week.
+        let trash = switch(t!("Move the originals to the trash afterwards"), t!("The archive is tested first"), false);
+        leaves_out.bind_property("active", &names, "visible").sync_create().build();
+        // What was left out would be lost with the rest.
+        leaves_out.bind_property("active", &trash, "sensitive").invert_boolean().sync_create().build();
+        let rows = adw::ExpanderRow::builder().title(t!("More options")).build();
+        rows.add_row(&each);
+        rows.add_row(&apart);
+        rows.add_row(&leaves_out);
+        rows.add_row(&names);
+        rows.add_row(&trash);
+        // What is on from the last time should not be a surprise.
+        rows.set_expanded(last.pack_leaves_out);
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).margin_top(12).build();
+        list.append(&rows);
+        More { list, each, apart, leaves_out, names, trash }
+    }
+}
+
+/// Makes the archives one after the other, and with `trash` then puts away what is in them.
+fn make(window: &Window, all: Vec<(PathBuf, Vec<PathBuf>)>, options: Options, trash: bool) {
+    let title = match &all[..] {
+        [(to, _)] => t!("Compressing to “{name}”", name = to.file_name().unwrap_or_default().to_string_lossy()),
+        many => tn!("Making {n} archive", "Making {n} archives", n = many.len()),
+    };
+    let places = t!("In {folder}", folder = short(all[0].0.parent().unwrap_or(Path::new("/"))));
+    let work = move |cancel: &obsidra_core::Cancel, tell: archive::OnProgress| {
+        let (mut made, mut steps, mut failed) = (vec![], vec![], vec![]);
+        // With several steps each counts the same, because how long the next ones take is not known yet.
+        let rounds = all.len() as u64 * if trash { 2 } else { 1 };
+        let mut round = 0;
+        let share = |round: u64, p: archive::Progress| if rounds == 1 { tell(p) } else { tell(archive::Progress { done: round * 1000 + p.done * 1000 / p.total.max(1).max(p.done), total: rounds * 1000, name: p.name }) };
+        for (to, sources) in all {
+            let result = archive::create(&to, &sources, &options, cancel, &|p| share(round, p)).and_then(|path| {
+                // Undo takes all parts of a split archive.
+                steps.extend(archive::parts(&path).unwrap_or_else(|_| vec![path.clone()]).into_iter().map(Step::Made));
+                made.push(path.clone());
+                if trash {
+                    if let Some(password) = &options.password {
+                        archive::unlock(&path, password)?;
+                    }
+                    archive::test(&path, cancel, &|p| share(round + 1, p))?;
+                    let report = ops::run(&Request::Trash(sources), &Control::default(), &|_| unreachable!("nothing is in the way in the trash"));
+                    steps.extend(report.undo.map_or_else(Vec::new, |u| u.steps));
+                    if let Some(first) = report.failed.first() {
+                        anyhow::bail!("{}", first.why);
+                    }
+                }
+                Ok(())
+            });
+            round += if trash { 2 } else { 1 };
+            if let Err(e) = result {
+                // What was made before a cancel stays, and can be undone.
+                if cancel.is_cancelled() && made.is_empty() {
+                    return Err(e);
+                }
+                if cancel.is_cancelled() {
+                    break;
+                }
+                failed.push((to, e));
+            }
+        }
+        Ok((made, steps, failed))
+    };
+    job::start(window, title, places, work, |window, done| {
+        let (made, steps, failed) = match done {
+            Ok(all) => all,
+            Err(e) => return job::failed(window, t!("The archive was not created"), &e),
+        };
+        if !made.is_empty() {
+            let what = match &made[..] {
+                [one] => format!("“{}”", one.file_name().unwrap_or_default().to_string_lossy()),
+                many => tn!("{n} archive", "{n} archives", n = many.len()),
+            };
+            let text = match &made[..] {
+                [one] => t!("Created {name}", name = one.file_name().unwrap_or_default().to_string_lossy()),
+                _ => t!("Created {name}", name = &what),
+            };
+            transfers::told_made(window, &text, ops::Undo { label: t!("Create {what}", what), steps }, &made);
+        }
+        match &failed[..] {
+            [] => {}
+            [(_, e)] if made.is_empty() => job::failed(window, t!("The archive was not created"), e),
+            some => {
+                let lines: Vec<String> = some.iter().map(|(to, e)| format!("“{}”: {e:#}", to.file_name().unwrap_or_default().to_string_lossy())).collect();
+                job::failed(window, t!("Not everything was done"), &anyhow::anyhow!(lines.join("\n\n")));
+            }
+        }
+    });
 }

@@ -463,6 +463,7 @@ impl Player {
         media.set_volume(cubic(self.louder.value()));
         media.set_loop(self.again.is_active());
         if film {
+            engine::wait_with(&media, crate::thumbs::at_hand(entry));
             self.film.set_paintable(Some(&media));
         }
         let engine = Engine::of(&media);

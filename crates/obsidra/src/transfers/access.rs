@@ -228,6 +228,11 @@ fn in_group(gid: u32) -> bool {
     }
 }
 
+/// Lets the files be run by those whose bits are in `who`.
+pub fn allow_running(window: &Window, paths: Vec<PathBuf>, who: u32) {
+    run_change(window, paths, Change { rule: Rule { set: who & 0o111, ..Rule::default() }, ..Change::default() }, false);
+}
+
 fn run_change(window: &Window, paths: Vec<PathBuf>, change: Change, helped: bool) {
     let text = t!("Changed permissions of {what}", what = what(&paths));
     let folders = parents(&paths).collect();

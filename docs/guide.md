@@ -185,6 +185,34 @@ Every one can be changed in Preferences, Shortcuts. <kbd>Ctrl</kbd> + <kbd>?</kb
 | Save tabs as workspace | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>W</kbd> |
 | Workspaces | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> |
 
+### Quick look
+
+A small card over the folder. With two files selected it shows them side by side.
+
+| | |
+|---|---|
+| Open and close | <kbd>Space</kbd> |
+| File before or after | <kbd>←</kbd> <kbd>→</kbd> |
+| Page before or after | <kbd>Page Up</kbd> <kbd>Page Down</kbd> |
+| Details | <kbd>I</kbd> |
+| Copy the marked text | <kbd>Ctrl</kbd> + <kbd>C</kbd> |
+| Open the file | <kbd>Enter</kbd> |
+
+### Pictures
+
+| | |
+|---|---|
+| File before or after | <kbd>←</kbd> <kbd>→</kbd> |
+| Fit, real size | <kbd>F</kbd>, <kbd>1</kbd> |
+| Turn right, turn left | <kbd>R</kbd>, <kbd>Shift</kbd> + <kbd>R</kbd> |
+| Crop, draw and brighten | <kbd>E</kbd> |
+| Pick colours under a magnifier | <kbd>C</kbd> |
+| Beside the next picture | <kbd>V</kbd> |
+| What is behind clear parts | <kbd>B</kbd> |
+| Details, with the colours and a histogram | <kbd>I</kbd> |
+| Other pictures of the folder | <kbd>T</kbd> |
+| Slide show | <kbd>F5</kbd> |
+
 ### Films and songs
 
 They open in small windows: a film fills its own, and its controls come when the pointer moves; a song has a compact player with the other files of its folder below it. Hold a film anywhere to move its window.
@@ -232,6 +260,14 @@ A part is saved without loss and at once, exactly to the picture, as its sound a
 | Compress | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd> |
 | Extract here | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>X</kbd> |
 | Extract to | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>E</kbd> |
+
+### Git
+
+In a folder that Git watches, the status bar shows the branch and how many commits are only here (↑) or only at the server (↓), and changed files carry a letter.
+
+| | |
+|---|---|
+| Changes since the last commit | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>G</kbd> |
 
 ### Tools
 

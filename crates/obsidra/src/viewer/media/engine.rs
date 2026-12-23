@@ -41,6 +41,13 @@ pub fn open(path: &Path, on: Option<&gdk::Surface>, from: i64) -> gtk::MediaStre
     media.upcast()
 }
 
+/// Shows a small picture of the film until its first one is there, instead of black.
+pub fn wait_with(media: &gtk::MediaStream, poster: Option<gdk::Texture>) {
+    if let (Some(mpv), Some(poster)) = (media.downcast_ref::<mpv::Stream>(), poster) {
+        mpv.wait_with(poster);
+    }
+}
+
 /// Stops it and lets go of the file. What is shown of it stays until its widget is given something else.
 pub fn close(media: &gtk::MediaStream, on: Option<&gdk::Surface>) {
     media.pause();

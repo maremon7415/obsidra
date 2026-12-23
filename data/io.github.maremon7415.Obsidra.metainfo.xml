@@ -18,6 +18,10 @@
       <li xml:lang="bn">চিঠি, ক্যালেন্ডার, কন্টাক্ট, ডেটাবেস, নোটবুক আর 3D মডেলও ভেতরেই খোলে, আর প্যাকেজ ও টরেন্টে কী আছে তা দেখা যায়</li>
       <li>Quick look with the space bar</li>
       <li xml:lang="bn">স্পেস বার চাপলেই ঝটপট প্রিভিউ</li>
+      <li>Photoshop, GIMP, Krita and camera files with previews, and films in a small window with tools to cut and save parts</li>
+      <li xml:lang="bn">Photoshop, GIMP, Krita আর ক্যামেরার ফাইলের প্রিভিউ, আর ছোট উইন্ডোতে ভিডিও, সঙ্গে অংশ কেটে সেভ করার সুবিধা</li>
+      <li>For developers: Git, logs, the structure of JSON and YAML, any file as bytes, and a terminal</li>
+      <li xml:lang="bn">ডেভেলপারদের জন্য: Git, লগ, JSON আর YAML-এর গঠন, যেকোনো ফাইল বাইট হিসেবে, আর টার্মিনাল</li>
       <li>Browse, make and unpack archives</li>
       <li xml:lang="bn">আর্কাইভ দেখা, বানানো আর এক্সট্র্যাক্ট করা</li>
       <li>Search by name or inside files, with filters for type, size and date</li>

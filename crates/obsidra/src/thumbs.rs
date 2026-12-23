@@ -127,6 +127,11 @@ pub fn glimpse(want: &Want) -> Option<gdk::Texture> {
     cached(want).or_else(|| CACHE.with_borrow(|c| c.rough.get(want).cloned().flatten()))
 }
 
+/// The largest picture of `entry` that is in memory.
+pub fn at_hand(entry: &Entry) -> Option<gdk::Texture> {
+    SIZES.iter().rev().find_map(|s| glimpse(&want(entry, s.0, false)?))
+}
+
 /// Lets go of every picture in memory; they are still on the disk.
 pub fn forget() {
     CACHE.take();

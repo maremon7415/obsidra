@@ -1,6 +1,7 @@
 //! Data with names in it, such as JSON, YAML, TOML, XML and property lists, as a tree whose parts know where in the
 //! text they stand.
 
+pub mod ini;
 mod markup;
 pub mod plist;
 mod toml;
@@ -58,6 +59,8 @@ pub enum Form {
     Toml,
     Xml,
     Plist,
+    /// Groups of settings.
+    Ini,
 }
 
 impl Form {
@@ -74,6 +77,7 @@ impl Form {
             "toml" => Form::Toml,
             "plist" => Form::Plist,
             "xml" | "xsd" | "xsl" | "xslt" | "rss" | "atom" | "opml" | "kml" | "gpx" | "wsdl" | "csproj" | "ui" | "resx" | "xliff" | "dae" => Form::Xml,
+            "ini" | "desktop" | "directory" | "service" | "socket" | "timer" | "mount" | "automount" | "target" | "path" | "slice" | "container" | "nmconnection" | "gitconfig" | "editorconfig" | "properties" | "flatpakrepo" => Form::Ini,
             _ if matches!(name.as_str(), "cargo.lock" | "poetry.lock" | "uv.lock" | "pipfile") => Form::Toml,
             _ if matches!(name.as_str(), ".prettierrc" | ".babelrc" | ".eslintrc") => Form::Json(true),
             _ => return None,
@@ -214,6 +218,7 @@ impl Tree {
                 let (nodes, flaw) = match form {
                     Form::Yaml => yaml::read(&text),
                     Form::Toml => toml::read(&text),
+                    Form::Ini => (ini::read(&text), None),
                     Form::Plist => markup::read(&text, true),
                     _ => markup::read(&text, false),
                 };
@@ -342,7 +347,8 @@ impl Tree {
                 Key::Name(name) => _ = write!(out, "[{}]", json::quoted(name)),
             }
         }
-        out
+        // Nobody asks for a setting of a unit with a sign for the root.
+        if self.form == Form::Ini { out.trim_start_matches("$.").into() } else { out }
     }
 
     /// "[2]" for the second of several elements with one name.
@@ -398,6 +404,14 @@ mod tests {
         let at = tree.at(text.find("x\\n").unwrap());
         assert_eq!(tree.value(&at[2].1, text.as_bytes()), "x\ny");
         assert_eq!(tree.value(&at[1].1, text.as_bytes()), r#"{"b c": "x\ny", "d": {}}"#);
+    }
+
+    #[test]
+    fn settings() {
+        let text = "# x\n[Unit]\nAfter=a.target \\\n  b.target\n\n[Service]\nExecStart = /bin/x -a=b\nPrivateTmp=yes\nLast=\\";
+        assert_eq!(drawn(text, Form::Ini), ("Unit\n  After=a.target b.target\nService\n  ExecStart=/bin/x -a=b\n  PrivateTmp=yes\n  Last=\n".into(), None));
+        assert_eq!(path_at(text, Form::Ini, "yes"), "Service.PrivateTmp");
+        assert!(ini::meaning("ExecStart").is_some() && ini::meaning("Name[de]").is_none());
     }
 
     #[test]

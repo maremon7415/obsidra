@@ -147,6 +147,704 @@ msgstr "এটি সকেট, পাইপ বা ডিভাইস, এগ�
 msgid "This program runs with the rights of its owner. Changing it here would let anyone become that owner, so it was left alone."
 msgstr "এই প্রোগ্রাম মালিকের অধিকার নিয়ে চলে। এখানে বদলালে যে কেউ সেই মালিক হয়ে যেতে পারত, তাই এটি ধরা হয়নি।"
 
+#: crates/obsidra-core/src/about.rs
+#: crates/obsidra-core/src/about/modules.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "From"
+msgstr "প্রেরক"
+
+#: crates/obsidra-core/src/about.rs
+msgid "Seconds"
+msgstr "সেকেন্ড"
+
+#: crates/obsidra-core/src/about.rs
+#: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/viewer/media.rs
+msgid "Subtitles"
+msgstr "সাবটাইটেল"
+
+#: crates/obsidra-core/src/about.rs
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/tools/handy.rs
+#: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Text"
+msgstr "টেক্সট"
+
+#: crates/obsidra-core/src/about.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
+msgid "To"
+msgstr "প্রাপক"
+
+#: crates/obsidra-core/src/about.rs
+#: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "{n} line"
+msgid_plural "{n} lines"
+msgstr[0] "{n}টি লাইন"
+msgstr[1] "{n}টি লাইন"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Certificate"
+msgstr "সার্টিফিকেট"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Certificates"
+msgstr "সার্টিফিকেট"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Email"
+msgstr "ইমেইল"
+
+#: crates/obsidra-core/src/about/cert.rs
+#: crates/obsidra/src/commands/page.rs
+msgid "For"
+msgstr "কীসের জন্য"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Issued by"
+msgstr "যে দিয়েছে"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Issued to"
+msgstr "যাকে দেওয়া হয়েছে"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Itself (self-signed)"
+msgstr "নিজেই নিজেকে (সেলফ-সাইনড)"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Key"
+msgstr "কী"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "May issue others"
+msgstr "অন্যকে সার্টিফিকেট দিতে পারে"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Meant for"
+msgstr "যে কাজের জন্য"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Names it is good for"
+msgstr "যেসব নামে চলবে"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Needed to use it"
+msgstr "ব্যবহার করতে যা লাগে"
+
+#: crates/obsidra-core/src/about/cert.rs
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "No"
+msgstr "না"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "No longer valid"
+msgstr "মেয়াদ শেষ হয়ে গেছে"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "None: anyone who can read the file can use it"
+msgstr "কিছুই না: ফাইলটি যে পড়তে পারে সে-ই ব্যবহার করতে পারে"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Not valid yet"
+msgstr "মেয়াদ এখনও শুরু হয়নি"
+
+#: crates/obsidra-core/src/about/cert.rs
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Note"
+msgstr "নোট"
+
+#: crates/obsidra-core/src/about/cert.rs
+#: crates/obsidra/src/tools/extract.rs
+#: crates/obsidra/src/transfers/packed.rs
+#: crates/obsidra/src/viewer/pdf.rs
+msgid "Password"
+msgstr "পাসওয়ার্ড"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Private key"
+msgstr "প্রাইভেট কী"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Public key"
+msgstr "পাবলিক কী"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Public key for SSH"
+msgstr "SSH এর পাবলিক কী"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Request for a certificate"
+msgstr "সার্টিফিকেটের আবেদন"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Serial number"
+msgstr "সিরিয়াল নম্বর"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Signed with"
+msgstr "যা দিয়ে সই করা"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Signing in"
+msgstr "লগইন"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Signing programs"
+msgstr "প্রোগ্রামে সই করা"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Signing the time"
+msgstr "সময়ে সই করা"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "This part is damaged"
+msgstr "এই অংশটি নষ্ট"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Valid for {n} more day"
+msgid_plural "Valid for {n} more days"
+msgstr[0] "আর {n} দিন মেয়াদ আছে"
+msgstr[1] "আর {n} দিন মেয়াদ আছে"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Valid from"
+msgstr "মেয়াদ শুরু"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Valid until"
+msgstr "মেয়াদ শেষ"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Websites and servers"
+msgstr "ওয়েবসাইট ও সার্ভার"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Whoever has this file can pass for its owner. The key itself is not shown."
+msgstr "এই ফাইল যার হাতে থাকবে সে নিজেকে এর মালিক বলে চালাতে পারবে। আসল কী এখানে দেখানো হয় না।"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "Yes, it is an authority"
+msgstr "হ্যাঁ, এটি একটি কর্তৃপক্ষ"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "{kind}, on a security key"
+msgstr "{kind}, সিকিউরিটি কী-তে রাখা"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "{n} bits"
+msgstr "{n} বিট"
+
+#: crates/obsidra-core/src/about/cert.rs
+msgid "{n} certificate or key"
+msgid_plural "{n} certificates and keys"
+msgstr[0] "{n}টি সার্টিফিকেট ও কী"
+msgstr[1] "{n}টি সার্টিফিকেট ও কী"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "32-bit"
+msgstr "৩২-বিট"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "64-bit"
+msgstr "৬৪-বিট"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra/src/connect.rs
+#: crates/obsidra/src/viewer/kinds/contacts.rs
+msgid "Address"
+msgstr "ঠিকানা"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Build ID"
+msgstr "বিল্ড ID"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra/src/tools/treemap.rs
+msgid "Code"
+msgstr "কোড"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Compiled code that is not linked yet"
+msgstr "কম্পাইল করা কোড, এখনও লিংক করা হয়নি"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Compiled file"
+msgstr "কম্পাইল করা ফাইল"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Data"
+msgstr "ডেটা"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Data can’t be run (NX)"
+msgstr "ডেটা চালানো যায় না (NX)"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Data for debuggers"
+msgstr "ডিবাগারের ডেটা"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Data of a thread"
+msgstr "থ্রেডের ডেটা"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Data that never changes"
+msgstr "যে ডেটা কখনো বদলায় না"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Data that starts empty; takes no room in the file"
+msgstr "যে ডেটা শুরুতে খালি; ফাইলে জায়গা নেয় না"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Data with a value at the start"
+msgstr "যে ডেটার শুরুতেই মান থাকে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "For debuggers"
+msgstr "ডিবাগারের জন্য"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "For others"
+msgstr "অন্যদের জন্য"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "For others, can be replaced"
+msgstr "অন্যদের জন্য, বদলানো যায়"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Found at"
+msgstr "যেখানে পাওয়া গেছে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "From elsewhere"
+msgstr "অন্য জায়গা থেকে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "From elsewhere, may be missing"
+msgstr "অন্য জায়গা থেকে, না থাকলেও চলে"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Function"
+msgstr "ফাংশন"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Function that is chosen at the start"
+msgstr "শুরুতে বেছে নেওয়া ফাংশন"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Included"
+msgstr "আছে"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/modules.rs
+#: crates/obsidra/src/pane/open.rs
+#: crates/obsidra/src/tools/arrange.rs
+msgid "Kind"
+msgstr "ধরন"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Letters of the names"
+msgstr "নামগুলোর অক্ষর"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Libraries"
+msgstr "লাইব্রেরি"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Library"
+msgstr "লাইব্রেরি"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Lies anywhere in memory (PIE)"
+msgstr "মেমরির যেকোনো জায়গায় থাকতে পারে (PIE)"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Linked"
+msgstr "লিংক"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Looks for libraries in"
+msgstr "যেখানে লাইব্রেরি খোঁজে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Made for"
+msgstr "যার জন্য তৈরি"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/pages/pdf.rs
+#: crates/obsidra/src/viewer/kinds/torrent.rs
+msgid "Made with"
+msgstr "যা দিয়ে তৈরি"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Memory of a program that crashed"
+msgstr "ক্র্যাশ করা প্রোগ্রামের মেমরি"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Module of the kernel"
+msgstr "কার্নেলের মডিউল"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/modules.rs
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/chooser/mod.rs
+#: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/pane/header.rs
+#: crates/obsidra/src/pane/open.rs
+#: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/transfers/access.rs
+#: crates/obsidra/src/transfers/mod.rs
+#: crates/obsidra/src/viewer/picture/about.rs
+#: crates/obsidra/src/window/header.rs
+msgid "Name"
+msgstr "নাম"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Name as a library"
+msgstr "লাইব্রেরি হিসেবে নাম"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Names of functions"
+msgstr "ফাংশনের নাম"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Names of functions and data"
+msgstr "ফাংশন আর ডেটার নাম"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Needs no libraries (static)"
+msgstr "কোনো লাইব্রেরি লাগে না (static)"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra/src/commands/page.rs
+#: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/transfers/access.rs
+#: crates/obsidra/src/viewer/media.rs
+msgid "None"
+msgstr "নেই"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Not on this computer"
+msgstr "এই কম্পিউটারে নেই"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra/src/viewer/office/slides.rs
+msgid "Notes"
+msgstr "নোট"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Oldest Linux it runs on"
+msgstr "সবচেয়ে পুরনো যে Linux এ চলে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Only inside"
+msgstr "শুধু ভেতরে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Places to fill in at the start"
+msgstr "শুরুতে যেসব জায়গা পূরণ করতে হয়"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Processor {n}"
+msgstr "প্রসেসর {n}"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra/src/icons.rs
+msgid "Program"
+msgstr "প্রোগ্রাম"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Protection"
+msgstr "সুরক্ষা"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Reach"
+msgstr "কোথা থেকে ব্যবহার করা যায়"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Sections"
+msgstr "সেকশন"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Shared library"
+msgstr "শেয়ার্ড লাইব্রেরি"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/modules.rs
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/pane/open.rs
+#: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+#: crates/obsidra/src/transfers/properties.rs
+#: crates/obsidra/src/viewer/kinds/package.rs
+#: crates/obsidra/src/viewer/media/film.rs
+#: crates/obsidra/src/viewer/picture/about.rs
+#: crates/obsidra/src/window/header.rs
+msgid "Size"
+msgstr "সাইজ"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Some of them"
+msgstr "কিছু কিছু"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Started by"
+msgstr "যে চালু করে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Symbols"
+msgstr "সিম্বল"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra/src/pathbar.rs
+#: crates/obsidra/src/places.rs
+#: crates/obsidra/src/tree.rs
+msgid "System"
+msgstr "সিস্টেম"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Tables are locked (RELRO)"
+msgstr "টেবিলগুলো লক করা (RELRO)"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Taken out (stripped)"
+msgstr "বাদ দেওয়া হয়েছে (stripped)"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/modules.rs
+msgid "The code"
+msgstr "কোড"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "The program that starts it"
+msgstr "যে প্রোগ্রাম এটাকে চালু করে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Uses shared libraries"
+msgstr "শেয়ার্ড লাইব্রেরি ব্যবহার করে"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "What for"
+msgstr "কীসের জন্য"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "What it was made with"
+msgstr "যা দিয়ে তৈরি"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "What the starter has to know"
+msgstr "চালু করার সময় যা জানা লাগে"
+
+#: crates/obsidra-core/src/about/elf.rs
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Yes"
+msgstr "হ্যাঁ"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "Yes, all of them"
+msgstr "হ্যাঁ, সবগুলো"
+
+#: crates/obsidra-core/src/about/elf.rs
+msgid "{n} library that it needs is not on this computer: {names}"
+msgid_plural "{n} libraries that it needs are not on this computer: {names}"
+msgstr[0] "এর দরকারি {n}টি লাইব্রেরি এই কম্পিউটারে নেই: {names}"
+msgstr[1] "এর দরকারি {n}টি লাইব্রেরি এই কম্পিউটারে নেই: {names}"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Checksum of the source"
+msgstr "সোর্সের চেকসাম"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Compiled Python"
+msgstr "কম্পাইল করা Python"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Component of WebAssembly"
+msgstr "WebAssembly কম্পোনেন্ট"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Exports"
+msgstr "বাইরে যা দেয়"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Functions"
+msgstr "ফাংশন"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Imports"
+msgstr "বাইরে থেকে যা নেয়"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Kinds of functions"
+msgstr "ফাংশনের ধরন"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Memory"
+msgstr "মেমরি"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Module of WebAssembly"
+msgstr "WebAssembly মডিউল"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Size of the source"
+msgstr "সোর্সের সাইজ"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Source changed"
+msgstr "সোর্স বদলেছে"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Table"
+msgstr "টেবিল"
+
+#: crates/obsidra-core/src/about/modules.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
+msgid "Tables"
+msgstr "টেবিল"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Variable"
+msgstr "ভেরিয়েবল"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Variables"
+msgstr "ভেরিয়েবল"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "Version"
+msgstr "ভার্সন"
+
+#: crates/obsidra-core/src/about/modules.rs
+msgid "What runs at the start"
+msgstr "শুরুতে যা চলে"
+
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Bytes"
+msgstr "বাইট"
+
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/pane/mod.rs
+#: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/window/header.rs
+msgid "Columns"
+msgstr "কলাম"
+
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/pane/open.rs
+#: crates/obsidra/src/viewer/kinds/letter.rs
+#: crates/obsidra/src/viewer/kinds/torrent.rs
+msgid "Date"
+msgstr "তারিখ"
+
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/transfers/dates.rs
+msgid "Date and time"
+msgstr "তারিখ আর সময়"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Decimal number"
+msgstr "দশমিক সংখ্যা"
+
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/transfers/access.rs
+msgid "Group"
+msgstr "গ্রুপ"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Groups of rows"
+msgstr "সারির গ্রুপ"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "May be empty"
+msgstr "খালি থাকতে পারে"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Not packed"
+msgstr "কমপ্রেস করা নয়"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Number, 32-bit"
+msgstr "সংখ্যা, ৩২-বিট"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Number, 64-bit"
+msgstr "সংখ্যা, ৬৪-বিট"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Packed with"
+msgstr "যা দিয়ে কমপ্রেস করা"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Rows"
+msgstr "সারি"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Several values"
+msgstr "একাধিক মান"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Time of day"
+msgstr "দিনের সময়"
+
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/connect.rs
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/window/header.rs
+msgid "Type"
+msgstr "ধরন"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Whole number, 32-bit"
+msgstr "পূর্ণ সংখ্যা, ৩২-বিট"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Whole number, 64-bit"
+msgstr "পূর্ণ সংখ্যা, ৬৪-বিট"
+
+#: crates/obsidra-core/src/about/parquet.rs
+msgid "Yes or no"
+msgstr "হ্যাঁ বা না"
+
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/viewer/office/sheet.rs
+msgid "{n} column"
+msgid_plural "{n} columns"
+msgstr[0] "{n}টি কলাম"
+msgstr[1] "{n}টি কলাম"
+
+#: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/office/sheet.rs
+msgid "{n} row"
+msgid_plural "{n} rows"
+msgstr[0] "{n}টি সারি"
+msgstr[1] "{n}টি সারি"
+
 #: crates/obsidra-core/src/archive.rs
 #: crates/obsidra/src/menu.rs
 #: crates/obsidra/src/tools/compress.rs
@@ -158,6 +856,7 @@ msgstr "আর্কাইভ"
 #: crates/obsidra-core/src/cloud.rs
 #: crates/obsidra-core/src/convert.rs
 #: crates/obsidra-core/src/dupes.rs
+#: crates/obsidra-core/src/film.rs
 #: crates/obsidra-core/src/localsend/receive.rs
 #: crates/obsidra-core/src/localsend/send.rs
 #: crates/obsidra-core/src/localsend/wire.rs
@@ -209,6 +908,7 @@ msgid "That password does not open this archive"
 msgstr "এই পাসওয়ার্ডে আর্কাইভটি খোলে না"
 
 #: crates/obsidra-core/src/archive.rs
+#: crates/obsidra-core/src/archive/outside.rs
 msgid "The archive is damaged ({what})"
 msgstr "আর্কাইভটি নষ্ট ({what})"
 
@@ -217,12 +917,17 @@ msgid "The archive is damaged or incomplete ({e})"
 msgstr "আর্কাইভটি নষ্ট বা অসম্পূর্ণ ({e})"
 
 #: crates/obsidra-core/src/archive.rs
+#: crates/obsidra-core/src/archive/outside.rs
 msgid "The archive is damaged or of a kind that can't be read"
 msgstr "আর্কাইভটি নষ্ট, অথবা এই ধরন পড়া যায় না"
 
 #: crates/obsidra-core/src/archive.rs
 msgid "The archive is damaged: {name} does not match its checksum"
 msgstr "আর্কাইভটি নষ্ট: {name} এর চেকসাম মেলে না"
+
+#: crates/obsidra-core/src/archive.rs
+msgid "The end of this archive is missing. Perhaps the download stopped early."
+msgstr "এই আর্কাইভের শেষ অংশ নেই। হয়তো ডাউনলোড মাঝপথে থেমে গেছে।"
 
 #: crates/obsidra-core/src/archive.rs
 #: crates/obsidra-core/src/archive/edit.rs
@@ -251,8 +956,23 @@ msgid "This is not an archive Obsidra can read"
 msgstr "এটি Obsidra পড়তে পারে এমন আর্কাইভ নয়"
 
 #: crates/obsidra-core/src/archive.rs
+msgid "This is too large to unpack"
+msgstr "ফাইলটি খোলার জন্য অতিরিক্ত বড়"
+
+#: crates/obsidra-core/src/archive.rs
 msgid "{file} is not a file"
 msgstr "{file} কোনো ফাইল নয়"
+
+#: crates/obsidra-core/src/archive/cores.rs
+#: crates/obsidra/src/cloud.rs
+#: crates/obsidra/src/tools/job.rs
+#: crates/obsidra/src/tools/link.rs
+#: crates/obsidra/src/tools/nearby.rs
+#: crates/obsidra/src/transfers/sharing.rs
+#: crates/obsidra/src/transfers/versions.rs
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Obsidra ran into an unexpected problem."
+msgstr "Obsidra তে অপ্রত্যাশিত সমস্যা হয়েছে।"
 
 #: crates/obsidra-core/src/archive/create.rs
 #: crates/obsidra-core/src/archive/edit.rs
@@ -290,16 +1010,30 @@ msgid "That size makes more than 999 parts. Choose a bigger one."
 msgstr "এই সাইজে 999টির বেশি ভাগ হয়। আরও বড় সাইজ বাছুন।"
 
 #: crates/obsidra-core/src/archive/create.rs
+msgid "There is nothing left to put in the archive"
+msgstr "আর্কাইভে রাখার মতো কিছু বাকি নেই"
+
+#: crates/obsidra-core/src/archive/create.rs
 msgid "This kind of archive can only be read"
 msgstr "এই ধরনের আর্কাইভ শুধু পড়া যায়"
 
 #: crates/obsidra-core/src/archive/create.rs
+#: crates/obsidra-core/src/archive/zipped.rs
 msgid "{path} can't be put in an archive"
 msgstr "{path} আর্কাইভে রাখা যায় না"
 
 #: crates/obsidra-core/src/archive/create.rs
 msgid "{path} changed while it was being read. Try again."
 msgstr "পড়ার সময় {path} বদলে গেছে। আবার চেষ্টা করুন।"
+
+#: crates/obsidra-core/src/archive/details.rs
+#: crates/obsidra-core/src/convert.rs
+msgid "Not compressed"
+msgstr "কমপ্রেস করা নয়"
+
+#: crates/obsidra-core/src/archive/details.rs
+msgid "Old methods of PKZIP"
+msgstr "PKZIP-এর পুরোনো পদ্ধতি"
 
 #: crates/obsidra-core/src/archive/edit.rs
 msgid "Rar archives can only be read. Convert it to zip or 7z to change it."
@@ -414,10 +1148,20 @@ msgid "“{path}” should not be in it"
 msgstr "“{path}” এতে থাকার কথা নয়"
 
 #: crates/obsidra-core/src/archive/extract.rs
+#: crates/obsidra-core/src/archive/salvage.rs
+msgid "Everything behind the damage"
+msgstr "নষ্ট জায়গার পরের সবকিছু"
+
+#: crates/obsidra-core/src/archive/extract.rs
+msgid "Nothing in this archive can still be read"
+msgstr "এই আর্কাইভের কিছুই আর পড়া যাচ্ছে না"
+
+#: crates/obsidra-core/src/archive/extract.rs
 msgid "Nothing in this archive is safe to extract"
 msgstr "এই আর্কাইভে নিরাপদে এক্সট্র্যাক্ট করার মতো কিছু নেই"
 
 #: crates/obsidra-core/src/archive/extract.rs
+#: crates/obsidra-core/src/archive/outside.rs
 msgid "There is not enough free space here for what is in this archive"
 msgstr "আর্কাইভের সবকিছু রাখার মতো খালি জায়গা এখানে নেই"
 
@@ -428,6 +1172,46 @@ msgstr "এটি একটি প্যাক করা ফাইল, আর্
 #: crates/obsidra-core/src/archive/extract.rs
 msgid "{name} can't be opened from inside the archive. Extract it first."
 msgstr "আর্কাইভের ভেতর থেকে {name} খোলা যায় না। আগে এক্সট্র্যাক্ট করুন।"
+
+#: crates/obsidra-core/src/archive/names.rs
+msgid "Chinese, simplified"
+msgstr "চীনা, সরলীকৃত"
+
+#: crates/obsidra-core/src/archive/names.rs
+msgid "Chinese, traditional"
+msgstr "চীনা, প্রথাগত"
+
+#: crates/obsidra-core/src/archive/names.rs
+msgid "Cyrillic, DOS"
+msgstr "সিরিলিক, DOS"
+
+#: crates/obsidra-core/src/archive/names.rs
+msgid "Cyrillic, Windows"
+msgstr "সিরিলিক, Windows"
+
+#: crates/obsidra-core/src/archive/names.rs
+msgid "Japanese"
+msgstr "জাপানি"
+
+#: crates/obsidra-core/src/archive/names.rs
+msgid "Korean"
+msgstr "কোরীয়"
+
+#: crates/obsidra-core/src/archive/names.rs
+msgid "Western European, DOS"
+msgstr "পশ্চিম ইউরোপীয়, DOS"
+
+#: crates/obsidra-core/src/archive/names.rs
+msgid "Western European, Windows"
+msgstr "পশ্চিম ইউরোপীয়, Windows"
+
+#: crates/obsidra-core/src/archive/outside.rs
+msgid "Archives of this kind with a password can't be opened"
+msgstr "এই ধরনের আর্কাইভে পাসওয়ার্ড থাকলে খোলা যায় না"
+
+#: crates/obsidra-core/src/archive/outside.rs
+msgid "Install 7-Zip (the program 7z or 7zz) to open this kind of archive"
+msgstr "এই ধরনের আর্কাইভ খুলতে 7-Zip (7z বা 7zz প্রোগ্রাম) ইনস্টল করুন"
 
 #: crates/obsidra-core/src/archive/parts.rs
 msgid "Part {gap} of “{name}” is missing. Put all parts in one folder."
@@ -505,6 +1289,7 @@ msgstr "উইন্ডোজ শেয়ার"
 
 #: crates/obsidra-core/src/cloud.rs
 #: crates/obsidra-core/src/convert.rs
+#: crates/obsidra-core/src/film.rs
 #: crates/obsidra-core/src/smb.rs
 msgid "it gave no reason"
 msgstr "কোনো কারণ জানায়নি"
@@ -640,10 +1425,7 @@ msgid "Microsoft Word"
 msgstr "Microsoft Word"
 
 #: crates/obsidra-core/src/convert.rs
-msgid "Not compressed"
-msgstr "কমপ্রেস করা নয়"
-
-#: crates/obsidra-core/src/convert.rs
+#: crates/obsidra-core/src/film.rs
 msgid "Nothing came out"
 msgstr "কিছুই তৈরি হয়নি"
 
@@ -751,6 +1533,7 @@ msgid "Very old apps"
 msgstr "খুব পুরোনো অ্যাপের জন্য"
 
 #: crates/obsidra-core/src/convert.rs
+#: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/viewer/kinds/contacts.rs
 #: crates/obsidra/src/viewer/kinds/package.rs
@@ -852,6 +1635,11 @@ msgstr "শিটটি এত বড় যে পুরোটা দেখা�
 #: crates/obsidra-core/src/usage.rs
 msgid "Could not read {folder}"
 msgstr "{folder} পড়া যায়নি"
+
+#: crates/obsidra-core/src/film.rs
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Install ffmpeg to take parts out of films"
+msgstr "ভিডিও থেকে অংশ কেটে নিতে ffmpeg ইনস্টল করুন"
 
 #: crates/obsidra-core/src/format.rs
 msgid "B"
@@ -1008,8 +1796,8 @@ msgstr "{month} {year}"
 #: crates/obsidra-core/src/ops/mod.rs
 #: crates/obsidra-core/src/share.rs
 #: crates/obsidra/src/home.rs
-#: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/preview/sum.rs
 #: crates/obsidra/src/shelf.rs
 #: crates/obsidra/src/sidebar.rs
 #: crates/obsidra/src/tools/cleanup.rs
@@ -1319,7 +2107,9 @@ msgid "Copy {what}"
 msgstr "{what} কপি"
 
 #: crates/obsidra-core/src/ops/mod.rs
+#: crates/obsidra/src/tools/compress.rs
 #: crates/obsidra/src/tools/inside.rs
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Create {what}"
 msgstr "{what} তৈরি"
 
@@ -1506,6 +2296,34 @@ msgstr "ছবিটি ঘোরানো যায়নি"
 #: crates/obsidra-core/src/picture.rs
 msgid "This picture is damaged or not what its name says, so it was left alone"
 msgstr "ছবিটি নষ্ট, অথবা নাম দেখে যা মনে হয় তা নয়, তাই এটি ধরা হয়নি"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Colour profile"
+msgstr "রঙের প্রোফাইল"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Colour table"
+msgstr "রঙের তালিকা"
+
+#: crates/obsidra-core/src/raster/facts.rs
+#: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/viewer/kinds/colours.rs
+#: crates/obsidra/src/viewer/media/film.rs
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Colours"
+msgstr "রঙ"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Resolution"
+msgstr "রেজোলিউশন"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "{name}, {bits} bits per channel"
+msgstr "{name}, প্রতি চ্যানেলে {bits} বিট"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "{n} dpi"
+msgstr "{n} dpi"
 
 #: crates/obsidra-core/src/rename.rs
 msgid "Another item gets the same name"
@@ -1748,6 +2566,7 @@ msgstr "অ্যাপারচার"
 #: crates/obsidra-core/src/shot.rs
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Artist"
@@ -1756,6 +2575,7 @@ msgstr "শিল্পী"
 #: crates/obsidra-core/src/shot.rs
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Camera"
 msgstr "ক্যামেরা"
@@ -2020,6 +2840,266 @@ msgstr "পশ্চিমা (ISO-8859-15)"
 msgid "Western (Windows-1252, Latin-1)"
 msgstr "পশ্চিমা (Windows-1252, Latin-1)"
 
+#: crates/obsidra-core/src/text/json.rs
+msgid "A value is missing"
+msgstr "একটি মান নেই"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A value is missing here"
+msgstr "এখানে একটি মান নেই"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A “,” is missing before this"
+msgstr "এর আগে একটি “,” নেই"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A “:” is missing here"
+msgstr "এখানে একটি “:” নেই"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A “]” is missing at the end"
+msgstr "শেষে একটি “]” নেই"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A “}” is missing at the end"
+msgstr "শেষে একটি “}” নেই"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "Nothing follows the comma before this"
+msgstr "এর আগের কমার পরে কিছু নেই"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "The name of a value belongs here, in “\"”"
+msgstr "এখানে “\"” এর ভেতরে মানের নাম থাকার কথা"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This bracket closes nothing"
+msgstr "এই বন্ধনীর কোনো শুরু নেই"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This is behind the end of the value"
+msgstr "মান শেষ হওয়ার পরেও এটি রয়ে গেছে"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This is nested too deeply"
+msgstr "একটির ভেতরে আরেকটি অতিরিক্ত গভীরে চলে গেছে"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This is no value"
+msgstr "এটি কোনো মান নয়"
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This text has no end"
+msgstr "এই লেখার শেষ নেই"
+
+#: crates/obsidra-core/src/text/tree.rs
+msgid "This is too large to be shown whole"
+msgstr "পুরোটা দেখানোর জন্য অতিরিক্ত বড়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "A delay by chance, up to this long"
+msgstr "এলোমেলো দেরি, সর্বোচ্চ এতক্ষণ"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "A file with settings that are handed to the program"
+msgstr "প্রোগ্রামকে দেওয়া সেটিংসের ফাইল"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Can’t run without these; they are started with it"
+msgstr "এগুলো ছাড়া চলে না; এর সাথে এগুলোও চালু হয়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "How long after its last run it runs again"
+msgstr "শেষবার চলার কতক্ষণ পরে আবার চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "How long after the computer has started it runs"
+msgstr "কম্পিউটার চালু হওয়ার কতক্ষণ পরে চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "How long it waits before it starts again"
+msgstr "আবার চালু হওয়ার আগে কতক্ষণ অপেক্ষা করে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "How much of the system it can’t change"
+msgstr "সিস্টেমের কতটা এটা বদলাতে পারে না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Never runs at the same time as these"
+msgstr "এগুলোর সাথে একই সময়ে কখনো চলে না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Only runs when this is there"
+msgstr "এটা থাকলেই কেবল চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Runs after the service has started"
+msgstr "সার্ভিস চালু হওয়ার পরে চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Runs before the service starts"
+msgstr "সার্ভিস চালু হওয়ার আগে চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Runs to stop the service"
+msgstr "সার্ভিস থামাতে চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Runs when the service is to read its settings again"
+msgstr "সার্ভিসকে আবার সেটিংস পড়াতে চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Settings that are handed to the program"
+msgstr "প্রোগ্রামকে যেসব সেটিংস দেওয়া হয়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Starts before these"
+msgstr "এগুলোর আগে চালু হয়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Starts only after these"
+msgstr "এগুলোর পরেই কেবল চালু হয়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Starts these as well, and runs without them too"
+msgstr "এগুলোও চালু করে, তবে এগুলো ছাড়াও চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The app is only offered when this program is there"
+msgstr "এই প্রোগ্রাম থাকলেই কেবল অ্যাপটি দেখানো হয়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The desktops that leave it out"
+msgstr "যেসব ডেস্কটপ এটা দেখায় না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The desktops that show it"
+msgstr "যেসব ডেস্কটপ এটা দেখায়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The folder it works in"
+msgstr "যে ফোল্ডারে কাজ করে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The group it runs as"
+msgstr "যে গ্রুপ হিসেবে চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The name its windows have, so that they belong to its icon"
+msgstr "এর উইন্ডোর নাম, যাতে উইন্ডোগুলো নিজের আইকনের সাথে মেলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The port or socket it listens on"
+msgstr "যে পোর্ট বা সকেটে অপেক্ষা করে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The program it starts. %f, %F, %u and %U stand for the files or addresses it opens"
+msgstr "যে প্রোগ্রাম চালু হয়। %f, %F, %u আর %U এর জায়গায় বসে যে ফাইল বা ঠিকানা খোলা হচ্ছে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The program the service runs"
+msgstr "সার্ভিস যে প্রোগ্রাম চালায়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The times at which it runs"
+msgstr "যে যে সময়ে চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The types of files it can open"
+msgstr "যে ধরনের ফাইল খুলতে পারে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "The user it runs as"
+msgstr "যে ইউজার হিসেবে চলে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "What its menu offers beside starting it"
+msgstr "চালু করা ছাড়া মেনুতে আর যা থাকে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "What starts it once it is switched on"
+msgstr "সক্রিয় করার পর যা এটাকে চালু করে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "When it is started again after it ended"
+msgstr "বন্ধ হওয়ার পর কখন আবার চালু হয়"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Where it stands in the list of apps"
+msgstr "অ্যাপের তালিকায় কোথায় থাকে"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether a run is made up for that was missed while the computer was off"
+msgstr "কম্পিউটার বন্ধ থাকায় বাদ পড়লে পরে চলে কি না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether it can never gain more rights"
+msgstr "কখনো বাড়তি অনুমতি পাওয়া বন্ধ কি না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether it can’t see the files of users"
+msgstr "ইউজারদের ফাইল দেখা বন্ধ কি না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether it counts as deleted"
+msgstr "মুছে ফেলা বলে ধরা হয় কি না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether it has a folder for temporary files of its own"
+msgstr "অস্থায়ী ফাইলের জন্য নিজের আলাদা ফোল্ডার আছে কি না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether it is left out of the list of apps"
+msgstr "অ্যাপের তালিকা থেকে বাদ থাকে কি না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether it is started by a message"
+msgstr "মেসেজ পাঠিয়ে চালু করা হয় কি না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether it runs in a terminal"
+msgstr "টার্মিনালে চলে কি না"
+
+#: crates/obsidra-core/src/text/tree/ini.rs
+msgid "Whether the desktop shows that it is starting"
+msgstr "চালু হওয়ার সময় ডেস্কটপ তা দেখায় কি না"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "An attribute needs a value in quotes"
+msgstr "অ্যাট্রিবিউটের মান উদ্ধৃতিচিহ্নের ভেতরে লাগবে"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "There is more than one outermost element"
+msgstr "সবচেয়ে বাইরের এলিমেন্ট একটির বেশি"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "There is no element in this file"
+msgstr "ফাইলটিতে কোনো এলিমেন্ট নেই"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "There is text outside of any element"
+msgstr "এলিমেন্টের বাইরে লেখা আছে"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "This has no end"
+msgstr "এর শেষ নেই"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "This is no element"
+msgstr "এটি কোনো এলিমেন্ট নয়"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "“{name}” is closed here, but was not opened"
+msgstr "“{name}” এখানে বন্ধ হয়েছে, কিন্তু শুরু হয়নি"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "“{name}” is closed here, but “{wanted}” is still open"
+msgstr "“{name}” এখানে বন্ধ হয়েছে, কিন্তু “{wanted}” এখনও খোলা"
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "“{name}” is opened here and never closed"
+msgstr "“{name}” এখানে শুরু হয়েছে, কিন্তু কোথাও বন্ধ হয়নি"
+
 #: crates/obsidra-core/src/trash.rs
 msgid "The home folder is not known."
 msgstr "হোম ফোল্ডার কোথায় তা জানা নেই।"
@@ -2180,20 +3260,6 @@ msgstr "ফাইলের সাথে ফোল্ডার বাছা য�
 #: crates/obsidra/src/chooser/mod.rs
 msgid "In “{here}”"
 msgstr "“{here}” ফোল্ডারে"
-
-#: crates/obsidra/src/chooser/mod.rs
-#: crates/obsidra/src/menu.rs
-#: crates/obsidra/src/pane/header.rs
-#: crates/obsidra/src/pane/open.rs
-#: crates/obsidra/src/prefs.rs
-#: crates/obsidra/src/tools/join.rs
-#: crates/obsidra/src/tools/lists.rs
-#: crates/obsidra/src/transfers/access.rs
-#: crates/obsidra/src/transfers/mod.rs
-#: crates/obsidra/src/viewer/picture.rs
-#: crates/obsidra/src/window/header.rs
-msgid "Name"
-msgstr "নাম"
 
 #: crates/obsidra/src/chooser/mod.rs
 msgid "No file of this kind here"
@@ -2365,12 +3431,14 @@ msgstr "{names} এ অন্য একটি প্রোগ্রাম কি
 #: crates/obsidra/src/tools/inside.rs
 #: crates/obsidra/src/transfers/access.rs
 #: crates/obsidra/src/transfers/bulk.rs
+#: crates/obsidra/src/transfers/conflict.rs
 #: crates/obsidra/src/transfers/dates.rs
 #: crates/obsidra/src/transfers/mod.rs
 #: crates/obsidra/src/transfers/panel.rs
 #: crates/obsidra/src/transfers/songs.rs
 #: crates/obsidra/src/ui.rs
 #: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/mod.rs
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/pdf.rs
@@ -2387,6 +3455,7 @@ msgstr "বাতিল"
 #: crates/obsidra/src/tools/job.rs
 #: crates/obsidra/src/transfers/mod.rs
 #: crates/obsidra/src/ui.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
 #: crates/obsidra/src/viewer/text/editor.rs
 #: crates/obsidra/src/window/mod.rs
@@ -2451,15 +3520,6 @@ msgstr "Nextcloud বা WebDAV"
 #: crates/obsidra/src/cloud.rs
 msgid "Obsidra and rclone forget the sign-in to {service}. The files stay where they are."
 msgstr "Obsidra আর rclone {service} এর সাইন ইন ভুলে যাবে। ফাইলগুলো যেখানে আছে সেখানেই থাকবে।"
-
-#: crates/obsidra/src/cloud.rs
-#: crates/obsidra/src/tools/job.rs
-#: crates/obsidra/src/tools/link.rs
-#: crates/obsidra/src/tools/nearby.rs
-#: crates/obsidra/src/transfers/sharing.rs
-#: crates/obsidra/src/transfers/versions.rs
-msgid "Obsidra ran into an unexpected problem."
-msgstr "Obsidra তে অপ্রত্যাশিত সমস্যা হয়েছে।"
 
 #: crates/obsidra/src/cloud.rs
 msgid "Open the page again"
@@ -2756,15 +3816,12 @@ msgstr "ফাইল আর ফোল্ডার"
 #: crates/obsidra/src/commands/page.rs
 #: crates/obsidra/src/finder.rs
 #: crates/obsidra/src/pane/facts.rs
+#: crates/obsidra/src/preview/sum.rs
 #: crates/obsidra/src/sidebar.rs
 #: crates/obsidra/src/tree.rs
 #: crates/obsidra/src/window/mod.rs
 msgid "Folders"
 msgstr "ফোল্ডার"
-
-#: crates/obsidra/src/commands/page.rs
-msgid "For"
-msgstr "কীসের জন্য"
 
 #: crates/obsidra/src/commands/page.rs
 msgid "For example, to turn a picture into a PDF or open a folder in your editor"
@@ -2779,6 +3836,7 @@ msgid "How to run it"
 msgstr "কীভাবে চলবে"
 
 #: crates/obsidra/src/commands/page.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "Left out"
 msgstr "বাদ দেওয়া"
 
@@ -2824,13 +3882,6 @@ msgid "New command"
 msgstr "নতুন কমান্ড"
 
 #: crates/obsidra/src/commands/page.rs
-#: crates/obsidra/src/prefs.rs
-#: crates/obsidra/src/transfers/access.rs
-#: crates/obsidra/src/viewer/media.rs
-msgid "None"
-msgstr "নেই"
-
-#: crates/obsidra/src/commands/page.rs
 msgid "None yet"
 msgstr "এখনো নেই"
 
@@ -2874,6 +3925,7 @@ msgstr "শেলে চালান"
 #: crates/obsidra/src/commands/page.rs
 #: crates/obsidra/src/searches.rs
 #: crates/obsidra/src/transfers/songs.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/mod.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 #: crates/obsidra/src/workspaces.rs
@@ -3171,6 +4223,7 @@ msgstr "{count}টি শুধু ডানে"
 #: crates/obsidra/src/tools/nearby.rs
 #: crates/obsidra/src/tools/sums.rs
 #: crates/obsidra/src/tools/usage.rs
+#: crates/obsidra/src/transfers/packed.rs
 #: crates/obsidra/src/transfers/properties.rs
 #: crates/obsidra/src/viewer/kinds/package.rs
 #: crates/obsidra/src/viewer/kinds/torrent.rs
@@ -3184,11 +4237,6 @@ msgstr[1] "{n}টি ফাইল"
 #: crates/obsidra/src/transfers/properties.rs
 msgid "{one} and {other}"
 msgstr "{one} আর {other}"
-
-#: crates/obsidra/src/connect.rs
-#: crates/obsidra/src/viewer/kinds/contacts.rs
-msgid "Address"
-msgstr "ঠিকানা"
 
 #: crates/obsidra/src/connect.rs
 #: crates/obsidra/src/sidebar.rs
@@ -3226,14 +4274,6 @@ msgid "Share name"
 msgstr "শেয়ারের নাম"
 
 #: crates/obsidra/src/connect.rs
-#: crates/obsidra/src/pane/columns.rs
-#: crates/obsidra/src/pane/miller.rs
-#: crates/obsidra/src/prefs.rs
-#: crates/obsidra/src/window/header.rs
-msgid "Type"
-msgstr "ধরন"
-
-#: crates/obsidra/src/connect.rs
 msgid "User name (optional)"
 msgstr "ইউজার নাম (না দিলেও চলে)"
 
@@ -3258,6 +4298,7 @@ msgstr "{title} (না দিলেও চলে)"
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
 #: crates/obsidra/src/viewer/office/slides.rs
+#: crates/obsidra/src/viewer/text/bytes.rs
 #: crates/obsidra/src/viewer/text/paper.rs
 msgid "Copy"
 msgstr "কপি"
@@ -3286,12 +4327,21 @@ msgid "The shell did not start"
 msgstr "শেল চালু হয়নি"
 
 #: crates/obsidra/src/console/mod.rs
+msgid "The terminal has an unfinished line. Finish or clear it first."
+msgstr "টার্মিনালে একটা লাইন অসমাপ্ত আছে। আগে সেটা শেষ করুন বা মুছুন।"
+
+#: crates/obsidra/src/console/mod.rs
 msgid "The terminal needs one more package"
 msgstr "টার্মিনালের জন্য আরেকটি প্যাকেজ লাগবে"
 
 #: crates/obsidra/src/console/mod.rs
+#: crates/obsidra/src/tools/handy.rs
 msgid "This shell has no way to write that name"
 msgstr "এই শেলে নামটি লেখার উপায় নেই"
+
+#: crates/obsidra/src/console/mod.rs
+msgid "“{program}” is still running in the terminal"
+msgstr "টার্মিনালে “{program}” এখনও চলছে"
 
 #: crates/obsidra/src/finder.rs
 #: crates/obsidra/src/home.rs
@@ -3389,6 +4439,7 @@ msgstr "বেগুনি"
 #: crates/obsidra/src/folder_look.rs
 #: crates/obsidra/src/pane/facts.rs
 #: crates/obsidra/src/tools/arrange.rs
+#: crates/obsidra/src/transfers/packed.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "{n} folder"
 msgid_plural "{n} folders"
@@ -3404,6 +4455,7 @@ msgstr "%-d %B"
 #: crates/obsidra/src/home.rs
 #: crates/obsidra/src/viewer/kinds/calendar.rs
 #: crates/obsidra/src/viewer/kinds/contacts.rs
+#: crates/obsidra/src/viewer/text/repo.rs
 msgid "%-d %B %Y"
 msgstr "%-d %B %Y"
 
@@ -3445,6 +4497,10 @@ msgid "Broken link"
 msgstr "ভাঙা লিংক"
 
 #: crates/obsidra/src/icons.rs
+msgid "Colour palette"
+msgstr "রঙের প্যালেট"
+
+#: crates/obsidra/src/icons.rs
 msgid "Desktop entry"
 msgstr "ডেস্কটপ এন্ট্রি"
 
@@ -3459,10 +4515,6 @@ msgstr "ই-বুক"
 #: crates/obsidra/src/icons.rs
 msgid "Plain text document"
 msgstr "সাধারণ টেক্সট"
-
-#: crates/obsidra/src/icons.rs
-msgid "Program"
-msgstr "প্রোগ্রাম"
 
 #: crates/obsidra/src/icons.rs
 msgid "Raw CD image"
@@ -3919,11 +4971,8 @@ msgid "Back to the usual columns"
 msgstr "সাধারণ কলামে ফিরে যান"
 
 #: crates/obsidra/src/menu.rs
-#: crates/obsidra/src/pane/mod.rs
-#: crates/obsidra/src/prefs.rs
-#: crates/obsidra/src/window/header.rs
-msgid "Columns"
-msgstr "কলাম"
+msgid "Copy as"
+msgstr "অন্যভাবে কপি"
 
 #: crates/obsidra/src/menu.rs
 msgid "Folders first"
@@ -3953,6 +5002,16 @@ msgid "New"
 msgstr "নতুন"
 
 #: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/tools/handy.rs
+#: crates/obsidra/src/transfers/mod.rs
+msgid "New file"
+msgstr "নতুন ফাইল"
+
+#: crates/obsidra/src/menu.rs
+msgid "Open in editor"
+msgstr "এডিটরে খুলুন"
+
+#: crates/obsidra/src/menu.rs
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/viewer/commands.rs
 msgid "Open with"
@@ -3980,6 +5039,7 @@ msgid "Tags"
 msgstr "ট্যাগ"
 
 #: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tools/mod.rs
 msgid "Tools"
 msgstr "টুলস"
@@ -4001,11 +5061,6 @@ msgid "Made on"
 msgstr "তৈরির তারিখ"
 
 #: crates/obsidra/src/pages/pdf.rs
-#: crates/obsidra/src/viewer/kinds/torrent.rs
-msgid "Made with"
-msgstr "যা দিয়ে তৈরি"
-
-#: crates/obsidra/src/pages/pdf.rs
 msgid "PDF made by"
 msgstr "PDF বানিয়েছে"
 
@@ -4016,6 +5071,7 @@ msgstr "বিষয়"
 #: crates/obsidra/src/pages/pdf.rs
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Title"
@@ -4151,6 +5207,7 @@ msgstr "সব গ্রুপ মেলে দিন"
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Album"
@@ -4158,6 +5215,7 @@ msgstr "অ্যালবাম"
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/packed.rs
 #: crates/obsidra/src/transfers/properties.rs
 #: crates/obsidra/src/viewer/kinds/torrent.rs
 msgid "Comment"
@@ -4165,11 +5223,13 @@ msgstr "মন্তব্য"
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Created"
 msgstr "তৈরি"
 
 #: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Date taken"
 msgstr "তোলার তারিখ"
@@ -4180,11 +5240,13 @@ msgstr "ডিলিট হয়েছে"
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 msgid "Dimensions"
 msgstr "মাপ"
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 msgid "Duration"
 msgstr "সময়"
 
@@ -4197,11 +5259,6 @@ msgstr "এক্সটেনশন"
 #: crates/obsidra/src/pane/columns.rs
 msgid "Found line"
 msgstr "যে লাইনে মিলেছে"
-
-#: crates/obsidra/src/pane/columns.rs
-#: crates/obsidra/src/transfers/access.rs
-msgid "Group"
-msgstr "গ্রুপ"
 
 #: crates/obsidra/src/pane/columns.rs
 msgid "Items"
@@ -4220,6 +5277,7 @@ msgstr "লিংকের গন্তব্য"
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/dates.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Modified"
@@ -4235,6 +5293,7 @@ msgid "Owner"
 msgstr "মালিক"
 
 #: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Permissions"
 msgstr "অনুমতি"
@@ -4244,18 +5303,6 @@ msgstr "অনুমতি"
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Rating"
 msgstr "রেটিং"
-
-#: crates/obsidra/src/pane/columns.rs
-#: crates/obsidra/src/pane/miller.rs
-#: crates/obsidra/src/pane/open.rs
-#: crates/obsidra/src/prefs.rs
-#: crates/obsidra/src/transfers/bulk.rs
-#: crates/obsidra/src/transfers/properties.rs
-#: crates/obsidra/src/viewer/kinds/package.rs
-#: crates/obsidra/src/viewer/picture.rs
-#: crates/obsidra/src/window/header.rs
-msgid "Size"
-msgstr "সাইজ"
 
 #: crates/obsidra/src/pane/facts.rs
 #: crates/obsidra/src/pathbar.rs
@@ -4301,6 +5348,7 @@ msgid "Sorted from low to high"
 msgstr "ছোট থেকে বড় ক্রমে সাজানো"
 
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 msgid "Points to"
 msgstr "যেখানে যায়"
 
@@ -4342,6 +5390,7 @@ msgstr "কাট"
 
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Details"
 msgstr "বিস্তারিত"
@@ -4439,11 +5488,13 @@ msgid "Paste into folder"
 msgstr "ফোল্ডারের ভেতরে পেস্ট করুন"
 
 #: crates/obsidra/src/pane/mod.rs
+#: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tree.rs
 msgid "Path copied"
 msgstr "পাথ কপি হয়েছে"
 
 #: crates/obsidra/src/pane/mod.rs
+#: crates/obsidra/src/tools/handy.rs
 msgid "Paths copied"
 msgstr "পাথগুলো কপি হয়েছে"
 
@@ -4565,12 +5616,6 @@ msgid "Could not remember that choice: {why}"
 msgstr "পছন্দটি মনে রাখা যায়নি: {why}"
 
 #: crates/obsidra/src/pane/open.rs
-#: crates/obsidra/src/viewer/kinds/letter.rs
-#: crates/obsidra/src/viewer/kinds/torrent.rs
-msgid "Date"
-msgstr "তারিখ"
-
-#: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/tools/arrange.rs
 msgid "First letter"
 msgstr "প্রথম অক্ষর"
@@ -4578,11 +5623,6 @@ msgstr "প্রথম অক্ষর"
 #: crates/obsidra/src/pane/open.rs
 msgid "Fits this file"
 msgstr "এই ফাইলের উপযোগী"
-
-#: crates/obsidra/src/pane/open.rs
-#: crates/obsidra/src/tools/arrange.rs
-msgid "Kind"
-msgstr "ধরন"
 
 #: crates/obsidra/src/pane/open.rs
 msgid "No app with that name"
@@ -4604,6 +5644,10 @@ msgstr "ফাইলটি খুলতে আগে ট্র্যাশ থ�
 #: crates/obsidra/src/transfers/access.rs
 msgid "Run"
 msgstr "চালান"
+
+#: crates/obsidra/src/pane/open.rs
+msgid "Run in the terminal"
+msgstr "টার্মিনালে চালান"
 
 #: crates/obsidra/src/pane/open.rs
 msgid "Run “{name}”?"
@@ -4984,12 +6028,6 @@ msgid "Search inside files"
 msgstr "ফাইলের ভেতরে খুঁজুন"
 
 #: crates/obsidra/src/pathbar.rs
-#: crates/obsidra/src/places.rs
-#: crates/obsidra/src/tree.rs
-msgid "System"
-msgstr "সিস্টেম"
-
-#: crates/obsidra/src/pathbar.rs
 msgid "The battery saver is on, so there is no list of your files yet and a search reads the disk."
 msgstr "ব্যাটারি সেভার চালু আছে, তাই এখনো আপনার ফাইলের তালিকা হয়নি আর খুঁজতে ডিস্ক পড়তে হচ্ছে।"
 
@@ -5140,15 +6178,12 @@ msgid "Collects files from several folders, below the sidebar"
 msgstr "কয়েকটি ফোল্ডার থেকে ফাইল জমা রাখে, সাইডবারের নিচে"
 
 #: crates/obsidra/src/prefs.rs
-msgid "Colours"
-msgstr "রঙ"
-
-#: crates/obsidra/src/prefs.rs
 msgid "Copying"
 msgstr "কপি করা"
 
 #: crates/obsidra/src/prefs.rs
 #: crates/obsidra/src/viewer/office/pages.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Dark"
 msgstr "ডার্ক"
 
@@ -5259,6 +6294,7 @@ msgid "Letters alone jump to a file by its name. Add Ctrl or Alt."
 msgstr "শুধু অক্ষর চাপলে সেই নামের ফাইলে যায়। Ctrl বা Alt যোগ করুন।"
 
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Light"
 msgstr "লাইট"
 
@@ -5541,10 +6577,6 @@ msgid "Differences"
 msgstr "পার্থক্য"
 
 #: crates/obsidra/src/preview/compare.rs
-msgid "How much of the left picture shows"
-msgstr "বাঁ পাশের ছবির কতটুকু দেখা যাবে"
-
-#: crates/obsidra/src/preview/compare.rs
 msgid "Left: {left}. Right: {right}"
 msgstr "বাঁয়ে: {left}। ডানে: {right}"
 
@@ -5597,6 +6629,10 @@ msgstr[0] "{n}টি লাইন শুধু ডানে"
 msgstr[1] "{n}টি লাইন শুধু ডানে"
 
 #: crates/obsidra/src/preview/mod.rs
+msgid "Details (I)"
+msgstr "বিস্তারিত (I)"
+
+#: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/transfers/versions.rs
 msgid "Next difference"
 msgstr "পরের পার্থক্য"
@@ -5606,16 +6642,9 @@ msgid "Next file"
 msgstr "পরের ফাইল"
 
 #: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/viewer/media.rs
 msgid "No subtitles"
 msgstr "সাবটাইটেল নেই"
-
-#: crates/obsidra/src/preview/mod.rs
-msgid "Picture details"
-msgstr "ছবির তথ্য"
-
-#: crates/obsidra/src/preview/mod.rs
-msgid "Picture details (I)"
-msgstr "ছবির তথ্য (I)"
 
 #: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/transfers/versions.rs
@@ -5636,26 +6665,13 @@ msgid "Select a file to see it here"
 msgstr "ফাইল সিলেক্ট করলে এখানে দেখা যাবে"
 
 #: crates/obsidra/src/preview/mod.rs
-msgid "Select one file to see it here"
-msgstr "একটি ফাইল সিলেক্ট করলে এখানে দেখা যাবে"
-
-#: crates/obsidra/src/preview/mod.rs
-#: crates/obsidra/src/viewer/media.rs
-msgid "Subtitles"
-msgstr "সাবটাইটেল"
-
-#: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "These files could not be compared"
 msgstr "ফাইল দুটি তুলনা করা যায়নি"
 
 #: crates/obsidra/src/preview/mod.rs
 msgid "This file could not be shown"
 msgstr "ফাইলটি দেখানো যায়নি"
-
-#: crates/obsidra/src/preview/mod.rs
-#: crates/obsidra/src/preview/read.rs
-msgid "This font can't be shown"
-msgstr "ফন্টটি দেখানো যাচ্ছে না"
 
 #: crates/obsidra/src/preview/mod.rs
 msgid "This sound can't be played here."
@@ -5666,6 +6682,7 @@ msgid "This video can't be played here."
 msgstr "ভিডিওটি এখানে চালানো যাচ্ছে না।"
 
 #: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/tools/extract.rs
 #: crates/obsidra/src/transfers/mod.rs
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -5673,8 +6690,8 @@ msgstr[0] "আরও {n}টি"
 msgstr[1] "আরও {n}টি"
 
 #: crates/obsidra/src/preview/mod.rs
-msgid "{what} GStreamer or the codec it needs is missing; your distribution offers them as gst-plugins-good, gst-plugins-bad and gst-libav."
-msgstr "{what} GStreamer অথবা দরকারি কোডেকটি নেই; আপনার ডিস্ট্রিবিউশনে এগুলোর নাম gst-plugins-good, gst-plugins-bad আর gst-libav।"
+msgid "{what} The part that reads it may be missing; it comes with the package {package}."
+msgstr "{what} এটি পড়ার অংশটি হয়তো নেই; সেটি {package} প্যাকেজে আছে।"
 
 #: crates/obsidra/src/preview/pages.rs
 msgid "Next page"
@@ -5695,10 +6712,6 @@ msgstr "LibreOffice ডকুমেন্টটি খুলতে পারে�
 #: crates/obsidra/src/preview/read.rs
 msgid "Special file"
 msgstr "বিশেষ ফাইল"
-
-#: crates/obsidra/src/preview/read.rs
-msgid "There is no preview for this kind of file"
-msgstr "এই ধরনের ফাইলের প্রিভিউ নেই"
 
 #: crates/obsidra/src/preview/read.rs
 msgid "This archive can't be opened"
@@ -5725,12 +6738,28 @@ msgid "This folder can't be opened"
 msgstr "ফোল্ডারটি খোলা যাচ্ছে না"
 
 #: crates/obsidra/src/preview/read.rs
+msgid "This font can't be shown"
+msgstr "ফন্টটি দেখানো যাচ্ছে না"
+
+#: crates/obsidra/src/preview/read.rs
 msgid "This is a device or a socket, not a file with contents"
 msgstr "এটি ডিভাইস বা সকেট, পড়ার মতো ফাইল নয়"
 
 #: crates/obsidra/src/preview/read.rs
 msgid "This link points to something that no longer exists"
 msgstr "লিংকটি যেখানে যায়, সেটি আর নেই"
+
+#: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/searches.rs
+msgid "Where"
+msgstr "কোথায়"
+
+#: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/tools/arrange.rs
+#: crates/obsidra/src/transfers/bulk.rs
+#: crates/obsidra/src/transfers/songs.rs
+msgid "Year"
+msgstr "সাল"
 
 #: crates/obsidra/src/preview/read.rs
 msgid "only the beginning is shown"
@@ -5775,10 +6804,6 @@ msgstr "যেসব টেক্সট ফাইল আর ডকুমেন�
 #: crates/obsidra/src/searches.rs
 msgid "The home folder"
 msgstr "হোম ফোল্ডার"
-
-#: crates/obsidra/src/searches.rs
-msgid "Where"
-msgstr "কোথায়"
 
 #: crates/obsidra/src/searches.rs
 msgid "Words and filters"
@@ -5932,6 +6957,14 @@ msgstr "{name} লুকানো হয়েছে। সেটিংসের
 msgid "{service}, not open now. Click to open."
 msgstr "{service}, এখন খোলা নেই। খুলতে ক্লিক করুন।"
 
+#: crates/obsidra/src/tools/alphabet.rs
+msgid "Read names as"
+msgstr "নাম যে লিপিতে পড়া হবে"
+
+#: crates/obsidra/src/tools/alphabet.rs
+msgid "This archive does not say what alphabet its file names are in. Pick the line that reads right."
+msgstr "ফাইলের নামগুলো কোন লিপিতে লেখা তা এই আর্কাইভে বলা নেই। যে লাইনটি ঠিক পড়া যায় সেটি বাছুন।"
+
 #: crates/obsidra/src/tools/arrange.rs
 msgid "By the first tag, files without one stay where they are"
 msgstr "প্রথম ট্যাগ অনুযায়ী, ট্যাগ ছাড়া ফাইল যেখানে আছে সেখানেই থাকবে"
@@ -5988,12 +7021,6 @@ msgstr "যেসব ফোল্ডার তৈরি হবে"
 #: crates/obsidra/src/tools/arrange.rs
 msgid "This folder could not be read"
 msgstr "ফোল্ডারটি পড়া যায়নি"
-
-#: crates/obsidra/src/tools/arrange.rs
-#: crates/obsidra/src/transfers/bulk.rs
-#: crates/obsidra/src/transfers/songs.rs
-msgid "Year"
-msgstr "সাল"
 
 #: crates/obsidra/src/tools/arrange.rs
 #: crates/obsidra/src/tools/lists.rs
@@ -6220,6 +7247,10 @@ msgid "A name can't have / in it"
 msgstr "নামে / থাকতে পারে না"
 
 #: crates/obsidra/src/tools/compress.rs
+msgid "An archive for each item"
+msgstr "প্রতিটির জন্য আলাদা আর্কাইভ"
+
+#: crates/obsidra/src/tools/compress.rs
 msgid "Archive name"
 msgstr "আর্কাইভের নাম"
 
@@ -6237,6 +7268,7 @@ msgid "Compressing to “{name}”"
 msgstr "“{name}” এ কমপ্রেস হচ্ছে"
 
 #: crates/obsidra/src/tools/compress.rs
+#: crates/obsidra/src/transfers/packed.rs
 msgid "Compression"
 msgstr "কমপ্রেশন"
 
@@ -6245,12 +7277,12 @@ msgid "Create archive"
 msgstr "আর্কাইভ বানান"
 
 #: crates/obsidra/src/tools/compress.rs
-msgid "Create “{name}”"
-msgstr "“{name}” তৈরি"
-
-#: crates/obsidra/src/tools/compress.rs
 msgid "Created {name}"
 msgstr "{name} তৈরি হয়েছে"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Done soonest. Good for sending something once."
+msgstr "সবচেয়ে তাড়াতাড়ি হয়। একবার কিছু পাঠানোর জন্য ভালো।"
 
 #: crates/obsidra/src/tools/compress.rs
 msgid "Fast"
@@ -6263,6 +7295,7 @@ msgstr "ফাইলের নাম দেখা যাবে। নামও �
 #: crates/obsidra/src/tools/compress.rs
 #: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/viewer/text/mod.rs
 msgid "Format"
 msgstr "ফরম্যাট"
 
@@ -6276,8 +7309,46 @@ msgid "In {folder}"
 msgstr "{folder} এ"
 
 #: crates/obsidra/src/tools/compress.rs
+msgid "Instead of one with everything in it"
+msgstr "সব মিলিয়ে একটির বদলে"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Leave out files by name"
+msgstr "নাম ধরে ফাইল বাদ দিন"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Making {n} archive"
+msgid_plural "Making {n} archives"
+msgstr[0] "{n}টি আর্কাইভ তৈরি হচ্ছে"
+msgstr[1] "{n}টি আর্কাইভ তৈরি হচ্ছে"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "More options"
+msgstr "আরও অপশন"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Move the originals to the trash afterwards"
+msgstr "শেষে মূল ফাইলগুলো ট্র্যাশে পাঠান"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Names, with commas between them. * stands for anything"
+msgstr "নামগুলো কমা দিয়ে লিখুন। * মানে যেকোনো কিছু"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Nearly as small as it gets, in much less time."
+msgstr "প্রায় সবচেয়ে ছোটই হয়, সময় লাগে অনেক কম।"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Not everything was done"
+msgstr "সবকিছু করা যায়নি"
+
+#: crates/obsidra/src/tools/compress.rs
 msgid "Only zip and 7z can have a password or be split."
 msgstr "শুধু zip আর 7z এ পাসওয়ার্ড দেওয়া বা ভাগ করা যায়।"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Packs files in small groups. The archive gets a little bigger."
+msgstr "ফাইলগুলো ছোট ছোট দলে প্যাক হয়। আর্কাইভ একটু বড় হয়।"
 
 #: crates/obsidra/src/tools/compress.rs
 msgid "Parts"
@@ -6288,9 +7359,23 @@ msgid "Password (optional)"
 msgstr "পাসওয়ার্ড (না দিলেও চলে)"
 
 #: crates/obsidra/src/tools/compress.rs
+msgid "Quick to open single files"
+msgstr "একটি করে ফাইল দ্রুত খোলা যায়"
+
+#: crates/obsidra/src/tools/compress.rs
 #: crates/obsidra/src/tools/convert.rs
 msgid "Saves to {path}"
 msgstr "সেভ হবে: {path}"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Saves {n} archive to {path}, named after what is in it"
+msgid_plural "Saves {n} archives to {path}, each named after what is in it"
+msgstr[0] "{path}-এ {n}টি আর্কাইভ রাখা হবে, নাম হবে ভেতরের জিনিসের নামে"
+msgstr[1] "{path}-এ {n}টি আর্কাইভ রাখা হবে, প্রতিটির নাম হবে ভেতরের জিনিসের নামে"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "Takes several times as long to save a little more space."
+msgstr "আরেকটু জায়গা বাঁচাতে কয়েক গুণ বেশি সময় লাগে।"
 
 #: crates/obsidra/src/tools/compress.rs
 msgid "That name is taken by the system"
@@ -6305,12 +7390,26 @@ msgid "That name is too long"
 msgstr "নামটি বেশি লম্বা"
 
 #: crates/obsidra/src/tools/compress.rs
+msgid "The archive is tested first"
+msgstr "আগে আর্কাইভটি পরীক্ষা করা হয়"
+
+#: crates/obsidra/src/tools/compress.rs
 msgid "The archive was not created"
 msgstr "আর্কাইভটি তৈরি হয়নি"
 
 #: crates/obsidra/src/tools/compress.rs
+msgid "Things that a program can make again, for example"
+msgstr "যেমন, যা কোনো প্রোগ্রাম আবার বানাতে পারে"
+
+#: crates/obsidra/src/tools/compress.rs
 msgid "Universal"
 msgstr "সবখানে চলে"
+
+#: crates/obsidra/src/tools/compress.rs
+msgid "{n} archive"
+msgid_plural "{n} archives"
+msgstr[0] "{n}টি আর্কাইভ"
+msgstr[1] "{n}টি আর্কাইভ"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "1280 pixels, e-mail"
@@ -6329,11 +7428,7 @@ msgid "800 pixels, web"
 msgstr "800 পিক্সেল, ওয়েব"
 
 #: crates/obsidra/src/tools/convert.rs
-#: crates/obsidra/src/tools/parts.rs
-msgid "Another size…"
-msgstr "অন্য সাইজ…"
-
-#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "As it is"
 msgstr "যেমন আছে"
 
@@ -6352,20 +7447,51 @@ msgstr[0] "{n}টি ফাইলের পর বাতিল করা হয�
 msgstr[1] "{n}টি ফাইলের পর বাতিল করা হয়েছে"
 
 #: crates/obsidra/src/tools/convert.rs
+msgid "Changing {what}"
+msgstr "{what} বদলানো হচ্ছে"
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Convert"
 msgstr "কনভার্ট"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Converted"
+msgstr "রূপান্তরিত ফাইল"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Converting {what} to {ending}"
 msgstr "{what} কে {ending} করা হচ্ছে"
 
 #: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Current name"
+msgstr "এখনকার নাম"
+
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Date changed"
+msgstr "বদলানোর তারিখ"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Height…"
+msgstr "উচ্চতা…"
+
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Insert"
+msgstr "বসান"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Into a new folder"
+msgstr "নতুন ফোল্ডারে"
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Keep details about the file"
 msgstr "ফাইলের তথ্য রেখে দিন"
 
 #: crates/obsidra/src/tools/convert.rs
-msgid "Longest side"
-msgstr "লম্বা পাশ"
+msgid "Longest side…"
+msgstr "লম্বা পাশ…"
 
 #: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/tools/parts.rs
@@ -6383,6 +7509,18 @@ msgid "Makes {count} files, starting with {name}"
 msgstr "{count}টি ফাইল হবে, প্রথমটি {name}"
 
 #: crates/obsidra/src/tools/convert.rs
+msgid "Name and folder"
+msgstr "নাম আর ফোল্ডার"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Name of the folder"
+msgstr "ফোল্ডারের নাম"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Name, folder and words on it"
+msgstr "নাম, ফোল্ডার আর ছবির ওপর লেখা"
+
+#: crates/obsidra/src/tools/convert.rs
 msgid "Nothing to convert to"
 msgstr "কনভার্ট করার মতো কিছু নেই"
 
@@ -6395,8 +7533,26 @@ msgid "Nothing was converted"
 msgstr "কিছুই কনভার্ট হয়নি"
 
 #: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/transfers/bulk.rs
+msgid "Number"
+msgstr "সংখ্যা"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Only another size or name"
+msgstr "শুধু সাইজ বা নাম বদলান"
+
+#: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "Only the sound"
 msgstr "শুধু অডিও"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Percent"
+msgstr "শতাংশ"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Percent…"
+msgstr "শতাংশ…"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Pixels"
@@ -6423,8 +7579,8 @@ msgid "Resize"
 msgstr "সাইজ বদলান"
 
 #: crates/obsidra/src/tools/convert.rs
-msgid "Resizing {what}"
-msgstr "সাইজ বদলানো হচ্ছে: {what}"
+msgid "Resized"
+msgstr "নতুন মাপের ছবি"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Saves the pages next to the PDF, in a folder when there are several"
@@ -6437,10 +7593,6 @@ msgstr "আরও ছোট ফাইল"
 #: crates/obsidra/src/tools/convert.rs
 msgid "Takes out camera, place, dates, names and comments. The picture itself does not change. The version with the details goes to the trash."
 msgstr "ক্যামেরা, জায়গা, তারিখ, নাম আর মন্তব্য মুছে দেয়। ছবিটি বদলায় না। তথ্যসহ আগেরটি ট্র্যাশে যায়।"
-
-#: crates/obsidra/src/tools/convert.rs
-msgid "There is not enough memory for this picture"
-msgstr "এই ছবির জন্য যথেষ্ট মেমোরি নেই"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "There were no details to remove"
@@ -6457,6 +7609,14 @@ msgstr "শিরোনাম, শিল্পী, তারিখ, অধ্য
 #: crates/obsidra/src/tools/convert.rs
 msgid "Turning {what}"
 msgstr "{what} ঘোরানো হচ্ছে"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Width…"
+msgstr "প্রস্থ…"
+
+#: crates/obsidra/src/tools/convert.rs
+msgid "Words in the corner of the picture"
+msgstr "ছবির কোণায় লেখা"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "{n} picture cleaned"
@@ -6581,10 +7741,6 @@ msgstr[0] "{n}টি আর্কাইভের সবগুলো ঠিক �
 msgstr[1] "{n}টি আর্কাইভের সবগুলো ঠিক আছে"
 
 #: crates/obsidra/src/tools/extract.rs
-msgid "An archive was not extracted"
-msgstr "একটি আর্কাইভ এক্সট্র্যাক্ট হয়নি"
-
-#: crates/obsidra/src/tools/extract.rs
 #: crates/obsidra/src/tools/sums.rs
 msgid "Checking…"
 msgstr "দেখা হচ্ছে…"
@@ -6592,6 +7748,10 @@ msgstr "দেখা হচ্ছে…"
 #: crates/obsidra/src/tools/extract.rs
 msgid "Extract to"
 msgstr "যেখানে এক্সট্র্যাক্ট হবে"
+
+#: crates/obsidra/src/tools/extract.rs
+msgid "Extract what is good"
+msgstr "যা ভালো আছে এক্সট্র্যাক্ট করুন"
 
 #: crates/obsidra/src/tools/extract.rs
 msgid "Extract “{name}”"
@@ -6618,17 +7778,34 @@ msgid "Extracting “{name}”"
 msgstr "“{name}” এক্সট্র্যাক্ট হচ্ছে"
 
 #: crates/obsidra/src/tools/extract.rs
+msgid "In a new folder of its own"
+msgstr "নিজের নামে নতুন ফোল্ডারে"
+
+#: crates/obsidra/src/tools/extract.rs
+msgid "Move the archive to the trash afterwards"
+msgid_plural "Move the archives to the trash afterwards"
+msgstr[0] "শেষে আর্কাইভটি ট্র্যাশে পাঠান"
+msgstr[1] "শেষে আর্কাইভগুলো ট্র্যাশে পাঠান"
+
+#: crates/obsidra/src/tools/extract.rs
+msgid "Not everything came out whole"
+msgstr "সবকিছু অক্ষত অবস্থায় বের হয়নি"
+
+#: crates/obsidra/src/tools/extract.rs
+msgid "Nothing new was extracted"
+msgstr "নতুন কিছু এক্সট্র্যাক্ট হয়নি"
+
+#: crates/obsidra/src/tools/extract.rs
 msgid "Nothing was extracted"
 msgstr "কিছুই এক্সট্র্যাক্ট হয়নি"
 
 #: crates/obsidra/src/tools/extract.rs
-msgid "Opening “{name}”"
-msgstr "“{name}” খোলা হচ্ছে"
+msgid "Open the folder afterwards"
+msgstr "শেষে ফোল্ডারটি খুলুন"
 
 #: crates/obsidra/src/tools/extract.rs
-#: crates/obsidra/src/viewer/pdf.rs
-msgid "Password"
-msgstr "পাসওয়ার্ড"
+msgid "Opening “{name}”"
+msgstr "“{name}” খোলা হচ্ছে"
 
 #: crates/obsidra/src/tools/extract.rs
 msgid "Password needed"
@@ -6647,6 +7824,16 @@ msgstr "“{name}” পরীক্ষা করা হচ্ছে"
 #: crates/obsidra/src/tools/extract.rs
 msgid "That password does not open it. Try again."
 msgstr "এই পাসওয়ার্ডে খুলছে না। আবার চেষ্টা করুন।"
+
+#: crates/obsidra/src/tools/extract.rs
+msgid "The archive is damaged. This is incomplete, changed or missing:"
+msgid_plural "The archive is damaged. These are incomplete, changed or missing:"
+msgstr[0] "আর্কাইভটি নষ্ট। এটি অসম্পূর্ণ, বদলে গেছে বা নেই:"
+msgstr[1] "আর্কাইভটি নষ্ট। এগুলো অসম্পূর্ণ, বদলে গেছে বা নেই:"
+
+#: crates/obsidra/src/tools/extract.rs
+msgid "The archive was not moved to the trash"
+msgstr "আর্কাইভটি ট্র্যাশে পাঠানো যায়নি"
 
 #: crates/obsidra/src/tools/extract.rs
 msgid "The test did not finish"
@@ -6708,6 +7895,82 @@ msgstr "“{name}” খোলেনি"
 #: crates/obsidra/src/tools/extract.rs
 msgid "“{name}” was not extracted"
 msgstr "“{name}” এক্সট্র্যাক্ট হয়নি"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Allow running it"
+msgstr "চালানোর অনুমতি দিন"
+
+#: crates/obsidra/src/tools/handy.rs
+#: crates/obsidra/src/transfers/packed.rs
+#: crates/obsidra/src/transfers/properties.rs
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Contents"
+msgstr "ভেতরে আছে"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Contents copied"
+msgstr "ভেতরের লেখা কপি হয়েছে"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "File address"
+msgstr "ফাইলের ঠিকানা"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "JSON"
+msgstr "JSON"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Markdown"
+msgstr "Markdown"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Path for the shell"
+msgstr "শেলের জন্য পাথ"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Path within the project"
+msgstr "প্রজেক্টের ভেতরের পাথ"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Python script"
+msgstr "Python স্ক্রিপ্ট"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Run in the terminal panel"
+msgstr "টার্মিনাল প্যানেলে চালান"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Shell script"
+msgstr "শেল স্ক্রিপ্ট"
+
+#: crates/obsidra/src/tools/handy.rs
+#: crates/obsidra/src/tools/repo.rs
+#: crates/obsidra/src/transfers/mod.rs
+#: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/kinds/mod.rs
+#: crates/obsidra/src/viewer/office/sheet.rs
+#: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/viewer/text/outline.rs
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Something went wrong."
+msgstr "কিছু একটা সমস্যা হয়েছে।"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Table (CSV)"
+msgstr "টেবিল (CSV)"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "This file does not hold text"
+msgstr "এই ফাইলে কোনো লেখা নেই"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Windows path"
+msgstr "Windows এর পাথ"
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "{name} in the terminal panel"
+msgstr "টার্মিনাল প্যানেলে {name}"
 
 #: crates/obsidra/src/tools/inside.rs
 msgid ". The originals could not be moved to the trash, so they are still there."
@@ -6905,6 +8168,7 @@ msgid "PDFs and pictures"
 msgstr "PDF আর ছবি"
 
 #: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/office/pages.rs
 msgid "Picture"
 msgstr "ছবি"
@@ -7094,11 +8358,6 @@ msgid "Spreadsheet (CSV)"
 msgstr "স্প্রেডশিট (CSV)"
 
 #: crates/obsidra/src/tools/lists.rs
-#: crates/obsidra/src/viewer/picture/edit.rs
-msgid "Text"
-msgstr "টেক্সট"
-
-#: crates/obsidra/src/tools/lists.rs
 msgid "The first lines of the list"
 msgstr "তালিকার প্রথম কয়েক লাইন"
 
@@ -7113,14 +8372,6 @@ msgstr "তালিকাটি সেভ হয়নি: {why}"
 #: crates/obsidra/src/tools/lists.rs
 msgid "With the columns on screen"
 msgstr "স্ক্রিনে যে কলামগুলো আছে সেগুলোসহ"
-
-#: crates/obsidra/src/tools/lists.rs
-#: crates/obsidra/src/viewer/text/editor.rs
-#: crates/obsidra/src/viewer/text/paper.rs
-msgid "{n} line"
-msgid_plural "{n} lines"
-msgstr[0] "{n}টি লাইন"
-msgstr[1] "{n}টি লাইন"
 
 #: crates/obsidra/src/tools/lists.rs
 msgid "{n} name copied"
@@ -7188,6 +8439,10 @@ msgid "Join parts"
 msgstr "ভাগগুলো জোড়া দিন"
 
 #: crates/obsidra/src/tools/mod.rs
+msgid "Look inside"
+msgstr "ভেতরে দেখুন"
+
+#: crates/obsidra/src/tools/mod.rs
 msgid "Mount as a drive"
 msgstr "ড্রাইভ হিসেবে মাউন্ট করুন"
 
@@ -7202,6 +8457,10 @@ msgstr "কমলা ট্যাগ"
 #: crates/obsidra/src/tools/mod.rs
 msgid "Purple tag"
 msgstr "বেগুনি ট্যাগ"
+
+#: crates/obsidra/src/tools/mod.rs
+msgid "Read names as…"
+msgstr "নাম যে লিপিতে পড়া হবে…"
 
 #: crates/obsidra/src/tools/mod.rs
 msgid "Red tag"
@@ -7332,6 +8591,10 @@ msgid "700 MB, for a CD"
 msgstr "700 MB, সিডির জন্য"
 
 #: crates/obsidra/src/tools/parts.rs
+msgid "Another size…"
+msgstr "অন্য সাইজ…"
+
+#: crates/obsidra/src/tools/parts.rs
 msgid "In {name}"
 msgstr "{name} এ"
 
@@ -7382,6 +8645,42 @@ msgstr "ফাইলটি ভাগ হয়নি"
 #: crates/obsidra/src/tools/parts.rs
 msgid "The parts were not joined"
 msgstr "ভাগগুলো জোড়া লাগেনি"
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Changes since the last commit"
+msgstr "শেষ কমিটের পর যা বদলেছে"
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Copy web link"
+msgstr "ওয়েব লিংক কপি করুন"
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Git"
+msgstr "Git"
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Git ignores {n} item from now on"
+msgid_plural "Git ignores {n} items from now on"
+msgstr[0] "এখন থেকে Git {n}টি আইটেম বাদ রাখবে"
+msgstr[1] "এখন থেকে Git {n}টি আইটেম বাদ রাখবে"
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Git ignores “{name}” from now on"
+msgstr "এখন থেকে Git “{name}” বাদ রাখবে"
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Let Git ignore it"
+msgstr "Git যেন এটা বাদ রাখে"
+
+#: crates/obsidra/src/tools/repo.rs
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "The repository has no website that Obsidra knows"
+msgstr "এই রিপোজিটরির এমন কোনো ওয়েবসাইট নেই যা Obsidra চেনে"
+
+#: crates/obsidra/src/tools/repo.rs
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "Web link copied"
+msgstr "ওয়েব লিংক কপি হয়েছে"
 
 #: crates/obsidra/src/tools/send.rs
 msgid "Attached to a new message"
@@ -7625,10 +8924,6 @@ msgstr "কোনো টার্মিনাল পাওয়া যায়
 #: crates/obsidra/src/tools/terminal.rs
 msgid "{command} did not start: {e}"
 msgstr "{command} চালু হয়নি: {e}"
-
-#: crates/obsidra/src/tools/treemap.rs
-msgid "Code"
-msgstr "কোড"
 
 #: crates/obsidra/src/tools/treemap.rs
 msgid "Map of what takes the space. The list next to it says the same."
@@ -8006,14 +9301,6 @@ msgid "Count from"
 msgstr "যে সংখ্যা থেকে শুরু"
 
 #: crates/obsidra/src/transfers/bulk.rs
-msgid "Current name"
-msgstr "এখনকার নাম"
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Date changed"
-msgstr "বদলানোর তারিখ"
-
-#: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/viewer/mod.rs
 msgid "Find"
 msgstr "যা খুঁজবে"
@@ -8025,10 +9312,6 @@ msgstr "উচ্চতা"
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Include extension"
 msgstr "এক্সটেনশনসহ"
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Insert"
-msgstr "বসান"
 
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Keep as it is"
@@ -8050,10 +9333,6 @@ msgstr "কিছু না"
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Nothing changes yet"
 msgstr "এখনো কিছু বদলাবে না"
-
-#: crates/obsidra/src/transfers/bulk.rs
-msgid "Number"
-msgstr "সংখ্যা"
 
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Old and new names"
@@ -8155,6 +9434,10 @@ msgid "Cancel the move"
 msgstr "সরানো বাতিল করুন"
 
 #: crates/obsidra/src/transfers/conflict.rs
+msgid "Do this for all files in this archive"
+msgstr "এই আর্কাইভের সব ফাইলের জন্য এটিই করুন"
+
+#: crates/obsidra/src/transfers/conflict.rs
 msgid "Do this for all files in this copy"
 msgstr "এই কপির সব ফাইলে এটিই করুন"
 
@@ -8163,12 +9446,20 @@ msgid "Do this for all files in this move"
 msgstr "এবার সরানো সব ফাইলে এটিই করুন"
 
 #: crates/obsidra/src/transfers/conflict.rs
+msgid "Do this for all folders in this archive"
+msgstr "এই আর্কাইভের সব ফোল্ডারের জন্য এটিই করুন"
+
+#: crates/obsidra/src/transfers/conflict.rs
 msgid "Do this for all folders in this copy"
 msgstr "এই কপির সব ফোল্ডারে এটিই করুন"
 
 #: crates/obsidra/src/transfers/conflict.rs
 msgid "Do this for all folders in this move"
 msgstr "এবার সরানো সব ফোল্ডারে এটিই করুন"
+
+#: crates/obsidra/src/transfers/conflict.rs
+msgid "In the archive"
+msgstr "আর্কাইভে আছে"
 
 #: crates/obsidra/src/transfers/conflict.rs
 msgid "Larger"
@@ -8217,10 +9508,6 @@ msgstr "একটি দিন বাছুন"
 #: crates/obsidra/src/transfers/dates.rs
 msgid "Choose which date to change"
 msgstr "কোন তারিখ বদলাবে বাছুন"
-
-#: crates/obsidra/src/transfers/dates.rs
-msgid "Date and time"
-msgstr "তারিখ আর সময়"
 
 #: crates/obsidra/src/transfers/dates.rs
 msgid "Direction"
@@ -8524,10 +9811,6 @@ msgid "Music details…"
 msgstr "গানের তথ্য…"
 
 #: crates/obsidra/src/transfers/mod.rs
-msgid "New file"
-msgstr "নতুন ফাইল"
-
-#: crates/obsidra/src/transfers/mod.rs
 msgid "New file.txt"
 msgstr "নতুন ফাইল.txt"
 
@@ -8787,6 +10070,26 @@ msgid_plural "{what}, {n} items already done"
 msgstr[0] "{what}, {n}টি আইটেম আগেই হয়ে গেছে"
 msgstr[1] "{what}, {n}টি আইটেম আগেই হয়ে গেছে"
 
+#: crates/obsidra/src/transfers/packed.rs
+msgid "Needed"
+msgstr "লাগে"
+
+#: crates/obsidra/src/transfers/packed.rs
+msgid "Needed even to see the file names"
+msgstr "ফাইলের নাম দেখতেও লাগে"
+
+#: crates/obsidra/src/transfers/packed.rs
+msgid "Unpacked"
+msgstr "খোলা অবস্থায়"
+
+#: crates/obsidra/src/transfers/packed.rs
+msgid "{methods}, all files as one"
+msgstr "{methods}, সব ফাইল একসঙ্গে"
+
+#: crates/obsidra/src/transfers/packed.rs
+msgid "{size}, packed to {percent}% of that"
+msgstr "{size}, প্যাক করে তার {percent}%"
+
 #: crates/obsidra/src/transfers/panel.rs
 msgid "A few seconds left"
 msgstr "কয়েক সেকেন্ড বাকি"
@@ -8893,6 +10196,7 @@ msgid "{percent}% copied and checked"
 msgstr "{percent}% কপি আর যাচাই হয়েছে"
 
 #: crates/obsidra/src/transfers/parts.rs
+#: crates/obsidra/src/viewer/kinds/about.rs
 #: crates/obsidra/src/viewer/kinds/calendar.rs
 msgid "%-d %B %Y, %H:%M"
 msgstr "%-d %B %Y, %H:%M"
@@ -8928,11 +10232,6 @@ msgstr "চেকসাম"
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Compare"
 msgstr "মেলান"
-
-#: crates/obsidra/src/transfers/properties.rs
-#: crates/obsidra/src/viewer/pdf/side.rs
-msgid "Contents"
-msgstr "ভেতরে আছে"
 
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Copy the value of {name}"
@@ -9157,6 +10456,10 @@ msgid "Earlier version"
 msgstr "আগের ভার্সন"
 
 #: crates/obsidra/src/transfers/versions.rs
+msgid "Last commit"
+msgstr "শেষ কমিট"
+
+#: crates/obsidra/src/transfers/versions.rs
 msgid "Look at this version"
 msgstr "এই ভার্সনটি দেখুন"
 
@@ -9195,6 +10498,10 @@ msgstr "{name} এর আগের ভার্সন ফিরে এসেছ�
 #: crates/obsidra/src/transfers/versions.rs
 msgid "There are no earlier versions of {what}"
 msgstr "আগের কোনো ভার্সন নেই: {what}"
+
+#: crates/obsidra/src/transfers/versions.rs
+msgid "This file is not in a commit yet"
+msgstr "এই ফাইল এখনও কোনো কমিটে নেই"
 
 #: crates/obsidra/src/transfers/versions.rs
 msgid "This version can't be shown"
@@ -9311,6 +10618,7 @@ msgid "Show Password"
 msgstr "পাসওয়ার্ড দেখান"
 
 #: crates/obsidra/src/ui.rs
+#: crates/obsidra/src/viewer/kinds/about.rs
 msgid "Show the text"
 msgstr "লেখা দেখান"
 
@@ -9367,6 +10675,7 @@ msgstr "অন্য অ্যাপ…"
 #: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/kinds/mod.rs
 #: crates/obsidra/src/viewer/text/mod.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Save as"
 msgstr "অন্য নামে সেভ"
 
@@ -9382,6 +10691,8 @@ msgstr "অন্য নামে সেভ করুন…"
 #: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/kinds/database.rs
 #: crates/obsidra/src/viewer/kinds/mod.rs
+#: crates/obsidra/src/viewer/media/film.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 #: crates/obsidra/src/workspaces.rs
 msgid "Saved as “{name}”"
 msgstr "“{name}” নামে সেভ হয়েছে"
@@ -9391,18 +10702,22 @@ msgid "Saved “{name}”. The one before is in the trash."
 msgstr "“{name}” সেভ হয়েছে। আগেরটি ট্র্যাশে আছে।"
 
 #: crates/obsidra/src/viewer/commands.rs
+msgid "Show as text"
+msgstr "টেক্সট হিসেবে দেখান"
+
+#: crates/obsidra/src/viewer/commands.rs
+msgid "Show as usual"
+msgstr "সাধারণভাবে দেখান"
+
+#: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Show in folder"
 msgstr "ফোল্ডারে দেখান"
 
 #: crates/obsidra/src/viewer/commands.rs
-#: crates/obsidra/src/viewer/kinds/database.rs
-#: crates/obsidra/src/viewer/kinds/mod.rs
-#: crates/obsidra/src/viewer/office/sheet.rs
-#: crates/obsidra/src/viewer/text/editor.rs
-#: crates/obsidra/src/viewer/text/paper.rs
-msgid "Something went wrong."
-msgstr "কিছু একটা সমস্যা হয়েছে।"
+#: crates/obsidra/src/viewer/mod.rs
+msgid "Show the bytes"
+msgstr "বাইটগুলো দেখান"
 
 #: crates/obsidra/src/viewer/commands.rs
 msgid "The copy was not saved."
@@ -9410,6 +10725,7 @@ msgstr "কপিটি সেভ হয়নি।"
 
 #: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "The copy was not saved. {why}"
 msgstr "কপিটি সেভ হয়নি। {why}"
 
@@ -9420,6 +10736,18 @@ msgstr "“{name}” ট্র্যাশে পাঠানো যায়ন
 #: crates/obsidra/src/viewer/commands.rs
 msgid "“{old}” was not renamed. {why}"
 msgstr "“{old}” এর নাম বদলানো যায়নি। {why}"
+
+#: crates/obsidra/src/viewer/kinds/about.rs
+msgid "Overview"
+msgstr "এক নজরে"
+
+#: crates/obsidra/src/viewer/kinds/about.rs
+msgid "There are more, which are left out"
+msgstr "আরও আছে, সেগুলো দেখানো হয়নি"
+
+#: crates/obsidra/src/viewer/kinds/about.rs
+msgid "This file can’t be shown"
+msgstr "ফাইলটি দেখানো যাচ্ছে না"
 
 #: crates/obsidra/src/viewer/kinds/calendar.rs
 msgid "%A, %-d %B %Y"
@@ -9573,6 +10901,58 @@ msgid_plural "{people} and {n} more"
 msgstr[0] "{people} এবং আরও {n} জন"
 msgstr[1] "{people} এবং আরও {n} জন"
 
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copied {n} colour"
+msgid_plural "Copied {n} colours"
+msgstr[0] "{n}টি রং কপি হয়েছে"
+msgstr[1] "{n}টি রং কপি হয়েছে"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy as CSS"
+msgstr "CSS হিসেবে কপি করুন"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy as a list"
+msgstr "তালিকা হিসেবে কপি করুন"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy or save these colours"
+msgstr "এই রংগুলো কপি বা সেভ করুন"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy {colour}"
+msgstr "{colour} কপি করুন"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "How colours are copied"
+msgstr "রং কীভাবে কপি হবে"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "No colours found"
+msgstr "কোনো রং পাওয়া যায়নি"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save as CSS…"
+msgstr "CSS হিসেবে সেভ করুন…"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save for Adobe and Affinity…"
+msgstr "Adobe আর Affinity-এর জন্য সেভ করুন…"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save for GIMP, Inkscape and Krita…"
+msgstr "GIMP, Inkscape আর Krita-র জন্য সেভ করুন…"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "{n} colour"
+msgid_plural "{n} colours"
+msgstr[0] "{n}টি রং"
+msgstr[1] "{n}টি রং"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "“{name}” holds no palette that can be read here."
+msgstr "“{name}” ফাইলে এখানে পড়ার মতো কোনো প্যালেট নেই।"
+
 #: crates/obsidra/src/viewer/kinds/contacts.rs
 msgid "Anniversary"
 msgstr "বার্ষিকী"
@@ -9604,11 +10984,6 @@ msgstr "মোবাইল"
 #: crates/obsidra/src/viewer/kinds/contacts.rs
 msgid "No name"
 msgstr "নাম নেই"
-
-#: crates/obsidra/src/viewer/kinds/contacts.rs
-#: crates/obsidra/src/viewer/pdf/marks.rs
-msgid "Note"
-msgstr "নোট"
 
 #: crates/obsidra/src/viewer/kinds/contacts.rs
 msgid "Pager"
@@ -9665,10 +11040,6 @@ msgid "Structure of the table"
 msgstr "টেবিলের গঠন"
 
 #: crates/obsidra/src/viewer/kinds/database.rs
-msgid "Tables"
-msgstr "টেবিল"
-
-#: crates/obsidra/src/viewer/kinds/database.rs
 msgid "The rows of this table can’t be read here."
 msgstr "এই টেবিলের সারিগুলো এখানে পড়া যাচ্ছে না।"
 
@@ -9697,13 +11068,6 @@ msgid "otherwise {value}"
 msgstr "না থাকলে {value}"
 
 #: crates/obsidra/src/viewer/kinds/database.rs
-#: crates/obsidra/src/viewer/office/sheet.rs
-msgid "{n} row"
-msgid_plural "{n} rows"
-msgstr[0] "{n}টি সারি"
-msgstr[1] "{n}টি সারি"
-
-#: crates/obsidra/src/viewer/kinds/database.rs
 msgid "{n} table"
 msgid_plural "{n} tables"
 msgstr[0] "{n}টি টেবিল"
@@ -9717,10 +11081,6 @@ msgstr "%A, %-d %B %Y, %H:%M"
 #: crates/obsidra/src/viewer/kinds/letter.rs
 msgid "Copy to"
 msgstr "অনুলিপি"
-
-#: crates/obsidra/src/viewer/kinds/letter.rs
-msgid "From"
-msgstr "প্রেরক"
 
 #: crates/obsidra/src/viewer/kinds/letter.rs
 msgid "Letter {number} of {count} · {facts}"
@@ -9755,10 +11115,6 @@ msgid "This letter is encrypted. Only the app that holds your key can read it."
 msgstr "চিঠিটি এনক্রিপ্ট করা। যে অ্যাপে আপনার কি আছে শুধু সেটিই পড়তে পারবে।"
 
 #: crates/obsidra/src/viewer/kinds/letter.rs
-msgid "To"
-msgstr "প্রাপক"
-
-#: crates/obsidra/src/viewer/kinds/letter.rs
 msgid "Unknown sender"
 msgstr "অজানা প্রেরক"
 
@@ -9769,6 +11125,7 @@ msgstr[0] "ইন্টারনেটের {n}টি ছবি আনা হ�
 msgstr[1] "ইন্টারনেটের {n}টি ছবি আনা হয়নি"
 
 #: crates/obsidra/src/viewer/kinds/mod.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Copied “{text}”"
 msgstr "“{text}” কপি হয়েছে"
 
@@ -9789,12 +11146,6 @@ msgstr[1] "“{folder}” ফোল্ডারে {n}টি ফাইল সে
 #: crates/obsidra/src/viewer/kinds/mod.rs
 msgid "Show all"
 msgstr "সবটা দেখান"
-
-#: crates/obsidra/src/viewer/kinds/mod.rs
-#: crates/obsidra/src/viewer/office/sheet.rs
-#: crates/obsidra/src/viewer/text/paper.rs
-msgid "Show as text"
-msgstr "টেক্সট হিসেবে দেখান"
 
 #: crates/obsidra/src/viewer/kinds/mod.rs
 msgid "This file could not be opened"
@@ -9887,16 +11238,60 @@ msgid "10 seconds on (L)"
 msgstr "10 সেকেন্ড সামনে (L)"
 
 #: crates/obsidra/src/viewer/media.rs
-msgid "A part that reads this format may be missing. Install {packages} and open it again. If you have them, the file is damaged.\n\n{error}"
+msgid "A part that reads this format may be missing. Install {packages} and open it again. If you have it, the file is damaged.\n\n{error}"
 msgstr "এই ফরম্যাট চালানোর একটি অংশ হয়তো নেই। {packages} ইনস্টল করে আবার খুলুন। এগুলো থাকলে ফাইলটি নষ্ট।\n\n{error}"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "About this file"
+msgstr "ফাইলটির তথ্য"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Add a file…"
+msgstr "ফাইল যোগ করুন…"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Begin a part here"
+msgstr "অংশের শুরু এখানে"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Chapters (N, B)"
+msgstr "অধ্যায় (N, B)"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Copy this picture"
+msgstr "এই দৃশ্যটি কপি করুন"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "End the part here"
+msgstr "অংশের শেষ এখানে"
 
 #: crates/obsidra/src/viewer/media.rs
 msgid "File beside the film"
 msgstr "ভিডিওর পাশের ফাইল"
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Fill the window"
+msgstr "পুরো উইন্ডো জুড়ে দেখান"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Forget the part"
+msgstr "অংশটি বাতিল করুন"
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "Full screen (F)"
 msgstr "ফুল স্ক্রিন (F)"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Goes on at {time}. Home plays it from the beginning."
+msgstr "{time} থেকে চলছে। শুরু থেকে চালাতে Home চাপুন।"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "One picture back"
+msgstr "এক দৃশ্য পেছনে"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "One picture on"
+msgstr "এক দৃশ্য সামনে"
 
 #: crates/obsidra/src/viewer/media.rs
 msgid "Only the sound of this film can be played here. For the picture, install {packages}."
@@ -9911,6 +11306,10 @@ msgid "Other files of this folder (P)"
 msgstr "এই ফোল্ডারের অন্য ফাইল (P)"
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Pictures and parts of it"
+msgstr "এর ছবি আর অংশ"
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "Play it again and again"
 msgstr "বারবার চালান"
 
@@ -9923,10 +11322,31 @@ msgid "Play or pause (Space)"
 msgstr "চালান বা থামান (Space)"
 
 #: crates/obsidra/src/viewer/media.rs
-msgid "Position"
-msgstr "অবস্থান"
+msgid "Quiet parts louder"
+msgstr "আস্তে অংশগুলো জোরে"
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Save the part…"
+msgstr "অংশটি সেভ করুন…"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Save the sound alone"
+msgstr "শুধু শব্দ সেভ করুন"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Save this picture"
+msgstr "এই দৃশ্যটি সেভ করুন"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Show them earlier"
+msgstr "আরও আগে দেখান"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Show them later"
+msgstr "আরও পরে দেখান"
+
+#: crates/obsidra/src/viewer/media.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "Sound"
 msgstr "শব্দ"
 
@@ -9939,8 +11359,36 @@ msgid "Subtitles and sound"
 msgstr "সাবটাইটেল আর শব্দ"
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Subtitles as they are"
+msgstr "সাবটাইটেল যেমন আছে"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Subtitles {seconds} s earlier"
+msgstr "সাবটাইটেল {seconds} সেকেন্ড আগে"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Subtitles {seconds} s later"
+msgstr "সাবটাইটেল {seconds} সেকেন্ড পরে"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "The file is damaged, or of a kind that nobody here can read.\n\n{error}"
+msgstr "ফাইলটি নষ্ট, অথবা এই ধরন এখানে পড়া যায় না।\n\n{error}"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "There are no subtitles"
+msgstr "কোনো সাবটাইটেল নেই"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "There are no subtitles in this file"
+msgstr "ফাইলটিতে কোনো সাবটাইটেল নেই"
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "There is neither sound nor a picture in it that can be read."
 msgstr "এর মধ্যে চালানোর মতো শব্দ বা ছবি কোনোটিই নেই।"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "This file could not be read"
+msgstr "ফাইলটি পড়া যায়নি"
 
 #: crates/obsidra/src/viewer/media.rs
 msgid "This film can’t be played"
@@ -9955,12 +11403,154 @@ msgid "Track {number}"
 msgstr "ট্র্যাক {number}"
 
 #: crates/obsidra/src/viewer/media.rs
+#: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
+#: crates/obsidra/src/viewer/picture.rs
+msgid "Turn right"
+msgstr "ডানে ঘোরান"
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "Usual speed"
 msgstr "সাধারণ গতি"
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Very small window"
+msgstr "একদম ছোট উইন্ডো"
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Volume {percent} %"
+msgstr "ভলিউম {percent} %"
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "{name} (in the film)"
 msgstr "{name} (ভিডিওর ভেতরে)"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Another part is still being saved"
+msgstr "আরেকটি অংশ এখনও সেভ হচ্ছে"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "As it is, without the pictures."
+msgstr "যেমন আছে তেমনই, শুধু ছবি ছাড়া।"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Chapter {number}"
+msgstr "অধ্যায় {number}"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Decoded by"
+msgstr "ডিকোড করছে"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Exactly from there"
+msgstr "ঠিক সেখান থেকে"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Hint"
+msgstr "পরামর্শ"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Makes the pictures anew, which takes longer."
+msgstr "ছবিগুলো নতুন করে তৈরি হয়, তাই বেশি সময় লাগে।"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Mark where the part begins (I) and where it ends (O)"
+msgstr "অংশটির শুরু (I) আর শেষ (O) ঠিক করে দিন"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Moving picture (GIF)"
+msgstr "চলন্ত ছবি (GIF)"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Picture copied"
+msgstr "দৃশ্যটি কপি হয়েছে"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Played by"
+msgstr "চালাচ্ছে"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Save this part"
+msgstr "এই অংশটি সেভ করুন"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Saving"
+msgstr "সেভ হচ্ছে"
+
+#: crates/obsidra/src/viewer/media/film.rs
+#: crates/obsidra/src/viewer/text/mod.rs
+msgid "Show"
+msgstr "দেখান"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Takes a moment and loses nothing. A few players begin up to some seconds earlier."
+msgstr "একটুখানি সময় লাগে, মান কমে না। কিছু প্লেয়ারে কয়েক সেকেন্ড আগে থেকে শুরু হতে পারে।"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "The part begins at {time}"
+msgstr "অংশটির শুরু {time}"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "The part ends at {time}"
+msgstr "অংশটির শেষ {time}"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "This could not be saved"
+msgstr "সেভ করা যায়নি"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "This picture could not be copied"
+msgstr "দৃশ্যটি কপি করা যায়নি"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "With mpv installed, films are decoded on the graphics card, which is far smoother."
+msgstr "mpv ইনস্টল থাকলে ভিডিও গ্রাফিক্স কার্ডে ডিকোড হয়, তখন অনেক মসৃণ চলে।"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Without sound, for messages and web pages."
+msgstr "শব্দ ছাড়া, মেসেজ আর ওয়েব পেজের জন্য।"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "mono"
+msgstr "মনো"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "stereo"
+msgstr "স্টেরিও"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "the graphics card ({way})"
+msgstr "গ্রাফিক্স কার্ড ({way})"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "the processor"
+msgstr "প্রসেসর"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{from} to {to}, {length} long"
+msgstr "{from} থেকে {to}, মোট {length}"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{number} Mbit/s"
+msgstr "{number} Mbit/s"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{number} channels"
+msgstr "{number} চ্যানেল"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{number} kbit/s"
+msgstr "{number} kbit/s"
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{n} picture"
+msgid_plural "{n} pictures"
+msgstr[0] "{n}টি ছবি"
+msgstr[1] "{n}টি ছবি"
+
+#: crates/obsidra/src/viewer/media/line.rs
+msgid "Position"
+msgstr "অবস্থান"
 
 #: crates/obsidra/src/viewer/mod.rs
 msgid "Don’t save"
@@ -10249,12 +11839,6 @@ msgid "This table is shown for reading. Open it in another app to change it."
 msgstr "টেবিলটি শুধু পড়ার জন্য দেখানো হচ্ছে। বদলাতে অন্য অ্যাপে খুলুন।"
 
 #: crates/obsidra/src/viewer/office/sheet.rs
-msgid "{n} column"
-msgid_plural "{n} columns"
-msgstr[0] "{n}টি কলাম"
-msgstr[1] "{n}টি কলাম"
-
-#: crates/obsidra/src/viewer/office/sheet.rs
 msgid "{size} so far…"
 msgstr "এ পর্যন্ত {size}…"
 
@@ -10278,10 +11862,6 @@ msgstr "সব স্লাইড"
 #: crates/obsidra/src/viewer/office/slides.rs
 msgid "All slides (F9)"
 msgstr "সব স্লাইড (F9)"
-
-#: crates/obsidra/src/viewer/office/slides.rs
-msgid "Notes"
-msgstr "নোট"
 
 #: crates/obsidra/src/viewer/office/slides.rs
 msgid "Select the text of this slide"
@@ -10463,12 +12043,6 @@ msgstr "লিংকটি এমন কিছুতে যায় যা Obsi
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Turn left"
 msgstr "বাঁয়ে ঘোরান"
-
-#: crates/obsidra/src/viewer/pdf.rs
-#: crates/obsidra/src/viewer/pdf/change.rs
-#: crates/obsidra/src/viewer/picture.rs
-msgid "Turn right"
-msgstr "ডানে ঘোরান"
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "Two pages side by side"
@@ -10749,6 +12323,14 @@ msgid "About this picture (I)"
 msgstr "ছবিটির তথ্য (I)"
 
 #: crates/obsidra/src/viewer/picture.rs
+msgid "Behind clear parts"
+msgstr "স্বচ্ছ অংশের পেছনে"
+
+#: crates/obsidra/src/viewer/picture.rs
+msgid "Compare with the next picture"
+msgstr "পরের ছবির সঙ্গে মেলান"
+
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Copied the picture"
 msgstr "ছবি কপি হয়েছে"
 
@@ -10765,8 +12347,8 @@ msgid "No picture to show"
 msgstr "দেখানোর মতো ছবি নেই"
 
 #: crates/obsidra/src/viewer/picture.rs
-msgid "On the drive"
-msgstr "ড্রাইভে"
+msgid "Pick colours (C)"
+msgstr "রং তুলুন (C)"
 
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Real size"
@@ -10799,6 +12381,10 @@ msgid "Something went wrong while it was read."
 msgstr "পড়ার সময় কিছু একটা সমস্যা হয়েছে।"
 
 #: crates/obsidra/src/viewer/picture.rs
+msgid "Squares"
+msgstr "চৌখুপি"
+
+#: crates/obsidra/src/viewer/picture.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "The picture could not be copied"
 msgstr "ছবিটি কপি করা যায়নি"
@@ -10824,6 +12410,30 @@ msgstr "এই ফোল্ডারে একটিই ছবি আছে"
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Turn right (R)"
 msgstr "ডানে ঘোরান (R)"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Clear parts"
+msgstr "স্বচ্ছ অংশ"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Hidden"
+msgstr "লুকানো"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Histogram"
+msgstr "হিস্টোগ্রাম"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "How often each brightness is in the picture, from dark to light"
+msgstr "ছবিতে কোন উজ্জ্বলতা কতটা আছে, অন্ধকার থেকে আলো"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Layers"
+msgstr "লেয়ার"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "On the drive"
+msgstr "ড্রাইভে"
 
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Another colour"
@@ -11030,9 +12640,117 @@ msgstr "ছবিটি এখানে দেখানোর জন্য ব�
 msgid "Your system can’t read this kind of picture yet. Install the package {package} and open it again. If you have it already, the file is damaged."
 msgstr "আপনার সিস্টেম এখনো এই ধরনের ছবি পড়তে পারে না। {package} প্যাকেজ ইনস্টল করে আবার খুলুন। আগে থেকেই থাকলে ফাইলটি নষ্ট।"
 
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "How much of the left picture shows"
+msgstr "বাঁ পাশের ছবির কতটুকু দেখা যাবে"
+
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "Side by side"
+msgstr "পাশাপাশি"
+
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "Slider"
+msgstr "স্লাইডার"
+
+#: crates/obsidra/src/viewer/picture/picker.rs
+msgid "Stop picking colours (Esc)"
+msgstr "রং তোলা বন্ধ করুন (Esc)"
+
 #: crates/obsidra/src/viewer/picture/strip.rs
 msgid "Pictures in this folder"
 msgstr "এই ফোল্ডারের ছবি"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "All"
+msgstr "সব"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Errors"
+msgstr "সমস্যা"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Every line"
+msgstr "প্রতিটি লাইন"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Filter lines"
+msgstr "লাইন ফিল্টার করুন"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Filter lines: words, -without, \"a phrase\", /expression/"
+msgstr "লাইন ফিল্টার: শব্দ, -বাদ, \"পুরো বাক্য\", /এক্সপ্রেশন/"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Follow"
+msgstr "সাথে সাথে দেখান"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "No debug"
+msgstr "ডিবাগ বাদে"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "No line fits this filter"
+msgstr "এই ফিল্টারে কোনো লাইন মেলে না"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Only errors, and the lines that belong to them"
+msgstr "শুধু সমস্যা, আর সেগুলোর সাথের লাইন"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Stay at the end while more is written"
+msgstr "নতুন লেখা এলে শেষ লাইনেই থাকুন"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Warnings"
+msgstr "সতর্কতা"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Warnings and errors"
+msgstr "সতর্কতা আর সমস্যা"
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Without lines for debugging"
+msgstr "ডিবাগের লাইন ছাড়া"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Big-endian"
+msgstr "বিগ-এন্ডিয়ান"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Binary"
+msgstr "বাইনারি"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Character"
+msgstr "অক্ষর"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Little-endian"
+msgstr "লিটল-এন্ডিয়ান"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Offset {at}"
+msgstr "অফসেট {at}"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Offset {at}, {picked} bytes selected"
+msgstr "অফসেট {at}, {picked} বাইট বাছাই করা"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "The largest byte comes first, as in network data"
+msgstr "বড় বাইট আগে, নেটওয়ার্কের ডেটার মতো"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "The smallest byte comes first, as on nearly every computer"
+msgstr "ছোট বাইট আগে, প্রায় সব কম্পিউটারের মতো"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Time, 32 bits"
+msgstr "সময়, 32 বিট"
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Time, 64 bits"
+msgstr "সময়, 64 বিট"
 
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Another program changed this file. You have changes here that are not saved."
@@ -11099,6 +12817,10 @@ msgid "Loading…"
 msgstr "লোড হচ্ছে…"
 
 #: crates/obsidra/src/viewer/text/editor.rs
+msgid "Made compact"
+msgstr "এক লাইনে আনা হয়েছে"
+
+#: crates/obsidra/src/viewer/text/editor.rs
 msgid "No copy of your unsaved changes can be kept. {why}"
 msgstr "আপনার সেভ না করা বদলের কপি রাখা যাচ্ছে না। {why}"
 
@@ -11109,6 +12831,10 @@ msgstr "সাধারণ টেক্সট"
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Put every value on a line of its own"
 msgstr "প্রতিটি মান আলাদা লাইনে রাখুন"
+
+#: crates/obsidra/src/viewer/text/editor.rs
+msgid "Put everything on one line"
+msgstr "সব এক লাইনে আনুন"
 
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Read the file again as"
@@ -11129,11 +12855,6 @@ msgstr "ফাইলটি UTF-8 এ সেভ করবেন? এতে সব
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Show as a page"
 msgstr "পেজ হিসেবে দেখান"
-
-#: crates/obsidra/src/viewer/text/editor.rs
-#: crates/obsidra/src/viewer/text/paper.rs
-msgid "Show the bytes"
-msgstr "বাইটগুলো দেখান"
 
 #: crates/obsidra/src/viewer/text/editor.rs
 #: crates/obsidra/src/viewer/text/paper.rs
@@ -11178,6 +12899,7 @@ msgid "What the Tab key writes"
 msgstr "Tab চাপলে যা লেখা হবে"
 
 #: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Wrap long lines"
 msgstr "লম্বা লাইন ভেঙে দেখান"
 
@@ -11211,12 +12933,17 @@ msgstr "{name} এনকোডিংয়ে “{letter}” লেখা যা
 
 #: crates/obsidra/src/viewer/text/find.rs
 #: crates/obsidra/src/viewer/text/pages.rs
+#: crates/obsidra/src/viewer/text/sift.rs
 msgid "Not a valid expression"
 msgstr "এক্সপ্রেশনটি ঠিক নয়"
 
 #: crates/obsidra/src/viewer/text/find.rs
 msgid "Too complex"
 msgstr "বেশি জটিল"
+
+#: crates/obsidra/src/viewer/text/mod.rs
+msgid "Every value is on a line of its own here. The file itself is as it was."
+msgstr "এখানে প্রতিটি মান আলাদা লাইনে দেখানো হচ্ছে। ফাইলটি আগের মতোই আছে।"
 
 #: crates/obsidra/src/viewer/text/mod.rs
 msgid "Format and edit"
@@ -11231,12 +12958,13 @@ msgid "Line number"
 msgstr "লাইন নম্বর"
 
 #: crates/obsidra/src/viewer/text/mod.rs
-msgid "Save or undo your changes first"
-msgstr "আগে আপনার বদলগুলো সেভ বা আনডু করুন"
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Line {line}, column {column}: {what}"
+msgstr "লাইন {line}, কলাম {column}: {what}"
 
 #: crates/obsidra/src/viewer/text/mod.rs
-msgid "Show"
-msgstr "দেখান"
+msgid "Save or undo your changes first"
+msgstr "আগে আপনার বদলগুলো সেভ বা আনডু করুন"
 
 #: crates/obsidra/src/viewer/text/mod.rs
 msgid "The text was not saved, but is still kept. {why}"
@@ -11259,6 +12987,14 @@ msgid "This is a device or a socket, not a file with contents."
 msgstr "এটি ডিভাইস বা সকেট, পড়ার মতো ফাইল নয়।"
 
 #: crates/obsidra/src/viewer/text/mod.rs
+msgid "This property list is damaged."
+msgstr "প্রপার্টি লিস্টটি নষ্ট।"
+
+#: crates/obsidra/src/viewer/text/mod.rs
+msgid "This property list is stored in a form that is no text. This is what it says; it can’t be edited here."
+msgstr "প্রপার্টি লিস্টটি লেখা হিসেবে রাখা নেই। এতে যা আছে তা এখানে দেখানো হচ্ছে; এখানে এডিট করা যাবে না।"
+
+#: crates/obsidra/src/viewer/text/mod.rs
 msgid "What you typed was kept. You can save it as a new file."
 msgstr "আপনি যা লিখেছেন তা রাখা আছে। নতুন ফাইল হিসেবে সেভ করতে পারেন।"
 
@@ -11274,6 +13010,42 @@ msgstr "“{name}” এর কিছু বদল সেভ করা হয়
 msgid "“{name}” no longer exists"
 msgstr "“{name}” আর নেই"
 
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Copy the path"
+msgstr "পাথ কপি করুন"
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Copy the value"
+msgstr "মান কপি করুন"
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Fold all"
+msgstr "সব গুটিয়ে নিন"
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Mistake in line {line}"
+msgstr "{line} নম্বর লাইনে ভুল"
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Structure"
+msgstr "গঠন"
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "The path was copied"
+msgstr "পাথ কপি হয়েছে"
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "The value was copied"
+msgstr "মান কপি হয়েছে"
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "There is nothing in this file"
+msgstr "ফাইলটিতে কিছু নেই"
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "This file is too large to show its structure"
+msgstr "গঠন দেখানোর জন্য ফাইলটি অতিরিক্ত বড়"
+
 #: crates/obsidra/src/viewer/text/pages.rs
 msgid "Not in this encoding"
 msgstr "এই এনকোডিংয়ে নেই"
@@ -11283,20 +13055,92 @@ msgid "Only for UTF-8 text"
 msgstr "শুধু UTF-8 লেখার জন্য"
 
 #: crates/obsidra/src/viewer/text/paper.rs
-msgid "Bytes"
-msgstr "বাইট"
-
-#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Contents of the file"
 msgstr "ফাইলের লেখা"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Copy as Base64"
+msgstr "Base64 হিসেবে কপি করুন"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Copy as C array"
+msgstr "C অ্যারে হিসেবে কপি করুন"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Copy as text"
+msgstr "লেখা হিসেবে কপি করুন"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to"
+msgstr "যান"
 
 #: crates/obsidra/src/viewer/text/paper.rs
 msgid "Go to line"
 msgstr "লাইনে যান"
 
 #: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to line or time (Ctrl+G)"
+msgstr "লাইন বা সময়ে যান (Ctrl+G)"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to line or time…"
+msgstr "লাইন বা সময়ে যান…"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to offset"
+msgstr "অফসেটে যান"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to offset (Ctrl+G)"
+msgstr "অফসেটে যান (Ctrl+G)"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to offset…"
+msgstr "অফসেটে যান…"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Line, or a time such as 14:30"
+msgstr "লাইন, অথবা 14:30 এর মতো সময়"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Save the selection…"
+msgstr "বাছাই করা অংশ সেভ করুন…"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Select the bytes to save first"
+msgstr "আগে যে বাইটগুলো সেভ করবেন সেগুলো বাছুন"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Such as 0x1f40, 8000 or +16"
+msgstr "যেমন 0x1f40, 8000 বা +16"
+
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Up to {size} can be copied at once"
 msgstr "একবারে সর্বোচ্চ {size} কপি করা যায়"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "What the bytes at the cursor mean"
+msgstr "কার্সরের জায়গার বাইটগুলোর মানে"
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "{shown} of {all} lines shown"
+msgstr "{all} লাইনের মধ্যে {shown}টি দেখানো হচ্ছে"
+
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "Copy web link to this line"
+msgstr "এই লাইনের ওয়েব লিংক কপি করুন"
+
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "This line is not in a commit yet"
+msgstr "এই লাইন এখনও কোনো কমিটে নেই"
+
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "Who wrote this line"
+msgstr "এই লাইন কে লিখেছে"
+
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "{name}, {date}: {subject} ({commit})"
+msgstr "{name}, {date}: {subject} ({commit})"
 
 #: crates/obsidra/src/wallpaper.rs
 msgid "The desktop did not say where its wallpaper is kept."
@@ -11390,6 +13234,10 @@ msgstr "ট্যাব ডুপ্লিকেট করুন"
 #: crates/obsidra/src/window/mod.rs
 msgid "Folder icon and colour…"
 msgstr "ফোল্ডারের আইকন আর রঙ…"
+
+#: crates/obsidra/src/window/mod.rs
+msgid "Git branch {name}"
+msgstr "Git ব্রাঞ্চ {name}"
 
 #: crates/obsidra/src/window/mod.rs
 msgid "Move tab to a new window"
@@ -11497,6 +13345,18 @@ msgstr "টার্মিনালে {count}টি প্রোগ্রাম
 #: crates/obsidra/src/window/mod.rs
 msgid "{name} - Obsidra"
 msgstr "{name} - Obsidra"
+
+#: crates/obsidra/src/window/mod.rs
+msgid "{n} commit is only at the other side"
+msgid_plural "{n} commits are only at the other side"
+msgstr[0] "{n}টি কমিট শুধু সার্ভারে আছে"
+msgstr[1] "{n}টি কমিট শুধু সার্ভারে আছে"
+
+#: crates/obsidra/src/window/mod.rs
+msgid "{n} commit is only here"
+msgid_plural "{n} commits are only here"
+msgstr[0] "{n}টি কমিট শুধু এখানেই আছে"
+msgstr[1] "{n}টি কমিট শুধু এখানেই আছে"
 
 #: crates/obsidra/src/window/mod.rs
 msgid "{n} item selected"
@@ -11647,6 +13507,10 @@ msgid "Drives, phones, cloud drives and network servers in the sidebar, and shar
 msgstr "সাইডবারে ড্রাইভ, ফোন, ক্লাউড ড্রাইভ আর নেটওয়ার্ক সার্ভার, আর লিংক বা QR কোড দিয়ে শেয়ার"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "For developers: Git, logs, the structure of JSON and YAML, any file as bytes, and a terminal"
+msgstr "ডেভেলপারদের জন্য: Git, লগ, JSON আর YAML-এর গঠন, যেকোনো ফাইল বাইট হিসেবে, আর টার্মিনাল"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Its window for opening and saving files in other apps too, when you switch that on"
 msgstr "চাইলে অন্য অ্যাপেও ফাইল খোলা আর সেভ করার জন্য এর উইন্ডো"
 
@@ -11665,6 +13529,10 @@ msgstr "সব জায়গায় নিজস্ব আইকন, দ্�
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
 msgstr "PDF, Word, Excel, PowerPoint, ই-বুক, ছবি, অডিও, ভিডিও, টেক্সট আর কোড অ্যাপের ভেতরেই খোলে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Photoshop, GIMP, Krita and camera files with previews, and films in a small window with tools to cut and save parts"
+msgstr "Photoshop, GIMP, Krita আর ক্যামেরার ফাইলের প্রিভিউ, আর ছোট উইন্ডোতে ভিডিও, সঙ্গে অংশ কেটে সেভ করার সুবিধা"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined"

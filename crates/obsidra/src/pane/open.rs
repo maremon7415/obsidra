@@ -170,6 +170,9 @@ impl Pane {
                 crate::transfers::start(&window, obsidra_core::ops::Request::Copy { sources: vec![source], to: to.into() });
             }
         });
+        add("copy-as", crate::tools::handy::copy_as);
+        add("open-in", crate::tools::handy::open_in);
+        add("new-kind", |pane, kind| if let Some(window) = pane.window() { crate::tools::handy::new_of_kind(&window, kind) });
         add("columns-everywhere", |pane, _| pane.columns_everywhere());
         add("columns-standard", |pane, _| pane.standard_columns());
         let choice = |name: &str, run: fn(&Pane, &str)| {
@@ -275,6 +278,7 @@ pub async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
         if script || program {
             match ask_to_run(&window, one, script).await.as_str() {
                 "run" => return run(&window, one),
+                "terminal" => return crate::tools::handy::run(&window, one),
                 "view" => {}
                 _ => return,
             }
@@ -329,6 +333,7 @@ async fn ask_to_run(window: &Window, entry: &Entry, readable: bool) -> glib::GSt
     let ask = adw::AlertDialog::new(Some(&t!("Run “{name}”?", name = entry.display_name())), Some(what));
     ask.add_response("cancel", t!("Cancel"));
     ask.add_response("view", t!("View"));
+    ask.add_response("terminal", t!("Run in the terminal"));
     ask.add_response("run", t!("Run"));
     ask.set_close_response("cancel");
     ask.set_default_response(Some(if readable { "view" } else { "cancel" }));
@@ -395,7 +400,7 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     // The ones on the screen, and the many others while nothing else happens.
     let (now, later) = apps.split_at(apps.len().min(fitting.max(12)));
     now.iter().for_each(&add);
-    let mut later = later.to_vec().into_iter();
+    let mut later = Vec::from(later).into_iter();
     glib::idle_add_local(move || {
         later.by_ref().take(8).for_each(|app| add(&app));
         if later.len() > 0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }

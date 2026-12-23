@@ -54,6 +54,21 @@ pub fn read(text: &str) -> Vec<Line> {
     out
 }
 
+/// Advanced SubStation (.ass, .ssa): "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Text, with commas".
+pub fn read_ass(text: &str) -> Vec<Line> {
+    let mut out: Vec<Line> = text
+        .lines()
+        .filter_map(|l| {
+            let mut parts = l.trim().strip_prefix("Dialogue:")?.splitn(10, ',');
+            let (from, to) = (time(parts.nth(1)?.trim())?, time(parts.next()?.trim())?);
+            Some(Line { from, to, text: plain(parts.nth(6)?).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ") })
+        })
+        .filter(|l| !l.text.trim().is_empty() && l.to > l.from)
+        .collect();
+    out.sort_by_key(|l| l.from);
+    out
+}
+
 /// "01:02:03,450", "02:03.450"
 fn time(text: &str) -> Option<i64> {
     let (clock, rest) = text.split_once([',', '.']).unwrap_or((text, "0"));

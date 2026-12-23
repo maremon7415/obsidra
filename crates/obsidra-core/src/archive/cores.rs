@@ -68,10 +68,21 @@ pub(super) fn hopeless(bytes: &[u8]) -> bool {
     let mut out = Vec::with_capacity(LOOK * 2);
     let mut fast = Compress::new(Compression::fast(), false);
     [0, (bytes.len() - LOOK) / 2, bytes.len() - LOOK].iter().all(|&at| {
+        let piece = &bytes[at..at + LOOK];
         fast.reset();
         out.clear();
-        fast.compress_vec(&bytes[at..at + LOOK], &mut out, FlushCompress::Finish).is_ok() && out.len() > LOOK / 100 * 98
+        // The fast way finds what repeats, but not that some bytes are rare, as in base64 and hex.
+        evenly_spread(piece) && fast.compress_vec(piece, &mut out, FlushCompress::Finish).is_ok() && out.len() > LOOK / 100 * 98
     })
+}
+
+/// Whether every byte occurs about as often as the others, so that shorter codes for some gain less than 2 %.
+fn evenly_spread(bytes: &[u8]) -> bool {
+    let mut counts = [0u32; 256];
+    bytes.iter().for_each(|&b| counts[b as usize] += 1);
+    let all = bytes.len() as f64;
+    let bits: f64 = counts.iter().filter(|&&n| n > 0).map(|&n| f64::from(n) * (all / f64::from(n)).log2()).sum();
+    bits > all * 8.0 * 0.98
 }
 
 /// How far back deflate looks.

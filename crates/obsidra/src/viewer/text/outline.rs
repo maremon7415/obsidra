@@ -7,9 +7,10 @@ use crate::viewer::syntax;
 use adw::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, pango};
+use obsidra_core::lang::tr;
 use obsidra_core::t;
 use obsidra_core::text::secret::{Finder, Hide, is_secret};
-use obsidra_core::text::tree::{Form, Item, Key, Kids, TOP, Tree, What};
+use obsidra_core::text::tree::{ini, Form, Item, Key, Kids, TOP, Tree, What};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -23,6 +24,8 @@ const AT_ONCE: usize = 2 << 20;
 const ASKED: u64 = 64 << 20;
 /// Rows that are added at once.
 const PORTION: u32 = 6000;
+/// Below this size as much is unfolded from the start as can be seen at a glance.
+const SMALL: usize = 8 << 10;
 /// Rows that are looked through for the ones that are unfolded.
 const LOOKED: u32 = 5000;
 
@@ -99,12 +102,14 @@ pub struct Outline {
     split: adw::OverlaySplitView,
     list: gtk::ListView,
     path: gtk::Label,
+    /// What a setting means.
+    means: gtk::Label,
     stage: gtk::Stack,
     said: gtk::Label,
     form: Form,
     hide: Hide,
     bare: Cell<bool>,
-    now: RefCell<Option<(Arc<Tree>, Arc<[u8]>)>>,
+    now: RefCell<Option<Read>>,
     model: RefCell<Option<gtk::TreeListModel>>,
     /// What the thread has read already, by the part it is in.
     ready: RefCell<HashMap<u32, Arc<Kids>>>,
@@ -117,6 +122,9 @@ pub struct Outline {
     go: Box<dyn Fn(Range<usize>)>,
     copied: Box<dyn Fn(&str)>,
 }
+
+/// A tree, and the text it was read from.
+type Read = (Arc<Tree>, Arc<[u8]>);
 
 impl Outline {
     /// `go` shows a part of the text; `copied` says so.
@@ -141,6 +149,8 @@ impl Outline {
         }
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["outline-side"]).build();
         side.append(&stage);
+        let means = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["soft", "caption", "outline-means"]).visible(false).build();
+        side.append(&means);
         side.append(&foot);
         let split = adw::OverlaySplitView::builder().content(content).sidebar(&side).sidebar_position(gtk::PackType::End).min_sidebar_width(260.0).max_sidebar_width(560.0).sidebar_width_fraction(0.4).show_sidebar(false).css_classes(["kind-split"]).build();
         let widget = adw::BreakpointBin::builder().width_request(240).height_request(160).child(&split).hexpand(true).vexpand(true).build();
@@ -158,6 +168,7 @@ impl Outline {
             split,
             list,
             path,
+            means,
             stage,
             said,
             form,
@@ -298,6 +309,7 @@ impl Outline {
             if top.is_empty() && tree.flaw.is_some() && me.model.borrow().is_some() {
                 return;
             }
+            let small = me.model.borrow().is_none() && text.len() < SMALL;
             me.now.replace(Some((tree.clone(), text)));
             me.ready.borrow_mut().clear();
             let rows: Rows = glib::Object::new();
@@ -320,6 +332,14 @@ impl Outline {
             open.iter().for_each(|keys| me.unfold(&model, keys));
             if let (1, Some(only)) = (top.len(), model.row(0)) {
                 only.set_expanded(true);
+            }
+            if small {
+                for depth in 0..4 {
+                    if model.n_items() > 30 {
+                        break;
+                    }
+                    (0..model.n_items()).rev().filter_map(|i| model.row(i)).filter(|r| r.depth() == depth && r.is_expandable()).for_each(|r| r.set_expanded(true));
+                }
             }
         });
     }
@@ -381,6 +401,9 @@ impl Outline {
 
     fn tell(&self, parts: &[Item]) {
         if let Some((tree, _)) = &*self.now.borrow() {
+            let means = parts.last().filter(|_| self.form == Form::Ini).and_then(|p| if let Key::Name(name) = &p.key { ini::meaning(name) } else { None });
+            self.means.set_visible(means.is_some());
+            self.means.set_label(means.map_or("", tr));
             let path = tree.path(parts.iter());
             self.path.set_tooltip_text(Some(&path));
             self.path.set_label(&path);

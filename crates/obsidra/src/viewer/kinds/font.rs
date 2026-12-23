@@ -116,7 +116,8 @@ impl View {
         let about = self.about.borrow().clone();
         let has = |c: char| c.is_whitespace() || about.characters.binary_search(&c).is_ok();
         let own = about.sample.clone().filter(|s| s.chars().count() < 200).unwrap_or_else(|| {
-            let usual = t!("Sphinx of black quartz, judge my vow. 0123456789");
+            // Not translated: it stands for the letters most fonts have, whatever the language of the app.
+            let usual = "Sphinx of black quartz, judge my vow. 0123456789";
             if about.characters.is_empty() || usual.chars().all(has) { usual.into() } else { about.characters.iter().filter(|c| c.is_alphanumeric()).chain(&about.characters).take(24).collect() }
         });
         let all = column(18);

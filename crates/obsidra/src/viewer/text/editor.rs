@@ -3,6 +3,7 @@
 use obsidra_core::{t, tn};
 use super::paint::{self, Job, Painted, Said};
 use super::outline::{Outline, Source};
+use super::repo;
 use super::sheet::{Numbers, Sheet};
 use super::{said, Doc, LONG, Look, Text, Wish, coding_at, coding_menu, find, foot_button, is_json, line_asker, lines, number_action, number_item, unsaved_dir};
 use crate::settings;
@@ -709,6 +710,11 @@ impl Editor {
         add("duplicate", |e| if e.sheet.is_editable() { e.duplicate() });
         add("format", |e| e.format(false));
         add("compact", |e| e.format(true));
+        if let Some(frame) = self.frame.upgrade() {
+            repo::commands(&self.actions, &frame, glib::clone!(#[weak(rename_to = editor)] self, #[upgrade_or] None, move || {
+                Some(editor.buffer.iter_at_mark(&editor.buffer.get_insert()).line() as u64 + 1)
+            }));
+        }
 
         number_action(&self.actions, "read-as", glib::clone!(#[weak(rename_to = editor)] self, move |i| if let Some(text) = editor.text.upgrade() {
             // The mark at the start stays what it is when the letters are the same.
@@ -1150,6 +1156,7 @@ impl Reader for Editor {
         let all = gio::Menu::new();
         all.append_section(None, &menu);
         all.append_section(None, &lines);
+        repo::menu(&all);
         Some((all, self.actions.clone()))
     }
 

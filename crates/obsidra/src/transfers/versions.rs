@@ -10,8 +10,9 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::ops::Undo;
 use obsidra_core::versions::{self, Found, From, Version};
-use obsidra_core::{Cancel, Location, format, list};
+use obsidra_core::{Cancel, Location, format, git, list};
 use std::path::{Path, PathBuf};
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -47,6 +48,11 @@ impl Drop for Private {
     }
 }
 
+fn private() -> Private {
+    thread_local!(static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+    Private(glib::user_runtime_dir().join("obsidra/versions").join(format!("{}-{}", std::process::id(), NEXT.replace(NEXT.get() + 1))))
+}
+
 struct Page {
     window: glib::WeakRef<Window>,
     dialog: glib::WeakRef<adw::Dialog>,
@@ -56,11 +62,9 @@ struct Page {
 }
 
 pub fn page(window: &Window, dialog: &adw::Dialog, path: &Path, found: Found) -> adw::PreferencesPage {
-    thread_local!(static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
-    let private = Private(glib::user_runtime_dir().join("obsidra/versions").join(format!("{}-{}", std::process::id(), NEXT.replace(NEXT.get() + 1))));
     // Versions of a folder come from snapshots alone, and those have no size.
     let is_dir = found.versions.first().is_some_and(|v| v.size.is_none() && matches!(v.from, From::Snapshot { .. }));
-    let me = Rc::new(Page { window: window.downgrade(), dialog: dialog.downgrade(), path: path.into(), is_dir, private: Rc::new(private) });
+    let me = Rc::new(Page { window: window.downgrade(), dialog: dialog.downgrade(), path: path.into(), is_dir, private: Rc::new(private()) });
     let page = adw::PreferencesPage::new();
     if !found.versions.is_empty() {
         let group = adw::PreferencesGroup::builder().description(t!("What you bring back takes the place of what is there now, which goes to the trash. You can undo it.")).build();
@@ -143,41 +147,7 @@ impl Page {
             self.close();
             return window.open_tab(&Location::Path(path.clone()));
         }
-        let when = date(version.when);
-        let viewer = Viewer::new(false);
-        let header = adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(&if compare { t!("{when} and now", when) } else { when.clone() }, &self.path.file_name().unwrap_or_default().to_string_lossy())).build();
-        if compare {
-            for (icon, name, by) in [("go-previous-symbolic", t!("Previous difference"), -1), ("go-next-symbolic", t!("Next difference"), 1)] {
-                let button = icon_button(icon, name);
-                button.connect_clicked(glib::clone!(#[weak] viewer, move |_| _ = viewer.turn(by)));
-                header.pack_start(&button);
-            }
-        }
-        let content = adw::ToolbarView::builder().content(&viewer.widget).build();
-        content.add_top_bar(&header);
-        let look = adw::Dialog::builder().title(t!("Earlier version")).content_width(900).content_height(680).child(&content).build();
-        let stop = Cancel::default();
-        look.connect_closed(glib::clone!(#[strong] viewer, #[strong] stop, move |_| {
-            stop.cancel();
-            viewer.show(None);
-        }));
-        look.present(Some(&dialog));
-        let (version, path, private) = (version.clone(), self.path.clone(), self.private.clone());
-        glib::spawn_future_local(async move {
-            let dir = private.0.clone();
-            let read = gio::spawn_blocking(move || {
-                let file = version.file(path.file_name().unwrap_or_default(), &dir, &stop)?;
-                let entry = |p: &Path| list::entry_for(p).map(Arc::new).ok_or_else(|| anyhow::anyhow!(t!("This version is no longer there.")));
-                Ok::<_, anyhow::Error>((entry(&file)?, entry(&path)?))
-            }).await;
-            match read {
-                Ok(Ok((then, now))) if compare => viewer.compare(then, now, [when, t!("Now").into()]),
-                Ok(Ok((then, _))) => viewer.show(Some(then)),
-                Ok(Err(e)) => content.set_content(Some(&trouble(&format!("{e:#}")))),
-                Err(_) => content.set_content(Some(&trouble(t!("Obsidra ran into an unexpected problem.")))),
-            }
-            drop(private);
-        });
+        look_at(&dialog, self.path.clone(), self.private.clone(), version.clone(), date(version.when), compare);
     }
 
     fn bring(&self, version: &Version, copy: bool) {
@@ -202,6 +172,60 @@ impl Page {
             Err(e) => crate::tools::job_failed(window, t!("This version was not brought back"), &e),
         });
     }
+}
+
+/// The changes of a file since the last commit, like those between two versions.
+pub fn show_changes(window: &Window, path: PathBuf) {
+    glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+        let one = path.clone();
+        match gio::spawn_blocking(move || git::last(&one)).await.ok().flatten() {
+            Some((root, blob)) => {
+                let version = Version { when: 0, size: None, from: From::Git { root, blob, who: String::new(), subject: String::new() } };
+                look_at(&window, path, Rc::new(private()), version, t!("Last commit").into(), true);
+            }
+            None => window.toast(t!("This file is not in a commit yet")),
+        }
+    }));
+}
+
+/// Shows a version, or what became of it.
+fn look_at(on: &impl IsA<gtk::Widget>, path: PathBuf, private: Rc<Private>, version: Version, when: String, compare: bool) {
+    let viewer = Viewer::new(false);
+    let header = adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(&if compare { t!("{when} and now", when) } else { when.clone() }, &path.file_name().unwrap_or_default().to_string_lossy())).build();
+    if compare {
+        for (icon, name, by) in [("go-previous-symbolic", t!("Previous difference"), -1), ("go-next-symbolic", t!("Next difference"), 1)] {
+            let button = icon_button(icon, name);
+            button.connect_clicked(glib::clone!(#[weak] viewer, move |_| _ = viewer.turn(by)));
+            header.pack_start(&button);
+        }
+    }
+    let content = adw::ToolbarView::builder().content(&viewer.widget).build();
+    content.add_top_bar(&header);
+    let look = adw::Dialog::builder().title(t!("Earlier version")).content_width(900).content_height(680).child(&content).build();
+    let stop = Cancel::default();
+    // The old file lives in there for as long as it is looked at.
+    let held = Cell::new(Some(private.clone()));
+    look.connect_closed(glib::clone!(#[strong] viewer, #[strong] stop, move |_| {
+        stop.cancel();
+        held.take();
+        viewer.show(None);
+    }));
+    look.present(Some(on));
+    glib::spawn_future_local(async move {
+        let dir = private.0.clone();
+        let read = gio::spawn_blocking(move || {
+            let file = version.file(path.file_name().unwrap_or_default(), &dir, &stop)?;
+            let entry = |p: &Path| list::entry_for(p).map(Arc::new).ok_or_else(|| anyhow::anyhow!(t!("This version is no longer there.")));
+            Ok::<_, anyhow::Error>((entry(&file)?, entry(&path)?))
+        }).await;
+        match read {
+            Ok(Ok((then, now))) if compare => viewer.compare(then, now, [when, t!("Now").into()]),
+            Ok(Ok((then, _))) => viewer.show(Some(then)),
+            Ok(Err(e)) => content.set_content(Some(&trouble(&format!("{e:#}")))),
+            Err(_) => content.set_content(Some(&trouble(t!("Obsidra ran into an unexpected problem.")))),
+        }
+        drop(private);
+    });
 }
 
 fn trouble(why: &str) -> adw::StatusPage {

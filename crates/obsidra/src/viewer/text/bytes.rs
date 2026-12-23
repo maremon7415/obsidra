@@ -132,7 +132,7 @@ fn values(bytes: &[u8], big: bool) -> Vec<(&'static str, String)> {
     let letter = bytes.utf8_chunks().next().and_then(|c| c.valid().chars().next()).filter(|c| !c.is_control());
     vec![
         (t!("Binary"), show(bytes.first().map(|b| format!("{b:08b}")))),
-        (t!("Letter"), show(letter.map(|c| format!("{c}  U+{:04X}", c as u32)))),
+        (t!("Character"), show(letter.map(|c| format!("{c}  U+{:04X}", c as u32)))),
         ("int8", show(bytes.first().map(|b| (*b as i8).to_string()))),
         ("uint8", show(bytes.first().map(u8::to_string))),
         ("int16", show(two.map(|b| i16::from_le_bytes(b).to_string()))),
@@ -141,8 +141,8 @@ fn values(bytes: &[u8], big: bool) -> Vec<(&'static str, String)> {
         ("uint32", show(four.map(|b| u32::from_le_bytes(b).to_string()))),
         ("int64", show(eight.map(|b| i64::from_le_bytes(b).to_string()))),
         ("uint64", show(eight.map(|b| u64::from_le_bytes(b).to_string()))),
-        ("float32", show(four.map(|b| f32::from_le_bytes(b)).map(|v| real(f64::from(v), v.to_string(), format!("{v:e}"))))),
-        ("float64", show(eight.map(|b| f64::from_le_bytes(b)).map(|v| real(v, v.to_string(), format!("{v:e}"))))),
+        ("float32", show(four.map(f32::from_le_bytes).map(|v| real(f64::from(v), v.to_string(), format!("{v:e}"))))),
+        ("float64", show(eight.map(f64::from_le_bytes).map(|v| real(v, v.to_string(), format!("{v:e}"))))),
         (t!("Time, 32 bits"), show(four.and_then(|b| time(i64::from(u32::from_le_bytes(b)))))),
         (t!("Time, 64 bits"), show(eight.and_then(|b| time(i64::from_le_bytes(b))))),
     ]
@@ -166,7 +166,7 @@ impl Values {
         let rows = values(&[], false).into_iter().map(|(name, _)| {
             let line = gtk::Box::builder().spacing(8).build();
             line.append(&gtk::Label::builder().label(name).xalign(0.0).width_chars(11).css_classes(["soft", "caption"]).build());
-            let value = gtk::Label::builder().xalign(1.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).css_classes(["monospace"]).build();
+            let value = gtk::Label::builder().xalign(1.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["monospace"]).build();
             line.append(&value);
             let button = gtk::Button::builder().child(&line).css_classes(["flat", "byte-value"]).tooltip_text(t!("Copy")).focus_on_click(false).build();
             let copied = copied.clone();
@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(of(&bytes, false, "int64"), "");
         assert_eq!((of(b"\xff\xfe", false, "int16"), of(b"\xff\xfe", true, "int16")), ("-257".into(), "-2".into()));
         assert_eq!(of(&1.5f64.to_be_bytes(), true, "float64"), "1.5");
-        assert_eq!(of("é".as_bytes(), false, "Letter"), "é  U+00E9");
+        assert_eq!(of("é".as_bytes(), false, "Character"), "é  U+00E9");
         for n in 0..16 {
             values(&vec![0xff; n], n % 2 == 0);
         }

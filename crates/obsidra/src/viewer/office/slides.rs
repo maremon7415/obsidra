@@ -474,7 +474,7 @@ impl Slides {
         }));
         self.split.bind_property("show-sidebar", &self.aside, "active").sync_create().bidirectional().build();
         self.play.connect_clicked(glib::clone!(#[weak(rename_to = s)] self, move |_| s.start(s.now.get())));
-        adw::StyleManager::default().connect_dark_notify(glib::clone!(#[weak(rename_to = s)] self, move |_| s.redraw()));
+        ui::on_dark(&self.split, glib::clone!(#[weak(rename_to = s)] self, move || s.redraw()));
         self.talk.set_active(true);
         self.talk.connect_toggled(glib::clone!(#[weak(rename_to = s)] self, move |_| s.go(s.now.get())));
     }

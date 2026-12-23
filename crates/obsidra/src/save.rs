@@ -4,9 +4,11 @@ use crate::settings::{config_dir, write_atomic};
 use std::io::Write;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+type Waiting = (&'static str, Arc<Vec<u8>>);
+
 struct Queue {
     /// By name, in the order they were given. One stays in here until it is on the disk.
-    waiting: Mutex<Vec<(&'static str, Arc<Vec<u8>>)>>,
+    waiting: Mutex<Vec<Waiting>>,
     /// Whoever writes: two threads would mix up the order.
     writing: Mutex<()>,
     put: fn(&str, &[u8]) -> std::io::Result<()>,

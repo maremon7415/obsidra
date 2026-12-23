@@ -271,8 +271,12 @@ pub fn present(window: &Window) {
             });
             let Ok(Some(found)) = found.await else { return };
             if !cancel.is_cancelled() {
-                files.replace(found.into_iter().map(Arc::new).collect());
-                fill(&query, &files.borrow(), true);
+                let found: Vec<_> = found.into_iter().map(Arc::new).collect();
+                // Often the letter changed nothing.
+                if *files.borrow() != found {
+                    files.replace(found);
+                    fill(&query, &files.borrow(), true);
+                }
             }
         }));
     });
