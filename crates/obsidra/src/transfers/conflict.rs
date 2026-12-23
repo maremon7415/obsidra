@@ -104,7 +104,10 @@ fn card(title: &str, entry: &Entry, other: &Entry, folders: bool) -> gtk::Box {
             }
         });
     } else {
-        card.append(&line(&format::size(entry.size), (!folders && !other.is_dir() && entry.size > other.size).then_some(t!("Larger"))));
+        // Two sizes that only differ in the last bytes would read the same.
+        let near = !other.is_dir() && entry.size != other.size && format::size(entry.size) == format::size(other.size);
+        let size = if near { super::exact_size(entry.size) } else { format::size(entry.size) };
+        card.append(&line(&size, (!folders && !other.is_dir() && entry.size > other.size).then_some(t!("Larger"))));
     }
     let when = line(&date(entry.modified), (!folders && entry.modified > other.modified).then_some(t!("Newer")));
     card.append(&when);

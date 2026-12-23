@@ -412,7 +412,9 @@ impl Paper {
             }
             let (layout, right) = self.drawn(line);
             if !self.wraps() {
-                widest = widest.max(if self.in_part(line) { line.row.text.len() as f64 * wide } else { f64::from(layout.pixel_size().0) } + 40.0);
+                // A row of bytes has a fixed end, and nobody writes behind it.
+                let free = if matches!(self.kind(), Kind::Bytes(_)) { 10.0 } else { 40.0 };
+                widest = widest.max(if self.in_part(line) { line.row.text.len() as f64 * wide } else { f64::from(layout.pixel_size().0) } + free);
             }
             snapshot.save();
             snapshot.translate(&graphene::Point::new((x + right) as f32, (y + 1.0) as f32));

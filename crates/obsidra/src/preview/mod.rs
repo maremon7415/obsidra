@@ -325,7 +325,19 @@ impl Viewer {
         let show = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).build();
         if video {
             let film = gtk::Video::builder().media_stream(&media).autoplay(self.autoplay).hexpand(true).vexpand(true).build();
-            show.append(&if said.is_empty() { film.upcast::<gtk::Widget>() } else { with_subtitles(&film, &media, said) });
+            let film = if said.is_empty() { film.upcast::<gtk::Widget>() } else { with_subtitles(&film, &media, said) };
+            if self.autoplay {
+                show.append(&film);
+            } else {
+                // The pane is tall: without this there would be more black than film.
+                let shape = gtk::AspectFrame::builder().ratio(16.0 / 9.0).obey_child(false).vexpand(true).child(&film).build();
+                let fit = glib::clone!(#[weak] shape, move |m: &gtk::MediaStream| if m.intrinsic_width() > 0 && m.intrinsic_height() > 0 {
+                    shape.set_ratio(m.intrinsic_width() as f32 / m.intrinsic_height() as f32);
+                });
+                fit(&media);
+                media.connect_invalidate_size(fit);
+                show.append(&shape);
+            }
         } else if self.autoplay {
             show.append(&small_song(entry, cover, song));
             show.append(&gtk::MediaControls::builder().media_stream(&media).margin_start(14).margin_end(14).margin_bottom(8).build());
@@ -742,10 +754,14 @@ impl SidePreview {
             if side.asked.get() != asked || *side.summed.borrow() == now {
                 return;
             }
+            // A folder that is being filled changes all the time: its numbers change in place.
+            let same = matches!((&*side.summed.borrow(), &now), (Some(a), Some(b)) if a.0 == b.0 && a.1 == b.1);
+            side.viewer.stage.set_transition_type(if same { gtk::StackTransitionType::None } else { gtk::StackTransitionType::Crossfade });
             match &now {
                 Some((name, folder, sum)) if sum.items() > 0 => side.viewer.put(&sum::page(sum, name, *folder)),
                 _ => side.viewer.message(None, t!("Select a file to see it here")),
             }
+            side.viewer.stage.set_transition_type(gtk::StackTransitionType::Crossfade);
             side.summed.replace(now);
         }));
     }
