@@ -42,11 +42,10 @@ Arch, from a checkout:
 cd packaging && makepkg -si
 ```
 
-Debian, Ubuntu and Fedora packages, built in Docker into `dist/`:
+Packages for Debian, Ubuntu, Fedora and openSUSE, a `tar.gz` and an AppImage, built in Docker into `dist/`:
 
 ```bash
-docker build -t obsidra-build packaging
-docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" obsidra-build packaging/build.sh
+packaging/build.sh
 ```
 
 Any other distro, with Rust and the GTK 4 and libadwaita development files:

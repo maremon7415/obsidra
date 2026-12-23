@@ -1,0 +1,108 @@
+.TH OBSIDRA 1 "2026-12-23" "Obsidra" "User Commands"
+.SH NAME
+obsidra \- browse and organise files
+.SH SYNOPSIS
+.B obsidra
+.RI [ OPTION ]\~.\|.\|.
+.RI [ FOLDER\~ |\~ FILE\~ |\~ ADDRESS ]\~.\|.\|.
+.SH DESCRIPTION
+Obsidra is a file manager with tabs, two panes, archives that open like folders, quick look, and windows of its own to read, edit and play files.
+.PP
+Each
+.I FOLDER
+opens in a tab. A
+.I FILE
+opens its folder with the file selected. An
+.I ADDRESS
+is a place on the network, such as
+.IR smb://server/share ,
+.I sftp://user@server/
+or
+.IR davs://server/ .
+Without any of them Obsidra shows the window that is open already, or brings back the tabs of the last time.
+.PP
+Only one Obsidra runs at a time: calling it again passes the request on to the one that is open.
+.SH OPTIONS
+.TP
+.B \-\-new\-window
+Open a new window.
+.TP
+.B \-\-new\-tab
+Open a new tab with the home page.
+.TP
+.B \-\-home
+Open the home folder.
+.TP
+.B \-\-trash
+Open the trash.
+.TP
+.BI \-\-select\~ FILE
+Open the folder of
+.I FILE
+with the file selected.
+.TP
+.B \-\-view
+Show the files given in windows of their own instead of their folders.
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.BR \-h ,\~ \-\-help
+Print the options and exit.
+.SH ENVIRONMENT
+.TP
+.B TERMINAL
+The terminal that "Open terminal here" starts, where
+.BR xdg-terminal-exec (1)
+is not installed.
+.TP
+.B SHELL
+The shell in the terminal panel.
+.TP
+.B OBSIDRA_CONFIG_DIR
+A folder to use in place of
+.IR ~/.config/obsidra .
+.SH FILES
+.TP
+.I ~/.config/obsidra/
+The settings, the tabs of the last time, and text that was not saved yet.
+.TP
+.I ~/.local/share/Trash/
+The trash, shared with all other programs of the desktop.
+.TP
+.I ~/.cache/thumbnails/
+Small pictures of files, shared as well.
+.SH NETWORK
+Obsidra listens on the network only while you share or receive something.
+"Share by link" uses TCP port 8490, and a free one when that is taken.
+Receiving from nearby devices uses port 53317, TCP and UDP.
+A firewall has to let these through, or other devices do not get an answer. Obsidra does not change the firewall. With
+.BR firewalld (1):
+.PP
+.RS 4
+.EX
+firewall-cmd --add-port=8490/tcp
+.EE
+.RE
+.PP
+opens the port until the next restart, and with
+.BR ufw (8):
+.PP
+.RS 4
+.EX
+ufw allow 8490/tcp
+.EE
+.RE
+.SH EXAMPLES
+.TP
+.B obsidra ~/Downloads /etc
+Open two tabs.
+.TP
+.B obsidra \-\-select ~/notes.txt
+Show where a file is.
+.TP
+.B obsidra \-\-view report.pdf
+Read a PDF.
+.SH SEE ALSO
+.BR xdg-open (1),
+.BR gio (1)

@@ -6,20 +6,40 @@ pkgdesc='Super fast, beautiful file manager'
 arch=(x86_64 aarch64)
 url='https://github.com/maremon7415/obsidra'
 license=(MIT)
-depends=(gtk4 libadwaita adwaita-icon-theme)
+depends=(gtk4 libadwaita librsvg adwaita-icon-theme shared-mime-info)
 makedepends=(cargo)
 optdepends=('polkit: working as administrator'
             'acl: rights for single people and groups'
-            'bubblewrap: a sandbox around thumbnailers'
-            'gvfs: network places, phones and mounting'
+            'bubblewrap: a sandbox around thumbnailers and readers'
+            'gvfs: network places, the trash of other drives and mounting'
             'gvfs-smb: Windows shares'
             'gvfs-mtp: phones'
-            'xdg-desktop-portal: the file window in other apps'
-            'poppler: PDF previews'
-            'ffmpegthumbnailer: video thumbnails'
-            'gst-plugins-good: sound and video previews'
+            'udisks2: disc images'
+            'vte4: the terminal panel'
+            'gst-plugins-base: sound and video'
+            'gst-plugins-good: sound and video'
+            'gst-plugins-bad: more sound and video formats'
             'gst-libav: more sound and video formats'
-            'git: status marks in repositories')
+            'ffmpegthumbnailer: video thumbnails'
+            'webp-pixbuf-loader: WebP pictures'
+            'libheif: HEIC and AVIF pictures'
+            'libjxl: JPEG XL pictures'
+            'poppler: PDF pages our own reader cannot draw, and PDF pages as pictures'
+            'qpdf: saving some pages of a PDF'
+            'djvulibre: DjVu books'
+            'ghostscript: PostScript'
+            'mupdf-tools: XPS'
+            'libarchive: disc images and rare archives (bsdtar)'
+            'rclone: cloud drives as folders'
+            'fuse3: cloud drives as folders'
+            'avahi: servers nearby'
+            'samba: sharing folders'
+            'xdg-desktop-portal: the file window in other apps'
+            'git: status marks and earlier versions'
+            'ffmpeg: converting sound and video'
+            'imagemagick: converting pictures'
+            'libreoffice: converting documents'
+            'xdg-utils: sending by e-mail')
 options=(!lto !debug)
 
 build() {

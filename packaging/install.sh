@@ -23,6 +23,10 @@ case $real in
 *) echo "Installed without the administrator helper: that needs /usr or /usr/local." >&2 ;;
 esac
 install -Dm644 LICENSE "$prefix/share/licenses/obsidra/LICENSE"
+install -Dm644 data/man/obsidra.1 "$prefix/share/man/man1/obsidra.1"
+install -Dm644 data/completions/obsidra.bash "$prefix/share/bash-completion/completions/obsidra"
+install -Dm644 data/completions/_obsidra "$prefix/share/zsh/site-functions/_obsidra"
+install -Dm644 data/completions/obsidra.fish "$prefix/share/fish/vendor_completions.d/obsidra.fish"
 mkdir -p "$prefix/share/dbus-1/services"
 # NAME FLAG: D-Bus starts Obsidra with FLAG when somebody calls NAME.
 service() {
