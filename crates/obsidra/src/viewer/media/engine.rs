@@ -1,14 +1,57 @@
-//! What GTK's media stream leaves out: the speed, and choosing between the sound and subtitle tracks of a film.
-//! GTK plays through GstPlay, which can do all of it, but keeps that object to itself. It is found in the
-//! fields of GTK's own object; where it is not, those choices are simply not offered.
+//! What plays sound and films: libmpv where it is installed (see `mpv.rs`), and GTK's own player on GStreamer elsewhere.
+//!
+//! GTK's media stream leaves out the speed, and choosing between the sound and subtitle tracks of a film. It plays through
+//! GstPlay, which can do all of it, but keeps that object to itself. It is found in the fields of GTK's own object; where
+//! it is not, those choices are simply not offered.
 
+use super::mpv;
 use gtk::glib::{self, ffi::GList, gobject_ffi, translate::*};
-use gtk::prelude::*;
+use gtk::{gdk, gio, prelude::*};
 use std::ffi::{CStr, c_char, c_int, c_void};
+use std::path::Path;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub struct Engine(glib::Object);
+/// What a stream can do beyond `gtk::MediaStream`.
+pub enum Engine {
+    Mpv(mpv::Stream),
+    Gst(Gst),
+}
+
+/// GStreamer's player inside of GTK's stream.
+pub struct Gst(glib::Object);
+
+/// Opens a file with the best player there is. Call `prepare` before, on another thread. `on` is where the film will be
+/// seen: without it an older GTK turns every picture into other colours on the processor.
+pub fn open(path: &Path, on: Option<&gdk::Surface>) -> gtk::MediaStream {
+    if let Some(stream) = mpv::Stream::open(path) {
+        if let Some(on) = on {
+            stream.realize(on);
+        }
+        return stream.upcast();
+    }
+    let media = gtk::MediaFile::new();
+    // Drawing with OpenGL on the processor is slower still, and stops the window for seconds.
+    if let Some(on) = on.filter(|_| mpv::has_card()) {
+        media.realize(on);
+    }
+    media.set_file(Some(&gio::File::for_path(path)));
+    media.upcast()
+}
+
+/// Stops it and lets go of the file. What is shown of it stays until its widget is given something else.
+pub fn close(media: &gtk::MediaStream, on: Option<&gdk::Surface>) {
+    media.pause();
+    if let Some(on) = on.filter(|_| mpv::has_card()) {
+        media.unrealize(on);
+    }
+    match media.downcast_ref::<gtk::MediaFile>() {
+        Some(file) => file.clear(),
+        None => if let Some(mpv) = media.downcast_ref::<mpv::Stream>() {
+            mpv.command(0, &["stop"]);
+        },
+    }
+}
 
 type Get = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
 
@@ -63,11 +106,14 @@ pub fn ready() -> bool {
     READY.load(Ordering::Acquire)
 }
 
-/// GStreamer lists all its plug-ins when it starts for the first time, and again after each update of them. That takes
+/// Loads what plays. GStreamer lists all its plug-ins when it starts for the first time, and again after each update of them. That takes
 /// seconds, so it is done before GTK would do it on the main thread.
 pub fn prepare() {
     if ready() {
         return;
+    }
+    if mpv::is_here() {
+        return READY.store(true, Ordering::Release);
     }
     type Init = unsafe extern "C" fn(*mut c_int, *mut c_void, *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
     // SAFETY: loads the library GTK is about to use, and calls a function that may be called from any thread, any number of times.
@@ -81,6 +127,16 @@ pub fn prepare() {
         }
     }
     READY.store(true, Ordering::Release);
+}
+
+/// Ends the program at once when something was played: threads of the players may still draw while the exit handlers of
+/// the graphics driver tidy up below them, and that ended in a crash. Everything of ours is saved by now.
+pub fn end(code: glib::ExitCode) -> glib::ExitCode {
+    if ready() {
+        // SAFETY: nothing runs after it.
+        unsafe { libc::_exit(code.get().into()) };
+    }
+    code
 }
 
 /// Reads one word of our own memory. None when nothing is mapped there, where following the address would crash.
@@ -97,10 +153,80 @@ fn peek(at: usize) -> Option<usize> {
 pub struct Track {
     pub index: i32,
     pub language: Option<String>,
+    pub title: Option<String>,
+    pub chosen: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chapter {
+    /// Microseconds from the start.
+    pub at: i64,
+    pub title: String,
 }
 
 impl Engine {
-    pub fn of(media: &gtk::MediaFile) -> Option<Self> {
+    pub fn of(media: &gtk::MediaStream) -> Option<Self> {
+        match media.downcast_ref::<mpv::Stream>() {
+            Some(mpv) => Some(Engine::Mpv(mpv.clone())),
+            None => Gst::of(media).map(Engine::Gst),
+        }
+    }
+
+    /// What decodes the film, and how many pictures were left out. For the test script and the facts.
+    pub fn decoder(&self) -> Option<String> {
+        self.mpv()?.get("hwdec-current").map(|d| if d == "no" { String::new() } else { d })
+    }
+
+    pub fn mpv(&self) -> Option<&mpv::Stream> {
+        if let Engine::Mpv(mpv) = self { Some(mpv) } else { None }
+    }
+
+    /// Voices keep their pitch at another speed. mpv does that by itself.
+    pub fn keep_pitch(&self) {
+        if let Engine::Gst(gst) = self {
+            gst.keep_pitch();
+        }
+    }
+
+    pub fn set_speed(&self, speed: f64) {
+        match self {
+            Engine::Mpv(mpv) => mpv.set("speed", &speed.to_string()),
+            Engine::Gst(gst) => gst.0.set_property("rate", speed),
+        }
+    }
+
+    /// The sound tracks, and the subtitles: those inside the film, and with mpv those beside it too.
+    pub fn tracks(&self) -> (Vec<Track>, Vec<Track>) {
+        match self {
+            Engine::Mpv(mpv) => (mpv.tracks("audio"), mpv.tracks("sub")),
+            Engine::Gst(gst) => gst.tracks(),
+        }
+    }
+
+    pub fn set_sound(&self, index: i32) {
+        match self {
+            Engine::Mpv(mpv) => mpv.set("aid", &index.to_string()),
+            Engine::Gst(gst) => gst.set_sound(index),
+        }
+    }
+
+    pub fn set_words(&self, index: Option<i32>) {
+        match self {
+            Engine::Mpv(mpv) => mpv.set("sid", &index.map_or("no".into(), |i| i.to_string())),
+            Engine::Gst(gst) => gst.set_words(index),
+        }
+    }
+
+    /// While a slider is dragged only whole pictures of the film are shown, which is quick however long it is.
+    pub fn glance(&self, to: i64) -> bool {
+        let Engine::Mpv(mpv) = self else { return false };
+        mpv.jump(to, false);
+        true
+    }
+}
+
+impl Gst {
+    fn of(media: &gtk::MediaStream) -> Option<Self> {
         let player = glib::Type::from_name("GstPlay")?;
         let kind = media.type_();
         let size = |t: glib::Type| {
@@ -119,7 +245,7 @@ impl Engine {
             // An object begins with the address of its class, and a class with its type.
             let class = peek(object)?;
             // SAFETY: the memory was just read; it is an object of exactly this type, and the media stream keeps it alive.
-            (peek(class)? == player.into_glib()).then(|| Engine(unsafe { from_glib_none(object as *mut gobject_ffi::GObject) }))
+            (peek(class)? == player.into_glib()).then(|| Gst(unsafe { from_glib_none(object as *mut gobject_ffi::GObject) }))
         })
     }
 
@@ -127,8 +253,8 @@ impl Engine {
         self.0.as_ptr().cast()
     }
 
-    /// Voices keep their pitch at another speed when GStreamer has the part for that.
-    pub fn keep_pitch(&self) {
+    /// When GStreamer has the part for that.
+    fn keep_pitch(&self) {
         type Make = unsafe extern "C" fn(*const c_char, *const c_char) -> *mut gobject_ffi::GObject;
         let Some(make) = symbol(c"libgstreamer-1.0.so.0", c"gst_element_factory_make") else { return };
         // SAFETY: the type is that of the function's declaration; it gives back an object without an owner, or NULL.
@@ -143,12 +269,7 @@ impl Engine {
         }
     }
 
-    pub fn set_speed(&self, speed: f64) {
-        self.0.set_property("rate", speed);
-    }
-
-    /// The sound tracks, and the subtitles that lie inside the film.
-    pub fn tracks(&self) -> (Vec<Track>, Vec<Track>) {
+    fn tracks(&self) -> (Vec<Track>, Vec<Track>) {
         let Some(lib) = &*LIBRARY else { return (vec![], vec![]) };
         // SAFETY: called with the kinds of object they are declared for. The lists and names belong to `info`, which is let go of last.
         unsafe {
@@ -162,7 +283,7 @@ impl Engine {
                     let stream = (*at).data;
                     let name = language(stream);
                     let name = (!name.is_null()).then(|| CStr::from_ptr(name).to_string_lossy().into_owned());
-                    out.push(Track { index: (lib.index)(stream), language: name });
+                    out.push(Track { index: (lib.index)(stream), language: name, title: None, chosen: out.is_empty() });
                     at = (*at).next;
                 }
                 out
@@ -173,14 +294,14 @@ impl Engine {
         }
     }
 
-    pub fn set_sound(&self, index: i32) {
+    fn set_sound(&self, index: i32) {
         if let Some(lib) = &*LIBRARY {
             // SAFETY: the object is a GstPlay, and an index it does not know changes nothing.
             unsafe { (lib.set_sound)(self.raw(), index) };
         }
     }
 
-    pub fn set_words(&self, index: Option<i32>) {
+    fn set_words(&self, index: Option<i32>) {
         if let Some(lib) = &*LIBRARY {
             // SAFETY: as above.
             unsafe {

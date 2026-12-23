@@ -168,7 +168,7 @@ fn main() -> glib::ExitCode {
     let code = app.run();
     drop(app);
     lang::end();
-    code
+    viewer::media::engine::end(code)
 }
 
 /// Where a program or the command line wants to go.

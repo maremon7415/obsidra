@@ -1,6 +1,7 @@
 //! Sound and films, with controls of our own, and the other files of the folder as what comes next.
 
 pub mod engine;
+mod mpv;
 
 use obsidra_core::t;
 use super::{Can, Frame, Group, Kind, Reader, kind_of};
@@ -53,7 +54,9 @@ struct Player {
     list: gtk::ListBox,
     aside: gtk::Revealer,
     entry: RefCell<Arc<Entry>>,
-    media: RefCell<Option<gtk::MediaFile>>,
+    media: RefCell<Option<gtk::MediaStream>>,
+    /// Where it is seen, which it is told again when it is over.
+    surface: RefCell<Option<gdk::Surface>>,
     engine: RefCell<Option<Engine>>,
     handlers: RefCell<Vec<glib::SignalHandlerId>>,
     said: RefCell<Vec<(String, Vec<subtitles::Line>)>>,
@@ -128,6 +131,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         aside: gtk::Revealer::builder().hexpand(false).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
         entry: RefCell::new(entry.clone()),
         media: RefCell::default(),
+        surface: RefCell::default(),
         engine: RefCell::default(),
         handlers: RefCell::default(),
         said: RefCell::default(),
@@ -139,6 +143,8 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         stirred: Cell::default(),
         actions: gio::SimpleActionGroup::new(),
     });
+    #[cfg(debug_assertions)]
+    LAST.set(Rc::downgrade(&player));
     player.build();
     player.connect();
     player.load();
@@ -153,7 +159,12 @@ impl Player {
         page.append(&self.note);
         page.append(&self.title);
         page.append(&self.artist);
-        self.stage.add_named(&self.film, Some("film"));
+        // Decoded pictures go to the screen without a stop in our own window where the desktop can do that.
+        let direct = gtk::GraphicsOffload::new(Some(&self.film));
+        if direct.find_property("black-background").is_some() {
+            direct.set_property("black-background", true);
+        }
+        self.stage.add_named(&direct, Some("film"));
         self.stage.add_named(&page, Some("song"));
         self.stage.add_named(&adw::StatusPage::builder().icon_name("dialog-warning-symbolic").build(), Some("why"));
 
@@ -199,7 +210,7 @@ impl Player {
         self.frame.upgrade()
     }
 
-    fn media(&self) -> Option<gtk::MediaFile> {
+    fn media(&self) -> Option<gtk::MediaStream> {
         self.media.borrow().clone()
     }
 
@@ -208,9 +219,8 @@ impl Player {
         self.engine.take();
         if let Some(media) = self.media.take() {
             self.handlers.take().into_iter().for_each(|h| media.disconnect(h));
-            media.pause();
             self.film.set_paintable(None::<&gdk::Paintable>);
-            media.clear();
+            engine::close(&media, self.surface.take().as_ref());
         }
         if let Some(frame) = self.frame() {
             frame.stay_awake(false);
@@ -279,7 +289,12 @@ impl Player {
     }
 
     fn start(self: &Rc<Self>, entry: &Entry, film: bool) {
-        let media = gtk::MediaFile::for_filename(entry.path());
+        if let Some(frame) = self.frame() {
+            // The window may not have been on the screen yet.
+            WidgetExt::realize(&frame.window);
+            self.surface.replace(frame.window.surface());
+        }
+        let media = engine::open(&entry.path(), self.surface.borrow().as_ref());
         media.set_volume(cubic(self.louder.value()));
         media.set_loop(self.again.is_active());
         if film {
@@ -330,7 +345,7 @@ impl Player {
         self.show_bar(true);
     }
 
-    fn prepared(self: &Rc<Self>, media: &gtk::MediaFile) {
+    fn prepared(self: &Rc<Self>, media: &gtk::MediaStream) {
         let film = is_film(&self.entry.borrow());
         if !media.has_video() && !media.has_audio() {
             return self.fail(t!("There is neither sound nor a picture in it that can be read."));
@@ -725,6 +740,49 @@ impl Player {
             settings::get().viewer_volume.max(0.1)
         });
     }
+}
+
+#[cfg(debug_assertions)]
+thread_local! {
+    static LAST: RefCell<Weak<Player>> = const { RefCell::new(Weak::new()) };
+}
+
+/// Measures how smoothly the film opened last plays. For the test script.
+#[cfg(debug_assertions)]
+pub async fn watch(window: &gtk::Window, long: Duration) {
+    let Some(player) = LAST.with_borrow(Weak::upgrade) else { return };
+    let (Some(media), Some(clock)) = (player.media(), window.frame_clock()) else { return eprintln!("script: no film") };
+    let used = || {
+        let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+        let part = |n: usize| stat.rsplit(')').next().and_then(|s| s.split_whitespace().nth(n)?.parse::<f64>().ok()).unwrap_or(0.0);
+        part(11) + part(12)
+    };
+    // When each picture came, and how long the interface thread worked for each frame of the window.
+    let came = Rc::new(RefCell::new(vec![]));
+    let work = Rc::new(RefCell::new(vec![]));
+    let begun = Rc::new(Cell::new(None));
+    let new = media.connect_invalidate_contents(glib::clone!(#[strong] came, move |_| came.borrow_mut().push(std::time::Instant::now())));
+    let begin = clock.connect_before_paint(glib::clone!(#[strong] begun, move |_| begun.set(Some(std::time::Instant::now()))));
+    let end = clock.connect_after_paint(glib::clone!(#[strong] work, move |_| work.borrow_mut().extend(begun.take().map(|t: std::time::Instant| t.elapsed().as_micros()))));
+    let (cpu, at, since) = (used(), media.timestamp(), std::time::Instant::now());
+    glib::timeout_future(long).await;
+    let took = since.elapsed().as_secs_f64();
+    let cpu = (used() - cpu) / took;
+    media.disconnect(new);
+    clock.disconnect(begin);
+    clock.disconnect(end);
+    let mut gaps: Vec<_> = came.borrow().windows(2).map(|w| (w[1] - w[0]).as_micros()).collect();
+    let mut work = work.take();
+    gaps.sort_unstable();
+    work.sort_unstable();
+    let at_part = |list: &[u128], part: f64| list.get((list.len() as f64 * part) as usize).copied().unwrap_or(0) as f64 / 1000.0;
+    let engine = player.engine.borrow();
+    let mpv = engine.as_ref().and_then(|e| e.mpv());
+    let said = |name: &str| mpv.and_then(|m| m.get(name)).unwrap_or_else(|| "?".into());
+    println!("film: {} engine, decoder {}, {} of {} fps wanted, {:.1} pictures/s, gap median {:.1} ms p99 {:.1} ms worst {:.1} ms, window frames {}, work per frame median {:.2} ms p99 {:.2} ms, processor {cpu:.0}% of a core, played {:.2} s in {took:.2} s, dropped {} late {} by decoder {}",
+        if mpv.is_some() { "mpv" } else { "gstreamer" }, said("hwdec-current"), said("estimated-vf-fps"), said("container-fps"), came.borrow().len() as f64 / took,
+        at_part(&gaps, 0.5), at_part(&gaps, 0.99), at_part(&gaps, 1.0f64.next_down()), work.len(), at_part(&work, 0.5), at_part(&work, 0.99), (media.timestamp() - at) as f64 / SECOND as f64,
+        said("frame-drop-count"), said("vo-delayed-frame-count"), said("decoder-frame-drop-count"));
 }
 
 /// Ears count in powers: the middle of the line should sound half as loud.
