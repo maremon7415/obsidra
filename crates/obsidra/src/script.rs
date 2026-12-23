@@ -314,7 +314,7 @@ fn place(name: &str) -> Location {
         ("home", _) => Location::Home,
         ("trash", _) => Location::Trash,
         ("zip", file) => Location::Archive { file: file.into(), inner: "".into() },
-        ("below", _) => Location::Below(here),
+        ("below", folder) => Location::Below(if folder.is_empty() { here } else { folder.into() }),
         ("find", words) => Location::Search { root: here, query: words.into(), contents: false, how: Default::default() },
         ("everywhere", words) => Location::Search { root: here, query: words.into(), contents: false, how: obsidra_core::search::How { everywhere: true, ..Default::default() } },
         _ => Location::Path(name.into()),
