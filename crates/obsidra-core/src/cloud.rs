@@ -262,8 +262,12 @@ impl Drives {
     /// Ends the mount when nothing is lost by it. `anyway`: what is not uploaded stays in rclone's cache, and goes up
     /// the next time the drive is mounted.
     pub fn unmount(&self, name: &str, anyway: bool) -> Result<(), Held> {
-        if !anyway && let Some(count @ 1..) = self.uploading(name) {
-            return Err(Held::Uploading(count));
+        // rclone hears of a file that was closed a moment after the program that wrote it, so one look is not enough.
+        for wait in [0, 400] {
+            std::thread::sleep(Duration::from_millis(if anyway { 0 } else { wait }));
+            if !anyway && let Some(count @ 1..) = self.uploading(name) {
+                return Err(Held::Uploading(count));
+            }
         }
         match fusermount(&self.folder(name), anyway) {
             Ok(()) => Ok(()),
