@@ -63,10 +63,15 @@ impl Axis {
 
     /// The one at a place.
     fn at(&self, v: f64) -> u32 {
+        self.beyond(v).min(self.count.saturating_sub(1))
+    }
+
+    /// The same, as if they went on for ever: a picture may stand beside the last one.
+    fn beyond(&self, v: f64) -> u32 {
         let known = self.ends.len();
         let i = self.ends.partition_point(|e| *e <= v);
         let i = if i < known { i } else { known + ((v - self.ends.last().copied().unwrap_or(0.0)) / self.usual.max(1.0)).max(0.0) as usize };
-        (i as u32).min(self.count.saturating_sub(1))
+        i as u32
     }
 
     fn whole(&self) -> f64 {
@@ -1086,7 +1091,7 @@ impl Sheets {
         let over = self.sheet().and_then(|s| s.body().over.clone());
         for d in over.iter().flat_map(|o| &o.all) {
             let size = self.drawn_size(d);
-            let end = |axis: &Axis, from: u32, off: f32, long: f32| axis.at(axis.start(from) + f64::from(off + long) * PIXEL);
+            let end = |axis: &Axis, from: u32, off: f32, long: f32| axis.beyond(axis.start(from) + f64::from(off + long) * PIXEL);
             let last = (end(&self.columns.borrow(), d.from.0, d.from.2, size.0), end(&self.rows.borrow(), d.from.1, d.from.3, size.1));
             (columns, rows) = (columns.max(last.0 + 1), rows.max(last.1 + 1));
         }
