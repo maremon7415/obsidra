@@ -119,7 +119,10 @@ fn main() -> glib::ExitCode {
     app.connect_window_added(|_, window| {
         static ONCE: std::sync::Once = std::sync::Once::new();
         // GTK's tool for developers opens with two of our own keys, and takes the app down when a mouse is unplugged.
-        window.connect_enable_debugging(|_, _| true);
+        window.connect_enable_debugging(|w, _| {
+            w.stop_signal_emission_by_name("enable-debugging");
+            true
+        });
         if let Some(window) = window.downcast_ref::<window::Window>().filter(|w| w.chooser().is_none()) {
             ONCE.call_once(|| {
                 // After the first folder is on the screen.
