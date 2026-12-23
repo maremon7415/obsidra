@@ -1,5 +1,6 @@
 //! Where things are: the user's folders, drives, network places, and dropping files on them.
 
+use obsidra_core::t;
 use crate::settings;
 use crate::transfers;
 use crate::window::Window;
@@ -22,8 +23,9 @@ const FOLDERS: [(glib::UserDirectory, &str); 8] = [
 
 /// The first pins of a new user: the folders they already keep things in.
 pub fn user_folders() -> Vec<PathBuf> {
-    let home = glib::home_dir();
-    FOLDERS[..6].iter().filter_map(|(dir, _)| glib::user_special_dir(*dir)).filter(|p| *p != home && p.is_dir()).collect()
+    // Several of them may be one folder, and somebody who wants none has them all at home.
+    let mut seen = std::collections::HashSet::from([glib::home_dir()]);
+    FOLDERS[..6].iter().filter_map(|(dir, _)| glib::user_special_dir(*dir)).filter(|p| p.is_dir() && seen.insert(p.clone())).collect()
 }
 
 pub fn icon(at: &Location) -> &'static str {
@@ -117,7 +119,7 @@ pub async fn monitor() -> gio::VolumeMonitor {
 /// Without a monitor yet, the drives the system itself knows.
 pub fn read_drives(monitor: Option<&gio::VolumeMonitor>) -> Vec<Drive> {
     let themed = |name: &str| gio::ThemedIcon::new(name).upcast::<gio::Icon>();
-    let mut drives = vec![Drive { name: "System".into(), icon: themed("drive-harddisk-system-symbolic"), path: Some("/".into()), mount: None, volume: None, network: false, image: None, cloud: None }];
+    let mut drives = vec![Drive { name: t!("System").into(), icon: themed("drive-harddisk-system-symbolic"), path: Some("/".into()), mount: None, volume: None, network: false, image: None, cloud: None }];
     for volume in monitor.map(|m| m.volumes()).unwrap_or_default() {
         let mount = volume.get_mount();
         let path = mount.as_ref().and_then(|m| m.root().path());
@@ -168,11 +170,11 @@ pub async fn connect(window: &Window, uri: &str) -> Result<PathBuf, String> {
     let file = gio::File::for_uri(uri);
     let ask = gtk::MountOperation::new(Some(window));
     match file.mount_enclosing_volume_future(gio::MountMountFlags::NONE, Some(&ask)).await {
-        Err(e) if e.matches(gio::IOErrorEnum::NotSupported) => return Err("This kind of server needs the gvfs package for it (such as gvfs-smb), which is not installed.".into()),
+        Err(e) if e.matches(gio::IOErrorEnum::NotSupported) => return Err(t!("This kind of server needs the gvfs package for it (such as gvfs-smb), which is not installed.").into()),
         Err(e) if !e.matches(gio::IOErrorEnum::AlreadyMounted) => return Err(e.message().into()),
         _ => {}
     }
-    file.path().ok_or_else(|| "Connected, but the server can't be browsed as a folder. Installing gvfs-fuse fixes that.".into())
+    file.path().ok_or_else(|| t!("Connected, but the server can't be browsed as a folder. Installing gvfs-fuse fixes that.").into())
 }
 
 /// Opens a drive, mounting (and unlocking) it first when needed.
@@ -182,14 +184,14 @@ pub async fn open_drive(window: &Window, drive: &Drive, new_tab: bool) {
         let ask = gtk::MountOperation::new(Some(window));
         match volume.mount_future(gio::MountMountFlags::NONE, Some(&ask)).await {
             Err(e) if e.matches(gio::IOErrorEnum::FailedHandled) => return,
-            Err(e) if !e.matches(gio::IOErrorEnum::AlreadyMounted) => return window.toast(&format!("{} could not be mounted: {}", drive.name, e.message())),
+            Err(e) if !e.matches(gio::IOErrorEnum::AlreadyMounted) => return window.toast(&t!("{name} could not be mounted: {why}", name = drive.name, why = e.message())),
             _ => path = volume.get_mount().and_then(|m| m.root().path()),
         }
     }
     match path {
         Some(path) if new_tab => window.open_tab(&Location::Path(path)),
         Some(path) => window.pane().navigate(&Location::Path(path)),
-        None => window.toast(&format!("{} is connected but has no folder to show. Installing gvfs-fuse fixes that.", drive.name)),
+        None => window.toast(&t!("{name} is connected but has no folder to show. Installing gvfs-fuse fixes that.", name = drive.name)),
     }
 }
 
@@ -202,8 +204,8 @@ pub async fn eject(window: &Window, drive: &Drive) {
         let done = crate::tools::unmount_image(device).await;
         window.sidebar().drives_changed();
         return match done {
-            Ok(()) => window.toast(&format!("{} is unmounted", drive.name)),
-            Err(why) => window.toast(&format!("{} was not unmounted: {why}", drive.name)),
+            Ok(()) => window.toast(&t!("{name} is unmounted", name = drive.name)),
+            Err(why) => window.toast(&t!("{name} was not unmounted: {why}", name = drive.name, why)),
         };
     }
     let ask = gtk::MountOperation::new(Some(window));
@@ -215,10 +217,10 @@ pub async fn eject(window: &Window, drive: &Drive) {
         _ => return,
     };
     match done {
-        Ok(()) if drive.network => window.toast(&format!("Disconnected from {}", drive.name)),
-        Ok(()) => window.toast(&format!("{} is safe to remove", drive.name)),
+        Ok(()) if drive.network => window.toast(&t!("Disconnected from {name}", name = drive.name)),
+        Ok(()) => window.toast(&t!("{name} is safe to remove", name = drive.name)),
         Err(e) if e.matches(gio::IOErrorEnum::FailedHandled) => {}
-        Err(e) => window.toast(&format!("{} is still in use: {}", drive.name, e.message())),
+        Err(e) => window.toast(&t!("{name} is still in use: {why}", name = drive.name, why = e.message())),
     }
 }
 

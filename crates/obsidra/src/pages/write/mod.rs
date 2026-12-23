@@ -14,7 +14,7 @@ use hayro::hayro_syntax::Pdf;
 use lock::Lock;
 use out::Out;
 use obsidra_core::ops::Step;
-use obsidra_core::{Cancel, archive};
+use obsidra_core::{Cancel, archive, t};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Write;
@@ -57,11 +57,11 @@ impl Refused {
 
     pub fn why(self) -> &'static str {
         match self {
-            Refused::Broken => "Some of it can’t be read, and nothing should get lost.",
-            Refused::Forbidden => "Its owner does not allow changes.",
-            Refused::Strange => "It holds a form of a kind that only Adobe Reader understands.",
-            Refused::Endless => "It would grow without end, so it is made to do harm.",
-            Refused::Room => "It could not be written. Is there still room on the drive?",
+            Refused::Broken => t!("Some of it can’t be read, and nothing should get lost."),
+            Refused::Forbidden => t!("Its owner does not allow changes."),
+            Refused::Strange => t!("It holds a form of a kind that only Adobe Reader understands."),
+            Refused::Endless => t!("It would grow without end, so it is made to do harm."),
+            Refused::Room => t!("It could not be written. Is there still room on the drive?"),
         }
     }
 }
@@ -151,12 +151,12 @@ impl Plan {
     /// Makes the new file in a process of its own, for a thread that may wait. Over the first of its files, or as another one.
     pub fn save(&self, to: Option<&Path>, cancel: &Cancel) -> anyhow::Result<Vec<Step>> {
         let write = |part: &Path| -> anyhow::Result<()> {
-            let desk = Desk::new().context("There is no room to work in")?;
+            let desk = Desk::new().context(t!("There is no room to work in"))?;
             let out = std::fs::File::create_new(part)?;
             let files: Vec<&Path> = self.files.iter().map(|f| f.0.as_path()).collect();
             match desk.pour(&std::env::current_exe()?, &["--page-writer".into()], &files, &serde_json::to_vec(self)?, out, &|| cancel.is_cancelled()) {
                 Some(0) => Ok(()),
-                _ if cancel.is_cancelled() => anyhow::bail!("Stopped."),
+                _ if cancel.is_cancelled() => anyhow::bail!(t!("Stopped.")),
                 code => anyhow::bail!(Refused::from_code(code).why()),
             }
         };

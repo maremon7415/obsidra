@@ -1,5 +1,6 @@
 //! Checksums and the files that list them: "SHA256SUMS", "film.mkv.md5" and the like.
 
+use crate::t;
 use super::{Control, names, sys};
 use rayon::prelude::*;
 use sha2::Digest;
@@ -78,7 +79,7 @@ impl Hasher {
 pub fn digest(path: &Path, algos: &[Algo], ctl: &Control) -> io::Result<Vec<String>> {
     // Looked at first: opening a pipe would wait for its other end.
     if !std::fs::metadata(path)?.is_file() {
-        return Err(io::Error::other("Only files have checksums."));
+        return Err(io::Error::other(t!("Only files have checksums.")));
     }
     let mut file = std::fs::File::open(path)?;
     ctl.add_total(1, file.metadata()?.len());
@@ -200,7 +201,7 @@ pub fn read_list(list: &Path) -> io::Result<(Vec<(PathBuf, Line)>, usize)> {
         }
     }
     if found.is_empty() {
-        return Err(io::Error::other(if outside > 0 { "Everything in this list is outside its own folder." } else { "There are no checksums in this file." }));
+        return Err(io::Error::other(if outside > 0 { t!("Everything in this list is outside its own folder.") } else { t!("There are no checksums in this file.") }));
     }
     Ok((found, outside))
 }

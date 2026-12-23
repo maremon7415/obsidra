@@ -1,5 +1,6 @@
 //! Files made of pages, in the quick look and at the side: the same view as in the reader, with less around it.
 
+use obsidra_core::t;
 use crate::pages::layout::{Fit, Look};
 use crate::pages::view::{Sheets, Told};
 use crate::pages::{Book, Target};
@@ -24,14 +25,14 @@ pub fn widget(book: Book, sizes: Vec<[f32; 2]>, fit: Fit) -> (gtk::Widget, super
         button.connect_clicked(glib::clone!(#[weak] view, move |_| view.step(by)));
         button
     };
-    pill.append(&button("go-up-symbolic", "Previous page", -1));
+    pill.append(&button("go-up-symbolic", t!("Previous page"), -1));
     pill.append(&label);
-    pill.append(&button("go-down-symbolic", "Next page", 1));
+    pill.append(&button("go-down-symbolic", t!("Next page"), 1));
     if many {
         over.add_overlay(&pill);
     }
     view.on_told(glib::clone!(#[weak] view, #[weak] label, move |told| match told {
-        Told::Moved => label.set_label(&format!("{} of {}", view.now() + 1, view.count())),
+        Told::Moved => label.set_label(&t!("{now} of {all}", now = view.now() + 1, all = view.count())),
         Told::Follow(Target::Page { page, y }) => view.go(page, y as f64, true),
         // Links to elsewhere are for the reader, which asks first.
         _ => {}

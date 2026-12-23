@@ -3,6 +3,7 @@
 
 use anyhow::Context;
 use obsidra_core::retouch::Pixels;
+use obsidra_core::t;
 use crate::thumbs;
 use gtk::{gdk, gdk_pixbuf, gio, glib, prelude::*};
 use obsidra_core::Cancel;
@@ -123,7 +124,7 @@ fn header(file: &mut (impl Read + Seek)) -> Option<(String, i32, i32)> {
 pub fn base(path: &Path, cancel: &Cancel) -> Result<Loaded, String> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if std::fs::File::open(path).is_err() {
-        return Err("This file can’t be read. It may be gone, or you may not have permission.".into());
+        return Err(t!("This file can’t be read. It may be gone, or you may not have permission.").into());
     }
     let Some((name, w, h)) = measure(path) else {
         // Another program may know the format well enough for a small picture.
@@ -131,11 +132,11 @@ pub fn base(path: &Path, cancel: &Cancel) -> Result<Loaded, String> {
             return Ok(Loaded { size: (p.width(), p.height()), alpha: p.has_alpha(), base: texture(&p), how: How::Small });
         }
         return Err(match package(&ext) {
-            Some(package) => format!("Your system can’t read this kind of picture yet. Install the package {package} and open it again. If you have it already, the file is damaged."),
-            None => "This picture can’t be shown. The file may be damaged.".into(),
+            Some(package) => t!("Your system can’t read this kind of picture yet. Install the package {package} and open it again. If you have it already, the file is damaged.", package),
+            None => t!("This picture can’t be shown. The file may be damaged.").into(),
         });
     };
-    let damaged = |_| "This picture can’t be shown. The file may be damaged.".to_owned();
+    let damaged = |_| t!("This picture can’t be shown. The file may be damaged.").to_owned();
     if name.contains("svg") {
         let (w, h) = if w > 0 && h > 0 { (w, h) } else { (512, 512) };
         let p = gdk_pixbuf::Pixbuf::from_file_at_scale(path, 1600, 1600, true).map_err(damaged)?;
@@ -146,14 +147,14 @@ pub fn base(path: &Path, cancel: &Cancel) -> Result<Loaded, String> {
             let turned = obsidra_core::shot::upright(path);
             let step = rows.wide.max(rows.high).div_ceil(BASE as usize);
             let all = Part { x: 0.0, y: 0.0, w: rows.wide as f64, h: rows.high as f64 };
-            let p = upright_by(rows.part(all, step, cancel).ok_or("This picture can’t be shown. The file may be damaged.")?, turned);
+            let p = upright_by(rows.part(all, step, cancel).ok_or(t!("This picture can’t be shown. The file may be damaged."))?, turned);
             // shortcut: a very large photo that has to be turned stays as sharp as its small version; turn the parts too when somebody misses it.
             let how = if turned == 1 { How::Rows } else { How::Small };
             let size = if turned > 4 { (h, w) } else { (w, h) };
             return Ok(Loaded { base: texture(&p), size, alpha: p.has_alpha(), how });
         }
         if name != "jpeg" {
-            return Err(format!("This picture is too large to show here: {w} × {h} pixels."));
+            return Err(t!("This picture is too large to show here: {w} × {h} pixels.", w, h));
         }
         // The reader of this format can skip pixels itself.
         let p = upright(gdk_pixbuf::Pixbuf::from_file_at_scale(path, BASE, BASE, true).map_err(damaged)?);
@@ -486,7 +487,7 @@ pub const DRAWN: i32 = 2048;
 pub fn pixels(path: &Path) -> anyhow::Result<Pixels> {
     let drawn = gdk_pixbuf::Pixbuf::file_info(path).is_some_and(|(f, ..)| f.name().is_some_and(|n| n.contains("svg")));
     let read = if drawn { gdk_pixbuf::Pixbuf::from_file_at_scale(path, DRAWN, DRAWN, true) } else { gdk_pixbuf::Pixbuf::from_file(path) };
-    let p = read.ok().or_else(|| crate::thumbs::large(path)).context("This picture can’t be read")?;
+    let p = read.ok().or_else(|| crate::thumbs::large(path)).context(t!("This picture can’t be read"))?;
     let lies = p.option("orientation").and_then(|o| o.parse().ok()).unwrap_or(1);
-    Pixels::new(p.read_pixel_bytes().to_vec(), (p.width() as usize, p.height() as usize), p.rowstride() as usize, p.n_channels() as usize, lies).context("This picture can’t be read")
+    Pixels::new(p.read_pixel_bytes().to_vec(), (p.width() as usize, p.height() as usize), p.rowstride() as usize, p.n_channels() as usize, lies).context(t!("This picture can’t be read"))
 }

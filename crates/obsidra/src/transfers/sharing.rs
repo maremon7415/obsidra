@@ -1,5 +1,6 @@
 //! The page on which a folder is shared with the computers of the network, through Samba.
 
+use obsidra_core::{lang::tr, mark, t};
 use super::parts::{icon_button, label};
 use super::toast;
 use crate::cloud::windows;
@@ -11,7 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-const MISSING: &str = "Install Samba to share folders with Windows, macOS and other computers in this network. Everything else works without it.";
+const MISSING: &str = mark!("Install Samba to share folders with Windows, macOS and other computers in this network. Everything else works without it.");
 
 // The folders that carry the mark in the file list.
 thread_local!(static KNOWN: RefCell<Vec<Folder>> = const { RefCell::new(vec![]) });
@@ -39,7 +40,7 @@ async fn refresh() -> Result<Option<Vec<Folder>>, String> {
 }
 
 async fn run<T: Send + 'static>(work: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> Result<T, String> {
-    gio::spawn_blocking(work).await.unwrap_or_else(|_| Err(anyhow::anyhow!("Obsidra ran into an unexpected problem."))).map_err(|e| format!("{e:#}"))
+    gio::spawn_blocking(work).await.unwrap_or_else(|_| Err(anyhow::anyhow!(t!("Obsidra ran into an unexpected problem.")))).map_err(|e| format!("{e:#}"))
 }
 
 struct Page {
@@ -62,7 +63,7 @@ struct Page {
 pub fn page(window: &Window, path: &Path) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let first = adw::PreferencesGroup::new();
-    let on = adw::SwitchRow::builder().title("Share this folder").subtitle("Computers in this network can open it").sensitive(false).build();
+    let on = adw::SwitchRow::builder().title(t!("Share this folder")).subtitle(t!("Computers in this network can open it")).sensitive(false).build();
     first.add(&on);
     let problem = label("", &["ops-verdict", "ops-problem"]);
     problem.set_visible(false);
@@ -72,16 +73,16 @@ pub fn page(window: &Window, path: &Path) -> adw::PreferencesPage {
     page.add(&first);
 
     let more = adw::PreferencesGroup::builder().visible(false).build();
-    let name = adw::EntryRow::builder().title("Name in the network").show_apply_button(true).build();
-    let write = adw::SwitchRow::builder().title("Others can change files").subtitle("Add, change and delete. When off, they can only read.").build();
-    let guests = adw::SwitchRow::builder().title("Open to everyone").subtitle("When off, people sign in with a Samba name and password of this computer").build();
+    let name = adw::EntryRow::builder().title(t!("Name in the network")).show_apply_button(true).build();
+    let write = adw::SwitchRow::builder().title(t!("Others can change files")).subtitle(t!("Add, change and delete. When off, they can only read.")).build();
+    let guests = adw::SwitchRow::builder().title(t!("Open to everyone")).subtitle(t!("When off, people sign in with a Samba name and password of this computer")).build();
     more.add(&name);
     more.add(&write);
     more.add(&guests);
     page.add(&more);
 
-    let reach = adw::PreferencesGroup::builder().title("How others find it").visible(false).build();
-    let links = [("Windows", "Copy the address for Windows"), ("macOS and Linux", "Copy the address for macOS and Linux")].map(|(title, hint)| {
+    let reach = adw::PreferencesGroup::builder().title(t!("How others find it")).visible(false).build();
+    let links = [("Windows", t!("Copy the address for Windows")), ("macOS and Linux", t!("Copy the address for macOS and Linux"))].map(|(title, hint)| {
         let row = super::properties::line(title, "");
         let value = label("", &["soft"]);
         value.set_selectable(true);
@@ -117,7 +118,7 @@ impl Page {
         let real = gio::spawn_blocking(move || path.canonicalize().unwrap_or(path)).await.unwrap_or_else(|_| self.path.clone());
         let all = match refresh().await {
             Ok(Some(all)) => all,
-            Ok(None) => return self.on.set_subtitle(MISSING),
+            Ok(None) => return self.on.set_subtitle(tr(MISSING)),
             Err(why) => return self.on.set_subtitle(&glib::markup_escape_text(&why)),
         };
         let mine = all.iter().find(|f| f.path == real).cloned();
@@ -139,8 +140,8 @@ impl Page {
         let asked = mine.clone();
         let (running, closed) = gio::spawn_blocking(move || (smb::is_running(), asked.guests.then(|| smb::closed_to_others(&asked.path, asked.writable)).flatten())).await.unwrap_or((true, None));
         self.warning.set_label(&match closed {
-            _ if !running => "The Samba service does not run on this computer, so nobody can open the folder yet.".into(),
-            Some(folder) => format!("The permissions of “{}” do not let everyone in like this. You can change them on its Permissions page.", folder.display()),
+            _ if !running => t!("The Samba service does not run on this computer, so nobody can open the folder yet.").into(),
+            Some(folder) => t!("The permissions of “{folder}” do not let everyone in like this. You can change them on its Permissions page.", folder = folder.display()),
             None => String::new(),
         });
         self.warning.set_visible(!self.warning.label().is_empty());
@@ -173,7 +174,7 @@ impl Page {
             me.problem.set_visible(done.is_err());
             match done {
                 Err(why) => me.problem.set_label(&why),
-                Ok(()) if !on => toast(&window, "The folder is no longer shared", None),
+                Ok(()) if !on => toast(&window, t!("The folder is no longer shared"), None),
                 Ok(()) => {}
             }
             me.show().await;

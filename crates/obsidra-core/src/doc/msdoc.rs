@@ -1,5 +1,6 @@
 //! Word's old documents (97 to 2003). Older ones give their bare text.
 
+use crate::t;
 use super::escher::{self, plain_colour};
 use super::ole::{Ole, cut, i16_at, i32_at, u16_at, u32_at};
 use super::rows::{Levels, Line, MOST_CELLS, Plan};
@@ -200,7 +201,7 @@ fn old(main: &[u8], path: &Path) -> Read<Doc> {
         return Err(Trouble::Damaged);
     }
     let text = encoding_rs::WINDOWS_1252.decode_without_bom_handling(cut(main, from, count)).0.into_owned();
-    let mut doc = Doc { trouble: Some("This document is from a very old program: only its text can be shown"), ..Doc::default() };
+    let mut doc = Doc { trouble: Some(t!("This document is from a very old program: only its text can be shown")), ..Doc::default() };
     let look = Arc::new(Look { size: 11.0, ..Look::default() });
     for line in text.split(['\r', '\u{7}', '\u{c}']) {
         let mut para = Para::default();

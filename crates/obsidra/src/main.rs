@@ -14,6 +14,7 @@ mod finder;
 mod folder_look;
 mod home;
 mod index;
+mod lang;
 mod model;
 mod pages;
 mod palette;
@@ -41,6 +42,7 @@ mod wallpaper;
 mod window;
 mod workspaces;
 
+use obsidra_core::{mark, t};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::Location;
@@ -66,6 +68,7 @@ fn main() -> glib::ExitCode {
         return finder::run();
     }
     load_resources();
+    lang::begin();
     let _ = obsidra_core::words::PDF.set(pages::words_of);
     let mut flags = gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE;
     let alone = std::env::var_os("OBSIDRA_NEW_INSTANCE").is_some();
@@ -74,14 +77,14 @@ fn main() -> glib::ExitCode {
     }
     let app = start::app(flags);
     let flag = |name: &str, kind, help: &str, value| app.add_main_option(name, glib::Char::from(0), glib::OptionFlags::NONE, kind, help, value);
-    flag("version", glib::OptionArg::None, "Print the version", None);
-    flag("new-window", glib::OptionArg::None, "Open in a new window", None);
-    flag("new-tab", glib::OptionArg::None, "Open a new tab", None);
-    flag("select", glib::OptionArg::Filename, "Open the folder of FILE with it selected", Some("FILE"));
-    flag("view", glib::OptionArg::None, "Show files in a window of their own", None);
-    flag("trash", glib::OptionArg::None, "Open the trash", None);
-    flag("home", glib::OptionArg::None, "Open the home folder", None);
-    flag(glib::OPTION_REMAINING, glib::OptionArg::FilenameArray, "Folders or addresses to open", Some("[FOLDER…]"));
+    flag("version", glib::OptionArg::None, t!("Print the version"), None);
+    flag("new-window", glib::OptionArg::None, t!("Open in a new window"), None);
+    flag("new-tab", glib::OptionArg::None, t!("Open a new tab"), None);
+    flag("select", glib::OptionArg::Filename, t!("Open the folder of FILE with it selected"), Some("FILE"));
+    flag("view", glib::OptionArg::None, t!("Show files in a window of their own"), None);
+    flag("trash", glib::OptionArg::None, t!("Open the trash"), None);
+    flag("home", glib::OptionArg::None, t!("Open the home folder"), None);
+    flag(glib::OPTION_REMAINING, glib::OptionArg::FilenameArray, t!("Folders or addresses to open"), Some(t!("[FOLDER…]")));
     app.connect_handle_local_options(|_, options| {
         if options.contains("version") {
             println!("obsidra {}", env!("CARGO_PKG_VERSION"));
@@ -91,6 +94,7 @@ fn main() -> glib::ExitCode {
     });
     app.connect_startup(move |app| {
         load_style();
+        lang::turn();
         actions::register(app);
         commands::register(app);
         launcher_actions(app);
@@ -155,7 +159,10 @@ fn main() -> glib::ExitCode {
         }
         glib::ExitCode::SUCCESS
     });
-    app.run()
+    let code = app.run();
+    drop(app);
+    lang::end();
+    code
 }
 
 /// Where a program or the command line wants to go.
@@ -245,7 +252,7 @@ fn start(app: &adw::Application, fresh: bool) {
     if let Some(window) = running.filter(|_| !fresh) {
         return window.present();
     }
-    let saved = if window::all(app).is_empty() && !fresh && settings::get().restore_session { session::windows() } else { vec![] };
+    let saved = if window::all(app).is_empty() && !fresh && (settings::get().restore_session || lang::is_back()) { session::windows() } else { vec![] };
     for tabs in &saved {
         let window = window::Window::new(app);
         window.restore(tabs);
@@ -306,13 +313,13 @@ fn scripted(_window: &window::Window) {
 
 /// Accent swatches: background, then the readable text shade on dark and on light.
 pub const ACCENTS: [(&str, [&str; 3]); 7] = [
-    ("Sea glass", ["#2f9c86", "#74d3bf", "#1c7564"]),
-    ("Moss", ["#6d8f35", "#b4d175", "#4f6b20"]),
-    ("Plum", ["#8b5fae", "#c8a4e4", "#74479a"]),
-    ("Ember", ["#c8573a", "#f0937a", "#a63f24"]),
-    ("Amber", ["#b07a1c", "#e8bd6a", "#855a0c"]),
-    ("Glacier", ["#3d7fc0", "#8dc0f0", "#285f97"]),
-    ("Slate", ["#66727c", "#b3bfc8", "#4c5760"]),
+    (mark!("Sea glass"), ["#2f9c86", "#74d3bf", "#1c7564"]),
+    (mark!("Moss"), ["#6d8f35", "#b4d175", "#4f6b20"]),
+    (mark!("Plum"), ["#8b5fae", "#c8a4e4", "#74479a"]),
+    (mark!("Ember"), ["#c8573a", "#f0937a", "#a63f24"]),
+    (mark!("Amber"), ["#b07a1c", "#e8bd6a", "#855a0c"]),
+    (mark!("Glacier"), ["#3d7fc0", "#8dc0f0", "#285f97"]),
+    (mark!("Slate"), ["#66727c", "#b3bfc8", "#4c5760"]),
 ];
 
 fn load_resources() {

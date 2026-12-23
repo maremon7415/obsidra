@@ -9,7 +9,7 @@ use crate::viewer::{Done, picture};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::ops::{self, Undo};
-use obsidra_core::{Cancel, paper};
+use obsidra_core::{Cancel, paper, t};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -161,7 +161,7 @@ impl Paged {
         let chosen = self.chosen();
         let mut leaves = self.change.borrow().now.clone();
         if chosen.len() >= leaves.len() {
-            return self.toast("A document needs at least one page");
+            return self.toast(t!("A document needs at least one page"));
         }
         let mut at = 0;
         leaves.retain(|_| { at += 1; !chosen.contains(&(at - 1)) });
@@ -187,7 +187,7 @@ impl Paged {
         let me = self.clone();
         glib::spawn_future_local(async move {
             let Some(frame) = me.frame.upgrade() else { return };
-            let question = chooser::Ask { what: What::Files, title: "Add pages of PDFs, or pictures".into(), accept: "_Add".into(), filter: Some(crate::tools::join::filter()), app: "obsidra:add-pages".into(), ..Default::default() };
+            let question = chooser::Ask { what: What::Files, title: t!("Add pages of PDFs, or pictures").into(), accept: t!("_Add").into(), filter: Some(crate::tools::join::filter()), app: "obsidra:add-pages".into(), ..Default::default() };
             let Some(answer) = chooser::ask(&frame.window, question).await else { return };
             let gap = me.chosen().last().map_or(0, |p| p + 1);
             me.insert(answer.paths, gap).await;
@@ -199,7 +199,7 @@ impl Paged {
         if !self.may_change() || self.busy.borrow().is_some() {
             return;
         }
-        self.busy.replace(Some("Reading the new pages…".into()));
+        self.busy.replace(Some(t!("Reading the new pages…").into()));
         frame.refresh();
         let opening = self.opening.get();
         let (mut origins, mut bad) = (vec![], vec![]);
@@ -207,7 +207,7 @@ impl Paged {
             let name = ops::name_of(&path).to_string_lossy().into_owned();
             match read(path).await {
                 Ok(origin) => origins.push(origin),
-                Err(why) => bad.push(format!("“{name}” can’t be added. {why}")),
+                Err(why) => bad.push(t!("“{name}” can’t be added. {why}", name, why)),
             }
         }
         self.busy.take();
@@ -265,7 +265,7 @@ impl Paged {
                     done(true);
                     if over {
                         let name = ops::name_of(&frame.path()).to_string_lossy().into_owned();
-                        frame.saved(&name, Undo { label: format!("Change “{name}”"), steps });
+                        frame.saved(&name, Undo { label: t!("Change “{name}”", name), steps });
                         if !frame.closing.get() {
                             me.adopt.set(true);
                             me.open(me.password.borrow().clone(), false);
@@ -274,12 +274,12 @@ impl Paged {
                 }
                 Ok(Err(why)) => {
                     frame.refresh();
-                    frame.toast(&format!("The document was not saved. {why}"));
+                    frame.toast(&t!("The document was not saved. {why}", why));
                     done(false);
                 }
                 Err(_) => {
                     frame.refresh();
-                    frame.toast("The document was not saved. Something went wrong on the way.");
+                    frame.toast(t!("The document was not saved. Something went wrong on the way."));
                     done(false);
                 }
             }
@@ -300,8 +300,8 @@ impl Paged {
             items.iter().for_each(|(label, action)| part.append(Some(label), Some(&format!("pages.{action}"))));
             menu.append_section(None, &part);
         };
-        section(&[("Turn left", "page-left"), ("Turn right", "page-right")]);
-        section(&[("Save as a new PDF…", "page-take"), ("Add pages after…", "page-add")]);
+        section(&[(t!("Turn left"), "page-left"), (t!("Turn right"), "page-right")]);
+        section(&[(t!("Save as a new PDF…"), "page-take"), (t!("Add pages after…"), "page-add")]);
         section(&[("Delete", "page-delete")]);
         let popover = gtk::PopoverMenu::builder().menu_model(&menu).has_arrow(false).halign(gtk::Align::Start).pointing_to(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)).build();
         popover.set_parent(&self.side.widget);
@@ -322,20 +322,20 @@ async fn read(path: PathBuf) -> Result<Origin, String> {
         if crate::tools::join::is_pdf(&path) {
             return Ok((path, None));
         }
-        let desk = Desk::new().ok_or_else(|| anyhow::anyhow!("There is no room to work in."))?;
+        let desk = Desk::new().ok_or_else(|| anyhow::anyhow!(t!("There is no room to work in.")))?;
         let to = desk.at("picture.pdf");
         paper::of_picture(&path, &to, picture::load::pixels, &Cancel::default())?;
         Ok((to, Some(desk)))
     }).await;
-    let (path, desk) = made.map_err(|_| "It may be damaged.".to_owned())?.map_err(|e| format!("{e}."))?;
+    let (path, desk) = made.map_err(|_| t!("It may be damaged.").to_owned())?.map_err(|e| format!("{e}."))?;
     let book = Rc::new(Book::new(&path, pages::Kind::Pdf, desk));
     match book.open("").await {
         Opened::Ready(sizes) => match book.more(0).await.fixed {
             Some(why) => Err(why),
             None => Ok(Origin { path, password: String::new(), book, sizes }),
         },
-        Opened::Locked { .. } => Err("It needs a password.".into()),
-        _ => Err(if crate::tools::join::is_pdf(&shown) { "It may be damaged." } else { "It is no picture that can be read." }.into()),
+        Opened::Locked { .. } => Err(t!("It needs a password.").into()),
+        _ => Err(if crate::tools::join::is_pdf(&shown) { t!("It may be damaged.") } else { t!("It is no picture that can be read.") }.into()),
     }
 }
 

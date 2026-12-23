@@ -14,6 +14,7 @@ mod sharing;
 mod versions;
 mod songs;
 
+use obsidra_core::{mark, t, tn};
 use crate::actions::{self, Action};
 use crate::settings;
 use crate::window::Window;
@@ -33,25 +34,25 @@ pub use sharing::{begin as begin_shares, is_shared};
 pub use admin::{Trouble, forget_copies, rows as rows_as_admin};
 
 pub const ACTIONS: &[Action] = &[
-    Action { name: "undo", label: "Undo", group: "Edit", icon: "edit-undo-symbolic", keys: &["<Ctrl>z"], run: |w| if !typing(w, "text.undo") { turn_back(w, Stack::Undo, None, 0) }, enabled: Some(|_| Stack::Undo.with(|s| !s.is_empty())) },
-    Action { name: "redo", label: "Redo", group: "Edit", icon: "edit-redo-symbolic", keys: &["<Ctrl><Shift>z", "<Ctrl>y"], run: |w| if !typing(w, "text.redo") { turn_back(w, Stack::Redo, None, 0) }, enabled: Some(|_| Stack::Redo.with(|s| !s.is_empty())) },
-    Action { name: "history", label: "History", group: "Edit", icon: "obsidra-history-symbolic", keys: &["<Ctrl><Alt>z"], run: history::show, enabled: None },
-    Action { name: "paste-link", label: "Symbolic link", group: "Edit", icon: "insert-link-symbolic", keys: &["<Ctrl><Shift>v"], run: |w| paste_links(w, |sources, to| Request::Link { sources, to }), enabled: Some(can_link) },
-    Action { name: "paste-relative-link", label: "Relative symbolic link", group: "Edit", icon: "obsidra-link-relative-symbolic", keys: &["<Ctrl><Shift><Alt>v"], run: |w| paste_links(w, |sources, to| Request::RelativeLink { sources, to }), enabled: Some(can_link) },
-    Action { name: "paste-hard-link", label: "Hard link", group: "Edit", icon: "obsidra-link-hard-symbolic", keys: &["<Ctrl><Alt>v"], run: |w| paste_links(w, |sources, to| Request::HardLink { sources, to }), enabled: Some(can_link) },
-    Action { name: "open-as-admin", label: "Open as administrator", group: "Files", icon: "obsidra-admin-symbolic", keys: &[], run: admin::open, enabled: Some(admin::can_open) },
-    Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(|w| new_in(w).is_some() && !w.pane().is_flat()) },
-    Action { name: "new-file", label: "New file", group: "Files", icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(|w| new_in(w).is_some()) },
-    Action { name: "duplicate", label: "Duplicate", group: "Files", icon: "obsidra-duplicate-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
-    Action { name: "bulk-rename", label: "Rename many", group: "Files", icon: "obsidra-rename-many-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(removable) },
-    Action { name: "change-dates", label: "Change dates…", group: "Files", icon: "obsidra-dates-symbolic", keys: &["<Ctrl><Alt>j"], run: |w| dates::show(w, w.upcast_ref(), selected(w)), enabled: Some(|w| on_disk(w) && !w.pane().is_admin()) },
-    Action { name: "music-details", label: "Music details…", group: "Files", icon: "obsidra-song-symbolic", keys: &["<Ctrl><Alt>a"], run: |w| songs::show(w, selected(w)), enabled: Some(songs::can_edit) },
-    Action { name: "trash", label: "Move to trash", group: "Files", icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
-    Action { name: "delete-permanently", label: "Delete permanently", group: "Files", icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
-    Action { name: "restore", label: "Restore", group: "Trash", icon: "obsidra-restore-symbolic", keys: &[], run: |w| start(w, Request::Restore(selected(w))), enabled: Some(|w| in_trash(w) && picked(w)) },
-    Action { name: "empty-trash", label: "Empty trash", group: "Trash", icon: "obsidra-bin-empty-symbolic", keys: &[], run: |w| start(w, Request::EmptyTrash), enabled: None },
-    Action { name: "versions", label: "Earlier versions…", group: "Files", icon: "obsidra-versions-symbolic", keys: &[], run: versions::show, enabled: Some(versions::possible) },
-    Action { name: "properties", label: "Properties", group: "Files", icon: "document-properties-symbolic", keys: &["<Alt>Return"], run: |w| properties::show(w, here_or_selected(w)), enabled: Some(|w| picked(w) || in_folder(w)) },
+    Action { name: "undo", label: mark!("Undo"), group: mark!("Edit"), icon: "edit-undo-symbolic", keys: &["<Ctrl>z"], run: |w| if !typing(w, "text.undo") { turn_back(w, Stack::Undo, None, 0) }, enabled: Some(|_| Stack::Undo.with(|s| !s.is_empty())) },
+    Action { name: "redo", label: mark!("Redo"), group: mark!("Edit"), icon: "edit-redo-symbolic", keys: &["<Ctrl><Shift>z", "<Ctrl>y"], run: |w| if !typing(w, "text.redo") { turn_back(w, Stack::Redo, None, 0) }, enabled: Some(|_| Stack::Redo.with(|s| !s.is_empty())) },
+    Action { name: "history", label: mark!("History"), group: mark!("Edit"), icon: "obsidra-history-symbolic", keys: &["<Ctrl><Alt>z"], run: history::show, enabled: None },
+    Action { name: "paste-link", label: mark!("Symbolic link"), group: mark!("Edit"), icon: "insert-link-symbolic", keys: &["<Ctrl><Shift>v"], run: |w| paste_links(w, |sources, to| Request::Link { sources, to }), enabled: Some(can_link) },
+    Action { name: "paste-relative-link", label: mark!("Relative symbolic link"), group: mark!("Edit"), icon: "obsidra-link-relative-symbolic", keys: &["<Ctrl><Shift><Alt>v"], run: |w| paste_links(w, |sources, to| Request::RelativeLink { sources, to }), enabled: Some(can_link) },
+    Action { name: "paste-hard-link", label: mark!("Hard link"), group: mark!("Edit"), icon: "obsidra-link-hard-symbolic", keys: &["<Ctrl><Alt>v"], run: |w| paste_links(w, |sources, to| Request::HardLink { sources, to }), enabled: Some(can_link) },
+    Action { name: "open-as-admin", label: mark!("Open as administrator"), group: mark!("Files"), icon: "obsidra-admin-symbolic", keys: &[], run: admin::open, enabled: Some(admin::can_open) },
+    Action { name: "new-folder", label: mark!("New folder"), group: mark!("Files"), icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(|w| new_in(w).is_some() && !w.pane().is_flat()) },
+    Action { name: "new-file", label: mark!("New file"), group: mark!("Files"), icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(|w| new_in(w).is_some()) },
+    Action { name: "duplicate", label: mark!("Duplicate"), group: mark!("Files"), icon: "obsidra-duplicate-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
+    Action { name: "bulk-rename", label: mark!("Rename many"), group: mark!("Files"), icon: "obsidra-rename-many-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(removable) },
+    Action { name: "change-dates", label: mark!("Change dates…"), group: mark!("Files"), icon: "obsidra-dates-symbolic", keys: &["<Ctrl><Alt>j"], run: |w| dates::show(w, w.upcast_ref(), selected(w)), enabled: Some(|w| on_disk(w) && !w.pane().is_admin()) },
+    Action { name: "music-details", label: mark!("Music details…"), group: mark!("Files"), icon: "obsidra-song-symbolic", keys: &["<Ctrl><Alt>a"], run: |w| songs::show(w, selected(w)), enabled: Some(songs::can_edit) },
+    Action { name: "trash", label: mark!("Move to trash"), group: mark!("Files"), icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
+    Action { name: "delete-permanently", label: mark!("Delete permanently"), group: mark!("Files"), icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
+    Action { name: "restore", label: mark!("Restore"), group: mark!("Trash"), icon: "obsidra-restore-symbolic", keys: &[], run: |w| start(w, Request::Restore(selected(w))), enabled: Some(|w| in_trash(w) && picked(w)) },
+    Action { name: "empty-trash", label: mark!("Empty trash"), group: mark!("Trash"), icon: "obsidra-bin-empty-symbolic", keys: &[], run: |w| start(w, Request::EmptyTrash), enabled: None },
+    Action { name: "versions", label: mark!("Earlier versions…"), group: mark!("Files"), icon: "obsidra-versions-symbolic", keys: &[], run: versions::show, enabled: Some(versions::possible) },
+    Action { name: "properties", label: mark!("Properties"), group: mark!("Files"), icon: "document-properties-symbolic", keys: &["<Alt>Return"], run: |w| properties::show(w, here_or_selected(w)), enabled: Some(|w| picked(w) || in_folder(w)) },
 ];
 
 fn in_folder(w: &Window) -> bool {
@@ -151,15 +152,15 @@ pub fn start(window: &Window, request: Request) {
         request => request,
     };
     let question = match &request {
-        Request::Delete(paths) if admin => Some((format!("Delete {} as administrator?", what(paths)), "There is no trash for this, so it can not be undone. Deleting files of the system can stop it from working.", "Delete permanently")),
-        Request::Delete(paths) => Some((format!("Delete {} permanently?", what(paths)), "This skips the trash and can not be undone.", "Delete permanently")),
-        Request::EmptyTrash => Some(("Empty the trash?".into(), "Everything in it will be deleted permanently, on every connected drive. This can not be undone.", "Empty trash")),
-        Request::Trash(paths) if settings::get().confirm_trash => Some((format!("Move {} to the trash?", what(paths)), "You can restore it from there.", "Move to trash")),
+        Request::Delete(paths) if admin => Some((t!("Delete {what} as administrator?", what = what(paths)), t!("There is no trash for this, so it can not be undone. Deleting files of the system can stop it from working."), t!("Delete permanently"))),
+        Request::Delete(paths) => Some((t!("Delete {what} permanently?", what = what(paths)), t!("This skips the trash and can not be undone."), t!("Delete permanently"))),
+        Request::EmptyTrash => Some((t!("Empty the trash?").into(), t!("Everything in it will be deleted permanently, on every connected drive. This can not be undone."), t!("Empty trash"))),
+        Request::Trash(paths) if settings::get().confirm_trash => Some((t!("Move {what} to the trash?", what = what(paths)), t!("You can restore it from there."), t!("Move to trash"))),
         _ => None,
     };
     let Some((heading, body, yes)) = question else { return go(window, vec![request], admin) };
     let dialog = adw::AlertDialog::new(Some(&heading), Some(body));
-    dialog.add_responses(&[("cancel", "Cancel"), ("yes", yes)]);
+    dialog.add_responses(&[("cancel", t!("Cancel")), ("yes", yes)]);
     dialog.set_response_appearance("yes", if matches!(request, Request::Trash(_)) { adw::ResponseAppearance::Suggested } else { adw::ResponseAppearance::Destructive });
     dialog.set_default_response(Some(if matches!(request, Request::Trash(_)) { "yes" } else { "cancel" }));
     dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| {
@@ -190,10 +191,10 @@ fn go(window: &Window, requests: Vec<Request>, admin: bool) {
             all
         }
     };
-    run_numbered(window, format!("{} {}", words.doing, words.what), words.places.clone(), many, work, move |window, mut report| {
+    run_numbered(window, words.doing.clone(), words.places.clone(), many, work, move |window, mut report| {
         let undoable = report.undo.take().map(|undo| {
             Stack::Redo.with(Vec::clear);
-            ("Undo", Stack::Undo, Stack::Undo.push(undo, admin))
+            (t!("Undo"), Stack::Undo, Stack::Undo.push(undo, admin))
         });
         settle(window, &report.made);
         // A new or renamed item is its own message.
@@ -202,15 +203,15 @@ fn go(window: &Window, requests: Vec<Request>, admin: bool) {
             if report.retry.is_empty() && report.made.is_empty() {
                 report.retry = requests;
             }
-            show_failures(window, &words, report);
+            show_failures(window, &words.failed, report);
         } else if report.cancelled {
-            let text = if report.made.is_empty() { format!("{} cancelled", words.noun) } else { format!("{} cancelled, {} already done", words.noun, format::count(report.made.len(), "item", "items")) };
+            let text = if report.made.is_empty() { words.stopped.to_owned() } else { tn!("{what}, {n} item already done", "{what}, {n} items already done", n = report.made.len(), what = words.stopped) };
             toast(window, &text, undoable);
         } else if !quiet {
             let all_skipped = report.skipped > 0 && report.made.is_empty();
-            let mut text = if all_skipped { "Nothing changed".to_string() } else { format!("{} {}{}", words.done, words.what, words.target) };
+            let mut text = if all_skipped { t!("Nothing changed").to_string() } else { words.done.clone() };
             if report.skipped > 0 {
-                text += &format!(", {} skipped", report.skipped);
+                text = tn!("{text}, {n} skipped", "{text}, {n} skipped", n = report.skipped, text);
             }
             toast(window, &text, undoable);
         }
@@ -218,16 +219,18 @@ fn go(window: &Window, requests: Vec<Request>, admin: bool) {
 }
 
 /// Speeds to choose from, for the preferences and the transfers panel.
-pub const SPEEDS: [(u64, &str); 7] = [(0, "No limit"), (1 << 20, "1 MB/s"), (5 << 20, "5 MB/s"), (10 << 20, "10 MB/s"), (25 << 20, "25 MB/s"), (50 << 20, "50 MB/s"), (100 << 20, "100 MB/s")];
+pub const SPEEDS: [(u64, &str); 7] = [(0, mark!("No limit")), (1 << 20, "1 MB/s"), (5 << 20, "5 MB/s"), (10 << 20, "10 MB/s"), (25 << 20, "25 MB/s"), (50 << 20, "50 MB/s"), (100 << 20, "100 MB/s")];
 
-/// How to talk about a request.
+/// How to talk about a request: whole sentences, since every language orders them its own way.
 struct Words {
-    noun: &'static str,
-    doing: &'static str,
-    done: &'static str,
-    what: String,
-    /// " to Pictures", at the end of a sentence.
-    target: String,
+    /// "Copying 3 items", the title of its job.
+    doing: String,
+    /// "Copied 3 items to Pictures".
+    done: String,
+    /// "Copy cancelled".
+    stopped: &'static str,
+    /// "“a.txt” was not copied to Pictures", for so many items and what they are called.
+    failed: Box<dyn Fn(usize, String) -> String>,
     /// "Photos → Backup", under the title of a job.
     places: String,
 }
@@ -236,38 +239,79 @@ impl Words {
     fn of(request: &Request) -> Self {
         let name = |p: &Path| ops::name_of(p).to_string_lossy().into_owned();
         let parent = |p: &[PathBuf]| p.first().and_then(|p| p.parent()).map(name).unwrap_or_default();
-        let into = |to: &Path| format!(" to {}", name(to));
         let way = |from: &[PathBuf], to: &str| format!("{} \u{2192} {to}", parent(from));
-        let (noun, doing, done, what, target, places) = match request {
-            Request::Copy { sources, to } => ("Copy", "Copying", "Copied", what(sources), into(to), way(sources, &name(to))),
-            Request::Move { sources, to } => ("Move", "Moving", "Moved", what(sources), into(to), way(sources, &name(to))),
-            Request::Link { sources, to } | Request::RelativeLink { sources, to } | Request::HardLink { sources, to } => ("Link", "Linking", "Linked", what(sources), format!(" in {}", name(to)), way(sources, &name(to))),
-            Request::Duplicate(p) => ("Duplicate", "Duplicating", "Duplicated", what(p), String::new(), parent(p)),
+        let olds = |p: &[(PathBuf, PathBuf)]| p.iter().map(|p| p.0.clone()).collect::<Vec<_>>();
+        match request {
+            Request::Copy { sources, to } => {
+                let what = what(sources);
+                let place = name(to);
+                let (doing, done, places) = (t!("Copying {what}", what), t!("Copied {what} to {place}", what, place = &place), way(sources, &name(to)));
+                Words { doing, done, stopped: t!("Copy cancelled"), failed: Box::new(move |n, what| tn!("{what} was not copied to {place}", "{what} were not copied to {place}", n = n, what, place = &place)), places }
+            }
+            Request::Move { sources, to } => {
+                let what = what(sources);
+                let place = name(to);
+                let (doing, done, places) = (t!("Moving {what}", what), t!("Moved {what} to {place}", what, place = &place), way(sources, &name(to)));
+                Words { doing, done, stopped: t!("Move cancelled"), failed: Box::new(move |n, what| tn!("{what} was not moved to {place}", "{what} were not moved to {place}", n = n, what, place = &place)), places }
+            }
+            Request::Link { sources, to } | Request::RelativeLink { sources, to } | Request::HardLink { sources, to } => {
+                let what = what(sources);
+                let place = name(to);
+                let (doing, done, places) = (t!("Linking {what}", what), t!("Linked {what} in {place}", what, place = &place), way(sources, &name(to)));
+                Words { doing, done, stopped: t!("Link cancelled"), failed: Box::new(move |n, what| tn!("{what} was not linked in {place}", "{what} were not linked in {place}", n = n, what, place = &place)), places }
+            }
+            Request::Duplicate(p) => {
+                let what = what(p);
+                Words { doing: t!("Duplicating {what}", what), done: t!("Duplicated {what}", what), stopped: t!("Duplicate cancelled"), failed: Box::new(|n, what| tn!("{what} was not duplicated", "{what} were not duplicated", n = n, what)), places: parent(p) }
+            }
             Request::Rename(p) => {
-                let olds: Vec<_> = p.iter().map(|p| p.0.clone()).collect();
-                ("Rename", "Renaming", "Renamed", what(&olds), String::new(), parent(&olds))
+                let olds = olds(p);
+                let what = what(&olds);
+                Words { doing: t!("Renaming {what}", what), done: t!("Renamed {what}", what), stopped: t!("Rename cancelled"), failed: Box::new(|n, what| tn!("{what} was not renamed", "{what} were not renamed", n = n, what)), places: parent(&olds) }
             }
             Request::Sort(p) => {
-                let olds: Vec<_> = p.iter().map(|p| p.0.clone()).collect();
-                ("Sort", "Sorting", "Sorted", what(&olds), " into folders".into(), parent(&olds))
+                let olds = olds(p);
+                let what = what(&olds);
+                Words { doing: t!("Sorting {what}", what), done: t!("Sorted {what} into folders", what), stopped: t!("Sort cancelled"), failed: Box::new(|n, what| tn!("{what} was not sorted into folders", "{what} were not sorted into folders", n = n, what)), places: parent(&olds) }
             }
-            Request::NewFolder(p) | Request::NewFile { path: p, .. } => ("Create", "Creating", "Created", what(std::slice::from_ref(p)), String::new(), parent(std::slice::from_ref(p))),
-            Request::Trash(p) => ("Move to trash", "Trashing", "Moved", what(p), " to the trash".into(), way(p, "Trash")),
-            Request::Restore(p) => ("Restore", "Restoring", "Restored", what(p), String::new(), "From the trash".into()),
-            Request::Delete(p) => ("Delete", "Deleting", "Deleted", what(p), String::new(), parent(p)),
-            Request::Dates { paths: p, .. } => ("Change dates", "Changing dates of", "Changed dates of", what(p), String::new(), parent(p)),
-            Request::Songs { files: p, .. } => ("Change music details", "Changing details of", "Changed details of", what(p), String::new(), parent(p)),
-            Request::EmptyTrash => ("Empty trash", "Emptying", "Emptied", "the trash".into(), String::new(), String::new()),
-            Request::Batch(_) => ("Synchronise", "Synchronising", "Synchronised", "the folders".into(), String::new(), String::new()),
-        };
-        Words { noun, doing, done, what, target, places }
+            Request::NewFolder(p) | Request::NewFile { path: p, .. } => {
+                let what = what(std::slice::from_ref(p));
+                Words { doing: t!("Creating {what}", what), done: t!("Created {what}", what), stopped: t!("Create cancelled"), failed: Box::new(|n, what| tn!("{what} was not created", "{what} were not created", n = n, what)), places: parent(std::slice::from_ref(p)) }
+            }
+            Request::Trash(p) => {
+                let what = what(p);
+                Words { doing: t!("Trashing {what}", what), done: t!("Moved {what} to the trash", what), stopped: t!("Move to trash cancelled"), failed: Box::new(|n, what| tn!("{what} was not moved to the trash", "{what} were not moved to the trash", n = n, what)), places: way(p, t!("Trash")) }
+            }
+            Request::Restore(p) => {
+                let what = what(p);
+                Words { doing: t!("Restoring {what}", what), done: t!("Restored {what}", what), stopped: t!("Restore cancelled"), failed: Box::new(|n, what| tn!("{what} was not restored", "{what} were not restored", n = n, what)), places: t!("From the trash").into() }
+            }
+            Request::Delete(p) => {
+                let what = what(p);
+                Words { doing: t!("Deleting {what}", what), done: t!("Deleted {what}", what), stopped: t!("Delete cancelled"), failed: Box::new(|n, what| tn!("{what} was not deleted", "{what} were not deleted", n = n, what)), places: parent(p) }
+            }
+            Request::Dates { paths: p, .. } => {
+                let what = what(p);
+                Words { doing: t!("Changing dates of {what}", what), done: t!("Changed dates of {what}", what), stopped: t!("Change dates cancelled"), failed: Box::new(|n, what| tn!("The dates of {what} were not changed", "The dates of {what} were not changed", n = n, what)), places: parent(p) }
+            }
+            Request::Songs { files: p, .. } => {
+                let what = what(p);
+                Words { doing: t!("Changing details of {what}", what), done: t!("Changed details of {what}", what), stopped: t!("Change music details cancelled"), failed: Box::new(|n, what| tn!("The details of {what} were not changed", "The details of {what} were not changed", n = n, what)), places: parent(p) }
+            }
+            Request::EmptyTrash => {
+                Words { doing: t!("Emptying the trash").into(), done: t!("Emptied the trash").into(), stopped: t!("Empty trash cancelled"), failed: Box::new(|n, what| tn!("{what} was not deleted", "{what} were not deleted", n = n, what)), places: String::new() }
+            }
+            Request::Batch(_) => {
+                Words { doing: t!("Synchronising the folders").into(), done: t!("Synchronised the folders").into(), stopped: t!("Synchronise cancelled"), failed: Box::new(|n, what| tn!("{what} was not synchronised", "{what} were not synchronised", n = n, what)), places: String::new() }
+            }
+        }
     }
 }
 
 fn what(paths: &[PathBuf]) -> String {
     match paths {
         [one] => format!("\u{201c}{}\u{201d}", ops::name_of(one).to_string_lossy()),
-        many => format::count(many.len(), "item", "items"),
+        many => tn!("{n} item", "{n} items", n = many.len()),
     }
 }
 
@@ -320,7 +364,7 @@ fn run_numbered(
     });
     match spawned {
         Ok(thread) => job.thread.replace(Some(thread)),
-        Err(e) => return toast(window, &format!("This could not be started: {e}"), None),
+        Err(e) => return toast(window, &t!("This could not be started: {e}", e), None),
     };
     panel::add(&job);
     let app = window.application();
@@ -361,7 +405,7 @@ fn run_numbered(
             panel::tell_if_away(app, &job, report);
         }
         let report = report.unwrap_or_else(|| Report {
-            failed: vec![Failure { path: PathBuf::new(), why: "Obsidra ran into an unexpected problem. Check the files before you try again.".into(), denied: false, no_trash: false }],
+            failed: vec![Failure { path: PathBuf::new(), why: t!("Obsidra ran into an unexpected problem. Check the files before you try again.").into(), denied: false, no_trash: false }],
             ..Report::default()
         });
         if let Some(window) = weak.upgrade() {
@@ -420,7 +464,7 @@ pub fn told(window: &Window, text: &str, undo: Undo) {
     // A drive without a trash keeps nothing to go back to.
     let button = (!undo.steps.is_empty()).then(|| {
         Stack::Redo.with(Vec::clear);
-        ("Undo", Stack::Undo, Stack::Undo.push(undo, false))
+        (t!("Undo"), Stack::Undo, Stack::Undo.push(undo, false))
     });
     settle(window, &[]);
     toast(window, text, button);
@@ -439,7 +483,7 @@ fn turn_back(window: &Window, stack: Stack, id: Option<u64>, more: usize) {
         return turn_back_now(window, stack, id, more);
     }
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
-        if crate::ui::confirm(&window, &format!("Delete {} as administrator?", what(&gone)), "Undoing this deletes what was made. There is no trash for it, so it can not be done again.", "Delete permanently").await {
+        if crate::ui::confirm(&window, &t!("Delete {what} as administrator?", what = what(&gone)), t!("Undoing this deletes what was made. There is no trash for it, so it can not be done again."), t!("Delete permanently")).await {
             turn_back_now(&window, stack, id, more);
         }
     }));
@@ -451,7 +495,7 @@ fn turn_back_now(window: &Window, stack: Stack, id: u64, more: usize) {
     settle(window, &[]);
     let undoing = stack == Stack::Undo;
     let label = undo.label.clone();
-    let title = format!("{}: {label}", if undoing { "Undoing" } else { "Redoing" });
+    let title = if undoing { t!("Undoing: {label}", label = &label) } else { t!("Redoing: {label}", label = &label) };
     let work = move |control: &Control, ask: &Ask| if admin { admin::report(&wire::Job::Undo(undo.clone()), control, ask).or_left(undo) } else { ops::undo(&undo, control) };
     run_job(window, title, String::new(), false, work, move |window, mut report| {
         if let Some(left) = report.left.take() {
@@ -461,15 +505,15 @@ fn turn_back_now(window: &Window, stack: Stack, id: u64, more: usize) {
         let id = report.undo.take().map(|back| other.push(back, admin));
         settle(window, &report.made);
         if !report.failed.is_empty() {
-            let words = Words { noun: "Undo", doing: "", done: if undoing { "undone" } else { "done again" }, what: String::new(), target: String::new(), places: String::new() };
-            show_failures(window, &words, report);
+            let failed = move |n: usize, what: String| if undoing { tn!("{what} was not undone", "{what} were not undone", n = n, what) } else { tn!("{what} was not done again", "{what} were not done again", n = n, what) };
+            show_failures(window, &failed, report);
         } else if report.cancelled {
-            toast(window, if undoing { "Undo cancelled" } else { "Redo cancelled" }, None);
+            toast(window, if undoing { t!("Undo cancelled") } else { t!("Redo cancelled") }, None);
         } else if more > 0 {
             turn_back(window, stack, None, more - 1);
         } else {
-            let text = format!("{}: {label}", if undoing { "Undone" } else { "Done again" });
-            toast(window, &text, id.map(|id| (if undoing { "Redo" } else { "Undo" }, other, id)));
+            let text = if undoing { t!("Undone: {label}", label) } else { t!("Done again: {label}", label) };
+            toast(window, &text, id.map(|id| (if undoing { t!("Redo") } else { t!("Undo") }, other, id)));
         }
     });
 }
@@ -494,8 +538,8 @@ pub fn offer_to_edit(window: &Window, file: PathBuf) {
     if window.pane().is_admin() {
         return admin::edit(window, file);
     }
-    let dialog = adw::AlertDialog::new(Some(&format!("You may not read {}", what(std::slice::from_ref(&file)))), Some("Its permissions keep you out. An administrator can open a private copy of it, and you decide whether changes are saved back."));
-    dialog.add_responses(&[("cancel", "Cancel"), ("open", "Open as administrator")]);
+    let dialog = adw::AlertDialog::new(Some(&t!("You may not read {what}", what = what(std::slice::from_ref(&file)))), Some(t!("Its permissions keep you out. An administrator can open a private copy of it, and you decide whether changes are saved back.")));
+    dialog.add_responses(&[("cancel", t!("Cancel")), ("open", t!("Open as administrator"))]);
     dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
     dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| if answer == "open" {
         admin::edit(&window, file);
@@ -505,7 +549,7 @@ pub fn offer_to_edit(window: &Window, file: PathBuf) {
 /// A plain message that has to be read.
 fn say(window: &Window, heading: &str, body: &str) {
     let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-    dialog.add_responses(&[("close", "Close")]);
+    dialog.add_responses(&[("close", t!("Close"))]);
     dialog.present(Some(window));
 }
 
@@ -515,11 +559,11 @@ pub fn offer_unfinished(window: &Window) {
         for (job, left) in gio::spawn_blocking(queue::unfinished).await.unwrap_or_default() {
             let size = left.iter().map(|l| l.1).sum();
             let transfer = job.transfer.clone();
-            let question = if transfer.moving { format!("Moving {} was interrupted", what(&transfer.sources)) } else { format!("Copying {} was interrupted", what(&transfer.sources)) };
+            let question = if transfer.moving { t!("Moving {what} was interrupted", what = what(&transfer.sources)) } else { t!("Copying {what} was interrupted", what = what(&transfer.sources)) };
             let place = ops::name_of(&transfer.to).to_string_lossy().into_owned();
-            let body = format!("Obsidra or the computer stopped before it was done. Unfinished files that take up {} are still in {place}. The originals are untouched.", format::size(size));
+            let body = t!("Obsidra or the computer stopped before it was done. Unfinished files that take up {size} are still in {place}. The originals are untouched.", size = format::size(size), place);
             let dialog = adw::AlertDialog::new(Some(&question), Some(&body));
-            dialog.add_responses(&[("later", "Not now"), ("remove", "Remove unfinished files"), ("continue", "Continue")]);
+            dialog.add_responses(&[("later", t!("Not now")), ("remove", t!("Remove unfinished files")), ("continue", t!("Continue"))]);
             dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
             dialog.set_response_appearance("continue", adw::ResponseAppearance::Suggested);
             dialog.set_default_response(Some("continue"));
@@ -533,11 +577,11 @@ pub fn offer_unfinished(window: &Window) {
             if let Ok(report) = cleaned
                 && let [first, ..] = &report.failed[..]
             {
-                say(&window, "The unfinished files were not removed", &first.why);
+                say(&window, t!("The unfinished files were not removed"), &first.why);
             } else if go_on {
                 start(&window, transfer.request());
             } else {
-                toast(&window, "The unfinished files are removed", None);
+                toast(&window, t!("The unfinished files are removed"), None);
             }
         }
     }));
@@ -564,9 +608,9 @@ fn toast(window: &Window, text: &str, button: Option<(&str, Stack, u64)>) {
     window.show_toast(toast);
 }
 
-fn show_failures(window: &Window, words: &Words, report: Report) {
-    let past = format!("{}{}", words.done.to_lowercase(), words.target);
-    let not = |path: &Path| if path.as_os_str().is_empty() { "Something went wrong".to_string() } else { format!("\u{201c}{}\u{201d} was not {past}", ops::name_of(path).to_string_lossy()) };
+/// `failed`: the sentence for so many items and what they are called.
+fn show_failures(window: &Window, failed: &dyn Fn(usize, String) -> String, report: Report) {
+    let not = |path: &Path| if path.as_os_str().is_empty() { t!("Something went wrong").to_string() } else { failed(1, what(&[path.to_owned()])) };
     let dialog = adw::AlertDialog::new(None, None);
     match report.failed.as_slice() {
         [one] => {
@@ -574,9 +618,9 @@ fn show_failures(window: &Window, words: &Words, report: Report) {
             dialog.set_body(&one.why);
         }
         many => {
-            dialog.set_heading(Some(&format!("{} were not {past}", format::count(many.len(), "item", "items"))));
+            dialog.set_heading(Some(&failed(many.len(), tn!("{n} item", "{n} items", n = many.len()))));
             if !report.made.is_empty() {
-                dialog.set_body("Everything else is done.");
+                dialog.set_body(t!("Everything else is done."));
             }
             let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["ops-failures"]).build();
             for failure in many.iter().take(200) {
@@ -587,38 +631,38 @@ fn show_failures(window: &Window, words: &Words, report: Report) {
                 list.append(&row);
             }
             if many.len() > 200 {
-                list.append(&parts::label(&format!("and {} more", many.len() - 200), &["soft"]));
+                list.append(&parts::label(&tn!("and {n} more", "and {n} more", n = many.len() - 200), &["soft"]));
             }
             let scroll = gtk::ScrolledWindow::builder().child(&list).propagate_natural_height(true).max_content_height(300).hscrollbar_policy(gtk::PolicyType::Never).build();
             scroll.add_css_class("ops-slab");
             dialog.set_extra_child(Some(&scroll));
         }
     }
-    dialog.add_responses(&[("close", "Close")]);
+    dialog.add_responses(&[("close", t!("Close"))]);
     let denied = !window.pane().is_admin() && report.failed.iter().any(|f| f.denied);
     let as_admin: Vec<Request> = report.retry.iter().filter(|r| denied && !matches!(r, Request::Trash(_) | Request::Restore(_) | Request::EmptyTrash | Request::Link { .. } | Request::RelativeLink { .. } | Request::HardLink { .. })).cloned().collect();
     let trashless: Vec<PathBuf> = report.failed.iter().filter(|f| denied && f.denied && report.retry.iter().any(|r| matches!(r, Request::Trash(_)))).map(|f| f.path.clone()).collect();
     let no_trash: Vec<PathBuf> = report.failed.iter().filter(|f| f.no_trash).map(|f| f.path.clone()).collect();
     if !no_trash.is_empty() {
-        dialog.add_response("delete", "Delete permanently");
+        dialog.add_response("delete", t!("Delete permanently"));
         dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
     } else if !report.retry.is_empty() && as_admin.is_empty() && trashless.is_empty() {
-        dialog.add_response("again", "Try again");
+        dialog.add_response("again", t!("Try again"));
         dialog.set_response_appearance("again", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("again"));
     }
     if !as_admin.is_empty() {
-        dialog.add_response("admin", "Continue as administrator");
+        dialog.add_response("admin", t!("Continue as administrator"));
         dialog.set_response_appearance("admin", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("admin"));
     } else if !trashless.is_empty() {
-        dialog.add_response("admin-delete", "Delete as administrator");
+        dialog.add_response("admin-delete", t!("Delete as administrator"));
         dialog.set_response_appearance("admin-delete", adw::ResponseAppearance::Destructive);
     }
     dialog.choose(Some(window), gio::Cancellable::NONE, glib::clone!(#[weak] window, move |answer| match answer.as_str() {
         "admin" => go(&window, as_admin, true),
         "admin-delete" => _ = glib::spawn_future_local(async move {
-            if crate::ui::confirm(&window, &format!("Delete {} as administrator?", what(&trashless)), "There is no trash for this, so it can not be undone. Deleting files of the system can stop it from working.", "Delete permanently").await {
+            if crate::ui::confirm(&window, &t!("Delete {what} as administrator?", what = what(&trashless)), t!("There is no trash for this, so it can not be undone. Deleting files of the system can stop it from working."), t!("Delete permanently")).await {
                 go(&window, vec![Request::Delete(trashless)], true);
             }
         }),
@@ -634,7 +678,7 @@ fn ask_name(window: &Window, folder: bool) {
     let Some(dir) = new_in(window) else { return };
     let packed = if let Location::Archive { file, .. } = window.pane().location() { Some(file) } else { None };
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
-        let first = dir.join(if folder { "New folder" } else { "New file.txt" });
+        let first = dir.join(if folder { t!("New folder") } else { t!("New file.txt") });
         let there = move |path: &Path| match &packed {
             Some(file) => path.strip_prefix(file).is_ok_and(|inner| obsidra_core::archive::holds(file, inner)),
             None => std::fs::symlink_metadata(path).is_ok(),
@@ -648,16 +692,16 @@ fn ask_name(window: &Window, folder: bool) {
         let Ok(path) = path else { return };
         let name = ops::name_of(&path).to_string_lossy().into_owned();
         let entry = gtk::Entry::builder().text(&name).activates_default(true).build();
-        entry.update_property(&[gtk::accessible::Property::Label("Name")]);
+        entry.update_property(&[gtk::accessible::Property::Label(t!("Name"))]);
         let problem = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["ops-problem", "caption"]).build();
         // The line keeps its height, so the dialog does not jump while typing.
         let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
         body.append(&entry);
         body.append(&problem);
         let place = ops::name_of(&dir).to_string_lossy().into_owned();
-        let dialog = adw::AlertDialog::new(Some(if folder { "New folder" } else { "New file" }), Some(&format!("In {place}")));
+        let dialog = adw::AlertDialog::new(Some(if folder { t!("New folder") } else { t!("New file") }), Some(&t!("In {place}", place)));
         dialog.set_extra_child(Some(&body));
-        dialog.add_responses(&[("cancel", "Cancel"), ("create", "Create")]);
+        dialog.add_responses(&[("cancel", t!("Cancel")), ("create", t!("Create"))]);
         dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("create"));
         entry.connect_changed(glib::clone!(#[weak] dialog, #[weak] problem, #[strong] dir, move |entry| {
@@ -675,7 +719,7 @@ fn ask_name(window: &Window, folder: bool) {
             let taken = taken.clone();
             glib::spawn_future_local(glib::clone!(#[weak] entry, async move {
                 if taken(path).await.unwrap_or(false) && entry.text() == text {
-                    show(&dialog, Some("Something with this name is already here"));
+                    show(&dialog, Some(t!("Something with this name is already here")));
                 }
             }));
         }));

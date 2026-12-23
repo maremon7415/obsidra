@@ -3,6 +3,7 @@
 mod quote;
 mod vte;
 
+use obsidra_core::t;
 use crate::settings;
 use crate::ui::{self, MenuItem};
 use crate::window::{Tab, Window};
@@ -77,7 +78,7 @@ impl Console {
         bar.append(&gtk::Image::from_icon_name("utilities-terminal-symbolic"));
         bar.append(&place);
         bar.append(&running);
-        let close = ui::icon_button("window-close-symbolic", "Hide the terminal");
+        let close = ui::icon_button("window-close-symbolic", t!("Hide the terminal"));
         bar.append(&close);
         let holder = adw::Bin::builder().vexpand(true).build();
         let slab = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["slab", "console"]).overflow(gtk::Overflow::Hidden).vexpand(true).build();
@@ -169,7 +170,7 @@ impl Console {
         widget.set_property("audible-bell", false);
         widget.set_property("pointer-autohide", true);
         widget.set_hexpand(true);
-        widget.update_property(&[gtk::accessible::Property::Label("Terminal")]);
+        widget.update_property(&[gtk::accessible::Property::Label(t!("Terminal"))]);
         let scroll = gtk::ScrolledWindow::builder().child(widget).hscrollbar_policy(gtk::PolicyType::Never).build();
         self.holder.set_child(Some(&scroll));
         self.place.set_label(&crate::places::short(&folder));
@@ -207,7 +208,7 @@ impl Console {
             }
             Err(why) => {
                 console.shell.take();
-                console.holder.set_child(Some(&note("The shell did not start", &why)));
+                console.holder.set_child(Some(&note(t!("The shell did not start"), &why)));
             }
         }));
     }
@@ -274,14 +275,14 @@ impl Console {
         let mut items: Vec<MenuItem> = vec![];
         if shell.terminal.has_selection() {
             let terminal = shell.terminal.clone();
-            items.push(("Copy", Box::new(move || terminal.copy())));
+            items.push((t!("Copy"), Box::new(move || terminal.copy())));
         }
         let from = Rc::downgrade(&shell);
-        items.push(("Paste", Box::new(move || if let Some(shell) = from.upgrade() {
+        items.push((t!("Paste"), Box::new(move || if let Some(shell) = from.upgrade() {
             shell.typing.set(true);
             shell.terminal.paste();
         })));
-        items.push(("Hide the terminal", Box::new(glib::clone!(#[weak(rename_to = console)] self, move || console.show(false)))));
+        items.push((t!("Hide the terminal"), Box::new(glib::clone!(#[weak(rename_to = console)] self, move || console.show(false)))));
         ui::popup(&shell.terminal.widget, at, items);
     }
 
@@ -300,7 +301,7 @@ impl Console {
         let words: Option<Vec<String>> = paths.iter().map(|p| quote::quote(&shell.name, p)).collect();
         let Some(words) = words.filter(|w| !w.is_empty()) else {
             if let Some(window) = self.window() {
-                window.toast("This shell has no way to write that name");
+                window.toast(t!("This shell has no way to write that name"));
             }
             return false;
         };
@@ -407,7 +408,7 @@ fn note(title: &str, text: &str) -> gtk::Widget {
 
 fn missing() -> gtk::Widget {
     note(
-        "The terminal needs one more package",
-        "Install VTE for GTK 4, then open the terminal again.\nArch: vte4\nDebian and Ubuntu: libvte-2.91-gtk4-0\nFedora: vte291-gtk4",
+        t!("The terminal needs one more package"),
+        t!("Install VTE for GTK 4, then open the terminal again.\nArch: vte4\nDebian and Ubuntu: libvte-2.91-gtk4-0\nFedora: vte291-gtk4"),
     )
 }

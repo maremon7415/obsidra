@@ -1,5 +1,6 @@
 //! The row of small pictures below the large one.
 
+use obsidra_core::t;
 use super::Frame;
 use crate::thumbs::{self, Want};
 use adw::prelude::*;
@@ -31,7 +32,7 @@ impl Strip {
         let pick = gtk::SingleSelection::builder().model(&model).autoselect(false).can_unselect(false).build();
         let factory = gtk::SignalListItemFactory::new();
         let list = gtk::ListView::builder().model(&pick).factory(&factory).orientation(gtk::Orientation::Horizontal).css_classes(["strip"]).build();
-        list.update_property(&[gtk::accessible::Property::Label("Pictures in this folder")]);
+        list.update_property(&[gtk::accessible::Property::Label(t!("Pictures in this folder"))]);
         let strip = Rc::new(Strip {
             widget: gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&list).visible(false).build(),
             list,

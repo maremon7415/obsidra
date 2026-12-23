@@ -1,6 +1,7 @@
 //! Works out new names for many files at once. Nothing is renamed here: `plan` is what the dialog
 //! shows, and its lines become an `ops::Request::Rename`.
 
+use crate::t;
 use crate::ops::{names, sys};
 use crate::meta::{self, Meta, Need};
 use crate::{Entry, format};
@@ -97,10 +98,10 @@ pub fn plan(entries: &[Arc<Entry>], rule: &Rule) -> Result<Vec<Line>, String> {
     for line in lines.iter_mut().filter(|l| l.changes() && l.problem.is_none()) {
         let new = line.target();
         if wanted[&new] > 1 {
-            line.problem = Some("Another item gets the same name");
+            line.problem = Some(t!("Another item gets the same name"));
         // "a" to "A" on FAT finds itself; the engine sorts that out, and refuses a real clash.
         } else if !leaving.contains(&new) && sys::exists(&new) && !line.old.as_os_str().eq_ignore_ascii_case(&new) {
-            line.problem = Some("This name is already in use");
+            line.problem = Some(t!("This name is already in use"));
         }
     }
     Ok(lines)
@@ -144,11 +145,11 @@ fn told(word: &str, meta: &Meta, entry: &Entry, name: &[u8]) -> Option<(Vec<u8>,
     let number = |n: Option<u32>| (n.unwrap_or(0).to_string().into_bytes(), n.is_none());
     Some(match word {
         "taken" => (day(meta.taken.unwrap_or(entry.modified)).into_bytes(), meta.taken.is_none()),
-        "camera" => text(&meta.camera, "Unknown camera"),
+        "camera" => text(&meta.camera, t!("Unknown camera")),
         "width" => number(meta.pixels.map(|p| p.0)),
         "height" => number(meta.pixels.map(|p| p.1)),
-        "artist" => text(&meta.artist, "Unknown artist"),
-        "album" => text(&meta.album, "Unknown album"),
+        "artist" => text(&meta.artist, t!("Unknown artist")),
+        "album" => text(&meta.album, t!("Unknown album")),
         "title" if meta.title.is_none() => (name.to_vec(), true),
         "title" => text(&meta.title, ""),
         "track" => (format!("{:02}", meta.track.unwrap_or(0)).into_bytes(), meta.track.is_none()),

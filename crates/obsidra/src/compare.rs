@@ -1,6 +1,7 @@
 //! Comparing the two panes of a tab: marks in the listings, a bar that sums it up, and the preview from which
 //! the folders are made the same.
 
+use obsidra_core::{t, tn};
 use crate::pane::Pane;
 use crate::ui;
 use crate::window::{Tab, Window};
@@ -28,10 +29,10 @@ pub enum Mark {
 impl Mark {
     pub fn says(self) -> &'static str {
         match self {
-            Mark::Only => "Only on this side",
-            Mark::Newer => "Newer than on the other side",
-            Mark::Older => "Older than on the other side",
-            Mark::Different => "Different on the other side",
+            Mark::Only => t!("Only on this side"),
+            Mark::Newer => t!("Newer than on the other side"),
+            Mark::Older => t!("Older than on the other side"),
+            Mark::Different => t!("Different on the other side"),
         }
     }
 
@@ -144,8 +145,8 @@ impl Compare {
         let message = gtk::Label::builder().xalign(0.0).wrap(true).hexpand(true).build();
         let spinner = gtk::Spinner::new();
         let contents = gtk::Button::builder().css_classes(["flat", "compare-button"]).valign(gtk::Align::Center).build();
-        let sync = gtk::Button::builder().label("Synchronise…").css_classes(["suggested-action", "compare-button"]).valign(gtk::Align::Center).build();
-        let close = ui::icon_button("window-close-symbolic", "Stop comparing");
+        let sync = gtk::Button::builder().label(t!("Synchronise…")).css_classes(["suggested-action", "compare-button"]).valign(gtk::Align::Center).build();
+        let close = ui::icon_button("window-close-symbolic", t!("Stop comparing"));
         let line = gtk::Box::builder().spacing(8).css_classes(["slab", "compare-bar"]).build();
         for part in [spinner.upcast_ref::<gtk::Widget>(), message.upcast_ref(), chips.upcast_ref(), contents.upcast_ref(), sync.upcast_ref(), close.upcast_ref()] {
             line.append(part);
@@ -237,7 +238,7 @@ impl Compare {
         if self.chips.first_child().is_none() || deep {
             self.chips.set_visible(false);
             self.message.set_visible(true);
-            self.message.set_label(if deep { "Reading the files on both sides…" } else { "Comparing the two folders…" });
+            self.message.set_label(if deep { t!("Reading the files on both sides…") } else { t!("Comparing the two folders…") });
         }
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = compare)] self, async move {
             let stop = cancel.clone();
@@ -255,7 +256,7 @@ impl Compare {
                 Ok(Err(e)) => {
                     compare.chips.set_visible(false);
                     compare.message.set_visible(true);
-                    compare.message.set_label(&format!("The folders could not be compared. {}", obsidra_core::ops::explain(&e)));
+                    compare.message.set_label(&t!("The folders could not be compared. {why}", why = obsidra_core::ops::explain(&e)));
                 }
                 Err(_) => compare.end(),
             }
@@ -282,29 +283,29 @@ impl Compare {
             line.append(&gtk::Label::new(Some(&text)));
             self.chips.append(&gtk::FlowBoxChild::builder().child(&line).focusable(false).build());
         };
-        chip(State::OnlyLeft, false, format!("{} only on the left", count(State::OnlyLeft)));
-        chip(State::OnlyRight, true, format!("{} only on the right", count(State::OnlyRight)));
-        chip(State::LeftNewer, false, format!("{} newer on the left", count(State::LeftNewer)));
-        chip(State::RightNewer, true, format!("{} newer on the right", count(State::RightNewer)));
-        chip(State::Different, false, format!("{} different", count(State::Different)));
+        chip(State::OnlyLeft, false, t!("{count} only on the left", count = count(State::OnlyLeft)));
+        chip(State::OnlyRight, true, t!("{count} only on the right", count = count(State::OnlyRight)));
+        chip(State::LeftNewer, false, t!("{count} newer on the left", count = count(State::LeftNewer)));
+        chip(State::RightNewer, true, t!("{count} newer on the right", count = count(State::RightNewer)));
+        chip(State::Different, false, t!("{count} different", count = count(State::Different)));
         let same = result.found.is_empty();
         self.chips.set_visible(!same);
         self.message.set_visible(same);
         self.message.set_label(&match (result.unread.len(), self.deep.get()) {
-            (0, false) => format!("Nothing differs in size or date. Files on both sides: {}.", result.same),
-            (0, true) => format!("The files are the same, byte for byte. Files on both sides: {}.", result.same),
-            (n, _) => format!("Nothing differs, but {n} folders could not be read."),
+            (0, false) => t!("Nothing differs in size or date. Files on both sides: {same}.", same = result.same),
+            (0, true) => t!("The files are the same, byte for byte. Files on both sides: {same}.", same = result.same),
+            (n, _) => t!("Nothing differs, but {n} folders could not be read.", n),
         });
-        self.contents.set_label(if self.deep.get() { "Compare again" } else { "Compare contents" });
-        self.contents.set_tooltip_text(Some("Reads every file with the same size on both sides. Takes a while in large folders."));
+        self.contents.set_label(if self.deep.get() { t!("Compare again") } else { t!("Compare contents") });
+        self.contents.set_tooltip_text(Some(t!("Reads every file with the same size on both sides. Takes a while in large folders.")));
         self.contents.set_sensitive(true);
         self.contents.set_visible(result.same > 0 || !same);
         self.sync.set_visible(!same);
         self.sync.set_sensitive(true);
         let notes = [
-            Some(format!("Files that are the same: {}", result.same)),
-            (!settings::get().show_hidden).then(|| "Hidden files are left out while they are not shown".to_owned()),
-            (!result.unread.is_empty()).then(|| format!("Folders that could not be read: {}", result.unread.len())),
+            Some(t!("Files that are the same: {same}", same = result.same)),
+            (!settings::get().show_hidden).then(|| t!("Hidden files are left out while they are not shown").to_owned()),
+            (!result.unread.is_empty()).then(|| t!("Folders that could not be read: {count}", count = result.unread.len())),
         ];
         self.chips.set_tooltip_text(Some(&notes.into_iter().flatten().collect::<Vec<_>>().join("\n")));
     }
@@ -340,35 +341,35 @@ impl Preview {
 }
 
 fn date(entry: &Entry) -> String {
-    glib::DateTime::from_unix_local(entry.modified).and_then(|d| d.format("%-d %b %Y, %H:%M")).map(Into::into).unwrap_or_default()
+    crate::lang::moment(entry.modified, t!("%-d %b %Y, %H:%M"))
 }
 
 /// What happens to this one, in words, and whether they are a warning.
 fn words(d: &Difference, plan: Plan) -> (String, bool) {
     let (new, old) = if plan.right { (&d.left, &d.right) } else { (&d.right, &d.left) };
     let folder = new.as_ref().or(old.as_ref()).is_some_and(|e| e.is_dir() && !e.is_link);
-    let files = format::count(d.files as usize, "file", "files");
+    let files = tn!("{n} file", "{n} files", n = d.files);
     match plan.act {
         Act::Copy => (match (plan.right, folder) {
-            (true, false) => "Copied to the right".into(),
-            (false, false) => "Copied to the left".into(),
-            (true, true) => format!("Folder copied to the right, {files}"),
-            (false, true) => format!("Folder copied to the left, {files}"),
+            (true, false) => t!("Copied to the right").into(),
+            (false, false) => t!("Copied to the left").into(),
+            (true, true) => t!("Folder copied to the right, {files}", files),
+            (false, true) => t!("Folder copied to the left, {files}", files),
         }, false),
         Act::Remove => (match (plan.right, folder) {
-            (true, false) => "Only on the right. Goes to the trash".into(),
-            (false, false) => "Only on the left. Goes to the trash".into(),
-            (true, true) => format!("Folder only on the right, {files}. Goes to the trash"),
-            (false, true) => format!("Folder only on the left, {files}. Goes to the trash"),
+            (true, false) => t!("Only on the right. Goes to the trash").into(),
+            (false, false) => t!("Only on the left. Goes to the trash").into(),
+            (true, true) => t!("Folder only on the right, {files}. Goes to the trash", files),
+            (false, true) => t!("Folder only on the left, {files}. Goes to the trash", files),
         }, true),
-        Act::Leave => ("Different, and nothing says which one is newer. Choose a direction to settle it.".into(), false),
+        Act::Leave => (t!("Different, and nothing says which one is newer. Choose a direction to settle it.").into(), false),
         Act::Replace => {
             let (new, old) = (new.as_ref().map(date).unwrap_or_default(), old.as_ref().map(date).unwrap_or_default());
             (match (plan.right, plan.older_wins) {
-                (true, false) => format!("Replaces the right one of {old} with the one of {new}"),
-                (false, false) => format!("Replaces the left one of {old} with the one of {new}"),
-                (true, true) => format!("The right one is newer: {old}. It would be replaced with the one of {new}"),
-                (false, true) => format!("The left one is newer: {old}. It would be replaced with the one of {new}"),
+                (true, false) => t!("Replaces the right one of {old} with the one of {new}", old, new),
+                (false, false) => t!("Replaces the left one of {old} with the one of {new}", old, new),
+                (true, true) => t!("The right one is newer: {old}. It would be replaced with the one of {new}", old, new),
+                (false, true) => t!("The left one is newer: {old}. It would be replaced with the one of {new}", old, new),
             }, plan.older_wins)
         }
     }
@@ -377,17 +378,17 @@ fn words(d: &Difference, plan: Plan) -> (String, bool) {
 fn preview(window: &Window, (left, right): (PathBuf, PathBuf), result: Rc<Comparison>) {
     let state = Rc::new(Preview { result, plans: RefCell::default(), ticks: RefCell::default(), order: RefCell::default() });
     let name = |p: &Path| obsidra_core::Location::Path(p.into()).title();
-    let cancel = gtk::Button::with_label("Cancel");
-    let go = gtk::Button::builder().label("Synchronise").css_classes(["suggested-action"]).build();
+    let cancel = gtk::Button::with_label(t!("Cancel"));
+    let go = gtk::Button::builder().label(t!("Synchronise")).css_classes(["suggested-action"]).build();
     let head = adw::HeaderBar::builder().css_classes(["dialog-head"]).show_end_title_buttons(false).show_start_title_buttons(false).build();
-    head.set_title_widget(Some(&adw::WindowTitle::new("Synchronise", &format!("{} and {}", name(&left), name(&right)))));
+    head.set_title_widget(Some(&adw::WindowTitle::new(t!("Synchronise"), &t!("{one} and {other}", one = name(&left), other = name(&right)))));
     head.pack_start(&cancel);
     head.pack_end(&go);
 
     let cards = gtk::Box::builder().spacing(8).homogeneous(true).build();
     let summary = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build();
     let trash = gtk::CheckButton::new();
-    let note = gtk::Label::builder().label("Replaced versions go to the trash, and Undo turns all of it around.").xalign(0.0).wrap(true).css_classes(["soft", "caption"]).build();
+    let note = gtk::Label::builder().label(t!("Replaced versions go to the trash, and Undo turns all of it around.")).xalign(0.0).wrap(true).css_classes(["soft", "caption"]).build();
     let top = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).margin_start(18).margin_end(18).margin_top(4).margin_bottom(12).build();
     for part in [cards.upcast_ref::<gtk::Widget>(), summary.upcast_ref(), note.upcast_ref(), trash.upcast_ref()] {
         top.append(part);
@@ -398,14 +399,14 @@ fn preview(window: &Window, (left, right): (PathBuf, PathBuf), result: Rc<Compar
     let tell = Rc::new(glib::clone!(#[strong] state, #[weak] summary, #[weak] go, #[weak] trash, move || {
         let (copy, replace, remove) = (state.count(Act::Copy, true), state.count(Act::Replace, true), state.count(Act::Remove, true));
         summary.set_label(&if copy + replace + remove == 0 {
-            "Nothing is ticked, so nothing will change".to_owned()
+            t!("Nothing is ticked, so nothing will change").to_owned()
         } else {
-            format!("To copy: {copy}. To replace: {replace}. To move to the trash: {remove}.")
+            t!("To copy: {copy}. To replace: {replace}. To move to the trash: {remove}.", copy, replace, remove)
         });
         go.set_sensitive(copy + replace + remove > 0);
         let all = state.count(Act::Remove, false);
         trash.set_visible(all > 0);
-        trash.set_label(Some(&format!("Also move what is missing on the other side to the trash ({all})")));
+        trash.set_label(Some(&t!("Also move what is missing on the other side to the trash ({all})", all)));
         trash.set_inconsistent(remove > 0 && remove < all);
     }));
     let refill = Rc::new(glib::clone!(#[strong] state, #[strong] rows, move || {
@@ -417,9 +418,9 @@ fn preview(window: &Window, (left, right): (PathBuf, PathBuf), result: Rc<Compar
     let mut leader: Option<gtk::ToggleButton> = None;
     let (l, r) = (name(&left), name(&right));
     for (way, icon, title, about) in [
-        (Way::ToRight, "go-next-symbolic", "Left to right", format!("Makes {r} like {l}")),
-        (Way::ToLeft, "go-previous-symbolic", "Right to left", format!("Makes {l} like {r}")),
-        (Way::Both, "object-flip-horizontal-symbolic", "Both ways", "The newer version wins, nothing is removed".to_owned()),
+        (Way::ToRight, "go-next-symbolic", t!("Left to right"), t!("Makes {r} like {l}", r, l)),
+        (Way::ToLeft, "go-previous-symbolic", t!("Right to left"), t!("Makes {l} like {r}", l, r)),
+        (Way::Both, "object-flip-horizontal-symbolic", t!("Both ways"), t!("The newer version wins, nothing is removed").to_owned()),
     ] {
         let inside = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).build();
         inside.append(&gtk::Image::from_icon_name(icon));
@@ -483,13 +484,13 @@ fn preview(window: &Window, (left, right): (PathBuf, PathBuf), result: Rc<Compar
         check.set_active(ticked);
         check.set_opacity(if plan.act == Act::Leave { 0.0 } else { 1.0 });
         check.set_sensitive(plan.act != Act::Leave);
-        check.set_tooltip_text(Some("Do this one"));
+        check.set_tooltip_text(Some(t!("Do this one")));
         check.update_property(&[gtk::accessible::Property::Label(&path)]);
         let (name, says) = match (plan.act, plan.right) {
-            (Act::Copy | Act::Replace, true) => ("go-next-symbolic", "From left to right"),
-            (Act::Copy | Act::Replace, false) => ("go-previous-symbolic", "From right to left"),
-            (Act::Remove, _) => ("user-trash-symbolic", "Moved to the trash"),
-            (Act::Leave, _) => ("dialog-question-symbolic", "Left as it is"),
+            (Act::Copy | Act::Replace, true) => ("go-next-symbolic", t!("From left to right")),
+            (Act::Copy | Act::Replace, false) => ("go-previous-symbolic", t!("From right to left")),
+            (Act::Remove, _) => ("user-trash-symbolic", t!("Moved to the trash")),
+            (Act::Leave, _) => ("dialog-question-symbolic", t!("Left as it is")),
         };
         icon.set_icon_name(Some(name));
         icon.set_tooltip_text(Some(says));
@@ -502,14 +503,14 @@ fn preview(window: &Window, (left, right): (PathBuf, PathBuf), result: Rc<Compar
         size.set_label(&if plan.act == Act::Leave { String::new() } else { format::size(bytes) });
     }));
     let list = gtk::ListView::builder().model(&gtk::NoSelection::new(Some(rows))).factory(&factory).css_classes(["sync-list"]).build();
-    list.update_property(&[gtk::accessible::Property::Label("What will be done")]);
+    list.update_property(&[gtk::accessible::Property::Label(t!("What will be done"))]);
     let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).css_classes(["sync-scroll"]).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     body.append(&top);
     body.append(&scroll);
     let page = adw::ToolbarView::builder().content(&body).build();
     page.add_top_bar(&head);
-    let dialog = adw::Dialog::builder().title("Synchronise").content_width(680).content_height(640).child(&page).build();
+    let dialog = adw::Dialog::builder().title(t!("Synchronise")).content_width(680).content_height(640).child(&page).build();
     leader.expect("three cards").set_active(true);
     cancel.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
     go.connect_clicked(glib::clone!(#[weak] window, #[weak] dialog, move |_| {

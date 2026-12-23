@@ -38,6 +38,8 @@ pub struct Server {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// As in the names of the catalogues, "bn"; empty follows the desktop.
+    pub language: String,
     pub theme: Theme,
     /// Index into the accent swatches in Preferences; None follows the desktop.
     pub accent: Option<usize>,
@@ -133,6 +135,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            language: String::new(),
             theme: Theme::System,
             accent: Some(0),
             view: ViewMode::Details,

@@ -1,5 +1,6 @@
 //! What happens when something is opened.
 
+use obsidra_core::{mark, t};
 use super::{Column, Pane};
 use crate::viewer;
 use crate::window::{PaneExt, Window};
@@ -85,11 +86,11 @@ impl Pane {
             if files.len() == 1 && self.location() != Location::Trash {
                 return crate::transfers::offer_to_edit(&window, e.path());
             }
-            return window.toast(&format!("You don’t have permission to read “{}”", e.display_name()));
+            return window.toast(&t!("You don’t have permission to read “{name}”", name = e.display_name()));
         }
         match self.location() {
-            Location::Trash => window.toast("Restore this file from the trash to open it"),
-            _ if files.len() > 30 => window.toast("That is too many files to open at once"),
+            Location::Trash => window.toast(t!("Restore this file from the trash to open it")),
+            _ if files.len() > 30 => window.toast(t!("That is too many files to open at once")),
             Location::Archive { file, .. } => {
                 for e in files {
                     let Ok(inner) = e.path().strip_prefix(&file).map(PathBuf::from) else { continue };
@@ -205,14 +206,14 @@ impl Pane {
 
 /// An order by the name of its column, which is also its name in the "listing.sort" action.
 pub fn sort_name(by: SortBy) -> &'static str {
-    if by == SortBy::Match { "Best match" } else { Column::all().find(|c| c.sort() == Some(by)).map_or("Name", |c| c.title(false)) }
+    if by == SortBy::Match { t!("Best match") } else { Column::all().find(|c| c.sort() == Some(by)).map_or(t!("Name"), |c| c.title(false)) }
 }
 
 pub fn column_action(c: Column) -> String {
-    format!("column-{}", c.title(false).replace(' ', "-"))
+    format!("column-{}", c.name().replace(' ', "-"))
 }
 
-pub const GROUPS: [(GroupBy, &str); 7] = [(GroupBy::Nothing, "No groups"), (GroupBy::Name, "First letter"), (GroupBy::Kind, "Kind"), (GroupBy::Date, "Date"), (GroupBy::Size, "Size"), (GroupBy::Tag, "Tag"), (GroupBy::Folder, "Folder")];
+pub const GROUPS: [(GroupBy, &str); 7] = [(GroupBy::Nothing, mark!("No groups")), (GroupBy::Name, mark!("First letter")), (GroupBy::Kind, mark!("Kind")), (GroupBy::Date, mark!("Date")), (GroupBy::Size, mark!("Size")), (GroupBy::Tag, mark!("Tag")), (GroupBy::Folder, mark!("Folder"))];
 
 pub async fn content_type(path: PathBuf) -> glib::GString {
     let info = gio::File::for_path(&path).query_info_future("standard::content-type", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await;
@@ -258,10 +259,10 @@ pub fn open_copy(window: &Window, path: &std::path::Path) {
 /// Opens files where the user wants their kind to open: here, or in the app for it.
 pub async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
     if let Some(e) = files.iter().find(|e| e.kind == obsidra_core::Kind::Special) {
-        return window.toast(&format!("“{}” is a device or pipe, not a file", e.display_name()));
+        return window.toast(&t!("“{name}” is a device or pipe, not a file", name = e.display_name()));
     }
     if let Some(e) = files.iter().find(|e| e.broken) {
-        return window.toast(&format!("“{}” points to a file that is gone", e.display_name()));
+        return window.toast(&t!("“{name}” points to a file that is gone", name = e.display_name()));
     }
     if let [one] = &files[..] {
         let entry = one.clone();
@@ -316,23 +317,23 @@ fn view(window: &Window, files: Vec<(viewer::Group, Arc<Entry>)>) {
 }
 
 async fn ask_to_run(window: &Window, entry: &Entry, readable: bool) -> glib::GString {
-    let what = if readable { "This is a script. Running it can change your files; viewing it is safe." } else { "This is a program. Only run it if you trust where it came from." };
-    let ask = adw::AlertDialog::new(Some(&format!("Run “{}”?", entry.display_name())), Some(what));
-    ask.add_response("cancel", "Cancel");
+    let what = if readable { t!("This is a script. Running it can change your files; viewing it is safe.") } else { t!("This is a program. Only run it if you trust where it came from.") };
+    let ask = adw::AlertDialog::new(Some(&t!("Run “{name}”?", name = entry.display_name())), Some(what));
+    ask.add_response("cancel", t!("Cancel"));
     if readable {
-        ask.add_response("view", "View");
+        ask.add_response("view", t!("View"));
     }
-    ask.add_response("run", "Run");
+    ask.add_response("run", t!("Run"));
     ask.set_close_response("cancel");
     ask.set_default_response(Some(if readable { "view" } else { "cancel" }));
     ask.choose_future(Some(window)).await
 }
 
 fn run(window: &Window, entry: &Entry) {
-    let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::STDIN_INHERIT);
+    let launcher = crate::lang::launcher(gio::SubprocessFlags::STDIN_INHERIT);
     launcher.set_cwd(&*entry.dir);
     if let Err(e) = launcher.spawn(&[entry.path().as_os_str()]) {
-        window.toast(&format!("“{}” could not be started: {}", entry.display_name(), e.message()));
+        window.toast(&t!("“{name}” could not be started: {why}", name = entry.display_name(), why = e.message()));
     }
 }
 
@@ -347,9 +348,9 @@ fn launch(window: &gtk::Window, app: &gio::AppInfo, paths: Vec<PathBuf>) {
 
 pub async fn start_app(on: &impl IsA<gtk::Widget>, app: &gio::AppInfo, paths: Vec<PathBuf>) -> Result<(), String> {
     let uris: Vec<glib::GString> = paths.iter().map(|p| gio::File::for_path(p).uri()).collect();
-    let context = WidgetExt::display(on).app_launch_context();
+    let context = crate::lang::context(Some(on.upcast_ref()));
     let list: Vec<&str> = uris.iter().map(|u| u.as_str()).collect();
-    app.launch_uris_future(&list, Some(&context)).await.map_err(|e| format!("{} did not start: {}", app.display_name(), e.message()))?;
+    app.launch_uris_future(&list, Some(&context)).await.map_err(|e| t!("{name} did not start: {why}", name = app.display_name(), why = e.message()))?;
     // Private copies of root's files are nobody's recent files.
     paths.iter().zip(&list).filter(|(p, _)| !p.starts_with(glib::user_runtime_dir())).for_each(|(_, u)| _ = gtk::RecentManager::default().add_item(u));
     Ok(())
@@ -358,13 +359,12 @@ pub async fn start_app(on: &impl IsA<gtk::Widget>, app: &gio::AppInfo, paths: Ve
 /// Every app, the fitting ones first. Obsidra leads them for the kinds it knows, and for others shows their bytes.
 pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     let name = paths.first().and_then(|p| p.file_name()).unwrap_or(OsStr::new("")).to_string_lossy().into_owned();
-    let kind = gio::content_type_get_description(mime);
-    let ours = |a: &gio::AppInfo| a.id().is_some_and(|id| id.starts_with(crate::APP_ID));
+    let kind = crate::icons::describe(mime);
     let known = viewer::knows(&name, mime);
     let mut apps = gio::AppInfo::recommended_for_type(mime);
-    apps.retain(|a| a.should_show() && !ours(a));
+    apps.retain(|a| a.should_show() && !viewer::ours(a));
     let fitting = apps.len();
-    let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !ours(a) && !apps.iter().any(|b| b.id() == a.id())).collect();
+    let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !viewer::ours(a) && !apps.iter().any(|b| b.id() == a.id())).collect();
     rest.sort_by_key(|a| a.display_name().to_lowercase());
     apps.extend(rest);
     // None is Obsidra itself.
@@ -372,12 +372,12 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     apps.insert(if known { 0 } else { fitting }, None);
     let fitting = fitting + usize::from(known);
 
-    let search = gtk::SearchEntry::builder().placeholder_text("Search apps").hexpand(true).build();
+    let search = gtk::SearchEntry::builder().placeholder_text(t!("Search apps")).hexpand(true).build();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::Single).build();
     for app in &apps {
         let (title, about) = match app {
             Some(app) => (app.display_name(), app.description().unwrap_or_default()),
-            None => ("Obsidra".into(), if known { "Opens it in a window of its own" } else { "Shows its text or its bytes" }.into()),
+            None => ("Obsidra".into(), if known { t!("Opens it in a window of its own") } else { t!("Shows its text or its bytes") }.into()),
         };
         let row = adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(glib::markup_escape_text(&about)).subtitle_lines(1).title_lines(1).build();
         match app {
@@ -388,8 +388,8 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     }
     let headings = move |row: &gtk::ListBoxRow, _: Option<&gtk::ListBoxRow>| {
         let title = match row.index() as usize {
-            0 if fitting > 0 => "Fits this file",
-            i if i == fitting => "All apps",
+            0 if fitting > 0 => t!("Fits this file"),
+            i if i == fitting => t!("All apps"),
             _ => return row.set_header(gtk::Widget::NONE),
         };
         row.set_header(Some(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["app-heading", "soft"]).build()));
@@ -404,11 +404,11 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
         move |row| titles[row.index() as usize].contains(&search.text().to_lowercase())
     ));
     list.select_row(list.row_at_index(0).as_ref());
-    let empty = gtk::Label::builder().label("No app with that name").css_classes(["soft"]).margin_top(24).margin_bottom(24).build();
+    let empty = gtk::Label::builder().label(t!("No app with that name")).css_classes(["soft"]).margin_top(24).margin_bottom(24).build();
     list.set_placeholder(Some(&empty));
 
-    let always = gtk::CheckButton::with_label(&format!("Always use it for this type ({kind})"));
-    let open = gtk::Button::builder().label("Open").css_classes(["suggested-action"]).sensitive(!apps.is_empty()).build();
+    let always = gtk::CheckButton::with_label(&t!("Always use it for this type ({kind})", kind));
+    let open = gtk::Button::builder().label(t!("Open")).css_classes(["suggested-action"]).sensitive(!apps.is_empty()).build();
     let bar = gtk::Box::builder().spacing(12).css_classes(["app-bar"]).build();
     always.set_hexpand(true);
     bar.append(&always);
@@ -417,10 +417,10 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     inside.append(&search);
     inside.append(&list);
     let page = adw::ToolbarView::new();
-    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Open with", &name)).build());
+    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Open with"), &name)).build());
     page.set_content(Some(&gtk::ScrolledWindow::builder().child(&inside).hscrollbar_policy(gtk::PolicyType::Never).build()));
     page.add_bottom_bar(&bar);
-    let dialog = adw::Dialog::builder().title("Open with").content_width(440).content_height(560).child(&page).build();
+    let dialog = adw::Dialog::builder().title(t!("Open with")).content_width(440).content_height(560).child(&page).build();
 
     search.connect_search_changed(glib::clone!(
         #[weak]
@@ -444,7 +444,7 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
             if always.is_active()
                 && let Err(e) = viewer::always(&mime, app.as_ref())
             {
-                viewer::tell(&window, &format!("Could not remember that choice: {}", e.message()));
+                viewer::tell(&window, &t!("Could not remember that choice: {why}", why = e.message()));
             }
             match (app, window.application().and_downcast::<adw::Application>()) {
                 (Some(app), _) => launch(&window, app, paths.clone()),

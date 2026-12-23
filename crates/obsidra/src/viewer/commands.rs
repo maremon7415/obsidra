@@ -1,5 +1,6 @@
 //! What the window can do with the file itself, whatever is in it.
 
+use obsidra_core::t;
 use super::{Done, Frame, always, open};
 use crate::chooser::{self, Ask, What};
 use crate::pane::{app_dialog, content_type, start_app};
@@ -15,10 +16,10 @@ use std::sync::Arc;
 /// Does it off the interface thread. Nothing is ever replaced.
 async fn change(request: Request) -> Result<ops::Undo, String> {
     let done = gio::spawn_blocking(move || ops::run(&request, &Control::default(), &|_| Choice { answer: Answer::Cancel, for_all: false })).await;
-    let Report { failed, undo, .. } = done.map_err(|_| "Something went wrong.".to_owned())?;
+    let Report { failed, undo, .. } = done.map_err(|_| t!("Something went wrong.").to_owned())?;
     match failed.into_iter().next() {
         Some(f) => Err(f.why),
-        None => undo.ok_or_else(|| "Something else with this name is already there.".to_owned()),
+        None => undo.ok_or_else(|| t!("Something else with this name is already there.").to_owned()),
     }
 }
 
@@ -57,7 +58,7 @@ impl Frame {
         });
         add("copy-path", "<Ctrl><Shift>c", |f| {
             f.window.clipboard().set_text(&f.path().to_string_lossy());
-            f.toast("Copied the path");
+            f.toast(t!("Copied the path"));
         });
         add("rename", "F2", Frame::rename);
         add("save-as", "<Ctrl><Shift>s", Frame::save_as);
@@ -84,11 +85,11 @@ impl Frame {
         with("always-in", |f, id| {
             let mime = f.mime.borrow().clone();
             let app = apps(&mime).into_iter().find(|a| a.id().is_some_and(|i| i == id));
-            let kind = gio::content_type_get_description(&mime);
+            let kind = crate::icons::describe(&mime);
             let name = app.as_ref().map_or_else(|| "Obsidra".into(), |a| a.display_name());
             match always(&mime, app.as_ref()) {
-                Ok(()) => f.toast(&format!("Files of the type “{kind}” open in {name} now")),
-                Err(e) => f.toast(&format!("Could not remember that choice: {}", e.message())),
+                Ok(()) => f.toast(&t!("Files of the type “{kind}” open in {name} now", kind, name)),
+                Err(e) => f.toast(&t!("Could not remember that choice: {why}", why = e.message())),
             }
             f.make_menu();
         });
@@ -126,14 +127,14 @@ impl Frame {
                 choice(&always, &app.display_name(), "always-in", &id);
             }
         }
-        with.append(Some("Other app…"), Some("view.other-app"));
+        with.append(Some(t!("Other app…")), Some("view.other-app"));
         let opening = gio::Menu::new();
-        opening.append_submenu(Some("Open with"), &with);
-        opening.append_submenu(Some("Always open files like this in"), &always);
+        opening.append_submenu(Some(t!("Open with")), &with);
+        opening.append_submenu(Some(t!("Always open files like this in")), &always);
         menu.append_section(None, &opening);
-        menu.append_section(None, &section(&[("Show in folder", "folder"), ("Copy path", "copy-path"), ("Properties", "properties")]));
-        menu.append_section(None, &section(&[("Rename…", "rename"), ("Save as…", "save-as"), ("Move to trash", "trash")]));
-        menu.append_section(None, &section(&[("Full screen", "fullscreen")]));
+        menu.append_section(None, &section(&[(t!("Show in folder"), "folder"), (t!("Copy path"), "copy-path"), (t!("Properties"), "properties")]));
+        menu.append_section(None, &section(&[(t!("Rename…"), "rename"), (t!("Save as…"), "save-as"), (t!("Move to trash"), "trash")]));
+        menu.append_section(None, &section(&[(t!("Full screen"), "fullscreen")]));
         self.menu.set_menu_model(Some(&menu));
     }
 
@@ -151,7 +152,7 @@ impl Frame {
             let mime = content_type(frame.path()).await;
             match apps(&mime).into_iter().next() {
                 Some(app) => frame.launch(app),
-                None => frame.toast("No other app is installed for this kind of file"),
+                None => frame.toast(t!("No other app is installed for this kind of file")),
             }
         }));
     }
@@ -160,13 +161,13 @@ impl Frame {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
             let from = frame.path();
             let old = ops::name_of(&from).to_string_lossy().into_owned();
-            let Some(new) = ui::ask_text(&frame.window, "Rename", &old, "Rename").await.filter(|n| *n != old) else { return };
+            let Some(new) = ui::ask_text(&frame.window, t!("Rename"), &old, t!("Rename")).await.filter(|n| *n != old) else { return };
             if let Some(why) = names::problem(new.as_ref()) {
                 return frame.toast(why);
             }
             let to = from.with_file_name(&new);
             if let Err(why) = change(Request::Rename(vec![(from.clone(), to.clone())])).await {
-                return frame.toast(&format!("“{old}” was not renamed. {why}"));
+                return frame.toast(&t!("“{old}” was not renamed. {why}", old, why));
             }
             let (moved, there) = (from, to.clone());
             let entry = gio::spawn_blocking(move || {
@@ -201,11 +202,11 @@ impl Frame {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
             let path = frame.path();
             let name = ops::name_of(&path).to_string_lossy().into_owned();
-            if crate::settings::get().confirm_trash && !ui::confirm(&frame.window, &format!("Move “{name}” to the trash?"), "You can restore it from there.", "Move to trash").await {
+            if crate::settings::get().confirm_trash && !ui::confirm(&frame.window, &t!("Move “{name}” to the trash?", name), t!("You can restore it from there."), t!("Move to trash")).await {
                 return;
             }
             // What is typed but not saved goes with the file.
-            if frame.reader().is_some_and(|r| r.unsaved()) && !ui::confirm(&frame.window, &format!("Move “{name}” to the trash?"), "It has changes that are not saved. They are lost.", "Move to trash").await {
+            if frame.reader().is_some_and(|r| r.unsaved()) && !ui::confirm(&frame.window, &t!("Move “{name}” to the trash?", name), t!("It has changes that are not saved. They are lost."), t!("Move to trash")).await {
                 return;
             }
             // Before the file goes, so that nobody says it is missing.
@@ -215,7 +216,7 @@ impl Frame {
                 Err(why) => {
                     let entry = frame.entry.borrow().clone();
                     frame.watch(&entry);
-                    return frame.toast(&format!("“{name}” was not moved to the trash. {why}"));
+                    return frame.toast(&t!("“{name}” was not moved to the trash. {why}", name, why));
                 }
             };
             if let Some(reader) = frame.reader() {
@@ -230,13 +231,13 @@ impl Frame {
             if frame.beside.borrow().is_empty() {
                 // The way back stays in the file manager, if there is one.
                 if let Some(window) = frame.app().and_then(|a| crate::window::all(&a).into_iter().next()) {
-                    crate::transfers::told(&window, &format!("Moved “{name}” to the trash"), undo);
+                    crate::transfers::told(&window, &t!("Moved “{name}” to the trash", name), undo);
                 }
                 frame.closing.set(true);
                 return frame.window.close();
             }
             frame.go_to(Some(next));
-            let toast = adw::Toast::builder().title(format!("Moved “{name}” to the trash")).use_markup(false).button_label("Undo").build();
+            let toast = adw::Toast::builder().title(t!("Moved “{name}” to the trash", name)).use_markup(false).button_label(t!("Undo")).build();
             let undo = std::cell::Cell::new(Some(undo));
             toast.connect_button_clicked(glib::clone!(#[weak] frame, move |_| if let Some(undo) = undo.take() {
                 let path = path.clone();
@@ -245,7 +246,7 @@ impl Frame {
                         let report = ops::undo(&undo, &Control::default());
                         report.failed.is_empty().then(|| obsidra_core::list::entry_for(&path)).flatten()
                     }).await;
-                    let Ok(Some(entry)) = back else { return frame.toast("It could not be brought back. Look for it in the trash.") };
+                    let Ok(Some(entry)) = back else { return frame.toast(t!("It could not be brought back. Look for it in the trash.")) };
                     let entry = Arc::new(entry);
                     {
                         let mut beside = frame.beside.borrow_mut();
@@ -263,7 +264,7 @@ impl Frame {
 
     /// Tells that the file was written anew, with a way back; in the file manager when this window is closing.
     pub fn saved(self: &Rc<Self>, name: &str, undo: ops::Undo) {
-        let title = format!("Saved “{name}”. The one before is in the trash.");
+        let title = t!("Saved “{name}”. The one before is in the trash.", name);
         if self.closing.get() {
             if let Some(window) = self.app().and_then(|a| crate::window::all(&a).into_iter().next()) {
                 crate::transfers::told(&window, &title, undo);
@@ -271,14 +272,14 @@ impl Frame {
             return;
         }
         if undo.steps.is_empty() {
-            return self.toast(&format!("Saved “{name}”"));
+            return self.toast(&t!("Saved “{name}”", name));
         }
-        let toast = adw::Toast::builder().title(title).use_markup(false).button_label("Undo").timeout(8).build();
+        let toast = adw::Toast::builder().title(title).use_markup(false).button_label(t!("Undo")).timeout(8).build();
         let undo = std::cell::Cell::new(Some(undo));
         toast.connect_button_clicked(glib::clone!(#[weak(rename_to = frame)] self, move |_| if let Some(undo) = undo.take() {
             glib::spawn_future_local(async move {
                 let back = gio::spawn_blocking(move || ops::undo(&undo, &Control::default()).failed.is_empty()).await;
-                frame.toast(if back.unwrap_or(false) { "It is as it was before" } else { "It could not be brought back. Look for it in the trash." });
+                frame.toast(if back.unwrap_or(false) { t!("It is as it was before") } else { t!("It could not be brought back. Look for it in the trash.") });
             });
         }));
         self.show_toast(toast);
@@ -289,7 +290,7 @@ impl Frame {
         let from = self.path();
         let folder = from.parent().filter(|d| text::may_write(d)).map(Into::into);
         let name = self.reader().and_then(|r| r.copy_name()).unwrap_or_else(|| ops::name_of(&from).into());
-        let question = Ask { what: What::Save, title: "Save as".into(), name: Some(name), folder, app: "obsidra:view".into(), ..Default::default() };
+        let question = Ask { what: What::Save, title: t!("Save as").into(), name: Some(name), folder, app: "obsidra:view".into(), ..Default::default() };
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
             if let Some(to) = chooser::ask(&frame.window, question).await.and_then(|a| a.path()) {
                 frame.save_to(to);
@@ -318,7 +319,7 @@ impl Frame {
                         frame.folder.take();
                         frame.show(entry);
                     }
-                    frame.toast(&format!("Saved as “{name}”"));
+                    frame.toast(&t!("Saved as “{name}”", name));
                 }
             });
         }));
@@ -328,8 +329,8 @@ impl Frame {
             let copied = gio::spawn_blocking(move || copy(&from, &to)).await;
             match copied {
                 Ok(Ok(())) => done(true),
-                Ok(Err(e)) => frame.toast(&format!("The copy was not saved. {}", ops::explain(&e))),
-                Err(_) => frame.toast("The copy was not saved."),
+                Ok(Err(e)) => frame.toast(&t!("The copy was not saved. {why}", why = ops::explain(&e))),
+                Err(_) => frame.toast(t!("The copy was not saved.")),
             }
         }));
     }

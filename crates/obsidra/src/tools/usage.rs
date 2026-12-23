@@ -1,5 +1,6 @@
 //! Disk usage: a map to click into, and the same thing as a list, biggest first.
 
+use obsidra_core::{lang::tr, t, tn};
 use super::treemap::{Go, KINDS, Treemap, kind_of};
 use super::{folder, short};
 use crate::transfers;
@@ -45,7 +46,7 @@ pub fn open(window: &Window) {
     let (total, count, hint) = (label(&["usage-total"]), label(&["soft"]), label(&["soft", "caption"]));
     hint.set_hexpand(true);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["usage-list"]).build();
-    let up = gtk::Button::builder().icon_name("go-up-symbolic").tooltip_text("Parent folder").sensitive(false).build();
+    let up = gtk::Button::builder().icon_name("go-up-symbolic").tooltip_text(t!("Parent folder")).sensitive(false).build();
     let crumbs = gtk::Box::builder().css_classes(["crumbs"]).build();
 
     let sums = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_start(12).margin_bottom(12).build();
@@ -59,7 +60,7 @@ pub fn open(window: &Window) {
     for (kind, name) in KINDS {
         let one = gtk::Box::builder().spacing(6).build();
         one.append(&gtk::Box::builder().css_classes(["dot", &format!("kind-{kind}")]).valign(gtk::Align::Center).build());
-        one.append(&gtk::Label::builder().label(name).css_classes(["soft", "caption"]).build());
+        one.append(&gtk::Label::builder().label(tr(name)).css_classes(["soft", "caption"]).build());
         legend.append(&one);
     }
     let under = gtk::Box::builder().spacing(18).margin_top(10).build();
@@ -76,7 +77,7 @@ pub fn open(window: &Window) {
     header.pack_start(&up);
     let page = adw::ToolbarView::builder().content(&body).build();
     page.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title("Disk usage").content_width(1060).content_height(680).child(&page).build();
+    let dialog = adw::Dialog::builder().title(t!("Disk usage")).content_width(1060).content_height(680).child(&page).build();
 
     let view = Rc::new(View { window: window.clone(), dialog, root, tree: RefCell::default(), at: RefCell::default(), done: Cell::new(false), map, list, crumbs, total, count, hint, up });
     view.up.connect_clicked(glib::clone!(#[weak] view, move |_| view.go_up()));
@@ -109,7 +110,7 @@ fn measure(view: Rc<View>) {
         cancel.cancel();
         alive.take();
     }));
-    view.total.set_label("Measuring…");
+    view.total.set_label(t!("Measuring…"));
     view.count.set_label(&short(&view.root));
     let (send, partial) = async_channel::bounded::<Node>(1);
     let root = view.root.clone();
@@ -136,14 +137,14 @@ fn measure(view: Rc<View>) {
                 view.tree.replace(found.root);
                 view.refresh(Go::Stay);
                 if found.unreadable > 0 {
-                    view.hint.set_label(&format!("{} could not be read", format::count(found.unreadable as usize, "folder", "folders")));
+                    view.hint.set_label(&tn!("{n} folder could not be read", "{n} folders could not be read", n = found.unreadable));
                 }
             }
             Ok(Err(e)) => {
-                view.total.set_label("Could not measure this folder");
+                view.total.set_label(t!("Could not measure this folder"));
                 view.count.set_label(&format!("{e:#}"));
             }
-            Err(_) => view.total.set_label("Could not measure this folder"),
+            Err(_) => view.total.set_label(t!("Could not measure this folder")),
         }
     });
 }
@@ -195,8 +196,8 @@ impl View {
         let at = self.at.borrow();
         let Some(node) = tree.at(&at) else { return };
         self.total.set_label(&format::size(node.size));
-        let files = format::count(node.files as usize, "file", "files");
-        self.count.set_label(&if self.done.get() { files } else { format!("{files} so far…") });
+        let files = tn!("{n} file", "{n} files", n = node.files);
+        self.count.set_label(&if self.done.get() { files } else { t!("{files} so far…", files) });
         self.hint.set_label("");
         self.up.set_sensitive(!at.is_empty());
         self.show_crumbs(&at);
@@ -234,14 +235,14 @@ impl View {
     fn show_rows(self: &Rc<Self>, node: &Node) {
         self.list.remove_all();
         if node.children.is_empty() && self.done.get() {
-            self.list.append(&gtk::Label::builder().label("This folder is empty").css_classes(["soft"]).margin_top(24).build());
+            self.list.append(&gtk::Label::builder().label(t!("This folder is empty")).css_classes(["soft"]).margin_top(24).build());
         }
         for child in node.children.iter().take(ROWS) {
             self.list.append(&self.row(child, node));
         }
         let more = node.children.len().saturating_sub(ROWS) as u64 + node.rest.files;
         if more > 0 {
-            let text = format!("and {}", format::count(more as usize, "smaller item", "smaller items"));
+            let text = tn!("and {n} smaller item", "and {n} smaller items", n = more);
             self.list.append(&gtk::ListBoxRow::builder().activatable(false).child(&gtk::Label::builder().label(text).xalign(0.0).css_classes(["soft", "caption"]).build()).build());
         }
     }
@@ -263,13 +264,13 @@ impl View {
         text.append(&bar);
 
         let path = self.root.join(self.at.borrow().iter().collect::<PathBuf>()).join(&child.name);
-        let show = gtk::Button::builder().icon_name("folder-open-symbolic").tooltip_text("Show in a new tab").css_classes(["flat", "row-tool"]).valign(gtk::Align::Center).build();
+        let show = gtk::Button::builder().icon_name("folder-open-symbolic").tooltip_text(t!("Show in a new tab")).css_classes(["flat", "row-tool"]).valign(gtk::Align::Center).build();
         let place = if child.is_dir { path.clone() } else { path.parent().unwrap_or(&path).to_owned() };
         show.connect_clicked(glib::clone!(#[weak(rename_to = view)] self, move |_| {
             view.window.open_tab(&Location::Path(place.clone()));
             view.dialog.close();
         }));
-        let trash = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Move to trash").css_classes(["flat", "row-tool"]).valign(gtk::Align::Center).sensitive(self.done.get()).build();
+        let trash = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(t!("Move to trash")).css_classes(["flat", "row-tool"]).valign(gtk::Align::Center).sensitive(self.done.get()).build();
         let gone = child.name.clone();
         trash.connect_clicked(glib::clone!(#[weak(rename_to = view)] self, move |b| {
             b.set_sensitive(false);
@@ -322,7 +323,7 @@ impl View {
 
 fn describe(child: &Node, parent: &Node) -> String {
     let share = child.size as f64 * 100.0 / parent.size.max(1) as f64;
-    let share = if share < 1.0 { "less than 1%".into() } else { format!("{share:.0}%") };
+    let share = if share < 1.0 { t!("less than 1%").into() } else { format!("{share:.0}%") };
     let what = if child.is_dir { child.label() } else { format::size(child.size) };
     format!("{}: {what}, {share}", child.name.to_string_lossy())
 }

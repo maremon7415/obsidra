@@ -1,6 +1,7 @@
 //! Tables kept as text: comma, semicolon, tab or bar between the cells. The text itself stays in memory and
 //! is only cut where it is looked at, so what nobody changed is saved exactly as it was.
 
+use crate::t;
 use super::{Read, Trouble};
 use crate::text::{self, Coding, Refused, Stamp};
 use std::borrow::Cow;
@@ -301,9 +302,9 @@ impl Separated {
     /// Everything as it would be saved.
     pub fn bytes(&self) -> io::Result<Vec<u8>> {
         if !self.whole {
-            return Err(io::Error::other("Only a part of this file is open, so it can’t be saved."));
+            return Err(io::Error::other(t!("Only a part of this file is open, so it can’t be saved.")));
         }
-        text::encode(&self.written(), self.coding).map_err(|c| io::Error::other(format!("This file is written in {}, which has no letter “{c}”.", self.coding.name())))
+        text::encode(&self.written(), self.coding).map_err(|c| io::Error::other(t!("This file is written in {name}, which has no letter “{letter}”.", name = self.coding.name(), letter = c)))
     }
 
     fn settle(&mut self, stamp: Stamp) {

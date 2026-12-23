@@ -1,5 +1,6 @@
 //! Renaming in place.
 
+use obsidra_core::t;
 use super::Pane;
 use super::cell::Cell as FileCell;
 use crate::transfers;
@@ -62,7 +63,7 @@ impl Pane {
         let Some(entry) = cell.entry() else { return };
         let name = entry.display_name().into_owned();
         let text = gtk::Entry::builder().text(&name).css_classes(["rename"]).has_frame(false).build();
-        text.update_property(&[gtk::accessible::Property::Label("New name")]);
+        text.update_property(&[gtk::accessible::Property::Label(t!("New name"))]);
         let label = gtk::Label::builder().wrap(true).max_width_chars(32).build();
         let warning = gtk::Popover::builder().child(&label).autohide(false).can_focus(false).position(gtk::PositionType::Bottom).css_classes(["rename-warning"]).build();
         cell.set_editor(Some(text.clone().upcast()));
@@ -132,7 +133,7 @@ impl Pane {
         let own = imp.renaming.borrow().as_ref().map(|r| r.entry.clone())?;
         // From what is listed, hidden files included; the engine checks the disk itself.
         let taken = own.name != name && imp.all.borrow().iter().any(|e| e.name == name && e.dir == own.dir);
-        names::problem(OsStr::new(name)).map(Into::into).or_else(|| taken.then(|| format!("“{name}” is already here")))
+        names::problem(OsStr::new(name)).map(Into::into).or_else(|| taken.then(|| t!("“{name}” is already here", name)))
     }
 
     /// Applies the new name. An unusable one keeps the editor open, or is dropped when the user has gone elsewhere.

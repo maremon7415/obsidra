@@ -5,6 +5,7 @@ pub mod json;
 pub mod keep;
 pub mod secret;
 
+use crate::{lang::tr, mark, t};
 use crate::ops::{self, sys};
 use encoding_rs as rs;
 use std::fs::{File, Metadata, OpenOptions};
@@ -31,30 +32,30 @@ pub const CODINGS: [(&str, &rs::Encoding); 22] = [
     ("UTF-8", rs::UTF_8),
     ("UTF-16 LE", rs::UTF_16LE),
     ("UTF-16 BE", rs::UTF_16BE),
-    ("Western (Windows-1252, Latin-1)", rs::WINDOWS_1252),
-    ("Western (ISO-8859-15)", rs::ISO_8859_15),
-    ("Central European (Windows-1250)", rs::WINDOWS_1250),
-    ("Central European (ISO-8859-2)", rs::ISO_8859_2),
-    ("Baltic (Windows-1257)", rs::WINDOWS_1257),
-    ("Cyrillic (Windows-1251)", rs::WINDOWS_1251),
-    ("Cyrillic (KOI8-R)", rs::KOI8_R),
-    ("Cyrillic (KOI8-U)", rs::KOI8_U),
-    ("Greek (Windows-1253)", rs::WINDOWS_1253),
-    ("Turkish (Windows-1254)", rs::WINDOWS_1254),
-    ("Hebrew (Windows-1255)", rs::WINDOWS_1255),
-    ("Arabic (Windows-1256)", rs::WINDOWS_1256),
-    ("Vietnamese (Windows-1258)", rs::WINDOWS_1258),
-    ("Thai (Windows-874)", rs::WINDOWS_874),
-    ("Japanese (Shift JIS)", rs::SHIFT_JIS),
-    ("Japanese (EUC-JP)", rs::EUC_JP),
-    ("Chinese (GB18030)", rs::GB18030),
-    ("Chinese (Big5)", rs::BIG5),
-    ("Korean (EUC-KR)", rs::EUC_KR),
+    (mark!("Western (Windows-1252, Latin-1)"), rs::WINDOWS_1252),
+    (mark!("Western (ISO-8859-15)"), rs::ISO_8859_15),
+    (mark!("Central European (Windows-1250)"), rs::WINDOWS_1250),
+    (mark!("Central European (ISO-8859-2)"), rs::ISO_8859_2),
+    (mark!("Baltic (Windows-1257)"), rs::WINDOWS_1257),
+    (mark!("Cyrillic (Windows-1251)"), rs::WINDOWS_1251),
+    (mark!("Cyrillic (KOI8-R)"), rs::KOI8_R),
+    (mark!("Cyrillic (KOI8-U)"), rs::KOI8_U),
+    (mark!("Greek (Windows-1253)"), rs::WINDOWS_1253),
+    (mark!("Turkish (Windows-1254)"), rs::WINDOWS_1254),
+    (mark!("Hebrew (Windows-1255)"), rs::WINDOWS_1255),
+    (mark!("Arabic (Windows-1256)"), rs::WINDOWS_1256),
+    (mark!("Vietnamese (Windows-1258)"), rs::WINDOWS_1258),
+    (mark!("Thai (Windows-874)"), rs::WINDOWS_874),
+    (mark!("Japanese (Shift JIS)"), rs::SHIFT_JIS),
+    (mark!("Japanese (EUC-JP)"), rs::EUC_JP),
+    (mark!("Chinese (GB18030)"), rs::GB18030),
+    (mark!("Chinese (Big5)"), rs::BIG5),
+    (mark!("Korean (EUC-KR)"), rs::EUC_KR),
 ];
 
 impl Coding {
     pub fn name(self) -> &'static str {
-        CODINGS.iter().find(|c| c.1 == self.letters).map_or(self.letters.name(), |c| c.0)
+        CODINGS.iter().find(|c| c.1 == self.letters).map_or(self.letters.name(), |c| tr(c.0))
     }
 
     /// The bytes of one unit: a line ends where one whole unit says so.
@@ -185,7 +186,7 @@ impl Ends {
             Ends::Lf => "LF",
             Ends::Crlf => "CRLF",
             Ends::Cr => "CR",
-            Ends::Mixed => "Mixed line endings",
+            Ends::Mixed => t!("Mixed line endings"),
         }
     }
 
@@ -273,7 +274,7 @@ pub fn read(path: &Path, most: u64) -> io::Result<(Vec<u8>, Stamp)> {
     let mut file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)?;
     let before = file.metadata()?;
     if !before.is_file() {
-        return Err(io::Error::other("This is not a file with contents."));
+        return Err(io::Error::other(t!("This is not a file with contents.")));
     }
     let mut bytes = Vec::with_capacity(before.len().min(most) as usize);
     (&mut file).take(most + 1).read_to_end(&mut bytes)?;
@@ -315,7 +316,7 @@ pub fn save(path: &Path, bytes: &[u8], seen: Option<Stamp>, spare: &dyn Fn() -> 
     };
     let before = std::fs::metadata(&real)?;
     if !before.is_file() {
-        return Err(io::Error::other("This is not a file with contents.").into());
+        return Err(io::Error::other(t!("This is not a file with contents.")).into());
     }
     if seen.is_some_and(|s| s != Stamp::from(&before)) {
         return Err(Refused::Changed);

@@ -12,6 +12,10 @@ pub trait Scene {
     fn size(&self, view: (f64, f64)) -> (f64, f64);
     /// Draws what is seen with the corner of the view at `at`.
     fn draw(&self, snapshot: &gtk::Snapshot, at: (f64, f64), view: (f64, f64));
+    /// Where to be when the view went from `old` to `new`; None to stay.
+    fn resized(&self, _old: (f64, f64), _new: (f64, f64), _at: (f64, f64)) -> Option<(f64, f64)> {
+        None
+    }
 }
 
 mod imp {
@@ -103,7 +107,9 @@ mod imp {
             let Some(scene) = self.scene() else { return };
             let view = (width as f64, height as f64);
             let size = scene.size(view);
-            let wanted = self.wanted.take();
+            let page = |a: &RefCell<Option<gtk::Adjustment>>| a.borrow().as_ref().map_or(0.0, |a| a.page_size());
+            let old = (page(&self.hadjustment), page(&self.vadjustment));
+            let wanted = self.wanted.take().or_else(|| if old.0 > 0.0 && old != view { scene.resized(old, view, self.obj().at()) } else { None });
             for (a, view, size, wanted) in [(&self.hadjustment, view.0, size.0, wanted.map(|w| w.0)), (&self.vadjustment, view.1, size.1, wanted.map(|w| w.1))] {
                 let Some(a) = a.borrow().clone() else { continue };
                 let upper = size.max(view).round();

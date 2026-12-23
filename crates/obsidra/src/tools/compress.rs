@@ -1,5 +1,6 @@
 //! The Compress dialog: name, format, how hard to try, and a password.
 
+use obsidra_core::{lang::tr, mark, t, tn};
 use super::{job, parts::SizeRows, picked_files, short};
 use crate::settings;
 use crate::window::Window;
@@ -12,13 +13,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const FORMATS: [(Format, &str); 5] = [
-    (Format::Zip, "Universal"),
-    (Format::SevenZ, "Smallest files"),
-    (Format::TarGz, "Classic Linux"),
-    (Format::TarXz, "Small, slower"),
-    (Format::TarZst, "Fastest"),
+    (Format::Zip, mark!("Universal")),
+    (Format::SevenZ, mark!("Smallest files")),
+    (Format::TarGz, mark!("Classic Linux")),
+    (Format::TarXz, mark!("Small, slower")),
+    (Format::TarZst, mark!("Fastest")),
 ];
-const LEVELS: [(Level, &str); 3] = [(Level::Fast, "Fast"), (Level::Normal, "Balanced"), (Level::Small, "Smallest")];
+const LEVELS: [(Level, &str); 3] = [(Level::Fast, mark!("Fast")), (Level::Normal, mark!("Balanced")), (Level::Small, mark!("Smallest"))];
 
 /// A row of toggles where exactly one is on. `picked` gets its position.
 pub fn choice(items: impl Iterator<Item = gtk::ToggleButton>, first: usize, holder: &gtk::Box, picked: impl Fn(usize) + 'static) {
@@ -52,11 +53,11 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
     let suggested = match &sources[..] {
         [one] if one.is_dir() => one.file_name().unwrap_or_default().to_string_lossy().into_owned(),
         [one] => archive::stem(one).to_string_lossy().into_owned(),
-        _ => folder.file_name().map_or_else(|| "Archive".into(), |n| n.to_string_lossy().into_owned()),
+        _ => folder.file_name().map_or_else(|| t!("Archive").into(), |n| n.to_string_lossy().into_owned()),
     };
 
     let name = gtk::Entry::builder().text(&suggested).hexpand(true).activates_default(true).css_classes(["archive-name"]).build();
-    name.update_property(&[gtk::accessible::Property::Label("Archive name")]);
+    name.update_property(&[gtk::accessible::Property::Label(t!("Archive name"))]);
     let extension = gtk::Label::builder().css_classes(["archive-ext", "soft"]).build();
     let top = gtk::Box::builder().spacing(8).build();
     top.append(&name);
@@ -64,11 +65,11 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
 
     let cards = gtk::Box::builder().spacing(8).homogeneous(true).build();
     let levels = gtk::Box::builder().homogeneous(true).css_classes(["linked", "levels"]).build();
-    let password = adw::PasswordEntryRow::builder().title("Password (optional)").activates_default(true).build();
+    let password = adw::PasswordEntryRow::builder().title(t!("Password (optional)")).activates_default(true).build();
     let secret = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).margin_top(20).build();
     secret.append(&password);
     let last = settings::get();
-    let split = SizeRows::new("Parts", true, last.pack_split);
+    let split = SizeRows::new(t!("Parts"), true, last.pack_split);
     secret.append(&split.pick);
     secret.append(&split.other);
     let hides = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["soft", "caption"]).margin_top(6).margin_start(4).build();
@@ -77,20 +78,20 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
     locked.append(&hides);
 
     let result = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
-    let create = gtk::Button::builder().label("Create archive").css_classes(["suggested-action", "pill"]).build();
+    let create = gtk::Button::builder().label(t!("Create archive")).css_classes(["suggested-action", "pill"]).build();
     let foot = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(22).build();
     foot.append(&result);
     foot.append(&create);
 
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(24).margin_end(24).margin_top(4).margin_bottom(24).build();
-    for part in [top.upcast_ref::<gtk::Widget>(), heading("Format").upcast_ref(), cards.upcast_ref(), heading("Compression").upcast_ref(), levels.upcast_ref(), locked.upcast_ref(), foot.upcast_ref()] {
+    for part in [top.upcast_ref::<gtk::Widget>(), heading(t!("Format")).upcast_ref(), cards.upcast_ref(), heading(t!("Compression")).upcast_ref(), levels.upcast_ref(), locked.upcast_ref(), foot.upcast_ref()] {
         body.append(part);
     }
     let page = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(&body).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build()).build();
-    let what = obsidra_core::format::count(sources.len(), "item", "items");
+    let what = tn!("{n} item", "{n} items", n = sources.len());
     let title = if let [one] = &sources[..] { one.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { what };
-    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Compress", &title)).build());
-    let dialog = adw::Dialog::builder().title("Compress").content_width(600).child(&page).default_widget(&create).focus_widget(&name).build();
+    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Compress"), &title)).build());
+    let dialog = adw::Dialog::builder().title(t!("Compress")).content_width(600).child(&page).default_widget(&create).focus_widget(&name).build();
 
     let (format, level) = (Rc::new(Cell::new(FORMATS.iter().position(|f| f.0 == last.pack_format).unwrap_or(0))), Rc::new(Cell::new(last.pack_level as usize)));
     let update = glib::clone!(
@@ -117,16 +118,16 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
             extension.set_label(&format!(".{}", format.extension()));
             secret.set_sensitive(format.can_encrypt());
             hides.set_label(match format {
-                Format::Zip => "File names stay visible. Choose 7z to hide them too.",
-                Format::SevenZ => "Hides the file names as well.",
-                _ => "Only zip and 7z can have a password or be split.",
+                Format::Zip => t!("File names stay visible. Choose 7z to hide them too."),
+                Format::SevenZ => t!("Hides the file names as well."),
+                _ => t!("Only zip and 7z can have a password or be split."),
             });
             let text = name.text();
             let problem = match text.trim() {
-                "" => Some("Give the archive a name"),
-                n if n.contains('/') => Some("A name can't have / in it"),
-                n if n.len() > 240 => Some("That name is too long"),
-                "." | ".." => Some("That name is taken by the system"),
+                "" => Some(t!("Give the archive a name")),
+                n if n.contains('/') => Some(t!("A name can't have / in it")),
+                n if n.len() > 240 => Some(t!("That name is too long")),
+                "." | ".." => Some(t!("That name is taken by the system")),
                 _ => None,
             };
             create.set_sensitive(problem.is_none());
@@ -136,7 +137,7 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
                     let wish = format!("{}.{}{first}", text.trim(), format.extension());
                     let free = archive::free_name(&folder, OsStr::new(&wish));
                     let path = short(&folder.join(&free));
-                    if free == *wish { format!("Saves to {path}") } else { format!("That name is taken. Saves to {path}") }
+                    if free == *wish { t!("Saves to {path}", path) } else { t!("That name is taken. Saves to {path}", path) }
                 },
                 str::to_owned,
             ));
@@ -146,14 +147,14 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
     let card = |(format, about): &(Format, &str)| {
         let inside = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).valign(gtk::Align::Center).build();
         inside.append(&gtk::Label::builder().label(format.extension()).css_classes(["card-name"]).build());
-        inside.append(&gtk::Label::builder().label(*about).css_classes(["caption", "soft"]).wrap(true).justify(gtk::Justification::Center).build());
+        inside.append(&gtk::Label::builder().label(tr(about)).css_classes(["caption", "soft"]).wrap(true).justify(gtk::Justification::Center).build());
         gtk::ToggleButton::builder().child(&inside).css_classes(["choice-card"]).build()
     };
     choice(FORMATS.iter().map(card), format.get(), &cards, glib::clone!(#[strong] update, #[strong] format, move |at| {
         format.set(at);
         update();
     }));
-    choice(LEVELS.iter().map(|(_, label)| gtk::ToggleButton::with_label(label)), level.get(), &levels, glib::clone!(#[strong] level, move |at| level.set(at)));
+    choice(LEVELS.iter().map(|(_, label)| gtk::ToggleButton::with_label(tr(label))), level.get(), &levels, glib::clone!(#[strong] level, move |at| level.set(at)));
     name.connect_changed(glib::clone!(#[strong] update, move |_| update()));
     split.on_change(glib::clone!(#[strong] update, move || update()));
     update();
@@ -175,8 +176,8 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
             let to = folder.join(format!("{}.{}", name.text().trim(), format.extension()));
             let sources = sources.clone();
             dialog.close();
-            let title = format!("Compressing to \u{201c}{}\u{201d}", to.file_name().unwrap_or_default().to_string_lossy());
-            let places = format!("In {}", short(&folder));
+            let title = t!("Compressing to “{name}”", name = to.file_name().unwrap_or_default().to_string_lossy());
+            let places = t!("In {folder}", folder = short(&folder));
             let work = move |cancel: &obsidra_core::Cancel, tell: archive::OnProgress| {
                 let path = archive::create(&to, &sources, &options, cancel, tell)?;
                 // Undo takes all parts of a split archive.
@@ -185,10 +186,10 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
             job::start(&window, title, places, work, |window, done| match done {
                 Ok((all, path)) => {
                     let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    window.toast(&format!("Created {name}"));
-                    job::made(window, format!("Create \u{201c}{name}\u{201d}"), &all);
+                    window.toast(&t!("Created {name}", name));
+                    job::made(window, t!("Create “{name}”", name), &all);
                 }
-                Err(e) => job::failed(window, "The archive was not created", &e),
+                Err(e) => job::failed(window, t!("The archive was not created"), &e),
             });
         }
     ));

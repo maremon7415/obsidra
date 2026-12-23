@@ -1,5 +1,6 @@
 //! Reads and draws a PDF. Runs in the worker process only: the file may be made to hurt.
 
+use obsidra_core::t;
 use super::worker::Doc;
 use super::{Link, Mark, More, Opened, Picture, Put, Rect, Target, Text};
 use hayro::hayro_interpret::hayro_cmap::BfString;
@@ -239,14 +240,14 @@ impl Doc for Paper {
         self.places = self.pdf.pages().iter().enumerate().filter_map(|(i, p)| Some((p.raw().obj_id().map(|id| ObjRef::new(id.obj_number, id.gen_number))?, i))).collect();
         let about = self.pdf.metadata();
         let mut facts = vec![];
-        for (name, value) in [("Title", &about.title), ("Author", &about.author), ("Subject", &about.subject), ("Keywords", &about.keywords), ("Made with", &about.creator), ("PDF made by", &about.producer)] {
+        for (name, value) in [(t!("Title"), &about.title), (t!("Author"), &about.author), (t!("Subject"), &about.subject), (t!("Keywords"), &about.keywords), (t!("Made with"), &about.creator), (t!("PDF made by"), &about.producer)] {
             let value: String = value.as_ref().map(|v| said(v)).unwrap_or_default().trim().chars().take(500).collect();
             if !value.is_empty() {
                 facts.push((name.into(), value));
             }
         }
         if let Some(d) = about.creation_date {
-            facts.push(("Made on".into(), format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)));
+            facts.push((t!("Made on").into(), format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)));
         }
         More { labels: self.labels(), outline: self.outline(), facts, sizes: vec![], text: true, fixed: super::write::may_change(self.pdf).map(|why| why.why().into()) }
     }

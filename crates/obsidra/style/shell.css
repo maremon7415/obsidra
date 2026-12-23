@@ -296,3 +296,30 @@ button.pill-small { padding: 4px 14px; }
 .choosing flowboxchild { padding: 0; background: none; }
 .choosing .answer { min-width: 84px; }
 .small .choosing .answer { min-width: 56px; }
+
+/* ---- from right to left, as in Arabic: what has two different sides changes them */
+
+.steps:dir(rtl) { margin: 0 0 0 4px; }
+.in-field:last-child:dir(rtl) { margin: 0 0 0 4px; }
+.sidebar-scroll > viewport > box:dir(rtl) { padding: 2px 8px 12px 2px; }
+.section-head.folded image:dir(rtl), .group-head.folded > image:dir(rtl) { -gtk-icon-transform: rotate(90deg); }
+.eject:dir(rtl) { margin: 0 0 0 -4px; }
+.content:dir(rtl) { padding: 0 2px 0 8px; }
+.home-title:dir(rtl) { margin: 4px 8px 8px 0; }
+.quick-head:dir(rtl) { padding: 8px 16px 8px 8px; }
+.quick-head > label.soft:dir(rtl) { margin: 0 0 0 6px; }
+.side-preview:dir(rtl) { margin: 0 8px 0 0; }
+.diff-half + .diff-half:dir(rtl) { border-left: none; border-right: 1px solid @hairline; }
+.palette-entry image:dir(rtl) { margin: 0 0 0 10px; }
+.console-bar:dir(rtl) { padding: 2px 12px 2px 4px; }
+popover .view-menu checkbutton label:dir(rtl) { padding: 0 6px 0 0; }
+.group-head:dir(rtl) { padding: 0 14px 0 16px; }
+.group-head > image:dir(rtl) { margin: 0 0 0 6px; }
+.group-count:dir(rtl) { margin: 0 8px 0 0; }
+.group-line:dir(rtl) { margin: 0 12px 0 0; }
+.context-menu modelbutton accelerator:dir(rtl) { margin: 0 28px 0 0; }
+.context-menu label.title:dir(rtl) { margin: 0 -22px 0 0; }
+.bones:dir(rtl) { padding: 8px 18px 8px 30px; }
+.arrange-files:dir(rtl) { margin: 4px 11px 0 0; padding: 0 22px 0 0; border-left: none; border-right: 1px solid @hairline; }
+.pages-side:dir(rtl) { border-right: none; border-left: 1px solid @hairline; }
+.player-time:dir(rtl) { margin: 0 8px 0 0; }

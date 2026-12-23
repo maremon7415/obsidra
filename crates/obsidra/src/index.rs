@@ -6,11 +6,12 @@
 
 pub mod page;
 
+use obsidra_core::{t, tn};
 use crate::settings::{self, Settings};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::index::{self, About, Done, Place, PlaceKind, Plan, places, possible};
-use obsidra_core::{Cancel, format};
+use obsidra_core::Cancel;
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -230,9 +231,9 @@ async fn saver() -> bool {
 pub fn ago(at: std::time::SystemTime) -> String {
     let minutes = at.elapsed().map_or(0, |e| e.as_secs() / 60) as usize;
     match minutes {
-        0 => "just now".into(),
-        1..60 => format!("{} ago", format::count(minutes, "minute", "minutes")),
-        60..1440 => format!("{} ago", format::count(minutes / 60, "hour", "hours")),
-        _ => format!("{} ago", format::count(minutes / 1440, "day", "days")),
+        0 => t!("just now").into(),
+        1..60 => tn!("{n} minute ago", "{n} minutes ago", n = minutes),
+        60..1440 => tn!("{n} hour ago", "{n} hours ago", n = minutes / 60),
+        _ => tn!("{n} day ago", "{n} days ago", n = minutes / 1440),
     }
 }

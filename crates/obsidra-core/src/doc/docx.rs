@@ -1,5 +1,6 @@
 //! Word's documents since 2007.
 
+use crate::t;
 use super::dml::{self, Dml, EMU, Theme, hex};
 use super::markup::{Markup, Node, Token};
 use super::pack::{Links, Pack, beside};
@@ -286,7 +287,7 @@ impl Reader {
             }
         }
         if !whole {
-            self.doc.trouble = Some("The end of this document is damaged, so it is missing here");
+            self.doc.trouble = Some(t!("The end of this document is damaged, so it is missing here"));
         }
         if section < self.doc.blocks.len() {
             let last = self.doc.sections.last().cloned().unwrap_or_default();

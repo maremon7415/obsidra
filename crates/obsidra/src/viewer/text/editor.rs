@@ -1,5 +1,6 @@
 //! The editor: the page, its colours, what the keys do, finding, and above all saving.
 
+use obsidra_core::{t, tn};
 use super::paint::{self, Job, Painted, Said};
 use super::sheet::{Numbers, Sheet};
 use super::{Doc, LONG, Look, Text, Wish, coding_at, coding_menu, find, foot_button, is_json, line_asker, lines, number_action, number_item, unsaved_dir};
@@ -10,7 +11,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::text::secret::{Hide, hides};
 use obsidra_core::text::{self, Coding, Ends, Indent, Refused, Stamp, json, keep};
-use obsidra_core::{format, ops};
+use obsidra_core::ops;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -86,8 +87,8 @@ impl Editor {
         let tags = (1..=syntax::KINDS).map(|_| gtk::TextTag::new(None)).collect::<Vec<_>>();
         tags.iter().for_each(|t| _ = buffer.tag_table().add(t));
         let (jobs, said) = paint::start(name.to_owned());
-        let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text("Show the hidden values").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(doc.secrets || hides(name) == Hide::Every).build();
-        values.update_property(&[gtk::accessible::Property::Label("Show the hidden values")]);
+        let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text(t!("Show the hidden values")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(doc.secrets || hides(name) == Hide::Every).build();
+        values.update_property(&[gtk::accessible::Property::Label(t!("Show the hidden values"))]);
         let editor = Rc::new_cyclic(|me: &Weak<Editor>| Editor {
             me: me.clone(),
             text: Rc::downgrade(text),
@@ -119,10 +120,10 @@ impl Editor {
             painted: RefCell::default(),
             how: RefCell::default(),
             finding: Cell::default(),
-            place: foot_button("Go to line (Ctrl+G)"),
-            margin: foot_button("What the Tab key writes"),
-            letters: foot_button("Encoding"),
-            lines: foot_button("Line endings"),
+            place: foot_button(t!("Go to line (Ctrl+G)")),
+            margin: foot_button(t!("What the Tab key writes")),
+            letters: foot_button(t!("Encoding")),
+            lines: foot_button(t!("Line endings")),
             kind: gtk::Label::builder().css_classes(["soft", "caption"]).margin_start(6).margin_end(6).build(),
             values,
             actions: gio::SimpleActionGroup::new(),
@@ -139,9 +140,9 @@ impl Editor {
         editor.listen(said);
         editor.fill(doc.text);
         if !doc.whole {
-            frame.notice("bytes", &format!("Some of this file does not fit the encoding {}, so it can only be read. Another encoding may fit.", doc.coding.name()), vec![]);
+            frame.notice("bytes", &t!("Some of this file does not fit the encoding {name}, so it can only be read. Another encoding may fit.", name = doc.coding.name()), vec![]);
         } else if !doc.writable {
-            frame.notice("read-only", "You may read this file, but not change it. You can save your changes under another name.", vec![("Save as…", Box::new(|f: &Rc<Frame>| f.save_as()))]);
+            frame.notice("read-only", t!("You may read this file, but not change it. You can save your changes under another name."), vec![(t!("Save as…"), Box::new(|f: &Rc<Frame>| f.save_as()))]);
         }
         editor
     }
@@ -183,18 +184,18 @@ impl Editor {
             return;
         };
         let changed = self.kept.borrow().as_ref().is_some_and(|k| k.0.seen != self.seen.get());
-        let date = glib::DateTime::from_unix_local(when).and_then(|d| d.format("%-d %b, %H:%M")).unwrap_or_default();
+        let date = crate::lang::moment(when, t!("%-d %b, %H:%M"));
         let text = if changed {
-            format!("There are changes from {date} that were not saved. The file itself has changed since then.")
+            t!("There are changes from {date} that were not saved. The file itself has changed since then.", date)
         } else {
-            format!("There are changes from {date} that were not saved.")
+            t!("There are changes from {date} that were not saved.", date)
         };
         let weak = Rc::downgrade(self);
         let again = weak.clone();
         // The window is still putting this reader into its place.
         glib::idle_add_local_once(glib::clone!(#[weak(rename_to = editor)] self, move || if let Some(frame) = editor.frame.upgrade() {
             frame.notice("kept", &text, vec![
-                ("Discard", Box::new(move |f: &Rc<Frame>| {
+                (t!("Discard"), Box::new(move |f: &Rc<Frame>| {
                     f.unnotice("kept");
                     if let Some(editor) = weak.upgrade() {
                         editor.kept.take();
@@ -202,7 +203,7 @@ impl Editor {
                         editor.sheet.set_editable(editor.whole);
                     }
                 })),
-                ("Restore", Box::new(move |f: &Rc<Frame>| {
+                (t!("Restore"), Box::new(move |f: &Rc<Frame>| {
                     f.unnotice("kept");
                     if let Some(editor) = again.upgrade()
                         && let Some((_, text)) = editor.kept.take()
@@ -333,7 +334,7 @@ impl Editor {
 
     fn moved(self: &Rc<Self>) {
         let at = self.buffer.iter_at_offset(self.buffer.cursor_position());
-        self.place.set_label(&format!("Line {}, column {}", at.line() + 1, at.line_offset() + 1));
+        self.place.set_label(&t!("Line {line}, column {column}", line = at.line() + 1, column = at.line_offset() + 1));
         self.sheet.set_pair(self.pair(at));
         self.sheet.queue_draw();
         self.numbers.queue_draw();
@@ -406,7 +407,7 @@ impl Editor {
                 match said {
                     Said::Language(language) => {
                         editor.language.set(language);
-                        editor.kind.set_label(language.unwrap_or("Plain text"));
+                        editor.kind.set_label(language.unwrap_or(t!("Plain text")));
                     }
                     Said::Painted(painted) if painted.version == editor.edits.get() => editor.paint(painted),
                     // An answer to a text that is no longer there.
@@ -581,7 +582,7 @@ impl Editor {
     fn comment(&self) {
         let Some(marks) = self.language.get().and_then(syntax::comment) else {
             if let Some(frame) = self.frame.upgrade() {
-                frame.toast("This kind of text has no comments");
+                frame.toast(t!("This kind of text has no comments"));
             }
             return;
         };
@@ -682,17 +683,17 @@ impl Editor {
 
         line_asker(&self.place, glib::clone!(#[weak(rename_to = editor)] self, move |line| editor.go_to((line - 1).min(i32::MAX as u64) as i32)));
         let margins = gio::Menu::new();
-        number_item(&margins, "Tab", "read.indent", 0);
+        number_item(&margins, t!("Tab"), "read.indent", 0);
         for width in [2, 3, 4, 8] {
-            number_item(&margins, &format!("{width} spaces"), "read.indent", width);
+            number_item(&margins, &tn!("{n} space", "{n} spaces", n = width), "read.indent", width);
         }
         self.margin.set_menu_model(Some(&margins));
         let letters = gio::Menu::new();
-        letters.append_submenu(Some("Read the file again as"), &coding_menu("read.read-as"));
-        letters.append_submenu(Some("Save the file as"), &coding_menu("read.write-as"));
+        letters.append_submenu(Some(t!("Read the file again as")), &coding_menu("read.read-as"));
+        letters.append_submenu(Some(t!("Save the file as")), &coding_menu("read.write-as"));
         self.letters.set_menu_model(Some(&letters));
         let ends = gio::Menu::new();
-        for (i, name) in ["LF (Linux, macOS)", "CRLF (Windows)", "CR (old Macs)"].into_iter().enumerate() {
+        for (i, name) in ["LF (Linux, macOS)", "CRLF (Windows)", t!("CR (old Macs)")].into_iter().enumerate() {
             number_item(&ends, name, "read.ends", i);
         }
         self.lines.set_menu_model(Some(&ends));
@@ -711,8 +712,8 @@ impl Editor {
 
     fn label(&self) {
         self.margin.set_label(&match self.indent.get() {
-            Indent::Tab => "Tabs".into(),
-            Indent::Spaces(n) => format!("{n} spaces"),
+            Indent::Tab => t!("Tabs").into(),
+            Indent::Spaces(n) => tn!("{n} space", "{n} spaces", n = n),
         });
         let tab = if let Indent::Spaces(n) = self.indent.get() { n as i32 } else { 4 };
         // Tab stops are places in pixels: the width of a letter times the count.
@@ -742,10 +743,10 @@ impl Editor {
                 Ok(Ok(_)) if editor.edits.get() != edits => {}
                 Ok(Ok(new)) => {
                     editor.put_all(&new);
-                    frame.toast("Formatted");
+                    frame.toast(t!("Formatted"));
                 }
-                Ok(Err(why)) => frame.toast(&format!("This is not valid JSON. {why}")),
-                Err(_) => frame.toast("The text could not be formatted"),
+                Ok(Err(why)) => frame.toast(&t!("This is not valid JSON. {why}", why)),
+                Err(_) => frame.toast(t!("The text could not be formatted")),
             }
         }));
     }
@@ -774,7 +775,7 @@ impl Editor {
                     editor.sheet.set_matches(vec![]);
                     frame.found_wrong(&why);
                 }
-                Err(_) => frame.found_wrong("Something went wrong"),
+                Err(_) => frame.found_wrong(t!("Something went wrong")),
             }
         }));
     }
@@ -866,12 +867,12 @@ impl Editor {
                 return true;
             }
             Ok(Err(problem)) => problem,
-            Err(_) => Problem::Failed(std::io::Error::other("Something went wrong."), false),
+            Err(_) => Problem::Failed(std::io::Error::other(t!("Something went wrong.")), false),
         };
         match problem {
             Problem::Changed => {
-                let dialog = adw::AlertDialog::new(Some(&format!("“{name}” has changed on the disk")), Some("Another program wrote to it since you opened it. Saving replaces what it wrote."));
-                dialog.add_responses(&[("cancel", "Cancel"), ("as", "Save as…"), ("over", "Replace")]);
+                let dialog = adw::AlertDialog::new(Some(&t!("“{name}” has changed on the disk", name)), Some(t!("Another program wrote to it since you opened it. Saving replaces what it wrote.")));
+                dialog.add_responses(&[("cancel", t!("Cancel")), ("as", t!("Save as…")), ("over", t!("Replace"))]);
                 dialog.set_response_appearance("over", adw::ResponseAppearance::Destructive);
                 dialog.set_close_response("cancel");
                 match dialog.choose_future(Some(&frame.window)).await.as_str() {
@@ -881,8 +882,8 @@ impl Editor {
                 }
             }
             Problem::Letter(letter) => {
-                let dialog = adw::AlertDialog::new(Some(&format!("“{letter}” can’t be written in the encoding {}", coding.name())), Some("Save the file in UTF-8 instead? It has room for every letter."));
-                dialog.add_responses(&[("cancel", "Cancel"), ("utf8", "Save in UTF-8")]);
+                let dialog = adw::AlertDialog::new(Some(&t!("“{letter}” can’t be written in the encoding {name}", letter, name = coding.name())), Some(t!("Save the file in UTF-8 instead? It has room for every letter.")));
+                dialog.add_responses(&[("cancel", t!("Cancel")), ("utf8", t!("Save in UTF-8"))]);
                 dialog.set_response_appearance("utf8", adw::ResponseAppearance::Suggested);
                 dialog.set_close_response("cancel");
                 if dialog.choose_future(Some(&frame.window)).await == "utf8" {
@@ -892,9 +893,9 @@ impl Editor {
                 }
             }
             Problem::Failed(e, kept) => {
-                let safe = if kept { "Your text is still here, and a copy of it is kept." } else { "Your text is still here. Don’t close this window before it is saved." };
-                let dialog = adw::AlertDialog::new(Some(&format!("“{name}” was not saved")), Some(&format!("{} {safe}", ops::explain(&e))));
-                dialog.add_responses(&[("close", "Close"), ("as", "Save as…")]);
+                let safe = if kept { t!("Your text is still here, and a copy of it is kept.") } else { t!("Your text is still here. Don’t close this window before it is saved.") };
+                let dialog = adw::AlertDialog::new(Some(&t!("“{name}” was not saved", name)), Some(&format!("{} {safe}", ops::explain(&e))));
+                dialog.add_responses(&[("close", t!("Close")), ("as", t!("Save as…"))]);
                 dialog.set_response_appearance("as", adw::ResponseAppearance::Suggested);
                 dialog.set_close_response("close");
                 if dialog.choose_future(Some(&frame.window)).await == "as" {
@@ -946,7 +947,7 @@ impl Editor {
                     editor.told.set(false);
                     frame.unnotice("keep");
                 }
-                Ok(Err(e)) if !editor.told.replace(true) => frame.notice("keep", &format!("No copy of your unsaved changes can be kept. {}", ops::explain(&e)), vec![]),
+                Ok(Err(e)) if !editor.told.replace(true) => frame.notice("keep", &t!("No copy of your unsaved changes can be kept. {why}", why = ops::explain(&e)), vec![]),
                 _ => {}
             }
         }));
@@ -1027,7 +1028,7 @@ impl Reader for Editor {
             let name = self.name.to_lowercase();
             let ending = name.rsplit_once('.').map_or("", |(_, e)| e);
             if let Some(kind) = kinds().find(|k| k.group != Group::Text && (k.ends.contains(&ending) || k.mimes.contains(&mime.as_str()))) {
-                let button = ui::icon_button("view-paged-symbolic", "Show as a page");
+                let button = ui::icon_button("view-paged-symbolic", t!("Show as a page"));
                 let make = kind.make;
                 button.connect_clicked(glib::clone!(#[weak] frame, move |_| if frame.reader().is_some_and(|r| r.unsaved()) {
                     frame.ask_to_leave(move |f| f.show_as(make));
@@ -1038,7 +1039,7 @@ impl Reader for Editor {
             }
         }
         if is_json(&self.name) && self.whole {
-            let button = gtk::Button::builder().label("Format").tooltip_text("Put every value on a line of its own").action_name("read.format").css_classes(["flat"]).valign(gtk::Align::Center).build();
+            let button = gtk::Button::builder().label(t!("Format")).tooltip_text(t!("Put every value on a line of its own")).action_name("read.format").css_classes(["flat"]).valign(gtk::Align::Center).build();
             out.insert(0, button.upcast());
         }
         out
@@ -1050,11 +1051,11 @@ impl Reader for Editor {
 
     fn facts(&self) -> String {
         if !self.ready.get() {
-            return "Loading…".into();
+            return t!("Loading…").into();
         }
         // What comes behind the last line end is no line to a reader.
         let empty = self.buffer.line_count() > 1 && self.buffer.end_iter().starts_line();
-        format::count(self.buffer.line_count() as usize - usize::from(empty), "line", "lines")
+        tn!("{n} line", "{n} lines", n = self.buffer.line_count() as usize - usize::from(empty))
     }
 
     fn zoom(&self, _: Zoom) {
@@ -1064,13 +1065,13 @@ impl Reader for Editor {
 
     fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
         let menu = gio::Menu::new();
-        menu.append(Some("Wrap long lines"), Some("read.wrap"));
-        menu.append(Some("Line numbers"), Some("read.numbers"));
-        menu.append(Some("Go to line…"), Some("read.line"));
-        menu.append(Some("Show the bytes"), Some("read.bytes"));
+        menu.append(Some(t!("Wrap long lines")), Some("read.wrap"));
+        menu.append(Some(t!("Line numbers")), Some("read.numbers"));
+        menu.append(Some(t!("Go to line…")), Some("read.line"));
+        menu.append(Some(t!("Show the bytes")), Some("read.bytes"));
         let lines = gio::Menu::new();
-        lines.append(Some("Comment lines on or off"), Some("read.comment"));
-        lines.append(Some("Duplicate lines"), Some("read.duplicate"));
+        lines.append(Some(t!("Comment lines on or off")), Some("read.comment"));
+        lines.append(Some(t!("Duplicate lines")), Some("read.duplicate"));
         let all = gio::Menu::new();
         all.append_section(None, &menu);
         all.append_section(None, &lines);
@@ -1099,7 +1100,7 @@ impl Reader for Editor {
     fn replace(&self, how: &How, with: &str, all: bool) {
         let (Some(editor), Some(frame)) = (self.me(), self.frame.upgrade()) else { return };
         if !self.sheet.is_editable() {
-            return frame.toast("This text can’t be changed");
+            return frame.toast(t!("This text can’t be changed"));
         }
         let picked = self.buffer.selection_bounds().map(|(a, b)| (a.offset(), b.offset()));
         let on = picked.filter(|p| self.sheet.matches().binary_search(p).is_ok());
@@ -1114,7 +1115,7 @@ impl Reader for Editor {
                 Ok(Ok(Some(swap))) if editor.edits.get() == edits => {
                     editor.swap(swap.from, swap.to, &swap.text);
                     if all {
-                        frame.toast(&format::count(swap.count, "place replaced", "places replaced"));
+                        frame.toast(&tn!("{n} place replaced", "{n} places replaced", n = swap.count));
                     } else {
                         editor.buffer.place_cursor(&editor.buffer.iter_at_offset(swap.from + swap.text.chars().count() as i32));
                         editor.look_for(Some(1));
@@ -1165,15 +1166,15 @@ impl Reader for Editor {
                 return editor.reload();
             }
             let (again, mine) = (Rc::downgrade(&editor), Rc::downgrade(&editor));
-            frame.notice("changed", "Another program changed this file. You have changes here that are not saved.", vec![
-                ("Keep mine", Box::new(move |f: &Rc<Frame>| {
+            frame.notice("changed", t!("Another program changed this file. You have changes here that are not saved."), vec![
+                (t!("Keep mine"), Box::new(move |f: &Rc<Frame>| {
                     f.unnotice("changed");
                     // The next saving replaces what is there now, and nothing newer.
                     if let Some(editor) = mine.upgrade() {
                         editor.seen.set(now);
                     }
                 })),
-                ("Load the new one", Box::new(move |_: &Rc<Frame>| if let Some(editor) = again.upgrade() {
+                (t!("Load the new one"), Box::new(move |_: &Rc<Frame>| if let Some(editor) = again.upgrade() {
                     editor.reload();
                 })),
             ]);

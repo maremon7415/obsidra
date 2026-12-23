@@ -1,5 +1,7 @@
 //! A table written to a file: plain text, CSV, or a web page.
 
+use crate::lang;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
     Text,
@@ -66,10 +68,11 @@ fn escape(text: &str) -> String {
 
 fn html(title: &str, head: &[&str], rows: &[Vec<String>]) -> String {
     let title = escape(title);
+    let speaks = lang::html();
     let mut out = format!(
-        "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width\">\n<title>{title}</title>\n<style>\n\
+        "<!DOCTYPE html>\n<html{speaks}>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width\">\n<title>{title}</title>\n<style>\n\
          :root {{ color-scheme: light dark; }}\nbody {{ font: 15px/1.5 system-ui, sans-serif; margin: 2rem; }}\nh1 {{ font-size: 1.4rem; }}\n\
-         table {{ border-collapse: collapse; }}\nth, td {{ text-align: left; padding: .3rem 1.2rem .3rem 0; border-bottom: 1px solid #8884; vertical-align: top; overflow-wrap: anywhere; }}\n\
+         table {{ border-collapse: collapse; }}\nth, td {{ text-align: start; padding: .3rem 1.2rem .3rem 0; border-bottom: 1px solid #8884; vertical-align: top; overflow-wrap: anywhere; }}\n\
          </style>\n</head>\n<body>\n<h1>{title}</h1>\n<table>\n<thead><tr>"
     );
     head.iter().for_each(|h| out += &format!("<th>{}</th>", escape(h)));

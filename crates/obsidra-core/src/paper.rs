@@ -1,7 +1,7 @@
 //! A picture as a PDF of one page. A JPEG goes in as it is, without what the camera wrote about it; all others are packed without loss.
 
 use crate::retouch::{self, Look, Pixels};
-use crate::{Cancel, picture};
+use crate::{Cancel, picture, t};
 use anyhow::{Result, ensure};
 use flate2::{Compression, write::ZlibEncoder};
 use std::io::Write;
@@ -70,7 +70,7 @@ fn drawn(file: &Path, other: fn(&Path) -> Result<Pixels>, cancel: &Cancel) -> Re
     let source = retouch::read(file, other)?;
     let (w, h, rgba) = retouch::whole(&source, &Look::default(), None);
     drop(source);
-    ensure!(!cancel.is_cancelled(), "Stopped.");
+    ensure!(!cancel.is_cancelled(), t!("Stopped."));
     let rows = || rgba.chunks_exact(w * 4);
     let open = rgba.as_chunks::<4>().0.iter().any(|p| p[3] != 255);
     let holes = open.then(|| pack(rows().map(|r| r.as_chunks::<4>().0.iter().map(|p| p[3]).collect()), 1)).transpose()?;

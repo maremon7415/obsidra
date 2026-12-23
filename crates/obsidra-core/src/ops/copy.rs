@@ -1,5 +1,6 @@
 //! Copying and removing whole trees. A copy is built under a temporary name; the caller renames it into place.
 
+use crate::t;
 use super::{Control, names, sys};
 use rayon::prelude::*;
 use std::collections::hash_map::{Entry, HashMap};
@@ -120,7 +121,7 @@ pub fn scan(top: &Path, cx: &Cx, stay: bool) -> io::Result<Tree> {
             match st {
                 Ok(st) if st.is_dir() => {
                     if mount.is_some() && sys::mount_id(&top.join(&rel)) != mount {
-                        tree.failed.push((rel, io::Error::other("Another drive is mounted here, so it was left alone.")));
+                        tree.failed.push((rel, io::Error::other(t!("Another drive is mounted here, so it was left alone."))));
                     } else {
                         tree.dirs.push(Node { rel, st });
                     }
@@ -315,17 +316,17 @@ fn copy_one(from: &Path, to: &Path, st: &Metadata, cx: &Cx, moving: bool, resuma
         // SAFETY: the path is NUL-terminated.
         sys::check(unsafe { libc::mkfifo(sys::c(to)?.as_ptr(), st.mode() & 0o777) } as i64)?;
     } else if !kind.is_file() {
-        return Err(io::Error::other("This is a socket or a device, which can not be copied."));
+        return Err(io::Error::other(t!("This is a socket or a device, which can not be copied.")));
     } else {
         // O_NONBLOCK: a file swapped for a fifo since the scan must not hang us.
         let source = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(from)?;
         if !source.metadata()?.is_file() {
-            return Err(io::Error::other("This file changed while it was being copied."));
+            return Err(io::Error::other(t!("This file changed while it was being copied.")));
         }
         let target = if resumable { open_partial(to, true)? } else { OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(to)? };
         let copied = same_start(&source, &target, st.len(), cx).and_then(|done| copy_data(&source, &target, st, done, cx)).and_then(|len| {
             if moving && len != st.len() {
-                return Err(io::Error::other("This file changed while it was being moved."));
+                return Err(io::Error::other(t!("This file changed while it was being moved.")));
             }
             if cx.ctl.0.verify.load(Relaxed) { verify(&source, &target, len, cx) } else { Ok(()) }
         });
@@ -396,10 +397,10 @@ fn verify(from: &File, to: &File, len: u64, cx: &Cx) -> io::Result<()> {
         cx.check()?;
         let (n, m) = (read_full(from, &mut a, pos)?, read_full(to, &mut b, pos)?);
         if a[..n] != b[..m] {
-            return Err(io::Error::other("The copy was read back and is not the same as the original, so it was removed. The drive or its cable may be failing, or the file was being changed."));
+            return Err(io::Error::other(t!("The copy was read back and is not the same as the original, so it was removed. The drive or its cable may be failing, or the file was being changed.")));
         }
         if n == 0 {
-            return if pos == len { Ok(()) } else { Err(io::Error::other("This file changed while it was being copied.")) };
+            return if pos == len { Ok(()) } else { Err(io::Error::other(t!("This file changed while it was being copied."))) };
         }
         pos += n as u64;
         cx.ctl.advance(0, n as u64);
@@ -564,7 +565,7 @@ pub fn remove_moved(top: &Path, tree: Tree) -> (bool, Vec<(PathBuf, io::Error)>)
         std::fs::symlink_metadata(at(top, &n.rel)).is_ok_and(|now| key(&now) == key(&n.st))
     };
     if let Some(n) = tree.all_files().find(|n| !same(n)) {
-        return (false, vec![(n.rel.clone(), io::Error::other("This file changed while it was being moved. It was copied, and the original was kept."))]);
+        return (false, vec![(n.rel.clone(), io::Error::other(t!("This file changed while it was being moved. It was copied, and the original was kept.")))]);
     }
     let quiet = Control::default();
     (true, remove(top, tree, &Cx::new(&quiet)))

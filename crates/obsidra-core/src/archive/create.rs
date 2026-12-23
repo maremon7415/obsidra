@@ -1,5 +1,6 @@
 //! Making archives. The result is written under a hidden name and renamed at the end.
 
+use crate::t;
 use super::*;
 use crate::ops::sys;
 use rayon::prelude::*;
@@ -83,7 +84,7 @@ pub(super) fn collect(sources: &[PathBuf], into: &Path, cancel: &Cancel) -> Resu
     let mut used = std::collections::HashSet::new();
     let mut todo = vec![];
     for source in sources.iter().rev() {
-        let name = source.file_name().with_context(|| format!("{} can't be put in an archive", source.display()))?;
+        let name = source.file_name().with_context(|| t!("{path} can't be put in an archive", path = source.display()))?;
         // Files picked from a search can share a name.
         let name = (1..).map(|n| numbered(name, n, false)).find(|n| used.insert(n.clone())).expect("some number is free");
         todo.push((source.clone(), into.join(name)));
@@ -92,10 +93,10 @@ pub(super) fn collect(sources: &[PathBuf], into: &Path, cancel: &Cancel) -> Resu
         if cancel.is_cancelled() {
             bail!(Stopped);
         }
-        let meta = path.symlink_metadata().with_context(|| format!("Could not read {}", path.display()))?;
+        let meta = path.symlink_metadata().with_context(|| t!("Could not read {path}", path = path.display()))?;
         let kind = meta.file_type();
         if kind.is_dir() {
-            let mut inside = std::fs::read_dir(&path).and_then(|d| d.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>()).with_context(|| format!("Could not read {}", path.display()))?;
+            let mut inside = std::fs::read_dir(&path).and_then(|d| d.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>()).with_context(|| t!("Could not read {path}", path = path.display()))?;
             inside.sort_unstable_by(|a, b| b.cmp(a));
             todo.extend(inside.into_iter().map(|n| (path.join(&n), name.join(n))));
         }
@@ -129,7 +130,7 @@ impl Read for Source<'_> {
         if self.left == 0 || buf.is_empty() {
             return Ok(0);
         }
-        let about = |e: io::Error| io::Error::other(format!("Could not read {}: {e}", self.path.display()));
+        let about = |e: io::Error| io::Error::other(t!("Could not read {path}: {e}", path = self.path.display(), e));
         // Opened on the first read: a 7z block lists thousands of files at once.
         if self.file.is_none() {
             self.file = Some(File::open(self.path).map_err(about)?);
@@ -137,7 +138,7 @@ impl Read for Source<'_> {
         let most = buf.len().min(usize::try_from(self.left).unwrap_or(usize::MAX));
         let n = self.file.as_mut().expect("just opened").read(&mut buf[..most]).map_err(about)?;
         if n == 0 {
-            return Err(io::Error::other(format!("{} changed while it was being read. Try again.", self.path.display())));
+            return Err(io::Error::other(t!("{path} changed while it was being read. Try again.", path = self.path.display())));
         }
         self.left -= n as u64;
         if self.left == 0 {
@@ -161,12 +162,12 @@ fn lzma_threads(level: u32) -> u32 {
 /// Packs `sources` into the new file `to`. A name that is taken meanwhile becomes "name (2)";
 /// the path that was written is returned, the first part of a split archive. `parts` finds the others.
 pub fn create(to: &Path, sources: &[PathBuf], how: &Options, cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
-    let (dir, name) = (to.parent().context("Pick a folder for the archive")?, to.file_name().context("Give the archive a name")?);
+    let (dir, name) = (to.parent().context(t!("Pick a folder for the archive"))?, to.file_name().context(t!("Give the archive a name"))?);
     if how.password.is_some() && !how.format.can_encrypt() {
-        bail!("Only zip and 7z archives can have a password");
+        bail!(t!("Only zip and 7z archives can have a password"));
     }
     if how.split.is_some() && !how.format.can_split() {
-        bail!("Only zip and 7z archives can be split into parts");
+        bail!(t!("Only zip and 7z archives can be split into parts"));
     }
     let items = collect(sources, Path::new(""), cancel)?;
     let scratch = Scratch::new(dir)?;
@@ -230,7 +231,7 @@ pub(super) fn place_parts(part: &Path, count: usize, dir: &Path, name: &OsStr) -
                 if e.kind() == io::ErrorKind::AlreadyExists {
                     continue 'names;
                 }
-                return Err(e).with_context(|| format!("Could not write {}", to.display()));
+                return Err(e).with_context(|| t!("Could not write {name}", name = to.display()));
             }
             made.push(to);
         }
@@ -256,7 +257,7 @@ impl Write for Volumes {
         if self.open.as_ref().is_none_or(|(n, _)| *n != part) {
             while self.count <= part {
                 if self.count == 999 {
-                    return Err(io::Error::other("That size makes more than 999 parts. Choose a bigger one."));
+                    return Err(io::Error::other(t!("That size makes more than 999 parts. Choose a bigger one.")));
                 }
                 self.count += 1;
                 File::create_new(nth(&self.base, self.count))?;
@@ -350,7 +351,7 @@ impl<'a> Squeezer<'a> {
                 packed.multithread(rarchive::threads() as u32)?;
                 Squeezer::Zst(packed)
             }
-            Packing::Bsdtar => bail!("This kind of archive can only be read"),
+            Packing::Bsdtar => bail!(t!("This kind of archive can only be read")),
         })
     }
 

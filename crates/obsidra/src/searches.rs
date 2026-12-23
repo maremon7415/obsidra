@@ -1,5 +1,6 @@
 //! Saved searches: they wait in the sidebar and are looked up afresh every time.
 
+use obsidra_core::{mark, t};
 use crate::actions::Action;
 use crate::places;
 use crate::settings;
@@ -18,8 +19,8 @@ pub struct Saved {
 
 pub const ACTIONS: &[Action] = &[Action {
     name: "save-search",
-    label: "Save this search…",
-    group: "Go",
+    label: mark!("Save this search…"),
+    group: mark!("Go"),
     icon: "obsidra-search-save-symbolic",
     keys: &["<Ctrl><Shift>d"],
     run: |w| {
@@ -38,21 +39,21 @@ pub fn edit(window: &Window, saved: &Saved) {
 /// The one form for a new search and for changing the `old` one.
 fn present(window: &Window, start: Saved, old: Option<Saved>) {
     let Location::Search { root, query, contents, how } = start.at else { return };
-    let title = if old.is_some() { "Edit the search" } else { "Save this search" };
-    let name = adw::EntryRow::builder().title("Name in the sidebar").text(&start.name).activates_default(true).build();
-    let words = adw::EntryRow::builder().title("Words and filters").text(&query).activates_default(true).build();
-    let folder = if root == index::home() { "The home folder".into() } else { places::short(&root) };
-    let place = adw::ComboRow::builder().title("Where").model(&gtk::StringList::new(&[folder.as_str(), "Everywhere"])).selected(how.everywhere.into()).build();
+    let title = if old.is_some() { t!("Edit the search") } else { t!("Save this search") };
+    let name = adw::EntryRow::builder().title(t!("Name in the sidebar")).text(&start.name).activates_default(true).build();
+    let words = adw::EntryRow::builder().title(t!("Words and filters")).text(&query).activates_default(true).build();
+    let folder = if root == index::home() { t!("The home folder").into() } else { places::short(&root) };
+    let place = adw::ComboRow::builder().title(t!("Where")).model(&gtk::StringList::new(&[folder.as_str(), t!("Everywhere")])).selected(how.everywhere.into()).build();
     let switch = |title: &str, about: &str, on| adw::SwitchRow::builder().title(title).subtitle(about).active(on).build();
-    let inside = switch("Look inside files", "Text files and documents that have the words in them", contents);
-    let whole = switch("Whole words only", "“art” does not find “party”", how.words);
-    let regex = switch("Regular expressions", "Each word is a pattern, such as ^IMG_\\d+", how.regex);
+    let inside = switch(t!("Look inside files"), t!("Text files and documents that have the words in them"), contents);
+    let whole = switch(t!("Whole words only"), t!("“art” does not find “party”"), how.words);
+    let regex = switch(t!("Regular expressions"), t!("Each word is a pattern, such as ^IMG_\\d+"), how.regex);
     let form = adw::PreferencesGroup::new();
     for row in [name.upcast_ref::<gtk::Widget>(), words.upcast_ref(), place.upcast_ref(), inside.upcast_ref(), whole.upcast_ref(), regex.upcast_ref()] {
         form.add(row);
     }
-    let go = gtk::Button::builder().label("Save").css_classes(["suggested-action"]).build();
-    let cancel = gtk::Button::with_label("Cancel");
+    let go = gtk::Button::builder().label(t!("Save")).css_classes(["suggested-action"]).build();
+    let cancel = gtk::Button::with_label(t!("Cancel"));
     let head = adw::HeaderBar::builder().show_end_title_buttons(false).show_start_title_buttons(false).build();
     head.pack_start(&cancel);
     head.pack_end(&go);

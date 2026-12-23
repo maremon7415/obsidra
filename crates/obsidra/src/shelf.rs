@@ -1,6 +1,7 @@
 //! The shelf: files collected from several folders, to be copied, moved, packed or dragged together. All windows
 //! share it, and it is empty again when Obsidra ends.
 
+use obsidra_core::{t, tn};
 use crate::icons;
 use crate::settings;
 use crate::ui;
@@ -9,7 +10,7 @@ use crate::{clipboard, places, tools, transfers};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::ops::Request;
-use obsidra_core::{Entry, format, list};
+use obsidra_core::{Entry, list};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -74,21 +75,21 @@ pub struct Shelf {
 impl Shelf {
     pub fn new(window: &Window) -> Rc<Self> {
         let count = gtk::Label::builder().css_classes(["shelf-count"]).valign(gtk::Align::Center).build();
-        let clear = ui::icon_button("edit-clear-all-symbolic", "Take everything off the shelf");
-        let hide = ui::icon_button("window-close-symbolic", "Hide the shelf");
+        let clear = ui::icon_button("edit-clear-all-symbolic", t!("Take everything off the shelf"));
+        let hide = ui::icon_button("window-close-symbolic", t!("Hide the shelf"));
         let head = gtk::Box::builder().spacing(6).css_classes(["shelf-head"]).build();
-        head.append(&gtk::Label::builder().label("Shelf").xalign(0.0).build());
+        head.append(&gtk::Label::builder().label(t!("Shelf")).xalign(0.0).build());
         head.append(&count);
         head.append(&gtk::Box::builder().hexpand(true).build());
         head.append(&clear);
         head.append(&hide);
-        let hint = gtk::Label::builder().label("Drop files here from any folder, then copy or move them together").wrap(true).justify(gtk::Justification::Center).css_classes(["soft", "caption", "shelf-hint"]).build();
+        let hint = gtk::Label::builder().label(t!("Drop files here from any folder, then copy or move them together")).wrap(true).justify(gtk::Justification::Center).css_classes(["soft", "caption", "shelf-hint"]).build();
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["shelf-list"]).build();
-        list.update_property(&[gtk::accessible::Property::Label("Files on the shelf")]);
+        list.update_property(&[gtk::accessible::Property::Label(t!("Files on the shelf"))]);
         let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(168).build();
         let button = |label: &str| gtk::Button::builder().label(label).can_shrink(true).hexpand(true).css_classes(["shelf-button"]).build();
-        let (copy, take) = (button("Copy here"), button("Move here"));
-        let pack = ui::icon_button("obsidra-compress-symbolic", "Compress the files on the shelf");
+        let (copy, take) = (button(t!("Copy here")), button(t!("Move here")));
+        let pack = ui::icon_button("obsidra-compress-symbolic", t!("Compress the files on the shelf"));
         pack.remove_css_class("flat");
         pack.add_css_class("shelf-button");
         let buttons = gtk::Box::builder().spacing(4).css_classes(["shelf-buttons"]).build();
@@ -112,7 +113,7 @@ impl Shelf {
         let source = gtk::DragSource::builder().actions(gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK).build();
         source.connect_prepare(|_, _, _| Some(paths()).filter(|p| !p.is_empty()).map(|p| clipboard::provider(&p, false)));
         source.connect_drag_begin(|_, drag| if let Ok(icon) = gtk::DragIcon::for_drag(drag).downcast::<gtk::DragIcon>() {
-            let many = format::count(paths().len(), "item", "items");
+            let many = tn!("{n} item", "{n} items", n = paths().len());
             icon.set_child(Some(&gtk::Label::builder().label(many).css_classes(["drag-name"]).build()));
             drag.set_hotspot(-12, -8);
         });
@@ -140,7 +141,7 @@ impl Shelf {
         let Some(window) = self.window.upgrade() else { return };
         match window.pane().location().folder().map(Path::to_owned) {
             Some(to) => transfers::start(&window, request(paths(), to)),
-            None => window.toast("Open the folder the files should go to first"),
+            None => window.toast(t!("Open the folder the files should go to first")),
         }
     }
 
@@ -159,7 +160,7 @@ impl Shelf {
             let path = entry.path();
             line.append(&icons::image(icons::of(&entry), 18));
             line.append(&gtk::Label::builder().label(entry.display_name()).single_line_mode(true).ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).build());
-            let off = ui::icon_button("list-remove-symbolic", &format!("Take {} off the shelf", entry.display_name()));
+            let off = ui::icon_button("list-remove-symbolic", &t!("Take {name} off the shelf", name = entry.display_name()));
             off.connect_clicked(glib::clone!(#[strong] path, move |_| {
                 // The button must outlive its own click.
                 let path = path.clone();

@@ -1,5 +1,6 @@
 //! Small pieces the transfer dialogs share.
 
+use obsidra_core::{t, tn};
 use crate::icons;
 use adw::prelude::*;
 use gtk::{gdk, gdk_pixbuf, gio, glib};
@@ -46,16 +47,15 @@ pub fn picture(path: &Path, is_dir: bool, size: i32) -> gtk::Widget {
 pub fn moment(seconds: i64) -> String {
     let (Ok(then), Ok(now)) = (glib::DateTime::from_unix_local(seconds), glib::DateTime::now_local()) else { return String::new() };
     let today = (then.year(), then.day_of_year()) == (now.year(), now.day_of_year());
-    then.format(if today { "%H:%M" } else { "%-d %b, %H:%M" }).map(Into::into).unwrap_or_default()
+    crate::lang::date(&then, if today { "%H:%M" } else { t!("%-d %b, %H:%M") })
 }
 
 /// "12 March 2026, 14:05"
 pub fn date(seconds: i64) -> String {
-    let time = glib::DateTime::from_unix_local(seconds);
-    time.and_then(|t| t.format("%-d %B %Y, %H:%M")).map_or_else(|_| "Unknown".into(), Into::into)
+    glib::DateTime::from_unix_local(seconds).map_or_else(|_| t!("Unknown").into(), |d| crate::lang::date(&d, t!("%-d %B %Y, %H:%M")))
 }
 
 /// "4.2 GB (4,509,715,660 bytes)"
 pub fn exact_size(bytes: u64) -> String {
-    if bytes < 1024 { format::count(bytes as usize, "byte", "bytes") } else { format!("{} ({})", format::size(bytes), format::count(bytes as usize, "byte", "bytes")) }
+    if bytes < 1024 { tn!("{n} byte", "{n} bytes", n = bytes) } else { format!("{} ({})", format::size(bytes), tn!("{n} byte", "{n} bytes", n = bytes)) }
 }

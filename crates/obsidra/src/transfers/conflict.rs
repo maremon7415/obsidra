@@ -1,5 +1,6 @@
 //! "This is already there": the old and the new side by side, and what to do.
 
+use obsidra_core::{t, tn};
 use super::parts::{date, icon_button, picture};
 use crate::window::Window;
 use adw::prelude::*;
@@ -12,33 +13,38 @@ pub async fn ask(window: &Window, conflict: &Conflict, many: bool) -> Choice {
     let name = conflict.old.display_name().into_owned();
     let place = conflict.old.dir.file_name().map_or_else(|| "/".into(), |n| n.to_string_lossy().into_owned());
     let merge = conflict.can_merge();
-    let kind = if merge { "folders" } else { "files" };
+    let all = match (merge, conflict.moving) {
+        (true, true) => t!("Do this for all folders in this move"),
+        (true, false) => t!("Do this for all folders in this copy"),
+        (false, true) => t!("Do this for all files in this move"),
+        (false, false) => t!("Do this for all files in this copy"),
+    };
 
-    let heading = gtk::Label::builder().label(format!("\u{201c}{name}\u{201d} is already in {place}")).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["title-3"]).build();
+    let heading = gtk::Label::builder().label(t!("“{name}” is already in {place}", name, place)).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["title-3"]).build();
     let same = !merge && (conflict.new.size, conflict.new.modified) == (conflict.old.size, conflict.old.modified);
     let hint = match () {
-        _ if merge => "Merging puts both together and asks again about files with the same name.",
-        _ if same => "They have the same size and date, so they are probably the same file.",
-        _ => "A replaced file goes to the trash when the drive has one.",
+        _ if merge => t!("Merging puts both together and asks again about files with the same name."),
+        _ if same => t!("They have the same size and date, so they are probably the same file."),
+        _ => t!("A replaced file goes to the trash when the drive has one."),
     };
     let hint = gtk::Label::builder().label(hint).wrap(true).justify(gtk::Justification::Center).css_classes(["soft"]).build();
 
     let cards = gtk::Box::builder().spacing(10).homogeneous(true).build();
-    cards.append(&card("Already there", &conflict.old, &conflict.new, merge));
-    cards.append(&card(if conflict.moving { "Being moved" } else { "Being copied" }, &conflict.new, &conflict.old, merge));
+    cards.append(&card(t!("Already there"), &conflict.old, &conflict.new, merge));
+    cards.append(&card(if conflict.moving { t!("Being moved") } else { t!("Being copied") }, &conflict.new, &conflict.old, merge));
 
-    let for_all = gtk::CheckButton::builder().label(format!("Do this for all {kind} in this {}", if conflict.moving { "move" } else { "copy" })).halign(gtk::Align::Start).build();
+    let for_all = gtk::CheckButton::builder().label(all).halign(gtk::Align::Start).build();
     for_all.set_visible(many || merge);
 
     let buttons = gtk::Box::builder().spacing(8).homogeneous(true).build();
     let (tx, rx) = async_channel::bounded(1);
     let tx = Rc::new(tx);
-    let mut options = vec![("Skip", Answer::Skip), ("Keep both", Answer::KeepBoth), ("Replace", Answer::Replace)];
+    let mut options = vec![(t!("Skip"), Answer::Skip), (t!("Keep both"), Answer::KeepBoth), (t!("Replace"), Answer::Replace)];
     if merge {
-        options.push(("Merge", Answer::Merge));
+        options.push((t!("Merge"), Answer::Merge));
     }
     let main = options.len() - 1;
-    let dialog = adw::Dialog::builder().title("Name already in use").content_width(540).follows_content_size(false).build();
+    let dialog = adw::Dialog::builder().title(t!("Name already in use")).content_width(540).follows_content_size(false).build();
     for (i, (text, answer)) in options.into_iter().enumerate() {
         let button = gtk::Button::builder().label(text).css_classes(["ops-answer"]).build();
         if i == main {
@@ -52,7 +58,7 @@ pub async fn ask(window: &Window, conflict: &Conflict, many: bool) -> Choice {
         buttons.append(&button);
     }
 
-    let close = icon_button("window-close-symbolic", if conflict.moving { "Cancel the move" } else { "Cancel the copy" });
+    let close = icon_button("window-close-symbolic", if conflict.moving { t!("Cancel the move") } else { t!("Cancel the copy") });
     close.set_halign(gtk::Align::End);
     close.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
 
@@ -89,18 +95,18 @@ fn card(title: &str, entry: &Entry, other: &Entry, folders: bool) -> gtk::Box {
         row
     };
     if entry.is_dir() {
-        let count = gtk::Label::new(Some("Folder"));
+        let count = gtk::Label::new(Some(t!("Folder")));
         card.append(&count);
         let path = entry.path();
         glib::spawn_future_local(async move {
             if let Ok(Ok(found)) = gtk::gio::spawn_blocking(move || list::list_dir(&path)).await {
-                count.set_label(&format::count(found.len(), "item", "items"));
+                count.set_label(&tn!("{n} item", "{n} items", n = found.len()));
             }
         });
     } else {
-        card.append(&line(&format::size(entry.size), (!folders && !other.is_dir() && entry.size > other.size).then_some("Larger")));
+        card.append(&line(&format::size(entry.size), (!folders && !other.is_dir() && entry.size > other.size).then_some(t!("Larger"))));
     }
-    let when = line(&date(entry.modified), (!folders && entry.modified > other.modified).then_some("Newer"));
+    let when = line(&date(entry.modified), (!folders && entry.modified > other.modified).then_some(t!("Newer")));
     card.append(&when);
     card
 }

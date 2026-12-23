@@ -1,5 +1,6 @@
 //! The one row at the top.
 
+use obsidra_core::{lang::tr, mark, t};
 use super::Window;
 use crate::actions;
 use crate::settings::{self, ViewMode};
@@ -13,13 +14,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 const VIEWS: [(ViewMode, &str, &str); 5] = [
-    (ViewMode::Details, "Details", "view-list-symbolic"),
-    (ViewMode::Grid, "Grid", "view-grid-symbolic"),
-    (ViewMode::Compact, "Compact", "obsidra-compact-symbolic"),
-    (ViewMode::Columns, "Columns", "obsidra-columns-symbolic"),
-    (ViewMode::Photos, "Photos", "obsidra-photos-symbolic"),
+    (ViewMode::Details, mark!("Details"), "view-list-symbolic"),
+    (ViewMode::Grid, mark!("Grid"), "view-grid-symbolic"),
+    (ViewMode::Compact, mark!("Compact"), "obsidra-compact-symbolic"),
+    (ViewMode::Columns, mark!("Columns"), "obsidra-columns-symbolic"),
+    (ViewMode::Photos, mark!("Photos"), "obsidra-photos-symbolic"),
 ];
-const SORTS: [(SortBy, &str); 4] = [(SortBy::Name, "Name"), (SortBy::Modified, "Date modified"), (SortBy::Size, "Size"), (SortBy::Type, "Type")];
+const SORTS: [(SortBy, &str); 4] = [(SortBy::Name, mark!("Name")), (SortBy::Modified, mark!("Date modified")), (SortBy::Size, mark!("Size")), (SortBy::Type, mark!("Type"))];
 
 /// The header, and what rearranges it: a small window gives the path bar a row of its own.
 pub fn build(window: &Window) -> (gtk::WindowHandle, impl Fn(bool) + 'static) {
@@ -110,8 +111,9 @@ fn views(window: &Window) -> gtk::Box {
     let group = gtk::Box::builder().css_classes(["linked", "views"]).valign(gtk::Align::Center).build();
     let quiet = Rc::new(Cell::new(false));
     let mut buttons: Vec<gtk::ToggleButton> = vec![];
-    for (view, label, icon) in VIEWS {
-        let key = actions::all().find(|a| a.name == format!("view-{}", label.to_lowercase())).and_then(|a| a.key_label());
+    for (view, name, icon) in VIEWS {
+        let label = tr(name);
+        let key = actions::all().find(|a| a.name == format!("view-{}", name.to_lowercase())).and_then(|a| a.key_label());
         let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(key.map_or(label.into(), |k| format!("{label} ({k})"))).active(settings::get().view == view).focus_on_click(false).css_classes(["flat"]).build();
         button.update_property(&[gtk::accessible::Property::Label(label)]);
         button.set_group(buttons.first());
@@ -133,11 +135,11 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["view-menu"]).build();
     let heading = |text: &str| gtk::Label::builder().label(text).xalign(0.0).css_classes(["soft", "caption-heading"]).build();
     column.append(&views(window));
-    column.append(&heading("Sort by"));
+    column.append(&heading(t!("Sort by")));
     let mut first: Option<gtk::CheckButton> = None;
     let mut sorts = vec![];
     for (by, label) in SORTS {
-        let radio = gtk::CheckButton::builder().label(label).build();
+        let radio = gtk::CheckButton::builder().label(tr(label)).build();
         radio.set_group(first.as_ref());
         first.get_or_insert(radio.clone());
         column.append(&radio);
@@ -147,27 +149,27 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     let other = gtk::CheckButton::builder().visible(false).build();
     other.set_group(first.as_ref());
     column.append(&other);
-    let groups = gtk::DropDown::from_strings(&crate::pane::GROUPS.map(|g| g.1));
-    groups.update_property(&[gtk::accessible::Property::Label("Group by")]);
+    let groups = gtk::DropDown::from_strings(&crate::pane::GROUPS.map(|g| tr(g.1)));
+    groups.update_property(&[gtk::accessible::Property::Label(t!("Group by"))]);
     let group_line = gtk::Box::builder().spacing(12).css_classes(["group-choice"]).build();
-    let group_label = heading("Group by");
+    let group_label = heading(t!("Group by"));
     group_label.set_hexpand(true);
     group_line.append(&group_label);
     group_line.append(&groups);
-    let down = gtk::CheckButton::with_label("Largest, newest, Z first");
-    let folders = gtk::CheckButton::with_label("Folders before files");
-    let hidden = gtk::CheckButton::with_label("Hidden files");
+    let down = gtk::CheckButton::with_label(t!("Largest, newest, Z first"));
+    let folders = gtk::CheckButton::with_label(t!("Folders before files"));
+    let hidden = gtk::CheckButton::with_label(t!("Hidden files"));
     column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    let below = gtk::CheckButton::with_label("Everything below");
+    let below = gtk::CheckButton::with_label(t!("Everything below"));
     // A window for choosing a file has no such command.
     below.set_visible(window.chooser().is_none());
-    below.set_tooltip_text(Some("One list of all files in this folder and the folders in it"));
+    below.set_tooltip_text(Some(t!("One list of all files in this folder and the folders in it")));
     [&down, &folders, &hidden, &below].into_iter().for_each(|b| column.append(b));
     column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     column.append(&group_line);
-    column.append(&heading("Icon size"));
+    column.append(&heading(t!("Icon size")));
     let size = gtk::Scale::builder().adjustment(&gtk::Adjustment::new(96.0, 48.0, 256.0, 16.0, 32.0, 0.0)).round_digits(0).width_request(200).build();
-    size.update_property(&[gtk::accessible::Property::Label("Icon size")]);
+    size.update_property(&[gtk::accessible::Property::Label(t!("Icon size"))]);
     column.append(&size);
 
     let quiet = Rc::new(Cell::new(true));
@@ -213,8 +215,8 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
     }));
     size.connect_value_changed(move |s| if !quiet.get() { settings::update(|p| p.icon_size = s.value() as i32) });
 
-    let button = gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").tooltip_text("Sort and view").css_classes(["flat"]).valign(gtk::Align::Center).popover(&gtk::Popover::builder().child(&column).build()).build();
-    button.update_property(&[gtk::accessible::Property::Label("Sort and view")]);
+    let button = gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").tooltip_text(t!("Sort and view")).css_classes(["flat"]).valign(gtk::Align::Center).popover(&gtk::Popover::builder().child(&column).build()).build();
+    button.update_property(&[gtk::accessible::Property::Label(t!("Sort and view"))]);
     button
 }
 
@@ -224,7 +226,7 @@ fn menu(sections: &[&[&str]]) -> gio::Menu {
     for names in sections {
         let part = gio::Menu::new();
         for action in names.iter().filter_map(|n| actions::all().find(|a| a.name == *n)) {
-            part.append(Some(action.label), Some(&format!("win.{}", action.name)));
+            part.append(Some(action.title()), Some(&format!("win.{}", action.name)));
         }
         if part.n_items() > 0 {
             menu.append_section(None, &part);
@@ -240,25 +242,25 @@ fn menu_button(icon: &str, name: &str, sections: &[&[&str]]) -> gtk::MenuButton 
 }
 
 fn new_menu() -> gtk::MenuButton {
-    menu_button("list-add-symbolic", "New", &[&["new-folder", "new-file", "new-from-template", "new-link"], &["new-tab", "new-window", "connect"]])
+    menu_button("list-add-symbolic", t!("New"), &[&["new-folder", "new-file", "new-from-template", "new-link"], &["new-tab", "new-window", "connect"]])
 }
 
 fn main_menu() -> gtk::MenuButton {
     let button = menu_button(
         "open-menu-symbolic",
-        "Main menu",
+        t!("Main menu"),
         &[&["palette", "undo", "redo"], &["split", "compare-panes", "terminal", "folder-tree", "shelf", "side-preview", "fullscreen"], &["disk-usage", "find-duplicates", "clean-up", "sort-into-folders"], &["preferences", "shortcuts", "about", "quit"]],
     );
     let spaces = gio::Menu::new();
     if let Some(all) = button.menu_model().and_downcast::<gio::Menu>() {
         let part = gio::Menu::new();
-        part.append_submenu(Some("Workspaces"), &spaces);
+        part.append_submenu(Some(t!("Workspaces")), &spaces);
         all.insert_section(2, None, &part);
     }
     button.connect_active_notify(move |b| if let (true, Some(window)) = (b.is_active(), b.root().and_downcast::<Window>()) {
         crate::workspaces::menu(&window, &spaces);
     });
     button.set_primary(true);
-    button.set_tooltip_text(Some("Main menu (F10)"));
+    button.set_tooltip_text(Some(t!("Main menu (F10)")));
     button
 }

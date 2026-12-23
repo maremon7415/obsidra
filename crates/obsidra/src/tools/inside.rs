@@ -1,6 +1,7 @@
 //! Changing the archive a pane is in. File operations whose paths lead into an archive come here
 //! from `transfers::start`, so pasting, dropping, renaming and deleting need no code of their own.
 
+use obsidra_core::{t, tn};
 use super::extract::{self, Wanted};
 use super::{job, short};
 use crate::clipboard;
@@ -11,7 +12,7 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::archive::{self, Change, Clash, Locked};
 use obsidra_core::ops::{self, Answer, Choice, Control, Request, Undo};
-use obsidra_core::{Location, format};
+use obsidra_core::Location;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -46,7 +47,7 @@ fn name(path: &Path) -> String {
 fn what(paths: &[PathBuf]) -> String {
     match paths {
         [one] => format!("\u{201c}{}\u{201d}", name(one)),
-        many => format::count(many.len(), "item", "items"),
+        many => tn!("{n} item", "{n} items", n = many.len()),
     }
 }
 
@@ -65,7 +66,7 @@ pub fn take(window: &Window, request: &Request) -> bool {
                     let pairs: Vec<_> = inner(sources).into_iter().map(|p| (p.clone(), into.join(p.file_name().unwrap_or_default()))).collect();
                     let made = pairs.iter().map(|(_, to)| file.join(to)).collect();
                     let what = what(sources);
-                    Work { file, change: Change::Rename(pairs), doing: format!("Moving {what}"), done: format!("Moved {what}"), undo: format!("Move {what}"), made, originals: vec![] }.start(window);
+                    Work { file, change: Change::Rename(pairs), doing: t!("Moving {what}", what), done: t!("Moved {what}", what), undo: t!("Move {what}", what), made, originals: vec![] }.start(window);
                 }
                 (Some((from, _)), Some((file, into))) => take_out(window, from, inner(sources), move |window, copies| add(window, file, copies, into, false)),
             }
@@ -79,24 +80,24 @@ pub fn take(window: &Window, request: &Request) -> bool {
             if sources.first().and_then(|p| within(p)).is_none() && split(window, to).is_none() {
                 return false;
             }
-            window.toast("Links to files can't be made in or out of an archive");
+            window.toast(t!("Links to files can't be made in or out of an archive"));
         }
         Request::Trash(paths) | Request::Delete(paths) => {
             let Some((file, _)) = paths.first().and_then(|p| within(p)) else { return false };
             let what = what(paths);
-            let done = format!("Removed {what} from {}", name(&file));
-            Work { change: Change::Remove(inner(paths)), doing: format!("Removing {what}"), done, undo: format!("Remove {what}"), made: vec![], originals: vec![], file }.start(window);
+            let done = t!("Removed {what} from {file}", what, file = name(&file));
+            Work { change: Change::Remove(inner(paths)), doing: t!("Removing {what}", what), done, undo: t!("Remove {what}", what), made: vec![], originals: vec![], file }.start(window);
         }
         Request::Rename(pairs) => {
             let Some((file, _)) = pairs.first().and_then(|p| within(&p.0)) else { return false };
             let what = what(&pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>());
             let inside = pairs.iter().filter_map(|(a, b)| Some((a.strip_prefix(&file).ok()?.into(), b.strip_prefix(&file).ok()?.into()))).collect();
-            Work { file, change: Change::Rename(inside), doing: format!("Renaming {what}"), done: format!("Renamed {what}"), undo: format!("Rename {what}"), made: pairs.iter().map(|p| p.1.clone()).collect(), originals: vec![] }.start(window);
+            Work { file, change: Change::Rename(inside), doing: t!("Renaming {what}", what), done: t!("Renamed {what}", what), undo: t!("Rename {what}", what), made: pairs.iter().map(|p| p.1.clone()).collect(), originals: vec![] }.start(window);
         }
         Request::NewFolder(path) => {
             let Some((file, inner)) = within(path) else { return false };
             let what = what(std::slice::from_ref(path));
-            Work { file, change: Change::NewFolder(inner), doing: format!("Creating {what}"), done: format!("Created {what}"), undo: format!("Create {what}"), made: vec![path.clone()], originals: vec![] }.start(window);
+            Work { file, change: Change::NewFolder(inner), doing: t!("Creating {what}", what), done: t!("Created {what}", what), undo: t!("Create {what}", what), made: vec![path.clone()], originals: vec![] }.start(window);
         }
         Request::NewFile { path, contents } => {
             let Some((file, inner)) = within(path) else { return false };
@@ -106,7 +107,7 @@ pub fn take(window: &Window, request: &Request) -> bool {
                 let into = inner.parent().map(Path::to_owned).unwrap_or_default();
                 match made {
                     Ok(Ok(copy)) => put(&window, file, vec![copy], into, Clash::KeepBoth, vec![]),
-                    Ok(Err(e)) => job::failed(&window, "The file was not created", &e),
+                    Ok(Err(e)) => job::failed(&window, t!("The file was not created"), &e),
                     Err(_) => {}
                 }
             }));
@@ -127,9 +128,9 @@ fn add(window: &Window, file: PathBuf, sources: Vec<PathBuf>, into: PathBuf, mov
             [] => Clash::Refuse,
             names => {
                 let paths: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();
-                let heading = if names.len() == 1 { format!("{} is already in this archive", what(&paths)) } else { format!("{} are already in this archive", what(&paths)) };
-                let dialog = adw::AlertDialog::new(Some(&heading), Some("Replacing merges folders. Keeping both gives the new ones a number."));
-                dialog.add_responses(&[("cancel", "Cancel"), ("both", "Keep both"), ("replace", "Replace")]);
+                let heading = if names.len() == 1 { t!("{what} is already in this archive", what = what(&paths)) } else { t!("{what} are already in this archive", what = what(&paths)) };
+                let dialog = adw::AlertDialog::new(Some(&heading), Some(t!("Replacing merges folders. Keeping both gives the new ones a number.")));
+                dialog.add_responses(&[("cancel", t!("Cancel")), ("both", t!("Keep both")), ("replace", t!("Replace"))]);
                 dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
                 dialog.set_default_response(Some("both"));
                 match dialog.choose_future(Some(&window)).await.as_str() {
@@ -149,8 +150,8 @@ fn put(window: &Window, file: PathBuf, sources: Vec<PathBuf>, into: PathBuf, cla
     // A copy beside the old one gets its number while it is written, and the old one is not what was made.
     let named = if matches!(clash, Clash::KeepBoth) { &[][..] } else { &sources[..] };
     let made = named.iter().map(|s| file.join(&into).join(s.file_name().unwrap_or_default())).collect();
-    let done = format!("Added {what} to {}", name(&file));
-    Work { change: Change::Add { sources, into, clash }, doing: format!("Adding {what}"), done, undo: format!("Add {what}"), made, originals, file }.start(window);
+    let done = t!("Added {what} to {file}", what, file = name(&file));
+    Work { change: Change::Add { sources, into, clash }, doing: t!("Adding {what}", what), done, undo: t!("Add {what}", what), made, originals, file }.start(window);
 }
 
 /// One change to an archive, with the words for it.
@@ -170,7 +171,7 @@ struct Work {
 impl Work {
     fn start(self, window: &Window) {
         if !archive::may_change(&self.file) {
-            return window.toast(&format!("{} can only be read. Convert it to zip or 7z to change it.", name(&self.file)));
+            return window.toast(&t!("{file} can only be read. Convert it to zip or 7z to change it.", file = name(&self.file)));
         }
         let (file, change, originals) = (self.file.clone(), self.change.clone(), self.originals.clone());
         let work = move |cancel: &obsidra_core::Cancel, tell: archive::OnProgress| {
@@ -184,12 +185,12 @@ impl Work {
             }
             Ok((steps, left))
         };
-        job::start(window, self.doing.clone(), format!("In {}", short(&self.file)), work, move |window, done| match done {
+        job::start(window, self.doing.clone(), t!("In {file}", file = short(&self.file)), work, move |window, done| match done {
             Ok((steps, left)) => {
                 window.panes().iter().for_each(|p| p.select_made(&self.made));
                 let mut text = self.done;
                 if left > 0 {
-                    text += ". The originals could not be moved to the trash, so they are still there.";
+                    text += t!(". The originals could not be moved to the trash, so they are still there.");
                 }
                 transfers::told(window, &text, Undo { label: self.undo, steps });
             }
@@ -197,7 +198,7 @@ impl Work {
                 let file = self.file.clone();
                 extract::ask_password(window, &file, move |window| self.start(window));
             }
-            Err(e) => job::failed(window, "The archive was not changed", &e),
+            Err(e) => job::failed(window, t!("The archive was not changed"), &e),
         });
     }
 }
@@ -205,11 +206,11 @@ impl Work {
 /// Unpacks members to a private folder and hands over the copies.
 fn take_out(window: &Window, file: PathBuf, members: Vec<PathBuf>, then: impl FnOnce(&Window, Vec<PathBuf>) + 'static) {
     let (from, wanted) = (file.clone(), members.clone());
-    let title = format!("Copying {}", what(&members));
-    job::start(window, title, format!("From {}", short(&file)), move |cancel, tell| archive::take_out(&from, &wanted, cancel, tell), move |window, done| match done {
+    let title = t!("Copying {what}", what = what(&members));
+    job::start(window, title, t!("From {file}", file = short(&file)), move |cancel, tell| archive::take_out(&from, &wanted, cancel, tell), move |window, done| match done {
         Ok(copies) => then(window, copies),
         Err(e) if e.is::<Locked>() => extract::ask_password(window, &file.clone(), move |window| take_out(window, file, members, then)),
-        Err(e) => job::failed(window, "Nothing was copied", &e),
+        Err(e) => job::failed(window, t!("Nothing was copied"), &e),
     });
 }
 
@@ -219,7 +220,7 @@ pub fn copy(window: &Window) {
     let members: Vec<_> = window.pane().selected().iter().map(|e| inner.join(&e.name)).collect();
     take_out(window, file, members, |window, copies| {
         clipboard::set_files(&copies, false);
-        window.toast(&format!("Copied {}", what(&copies)));
+        window.toast(&t!("Copied {what}", what = what(&copies)));
     });
 }
 
@@ -266,16 +267,16 @@ pub fn watch(window: &Window, file: &Path, member: &Path, copy: &Path) {
             on.present();
             asking.set(true);
             let what = what(std::slice::from_ref(&path));
-            let dialog = adw::AlertDialog::new(Some(&format!("{what} was changed")), Some(&format!("It was opened from {}. Save the new version into the archive?", name(&file))));
-            dialog.add_responses(&[("no", "Not now"), ("yes", "Save into archive")]);
+            let dialog = adw::AlertDialog::new(Some(&t!("{what} was changed", what)), Some(&t!("It was opened from {file}. Save the new version into the archive?", file = name(&file))));
+            dialog.add_responses(&[("no", t!("Not now")), ("yes", t!("Save into archive"))]);
             dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
             dialog.set_default_response(Some("yes"));
             let answer = dialog.choose_future(Some(&on)).await;
             asking.set(false);
             if answer == "yes" {
                 let window = crate::working_window(&app, file.parent().unwrap_or(Path::new("/")));
-                let (done, undo) = (format!("Saved {what} into {}", name(&file)), format!("Save {what}"));
-                Work { file, change: Change::Update { member, with: path }, doing: format!("Saving {what}"), done, undo, made: vec![], originals: vec![] }.start(&window);
+                let (done, undo) = (t!("Saved {what} into {file}", what, file = name(&file)), t!("Save {what}", what));
+                Work { file, change: Change::Update { member, with: path }, doing: t!("Saving {what}", what), done, undo, made: vec![], originals: vec![] }.start(&window);
             }
         }));
     });
@@ -316,7 +317,7 @@ mod imp {
         /// Only drops in this app ask for the value. They get the paths in the archive, which `take` understands.
         fn value(&self, kind: glib::Type) -> Result<glib::Value, glib::Error> {
             if kind != gdk::FileList::static_type() {
-                return Err(glib::Error::new(gio::IOErrorEnum::NotSupported, "Only files"));
+                return Err(glib::Error::new(gio::IOErrorEnum::NotSupported, t!("Only files")));
             }
             let file = self.file.borrow();
             let files: Vec<_> = self.members.borrow().iter().map(|m| gio::File::for_path(file.join(m))).collect();
@@ -341,7 +342,7 @@ mod imp {
                 let _ = ready.recv().await;
                 let list: String = copies.borrow().iter().map(|p| format!("{}\r\n", gio::File::for_path(p).uri())).collect();
                 if list.is_empty() {
-                    return Err(glib::Error::new(gio::IOErrorEnum::Cancelled, "The files were not unpacked"));
+                    return Err(glib::Error::new(gio::IOErrorEnum::Cancelled, t!("The files were not unpacked")));
                 }
                 stream.write_all_future(list.into_bytes(), priority).await.map(drop).map_err(|(_, e)| e)
             })

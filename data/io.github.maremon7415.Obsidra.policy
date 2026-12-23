@@ -6,7 +6,9 @@
   <vendor_url>https://github.com/maremon7415/obsidra</vendor_url>
   <action id="io.github.maremon7415.Obsidra.admin">
     <description>Work with files as administrator</description>
+    <description xml:lang="bn">অ্যাডমিন হিসেবে ফাইল নিয়ে কাজ করা</description>
     <message>Obsidra needs an administrator's password to work with these files</message>
+    <message xml:lang="bn">এই ফাইলগুলো নিয়ে কাজ করতে Obsidra এর অ্যাডমিনের পাসওয়ার্ড লাগবে</message>
     <icon_name>io.github.maremon7415.Obsidra</icon_name>
     <defaults>
       <allow_any>no</allow_any>

@@ -1,6 +1,7 @@
 //! Shows documents: as the pages they are, or as one column to read on the screen.
 
 
+use obsidra_core::{t, tn};
 use super::book::{Book, weigh};
 use super::draw::Canvas;
 use super::gallery::{self, Gallery};
@@ -14,7 +15,7 @@ use crate::viewer::{Can, Frame, Reader, Zoom};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
 use obsidra_core::doc::{self, Doc, LINE, Look};
-use obsidra_core::{Cancel, Entry, format};
+use obsidra_core::{Cancel, Entry};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -124,26 +125,31 @@ impl Pages {
         let shown = settings::get().documents;
         let plane = Plane::new();
         plane.add_css_class("paper-ground");
-        plane.update_property(&[gtk::accessible::Property::Label("Document")]);
+        plane.update_property(&[gtk::accessible::Property::Label(t!("Document"))]);
         let scroll = gtk::ScrolledWindow::builder().child(&plane).build();
         let headings = gtk::ListView::builder().single_click_activate(true).css_classes(["navigation-sidebar", "headings"]).build();
-        headings.update_property(&[gtk::accessible::Property::Label("Headings")]);
+        headings.update_property(&[gtk::accessible::Property::Label(t!("Headings"))]);
         let list = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&headings).build();
         let split = adw::OverlaySplitView::builder().content(&scroll).sidebar(&list).min_sidebar_width(190.0).max_sidebar_width(300.0).sidebar_width_fraction(0.26).show_sidebar(false).css_classes(["document"]).build();
+        // On a narrow window the headings lie over the text and go away once one is chosen.
+        let hold = adw::BreakpointBin::builder().width_request(240).height_request(160).child(&split).build();
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").expect("is well written"));
+        narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        hold.add_breakpoint(narrow);
         let stage = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).vexpand(true).build();
         // A small file is there before anyone needs to be told to wait.
         let wait = gtk::Spinner::builder().spinning(true).width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
         stage.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("empty"));
         stage.add_named(&wait, Some("wait"));
-        stage.add_named(&split, Some("text"));
+        stage.add_named(&hold, Some("text"));
         let banner = adw::Banner::new("");
         let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         outer.append(&banner);
         outer.append(&stage);
-        let (as_pages, as_column) = (toggle("view-paged-symbolic", "Show pages"), toggle("view-continuous-symbolic", "Show one column to read"));
+        let (as_pages, as_column) = (toggle("view-paged-symbolic", t!("Show pages")), toggle("view-continuous-symbolic", t!("Show one column to read")));
         as_column.set_group(Some(&as_pages));
-        let paper = gtk::MenuButton::builder().icon_name("weather-clear-symbolic").tooltip_text("Paper colour").css_classes(["flat"]).valign(gtk::Align::Center).build();
-        paper.update_property(&[gtk::accessible::Property::Label("Paper colour")]);
+        let paper = gtk::MenuButton::builder().icon_name("weather-clear-symbolic").tooltip_text(t!("Paper colour")).css_classes(["flat"]).valign(gtk::Align::Center).build();
+        paper.update_property(&[gtk::accessible::Property::Label(t!("Paper colour"))]);
         let pages = Rc::new(Pages {
             me: OnceCell::new(),
             frame,
@@ -154,7 +160,7 @@ impl Pages {
             split,
             plane,
             headings,
-            aside: toggle("sidebar-show-symbolic", "Headings (F9)"),
+            aside: toggle("sidebar-show-symbolic", t!("Headings (F9)")),
             as_pages,
             as_column,
             paper,
@@ -240,7 +246,7 @@ impl Pages {
                 }
                 // A file that is being written right now is no reason to take the old text away.
                 Err(_) if p.doc.borrow().is_some() => {}
-                Err(why) => super::fail(frame, &p.stage, "This document can’t be shown", why),
+                Err(why) => super::fail(frame, &p.stage, t!("This document can’t be shown"), why),
             }
         }));
     }
@@ -564,12 +570,6 @@ impl Pages {
             let on = b.is_active();
             settings::update(|s| s.documents.contents = on);
         });
-        // On a narrow window the headings lie over the text and go away once one is chosen.
-        self.outer.connect_realize(glib::clone!(#[weak(rename_to = p)] self, move |_| if let Some(frame) = p.frame.upgrade() {
-            let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").expect("is well written"));
-            narrow.add_setter(&p.split, "collapsed", Some(&true.to_value()));
-            frame.window.add_breakpoint(narrow);
-        }));
         self.headings.set_factory(Some(&self.heading_rows()));
         self.headings.connect_activate(glib::clone!(#[weak(rename_to = p)] self, move |_, at| {
             let Some(para) = p.outline.borrow().get(at as usize).map(|o| o.2) else { return };
@@ -621,7 +621,7 @@ impl Pages {
         let popover = gtk::Popover::builder().css_classes(["menu"]).build();
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
         let mut first: Option<gtk::CheckButton> = None;
-        for (name, tone) in [("Like the app", None), ("White", Some(Tone::Paper)), ("Sepia", Some(Tone::Sepia)), ("Dark", Some(Tone::Dark))] {
+        for (name, tone) in [(t!("Like the app"), None), (t!("White"), Some(Tone::Paper)), (t!("Sepia"), Some(Tone::Sepia)), (t!("Dark"), Some(Tone::Dark))] {
             let choice = gtk::CheckButton::builder().label(name).css_classes(["paper-choice"]).build();
             choice.set_group(first.as_ref());
             first.get_or_insert_with(|| choice.clone());
@@ -714,17 +714,17 @@ impl Pages {
             Box::new(move || if let Some(p) = me.upgrade() { run(&p) })
         };
         if self.range().is_some() {
-            items.push(("Copy", act(|p| p.copy())));
+            items.push((t!("Copy"), act(|p| p.copy())));
         }
-        items.push(("Select all", act(|p| p.select_all())));
+        items.push((t!("Select all"), act(|p| p.select_all())));
         if let Some((x, y)) = at {
             if let Some(link) = self.link_at(x, y).filter(|l| !l.starts_with('#')) {
                 items.push(ui::gap());
-                items.push(("Copy link", Box::new(glib::clone!(#[weak(rename_to = p)] self, move || p.plane.clipboard().set_text(&link)))));
+                items.push((t!("Copy link"), Box::new(glib::clone!(#[weak(rename_to = p)] self, move || p.plane.clipboard().set_text(&link)))));
             }
             if let Some(id) = self.picture_at(x, y) {
                 items.push(ui::gap());
-                items.push(("Show picture larger", Box::new(glib::clone!(#[weak(rename_to = p)] self, move || p.enlarge(id)))));
+                items.push((t!("Show picture larger"), Box::new(glib::clone!(#[weak(rename_to = p)] self, move || p.enlarge(id)))));
             }
         }
         ui::popup(&self.plane, at, items);
@@ -741,7 +741,7 @@ impl Pages {
             match doc.names.get(name).or_else(|| doc.names.get(link)) {
                 Some(para) => self.reveal((*para, 0), true),
                 None if name.is_empty() => self.plane.go(0.0, 0.0),
-                None => frame.toast("The place this link leads to is not in the document"),
+                None => frame.toast(t!("The place this link leads to is not in the document")),
             }
             return;
         }
@@ -773,8 +773,8 @@ impl Pages {
         let (picture, size) = (Picture::new(), (texture.width(), texture.height()));
         picture.show(texture, size, true, true);
         let page = adw::ToolbarView::builder().content(&picture).build();
-        page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Picture", "")).build());
-        adw::Dialog::builder().title("Picture").child(&page).content_width(w).content_height(h).build().present(Some(&frame.window));
+        page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Picture"), "")).build());
+        adw::Dialog::builder().title(t!("Picture")).child(&page).content_width(w).content_height(h).build().present(Some(&frame.window));
     }
 
     /// Marks to paint under the letters of a paragraph.
@@ -830,6 +830,16 @@ impl Scene for Pages {
         let Some(book) = self.book.borrow().clone() else { return (0.0, 0.0) };
         let (tall, count) = book.whole();
         (self.content_width(), PAD * 2.0 + tall as f64 * self.scale_in(view.0) + self.gap() * (count as f64 - 1.0).max(0.0))
+    }
+
+    /// Pages that fit the width grow and shrink with the window: the same lines stay at the top.
+    fn resized(&self, old: (f64, f64), new: (f64, f64), (_, y): (f64, f64)) -> Option<(f64, f64)> {
+        if self.zoom.get().is_some() || self.column.get() {
+            return None;
+        }
+        let k = self.scale_in(new.0) / self.scale_in(old.0);
+        let gaps = PAD + self.gap() * self.book.borrow().as_ref().and_then(|b| self.sheet_at(b, y * k)).unwrap_or(0) as f64;
+        Some(((self.content_width() - new.0).max(0.0) / 2.0, if y > gaps { (y - gaps) * k + gaps } else { y }))
     }
 
     fn draw(&self, snapshot: &gtk::Snapshot, at: (f64, f64), view: (f64, f64)) {
@@ -892,7 +902,7 @@ impl Reader for Pages {
         modes.append(&self.as_column);
         let mut out: Vec<gtk::Widget> = vec![self.aside.clone().upcast(), self.paper.clone().upcast(), modes.upcast()];
         if let Some(frame) = self.frame.upgrade().filter(|_| self.source()) {
-            let edit = ui::icon_button("document-edit-symbolic", "Edit the source");
+            let edit = ui::icon_button("document-edit-symbolic", t!("Edit the source"));
             // The switch to the editor, which has a button of its own to come back.
             edit.connect_clicked(glib::clone!(#[weak] frame, move |_| frame.show_as(crate::viewer::text::make)));
             out.insert(0, edit.upcast());
@@ -907,17 +917,17 @@ impl Reader for Pages {
 
     fn facts(&self) -> String {
         let Some((book, i)) = self.current() else { return String::new() };
-        let words = format::count(self.words.get(), "word", "words");
+        let words = tn!("{n} word", "{n} words", n = self.words.get());
         let place = if book.set.reading.is_some() {
             let (y, h) = (self.plane.at().1, self.plane.view().1);
             let all = Scene::size(self, self.plane.view()).1;
-            format!("{:.0}% read", if all > h + 1.0 { y / (all - h) * 100.0 } else { 100.0 })
+            t!("{percent}% read", percent = if all > h + 1.0 { (y / (all - h) * 100.0).round() as i64 } else { 100 })
         } else if book.done.get() {
-            format!("Page {} of {}", i + 1, book.count())
+            t!("Page {number} of {count}", number = i + 1, count = book.count())
         } else {
-            format!("Page {}", i + 1)
+            t!("Page {number}", number = i + 1)
         };
-        if self.source() { format!("{place} · {words}") } else { format!("{place} · {words} · for viewing only") }
+        if self.source() { format!("{place} · {words}") } else { t!("{place} · {words} · for viewing only", place, words) }
     }
 
     fn zoom(&self, how: Zoom) {
@@ -1025,17 +1035,17 @@ impl Pages {
 pub fn open_link(frame: &Rc<Frame>, link: &str) {
     let known = ["http://", "https://", "mailto:"].iter().any(|s| link.to_lowercase().starts_with(s));
     if !known {
-        return frame.toast(&format!("This link leads out of the document: {link}"));
+        return frame.toast(&t!("This link leads out of the document: {link}", link));
     }
     let (frame, link) = (frame.clone(), link.to_owned());
     glib::spawn_future_local(async move {
-        let dialog = adw::AlertDialog::new(Some("Open this link?"), Some(&link));
-        dialog.add_responses(&[("no", "Cancel"), ("yes", "Open")]);
+        let dialog = adw::AlertDialog::new(Some(t!("Open this link?")), Some(&link));
+        dialog.add_responses(&[("no", t!("Cancel")), ("yes", t!("Open"))]);
         dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("yes"));
         dialog.set_close_response("no");
-        if dialog.choose_future(Some(&frame.window)).await == "yes" && gtk::UriLauncher::new(&link).launch_future(Some(&frame.window)).await.is_err() {
-            frame.toast("No app is installed that opens this link");
+        if dialog.choose_future(Some(&frame.window)).await == "yes" && !crate::lang::browse(&frame.window, &link).await {
+            frame.toast(t!("No app is installed that opens this link"));
         }
     });
 }
@@ -1114,7 +1124,7 @@ pub fn print(frame: &Rc<Frame>, doc: Arc<Doc>, sizes: Vec<(f32, f32)>, lay: impl
     let toast = Rc::downgrade(frame);
     op.connect_done(move |op, result| if result == gtk::PrintOperationResult::Error && let Some(frame) = toast.upgrade() {
         let why = op.error().map(|e| e.to_string()).unwrap_or_default();
-        frame.toast(&format!("The file was not printed. {why}"));
+        frame.toast(&t!("The file was not printed. {why}", why));
     });
     // Test runs can't use the dialog.
     let file = if cfg!(debug_assertions) { std::env::var_os("OBSIDRA_PRINT_TO") } else { None };
@@ -1127,7 +1137,7 @@ pub fn print(frame: &Rc<Frame>, doc: Arc<Doc>, sizes: Vec<(f32, f32)>, lay: impl
     // It runs a main loop of its own, which a future must not start.
     let frame = frame.clone();
     glib::idle_add_local_once(move || if let Err(e) = op.run(how, Some(&frame.window)) {
-        frame.toast(&format!("The file was not printed. {e}"));
+        frame.toast(&t!("The file was not printed. {e}", e));
     });
 }
 

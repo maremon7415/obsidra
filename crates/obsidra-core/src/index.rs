@@ -6,6 +6,7 @@
 //! folder in the order of their names, and all names in a row. The folders inside one folder follow each other in
 //! the order of their entries, so nothing has to be stored to get from an entry to its folder and back.
 
+use crate::t;
 use crate::search::{Query, glob};
 use crate::{Cancel, wire};
 use anyhow::{Context, Result, bail};
@@ -400,7 +401,7 @@ impl Made {
     fn push(&mut self, item: Item) -> Result<()> {
         self.names.extend(item.name);
         // The numbers in the file have 32 bits. That is some two hundred million files.
-        let end = u32::try_from(self.names.len()).ok().filter(|_| self.count() < NONE - 1).context("There are too many files to list")?;
+        let end = u32::try_from(self.names.len()).ok().filter(|_| self.count() < NONE - 1).context(t!("There are too many files to list"))?;
         self.entries.extend(end.to_le_bytes());
         self.entries.extend(item.size.to_le_bytes());
         self.entries.extend(item.time.to_le_bytes());
@@ -555,7 +556,7 @@ pub enum Done {
 /// Brings the list in `dir` up to date, or makes it; `anew` does not believe the old one. `stop` are places to stay
 /// out of, `count` tells how many files were listed so far. Takes long: give it a thread of its own.
 pub fn refresh(dir: &Path, disk: &dyn Disk, plan: &Plan, stop: &HashSet<PathBuf>, anew: bool, count: &AtomicU64, cancel: &Cancel) -> Result<Done> {
-    let failed = || "Could not keep the list of your files";
+    let failed = || t!("Could not keep the list of your files");
     fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).with_context(failed)?;
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).with_context(failed)?;
     let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(dir.join("lock")).with_context(failed)?;
@@ -665,7 +666,7 @@ pub fn delete() -> Result<()> {
     let _gate = GATE.lock().unwrap_or_else(|e| e.into_inner());
     HELD.lock().unwrap_or_else(|e| e.into_inner()).take();
     match fs::remove_dir_all(dir()) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => bail!("Could not delete the list of your files: {e}"),
+        Err(e) if e.kind() != io::ErrorKind::NotFound => bail!(t!("Could not delete the list of your files: {e}", e)),
         _ => Ok(()),
     }
 }

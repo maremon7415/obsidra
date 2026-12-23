@@ -6,6 +6,7 @@ mod pages;
 mod read;
 pub mod text;
 
+use obsidra_core::{t, tn};
 use crate::icons::{self, Icon};
 use crate::pages::layout::Fit;
 use crate::pages::view::Sheets;
@@ -18,7 +19,7 @@ use crate::window::{PaneExt, Window};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
-use obsidra_core::{Cancel, Entry, Location, format, subtitles};
+use obsidra_core::{Cancel, Entry, Location, subtitles};
 use read::Shown;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
@@ -141,7 +142,7 @@ impl Viewer {
             if cancel.is_cancelled() {
                 return;
             }
-            let Ok((both, facts)) = read else { return viewer.message(None, "These files could not be compared") };
+            let Ok((both, facts)) = read else { return viewer.message(None, t!("These files could not be compared")) };
             let (widget, turn) = compare::widget(both, [&names[0], &names[1]]);
             viewer.put(&widget);
             viewer.turn.replace(turn);
@@ -192,7 +193,7 @@ impl Viewer {
             match facts.await {
                 _ if cancel.is_cancelled() => {}
                 Ok(facts) => viewer.facts.set_label(&facts.join("  \u{b7}  ")),
-                Err(_) => viewer.message(None, "This file could not be shown"),
+                Err(_) => viewer.message(None, t!("This file could not be shown")),
             }
         }));
     }
@@ -232,14 +233,14 @@ impl Viewer {
                     list.append(&line);
                 }
                 if total > rows.len() {
-                    list.append(&gtk::Label::builder().label(format!("and {}", format::count(total - rows.len(), "more", "more"))).xalign(0.0).css_classes(["soft"]).build());
+                    list.append(&gtk::Label::builder().label(tn!("and {n} more", "and {n} more", n = total - rows.len())).xalign(0.0).css_classes(["soft"]).build());
                 }
-                if total == 0 { self.message(None, "Nothing in here") } else { self.put(&scroll(list.upcast_ref())) }
+                if total == 0 { self.message(None, t!("Nothing in here")) } else { self.put(&scroll(list.upcast_ref())) }
             }
             Shown::Media { video, cover, said } => self.media(entry, video, cover, said),
             Shown::Font => match self.widget.pango_context().font_map().and_then(|map| font::family(&entry.path(), &map)) {
                 Some(family) => self.put(&scroll(font::sample(&family).upcast_ref())),
-                None => self.message(Some(icons::of(entry)), "This font can't be shown"),
+                None => self.message(Some(icons::of(entry)), t!("This font can't be shown")),
             },
             Shown::Nothing(why) => self.message(Some(icons::of(entry)), why),
         }
@@ -270,9 +271,9 @@ impl Viewer {
             while let Some(child) = show.first_child() {
                 show.remove(&child);
             }
-            let what = if video { "This video can't be played here." } else { "This sound can't be played here." };
+            let what = if video { t!("This video can't be played here.") } else { t!("This sound can't be played here.") };
             show.append(&gtk::Label::builder()
-                .label(format!("{what} GStreamer or the codec it needs is missing; your distribution offers them as gst-plugins-good, gst-plugins-bad and gst-libav."))
+                .label(t!("{what} GStreamer or the codec it needs is missing; your distribution offers them as gst-plugins-good, gst-plugins-bad and gst-libav.", what))
                 .wrap(true).justify(gtk::Justification::Center).max_width_chars(40).vexpand(true).css_classes(["soft", "nothing"]).build());
         });
         failed(&media);
@@ -284,13 +285,13 @@ impl Viewer {
 /// Lays the lines from subtitle files over the film, and a way to choose between them.
 fn with_subtitles(film: &gtk::Video, media: &gtk::MediaFile, said: Vec<(String, Vec<subtitles::Line>)>) -> gtk::Widget {
     let line = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::End).can_target(false).visible(false).css_classes(["film-line"]).build();
-    let names: Vec<String> = std::iter::once("No subtitles".to_owned()).chain(said.iter().map(|(n, _)| if n.is_empty() { "Subtitles".into() } else { n.clone() })).collect();
+    let names: Vec<String> = std::iter::once(t!("No subtitles").to_owned()).chain(said.iter().map(|(n, _)| if n.is_empty() { t!("Subtitles").into() } else { n.clone() })).collect();
     let choice = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
     choice.set_selected(1);
     choice.set_halign(gtk::Align::End);
     choice.set_valign(gtk::Align::Start);
     choice.add_css_class("film-lines");
-    choice.update_property(&[gtk::accessible::Property::Label("Subtitles")]);
+    choice.update_property(&[gtk::accessible::Property::Label(t!("Subtitles"))]);
     let now = glib::clone!(#[weak] line, #[weak] choice, #[weak] media, move || {
         let lines = (choice.selected() as usize).checked_sub(1).and_then(|i| said.get(i));
         let text = lines.and_then(|(_, l)| subtitles::at(l, media.timestamp() / 1000));
@@ -392,16 +393,16 @@ pub struct Quick {
 impl Quick {
     pub fn new(window: &Window) -> Rc<Self> {
         let sheet: Sheet = glib::Object::builder().property("visible", false).property("focusable", true).build();
-        sheet.update_property(&[gtk::accessible::Property::Label("Quick look")]);
+        sheet.update_property(&[gtk::accessible::Property::Label(t!("Quick look"))]);
         let quick = Rc::new(Quick {
             window: window.downgrade(),
             widget: sheet,
             viewer: Viewer::new(true),
             name: gtk::Label::builder().ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).css_classes(["heading"]).build(),
             count: gtk::Label::builder().css_classes(["soft"]).build(),
-            before: ui::icon_button("go-previous-symbolic", "Previous file"),
-            after: ui::icon_button("go-next-symbolic", "Next file"),
-            open_button: ui::icon_button("document-open-symbolic", "Open"),
+            before: ui::icon_button("go-previous-symbolic", t!("Previous file")),
+            after: ui::icon_button("go-next-symbolic", t!("Next file")),
+            open_button: ui::icon_button("document-open-symbolic", t!("Open")),
             two: Cell::default(),
             motion: OnceCell::new(),
             open: Cell::default(),
@@ -413,14 +414,14 @@ impl Quick {
             button.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.step(by)));
             head.append(button);
         }
-        let details = gtk::ToggleButton::builder().icon_name("document-properties-symbolic").tooltip_text("Picture details (I)").css_classes(["flat"]).visible(false).build();
-        details.update_property(&[gtk::accessible::Property::Label("Picture details")]);
+        let details = gtk::ToggleButton::builder().icon_name("document-properties-symbolic").tooltip_text(t!("Picture details (I)")).css_classes(["flat"]).visible(false).build();
+        details.update_property(&[gtk::accessible::Property::Label(t!("Picture details"))]);
         details.bind_property("active", &quick.viewer.fold, "reveal-child").sync_create().build();
         quick.viewer.on_details.replace(Some(Box::new(glib::clone!(#[weak] details, move |any| details.set_visible(any)))));
         head.append(&details);
         quick.open_button.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.launch()));
         head.append(&quick.open_button);
-        let close = ui::icon_button("window-close-symbolic", "Close");
+        let close = ui::icon_button("window-close-symbolic", t!("Close"));
         close.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.close()));
         head.append(&close);
         let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).overflow(gtk::Overflow::Hidden).css_classes(["quick"]).build();
@@ -449,7 +450,7 @@ impl Quick {
         quick.widget.add_controller(click);
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(#[weak] quick, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
-            match key {
+            match ui::ahead(&quick.widget, key) {
                 gdk::Key::c if mods.contains(gdk::ModifierType::CONTROL_MASK) => match &*quick.viewer.pages.borrow() {
                     Some(pages) if pages.has_picked() => pages.copy(&pages.clipboard()),
                     _ => return glib::Propagation::Proceed,
@@ -490,7 +491,7 @@ impl Quick {
         let picked = window.pane().selected();
         let [a, b] = &picked[..] else { return };
         self.head(true);
-        self.name.set_label(&format!("{} and {}", a.display_name(), b.display_name()));
+        self.name.set_label(&t!("{one} and {other}", one = a.display_name(), other = b.display_name()));
         self.count.set_label("");
         self.viewer.compare(a.clone(), b.clone(), [a.display_name().into_owned(), b.display_name().into_owned()]);
         if !self.is_open() {
@@ -502,7 +503,7 @@ impl Quick {
     fn head(&self, two: bool) {
         self.two.set(two);
         self.open_button.set_visible(!two);
-        for (button, one, both) in [(&self.before, "Previous file", "Previous difference"), (&self.after, "Next file", "Next difference")] {
+        for (button, one, both) in [(&self.before, t!("Previous file"), t!("Previous difference")), (&self.after, t!("Next file"), t!("Next difference"))] {
             let name = if two { both } else { one };
             button.set_tooltip_text(Some(name));
             button.update_property(&[gtk::accessible::Property::Label(name)]);
@@ -544,7 +545,7 @@ impl Quick {
         self.name.set_label(&entry.display_name());
         self.viewer.show(Some(entry));
         if let Some((at, all)) = self.position() {
-            self.count.set_label(&format!("{} of {}", at + 1, all.len()));
+            self.count.set_label(&t!("{now} of {all}", now = at + 1, all = all.len()));
         }
     }
 
@@ -592,7 +593,7 @@ pub fn open_file(window: &Window, path: &Path) {
         let file = path.clone();
         match gio::spawn_blocking(move || obsidra_core::list::entry_for(&file)).await.ok().flatten() {
             Some(entry) => crate::pane::open_files(window, vec![Arc::new(entry)]).await,
-            None => window.toast(&format!("“{}” is no longer there", path.file_name().unwrap_or_default().to_string_lossy())),
+            None => window.toast(&t!("“{name}” is no longer there", name = path.file_name().unwrap_or_default().to_string_lossy())),
         }
     }));
 }
@@ -660,8 +661,8 @@ impl SidePreview {
             }
             _ => {
                 self.viewer.show(None);
-                self.viewer.message(None, if picked.is_empty() { "Select a file to see it here" } else { "Select one file to see it here" });
-                self.name.set_label(&if picked.is_empty() { String::new() } else { format::count(picked.len(), "item", "items") });
+                self.viewer.message(None, if picked.is_empty() { t!("Select a file to see it here") } else { t!("Select one file to see it here") });
+                self.name.set_label(&if picked.is_empty() { String::new() } else { tn!("{n} item", "{n} items", n = picked.len()) });
                 self.place.set_label("");
             }
         }

@@ -1,5 +1,6 @@
 //! The jobs themselves, all relative to folders that `walk` holds open.
 
+use obsidra_core::mark;
 use crate::User;
 use crate::walk::{Held, Place, Stat, is, locate, open_dir, other};
 use obsidra_core::admin::{Event, Job, Stamp};
@@ -83,7 +84,7 @@ pub fn run(job: Job, user: &User, ctl: &Control, ask: &Ask, tell: &dyn Fn(Event)
 
 fn words(e: &io::Error) -> String {
     if is(e, libc::EPERM) || is(e, libc::EACCES) {
-        return "Not even an administrator may do this here. The file may be locked against changes, or the drive may not accept this computer's administrator.".into();
+        return mark!("Not even an administrator may do this here. The file may be locked against changes, or the drive may not accept this computer's administrator.").into();
     }
     ops::explain(e)
 }
@@ -128,7 +129,7 @@ fn as_user<T>(user: &User, f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
 fn lend(file: &Path, copy: &Path, user: &User, ctl: &Control) -> io::Result<Stamp> {
     let place = locate(file, true)?;
     if place.dir.is_kernels() {
-        return Err(other("This is a setting of the kernel, not a file that can be edited."));
+        return Err(other(mark!("This is a setting of the kernel, not a file that can be edited.")));
     }
     let source = place.dir.read(&place.name)?;
     let stamp = Stamp::from(&source.metadata()?);
@@ -137,7 +138,7 @@ fn lend(file: &Path, copy: &Path, user: &User, ctl: &Control) -> io::Result<Stam
         let at = locate(copy, false)?;
         Ok((at.dir.create(&at.name)?, at))
     })?;
-    let done = ops::contents(&source, &target, ctl).and_then(|_| if Stamp::from(&source.metadata()?) == stamp { Ok(stamp) } else { Err(other("The file changed while it was being read. Try again.")) });
+    let done = ops::contents(&source, &target, ctl).and_then(|_| if Stamp::from(&source.metadata()?) == stamp { Ok(stamp) } else { Err(other(mark!("The file changed while it was being read. Try again."))) });
     if done.is_err() {
         let _ = as_user(user, || at.dir.remove(&at.name, false));
     }
@@ -154,13 +155,13 @@ fn take_back(copy: &Path, file: &Path, seen: Stamp, user: &User, ctl: &Control) 
     not_the_kernels(&place)?;
     let old = place.dir.read(&place.name)?;
     let st = old.metadata()?;
-    let unchanged = |st: &std::fs::Metadata| if Stamp::from(st) == seen { Ok(()) } else { Err(other("The file was changed by someone else since you opened it, so your version was not saved over theirs.")) };
+    let unchanged = |st: &std::fs::Metadata| if Stamp::from(st) == seen { Ok(()) } else { Err(other(mark!("The file was changed by someone else since you opened it, so your version was not saved over theirs."))) };
     unchanged(&st)?;
     if st.mode() & 0o6000 != 0 {
-        return Err(other("This program runs with the rights of its owner. Changing it here would let anyone become that owner, so it was left alone."));
+        return Err(other(mark!("This program runs with the rights of its owner. Changing it here would let anyone become that owner, so it was left alone.")));
     }
     if st.nlink() > 1 {
-        return Err(other("This file has other names (hard links), and they would keep the old contents. Change it with a tool made for it."));
+        return Err(other(mark!("This file has other names (hard links), and they would keep the old contents. Change it with a tool made for it.")));
     }
     ctl.add_total(1, source.metadata()?.len());
     let temp = temp_name();
@@ -221,7 +222,7 @@ fn temp_name() -> OsString {
 
 fn not_the_kernels(place: &Place) -> io::Result<()> {
     if place.dir.is_kernels() || ["/proc", "/sys", "/dev"].iter().any(|p| place.path.starts_with(p)) {
-        return Err(other("This belongs to the running system and is not a place for files."));
+        return Err(other(mark!("This belongs to the running system and is not a place for files.")));
     }
     Ok(())
 }
@@ -230,7 +231,7 @@ fn not_the_kernels(place: &Place) -> io::Result<()> {
 fn may_go(place: &Place) -> io::Result<()> {
     not_the_kernels(place)?;
     if PILLARS.iter().any(|p| place.path == Path::new(p)) {
-        return Err(other("The system can not run without this folder, so it stays as it is."));
+        return Err(other(mark!("The system can not run without this folder, so it stays as it is.")));
     }
     Ok(())
 }
@@ -268,7 +269,7 @@ fn is_theirs(dir: &Stat, st: &Stat) -> io::Result<()> {
     if dir.is_roots() || st.is_dir() || st.0.st_nlink < 2 || st.0.st_uid == dir.0.st_uid {
         return Ok(());
     }
-    Err(other("This is a second name (a hard link) for a file of someone else, so it was left alone."))
+    Err(other(mark!("This is a second name (a hard link) for a file of someone else, so it was left alone.")))
 }
 
 struct Work<'a> {
@@ -378,7 +379,7 @@ impl Work<'_> {
                 }
                 Ok(())
             }
-            _ => Err(other("This can not be done as administrator.")),
+            _ => Err(other(mark!("This can not be done as administrator."))),
         }
     }
 
@@ -394,7 +395,7 @@ impl Work<'_> {
 
     fn rename(&mut self, old: &Path, new: &Path) -> io::Result<()> {
         if old.parent() != new.parent() {
-            return Err(other("A name can not contain \"/\""));
+            return Err(other(mark!("A name can not contain \"/\"")));
         }
         let place = locate(old, false)?;
         may_go(&place)?;
@@ -429,7 +430,7 @@ impl Work<'_> {
         }
         let st = from.dir.stat_at(&from.name)?;
         if st.is_dir() && to.path.starts_with(&from.path) && to.path != from.path {
-            return Err(other("A folder can not be put inside itself."));
+            return Err(other(mark!("A folder can not be put inside itself.")));
         }
         let mut replace = false;
         if let Some(there) = to.dir.find(&to.name)? {
@@ -447,12 +448,12 @@ impl Work<'_> {
                         return Ok(());
                     }
                     Answer::KeepBoth => to = free(to, st.is_dir(), false),
-                    Answer::Replace if from.path.starts_with(&to.path) => return Err(other("The folder to replace contains this item.")),
+                    Answer::Replace if from.path.starts_with(&to.path) => return Err(other(mark!("The folder to replace contains this item."))),
                     Answer::Replace => {
                         may_go(&to)?;
                         replace = true;
                     }
-                    Answer::Merge if !folders => return Err(other("Only two folders can be merged.")),
+                    Answer::Merge if !folders => return Err(other(mark!("Only two folders can be merged."))),
                     Answer::Merge => return self.merge(from, to, moving),
                 }
             }
@@ -624,19 +625,19 @@ impl Work<'_> {
             let held = dir.hold(name)?;
             let st = held.stat()?;
             if moved.is_some_and(|m| m.id() != st.id()) {
-                return Err(other("Someone else is changing this folder at the same time."));
+                return Err(other(mark!("Someone else is changing this folder at the same time.")));
             }
             if depth > DEEPEST {
-                return Err(other("The folders are nested too deeply."));
+                return Err(other(mark!("The folders are nested too deeply.")));
             }
             if st.is_dir() {
                 let inside = dir.enter(name)?;
                 let here = inside.stat()?;
                 if here.id() != st.id() {
-                    return Err(other("Someone else is changing this folder at the same time."));
+                    return Err(other(mark!("Someone else is changing this folder at the same time.")));
                 }
                 if inside.mount() != dir.mount() {
-                    return Err(other("Another drive is mounted here, so it was left alone."));
+                    return Err(other(mark!("Another drive is mounted here, so it was left alone.")));
                 }
                 for name in inside.names()? {
                     self.hand_over(&here, &inside, &name, &path.join(&name), owner, None, depth + 1);
@@ -660,7 +661,7 @@ impl Work<'_> {
         self.ctl.check()?;
         self.ctl.set_current(&way.at);
         if depth > DEEPEST {
-            return Err(other("The folders are nested too deeply."));
+            return Err(other(mark!("The folders are nested too deeply.")));
         }
         let st = way.from.stat_at(way.name)?;
         let (uid, gid, mode) = way.owner.wants(&st);
@@ -672,7 +673,7 @@ impl Work<'_> {
             let made = way.to.hold(way.new)?;
             // Only a link can not be worth anything to who may have put something else here just now.
             if !made.stat()?.is_link() {
-                return Err(other("Someone else is changing this folder at the same time."));
+                return Err(other(mark!("Someone else is changing this folder at the same time.")));
             }
             made.give(uid, gid, None)?;
         } else if st.is_file() {
@@ -681,7 +682,7 @@ impl Work<'_> {
             let target = way.to.create(way.new)?;
             ops::contents(&source, &target, self.ctl)?;
             if Stamp::from(&source.metadata()?) != seen {
-                return Err(other("This file changed while it was being copied."));
+                return Err(other(mark!("This file changed while it was being copied.")));
             }
             copy_attributes(&source, &target, |name| name.to_bytes().starts_with(b"user."))?;
             std::os::unix::fs::fchown(&target, Some(uid), Some(gid))?;
@@ -690,7 +691,7 @@ impl Work<'_> {
         } else if st.is_dir() {
             let source = way.from.enter(way.name)?;
             if source.mount() != way.from.mount() {
-                return Err(other("Another drive is mounted here. Copy it on its own."));
+                return Err(other(mark!("Another drive is mounted here. Copy it on its own.")));
             }
             let target = way.to.make_dir(way.new)?;
             for name in source.names()? {
@@ -705,7 +706,7 @@ impl Work<'_> {
             }
             target.give(uid, gid, Some(mode))?;
         } else {
-            return Err(other("This is a socket, a pipe or a device, which can not be copied."));
+            return Err(other(mark!("This is a socket, a pipe or a device, which can not be copied.")));
         }
         let _ = way.to.set_times(way.new, &st);
         self.ctl.advance(1, 0);
@@ -724,11 +725,11 @@ impl Work<'_> {
         let st = dir.stat_at(name)?;
         if st.is_dir() {
             if depth > DEEPEST {
-                return Err(other("The folders are nested too deeply."));
+                return Err(other(mark!("The folders are nested too deeply.")));
             }
             let inside = dir.enter(name)?;
             if inside.mount() != dir.mount() {
-                return Err(other("A drive is mounted here. Unmount it first."));
+                return Err(other(mark!("A drive is mounted here. Unmount it first.")));
             }
             let mut last = None;
             for name in inside.names()? {
@@ -752,12 +753,12 @@ impl Work<'_> {
         // What was picked means the target of a link.
         let place = locate(path, true)?;
         if PILLARS.iter().any(|p| place.path == Path::new(p)) {
-            return Err(other("The system relies on the permissions of this folder, so they stay as they are."));
+            return Err(other(mark!("The system relies on the permissions of this folder, so they stay as they are.")));
         }
         not_the_kernels(&place)?;
         let whole = [what.rule].into_iter().chain(what.inside.into_iter().flat_map(|(a, b)| [a, b]));
         if whole.into_iter().any(|r| r.set & 0o4000 != 0) {
-            return Err(other("Obsidra does not make programs that run with the rights of their owner."));
+            return Err(other(mark!("Obsidra does not make programs that run with the rights of their owner.")));
         }
         self.change_at(&place.dir, &place.name, &place.path, what, 0);
         Ok(())
@@ -773,10 +774,10 @@ impl Work<'_> {
             if let (true, Some(_)) = (st.is_dir(), what.inside) {
                 let inside = dir.enter(name)?;
                 if depth > DEEPEST {
-                    return Err(other("The folders are nested too deeply."));
+                    return Err(other(mark!("The folders are nested too deeply.")));
                 }
                 if depth > 0 && inside.mount() != dir.mount() {
-                    return Err(other("Another drive is mounted here, so it was left alone."));
+                    return Err(other(mark!("Another drive is mounted here, so it was left alone.")));
                 }
                 // Children first: a folder may lose the right to be entered.
                 for name in inside.names()? {
@@ -846,7 +847,7 @@ impl Work<'_> {
                 held.give(*uid, *gid, (!st.is_link()).then_some(mode))?;
                 self.steps.push(Step::Access { path: place.path, mode: st.mode(), uid: st.0.st_uid, gid: st.0.st_gid });
             }
-            Step::Trashed { .. } | Step::Acl { .. } | Step::Dates { .. } => return Err(other("This can not be undone as administrator.")),
+            Step::Trashed { .. } | Step::Acl { .. } | Step::Dates { .. } => return Err(other(mark!("This can not be undone as administrator."))),
         }
         Ok(())
     }

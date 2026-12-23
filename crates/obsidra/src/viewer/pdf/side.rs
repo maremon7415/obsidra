@@ -1,5 +1,6 @@
 //! Beside the pages: all of them small, and the contents.
 
+use obsidra_core::t;
 use crate::pages::view::{Sheets, Told};
 use crate::pages::{Mark, More};
 use adw::prelude::*;
@@ -32,16 +33,16 @@ impl Side {
     pub fn new(small: Sheets) -> Self {
         let stack = gtk::Stack::builder().vexpand(true).build();
         let list = gtk::ListView::builder().single_click_activate(true).css_classes(["navigation-sidebar", "contents"]).build();
-        list.update_property(&[gtk::accessible::Property::Label("Contents")]);
+        list.update_property(&[gtk::accessible::Property::Label(t!("Contents"))]);
         let pages = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         pages.append(&gtk::ScrolledWindow::builder().child(&small).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
         let bar = gtk::Box::builder().halign(gtk::Align::Fill).homogeneous(true).visible(false).css_classes(["page-bar"]).build();
         for (icon, name, action) in [
-            ("object-rotate-left-symbolic", "Turn these pages left", "page-left"),
-            ("object-rotate-right-symbolic", "Turn these pages right", "page-right"),
-            ("obsidra-page-take-symbolic", "Save these pages as a new PDF…", "page-take"),
-            ("obsidra-page-add-symbolic", "Add pages of other PDFs, or pictures…", "page-add"),
-            ("edit-delete-symbolic", "Delete these pages (Delete)", "page-delete"),
+            ("object-rotate-left-symbolic", t!("Turn these pages left"), "page-left"),
+            ("object-rotate-right-symbolic", t!("Turn these pages right"), "page-right"),
+            ("obsidra-page-take-symbolic", t!("Save these pages as a new PDF…"), "page-take"),
+            ("obsidra-page-add-symbolic", t!("Add pages of other PDFs, or pictures…"), "page-add"),
+            ("edit-delete-symbolic", t!("Delete these pages (Delete)"), "page-delete"),
         ] {
             let button = ui::icon_button(icon, name);
             button.set_action_name(Some(&format!("pages.{action}")));
@@ -50,8 +51,8 @@ impl Side {
         let fixed = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).css_classes(["caption", "soft", "page-bar"]).build();
         pages.append(&bar);
         pages.append(&fixed);
-        stack.add_titled(&pages, Some("pages"), "Pages");
-        stack.add_titled(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("contents"), "Contents");
+        stack.add_titled(&pages, Some("pages"), t!("Pages"));
+        stack.add_titled(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("contents"), t!("Contents"));
         let switch = gtk::StackSwitcher::builder().stack(&stack).halign(gtk::Align::Center).visible(false).css_classes(["side-switch"]).build();
         let widget = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["pages-side"]).build();
         widget.append(&switch);
@@ -79,7 +80,7 @@ impl Side {
     pub fn set_change(&self, shown: bool, why_not: Option<&str>) {
         self.bar.set_visible(shown && why_not.is_none());
         self.fixed.set_visible(shown && why_not.is_some());
-        self.fixed.set_label(&why_not.map(|w| format!("These pages can’t be changed. {w}")).unwrap_or_default());
+        self.fixed.set_label(&why_not.map(|w| t!("These pages can’t be changed. {w}", w)).unwrap_or_default());
     }
 
     pub fn set(&self, more: &More) {

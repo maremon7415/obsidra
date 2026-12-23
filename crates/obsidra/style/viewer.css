@@ -1,6 +1,7 @@
 /* The window around an opened file. */
 
 .viewer-window .slab { margin: 0 8px; }
+.viewer-tools { padding: 0 8px 6px; }
 .viewer-foot { padding: 4px 12px 6px 16px; min-height: 28px; }
 .viewer-foot button { min-width: 26px; min-height: 26px; padding: 0; }
 .viewer-foot button.elsewhere { padding: 0 8px; font-weight: 500; color: @ink_soft; }

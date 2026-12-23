@@ -1,6 +1,7 @@
 //! Search by name, by filters, and inside files. A search has its own threads, so one stuck on
 //! a slow share never holds up folder listings.
 
+use crate::t;
 use crate::{Cancel, Entry, Kind, index, list, words};
 use anyhow::{Context, Result, anyhow, bail};
 use rayon::prelude::*;
@@ -109,8 +110,8 @@ fn source(word: &str, how: How) -> String {
 
 fn mistake(e: regex::Error) -> anyhow::Error {
     match e {
-        regex::Error::Syntax(why) => anyhow!("The regular expression has a mistake: {}.", why.rsplit("error: ").next().unwrap_or(&why).trim()),
-        _ => anyhow!("The regular expression is too large."),
+        regex::Error::Syntax(why) => anyhow!(t!("The regular expression has a mistake: {why}.", why = why.rsplit("error: ").next().unwrap_or(&why).trim())),
+        _ => anyhow!(t!("The regular expression is too large.")),
     }
 }
 
@@ -131,7 +132,7 @@ impl Query {
                     for kind in v.split([',', '|']).filter(|k| !k.is_empty()) {
                         let kind = kind.strip_suffix('s').unwrap_or(kind);
                         if kind != "folder" && kind != "file" && !CATEGORIES.iter().any(|(c, _)| *c == kind) {
-                            bail!("There is no type \"{kind}\". Try image, video, audio, document, archive, code, folder or file.");
+                            bail!(t!("There is no type \"{kind}\". Try image, video, audio, document, archive, code, folder or file.", kind));
                         }
                         q.kinds.push(kind.into());
                     }
@@ -139,10 +140,10 @@ impl Query {
                 Some(("size", v)) => {
                     let (how, n) = compare(v, Compare::More);
                     if !n.is_empty() {
-                        q.size.push((how, size(n).with_context(|| format!("\"{n}\" is not a size. Try size:>10mb."))?));
+                        q.size.push((how, size(n).with_context(|| t!("\"{n}\" is not a size. Try size:>10mb.", n))?));
                     }
                 }
-                Some(("modified", v)) => q.modified.extend(period(v).with_context(|| format!("\"{v}\" is not a time. Try modified:today or modified:<7d."))?),
+                Some(("modified", v)) => q.modified.extend(period(v).with_context(|| t!("\"{v}\" is not a time. Try modified:today or modified:<7d.", v))?),
                 Some(("content", _)) => q.content.push(inside(&source(&word["content:".len()..], how))?),
                 Some(("hidden", v)) => q.hidden = v == "yes",
                 _ if how.regex || how.words && !lower.contains(['*', '?']) => {
@@ -497,7 +498,7 @@ pub fn run(root: &Path, query: &str, contents: bool, how: How, cancel: &Cancel, 
     } else {
         let home = index::home();
         let root = if how.everywhere { &home } else { root };
-        std::fs::read_dir(root).with_context(|| format!("Could not search {}", root.display()))?;
+        std::fs::read_dir(root).with_context(|| t!("Could not search {folder}", folder = root.display()))?;
         pool.scope_fifo(|scope| run.folder(scope, root.into(), 0));
     }
     if !cancel.is_cancelled() {

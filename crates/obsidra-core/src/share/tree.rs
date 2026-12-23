@@ -3,6 +3,7 @@
 //! Every step down is one `openat` that refuses links, so neither a name from outside nor a link inside leads out,
 //! also when somebody moves folders around meanwhile.
 
+use crate::t;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{File, Metadata};
 use std::io;
@@ -32,7 +33,7 @@ fn is_shown(name: &OsStr) -> bool {
 impl Tree {
     /// Links that were picked are followed once, here. What is no file or folder is left out.
     pub fn new(picked: &[PathBuf]) -> Self {
-        let named = |p: &PathBuf| Some((p.file_name().unwrap_or(OsStr::new("Files")).to_owned(), p.canonicalize().ok()?));
+        let named = |p: &PathBuf| Some((p.file_name().unwrap_or(OsStr::new(t!("Files"))).to_owned(), p.canonicalize().ok()?));
         Tree { roots: picked.iter().filter_map(named).filter(|(_, p)| p.is_file() || p.is_dir()).collect() }
     }
 

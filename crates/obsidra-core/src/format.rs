@@ -1,8 +1,10 @@
+use crate::{lang::{self, tr}, mark};
+
 /// 1536 -> "1.5 KB", in steps of 1024.
 pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
+    const UNITS: [&str; 6] = [mark!("B"), mark!("KB"), mark!("MB"), mark!("GB"), mark!("TB"), mark!("PB")];
     if bytes < 1024 {
-        return format!("{bytes} B");
+        return format!("{bytes} {}", tr(UNITS[0]));
     }
     let mut value = bytes as f64;
     let mut unit = 0;
@@ -11,19 +13,7 @@ pub fn size(bytes: u64) -> String {
         value /= 1024.0;
         unit += 1;
     }
-    if value < 100.0 { format!("{value:.1} {}", UNITS[unit]) } else { format!("{value:.0} {}", UNITS[unit]) }
-}
-
-pub fn count(n: usize, one: &str, many: &str) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    format!("{out} {}", if n == 1 { one } else { many })
+    format!("{} {}", lang::decimal(value, if value < 100.0 { 1 } else { 0 }), tr(UNITS[unit]))
 }
 
 /// A moment in the time zone of the computer.
@@ -84,6 +74,5 @@ mod tests {
         assert_eq!(super::size(1023), "1023 B");
         assert_eq!(super::size(1536), "1.5 KB");
         assert_eq!(super::size(1024 * 1024 - 1), "1.0 MB");
-        assert_eq!(super::count(1234567, "item", "items"), "1,234,567 items");
     }
 }

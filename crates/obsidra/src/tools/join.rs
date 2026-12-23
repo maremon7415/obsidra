@@ -12,7 +12,7 @@ use adw::prelude::*;
 use anyhow::Context;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::archive::{self, Progress};
-use obsidra_core::{Cancel, convert, format, paper};
+use obsidra_core::{Cancel, convert, paper, t, tn};
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -35,7 +35,7 @@ fn is_picture(path: &Path) -> bool {
 
 /// PDFs and pictures.
 pub fn filter() -> Filter {
-    Filter { name: "PDFs and pictures".into(), rules: vec![(1, "application/pdf".into()), (1, "image/*".into())] }
+    Filter { name: t!("PDFs and pictures").into(), rules: vec![(1, "application/pdf".into()), (1, "image/*".into())] }
 }
 
 fn files(window: &Window, fits: fn(&Path) -> bool) -> Vec<PathBuf> {
@@ -73,16 +73,16 @@ pub fn make(window: &Window) {
 
 /// The new file, once every part was read.
 fn write(files: &[PathBuf], to: &Path, cancel: &Cancel, tell: archive::OnProgress) -> anyhow::Result<()> {
-    let desk = Desk::new().context("There is no room to work in.")?;
+    let desk = Desk::new().context(t!("There is no room to work in."))?;
     let mut plan = Plan::default();
     for (at, file) in files.iter().enumerate() {
-        anyhow::ensure!(!cancel.is_cancelled(), "Stopped.");
+        anyhow::ensure!(!cancel.is_cancelled(), t!("Stopped."));
         tell(Progress { done: at as u64, total: files.len() as u64 + 1, name: name(file) });
         let count = if is_pdf(file) {
             match Book::new(file, Kind::Pdf, None).open_now(&|| cancel.is_cancelled()) {
                 Opened::Ready(sizes) => sizes.len(),
-                Opened::Locked { .. } => anyhow::bail!("“{}” needs a password. Leave it out, or save a copy without a password first.", name(file)),
-                _ => anyhow::bail!("“{}” can’t be read. It may be damaged.", name(file)),
+                Opened::Locked { .. } => anyhow::bail!(t!("“{name}” needs a password. Leave it out, or save a copy without a password first.", name = name(file))),
+                _ => anyhow::bail!(t!("“{name}” can’t be read. It may be damaged.", name = name(file))),
             }
         } else {
             1
@@ -91,7 +91,7 @@ fn write(files: &[PathBuf], to: &Path, cancel: &Cancel, tell: archive::OnProgres
             file.clone()
         } else {
             let made = desk.at(&format!("{at}.pdf"));
-            paper::of_picture(file, &made, load::pixels, cancel).with_context(|| format!("“{}” can’t be read", name(file)))?;
+            paper::of_picture(file, &made, load::pixels, cancel).with_context(|| t!("“{name}” can’t be read", name = name(file)))?;
             made
         };
         plan.leaves.extend((0..count).map(|page| Leaf { file: at, page, turn: 0 }));
@@ -103,17 +103,17 @@ fn write(files: &[PathBuf], to: &Path, cancel: &Cancel, tell: archive::OnProgres
 }
 
 fn run(window: &Window, files: Vec<PathBuf>, dir: PathBuf, called: OsString) {
-    let title = format!("Making “{}”", called.to_string_lossy());
+    let title = t!("Making “{name}”", name = called.to_string_lossy());
     let work = move |cancel: &Cancel, tell: archive::OnProgress| {
         let to = dir.join(archive::free_name(&dir, &called));
         write(&files, &to, cancel, tell).map(|()| to)
     };
     job::start(window, title, String::new(), work, |window, made| match made {
         Ok(to) => {
-            window.toast(&format!("Made “{}”", name(&to)));
-            job::made(window, "Make a PDF".into(), &[to]);
+            window.toast(&t!("Made “{name}”", name = name(&to)));
+            job::made(window, t!("Make a PDF").into(), &[to]);
         }
-        Err(e) => job::failed(window, "The PDF was not made", &e),
+        Err(e) => job::failed(window, t!("The PDF was not made"), &e),
     });
 }
 
@@ -121,10 +121,10 @@ fn dialog(window: &Window, files: Vec<PathBuf>) {
     let Some(dir) = files.first().and_then(|f| f.parent()).map(Path::to_owned) else { return };
     let order = Rc::new(RefCell::new(files.clone()));
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list", "join-list"]).build();
-    let field = adw::EntryRow::builder().title("Name").text(format!("{}, joined", files[0].file_stem().unwrap_or_default().to_string_lossy())).activates_default(true).build();
+    let field = adw::EntryRow::builder().title(t!("Name")).text(t!("{name}, joined", name = files[0].file_stem().unwrap_or_default().to_string_lossy())).activates_default(true).build();
     let names = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     names.append(&field);
-    let go = gtk::Button::builder().label("Make the PDF").css_classes(["suggested-action", "pill"]).build();
+    let go = gtk::Button::builder().label(t!("Make the PDF")).css_classes(["suggested-action", "pill"]).build();
 
     let check = Rc::new(glib::clone!(#[weak] go, #[weak] field, #[strong] order, move || {
         let text = field.text();
@@ -136,15 +136,15 @@ fn dialog(window: &Window, files: Vec<PathBuf>) {
         list.append(&row(&file, &list, &order, &check));
     }
     let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(420).vexpand(true).css_classes(["join-scroll"]).build();
-    let hint = gtk::Label::builder().label("Drag the files into the order they should have.").xalign(0.0).wrap(true).css_classes(["soft"]).build();
-    let place = gtk::Label::builder().label(format!("Saves to {}", short(&dir))).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
+    let hint = gtk::Label::builder().label(t!("Drag the files into the order they should have.")).xalign(0.0).wrap(true).css_classes(["soft"]).build();
+    let place = gtk::Label::builder().label(t!("Saves to {place}", place = short(&dir))).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(24).margin_end(24).margin_bottom(24).build();
     for part in [hint.upcast_ref::<gtk::Widget>(), scroll.upcast_ref(), names.upcast_ref(), place.upcast_ref(), go.upcast_ref()] {
         body.append(part);
     }
     let page = adw::ToolbarView::builder().content(&body).build();
     page.add_top_bar(&adw::HeaderBar::new());
-    let dialog = adw::Dialog::builder().title("Join into one PDF").content_width(480).child(&page).default_widget(&go).focus_widget(&go).build();
+    let dialog = adw::Dialog::builder().title(t!("Join into one PDF")).content_width(480).child(&page).default_widget(&go).focus_widget(&go).build();
     go.connect_clicked(glib::clone!(#[weak] window, #[weak] dialog, move |_| {
         let called = format!("{}.pdf", field.text().trim().trim_end_matches(".pdf"));
         run(&window, order.borrow().clone(), dir.clone(), called.into());
@@ -174,14 +174,14 @@ fn row(file: &Path, list: &gtk::ListBox, order: &Rc<RefCell<Vec<PathBuf>>>, chec
     let words = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
     let shown = name(file);
     words.append(&gtk::Label::builder().label(&shown).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).tooltip_text(&shown).build());
-    let about = gtk::Label::builder().label(if is_pdf(file) { " " } else { "Picture" }).xalign(0.0).css_classes(["caption", "soft"]).build();
+    let about = gtk::Label::builder().label(if is_pdf(file) { " " } else { t!("Picture") }).xalign(0.0).css_classes(["caption", "soft"]).build();
     words.append(&about);
-    let away = ui::icon_button("window-close-symbolic", "Leave this one out");
+    let away = ui::icon_button("window-close-symbolic", t!("Leave this one out"));
     for part in [picture.upcast_ref::<gtk::Widget>(), words.upcast_ref(), away.upcast_ref()] {
         line.append(part);
     }
     let row = gtk::ListBoxRow::builder().child(&line).activatable(false).build();
-    row.update_property(&[gtk::accessible::Property::Label(&shown), gtk::accessible::Property::Description("Alt with the up and down arrows moves it")]);
+    row.update_property(&[gtk::accessible::Property::Label(&shown), gtk::accessible::Property::Description(t!("Alt with the up and down arrows moves it"))]);
 
     away.connect_clicked(glib::clone!(#[weak] row, #[weak] list, #[strong] order, #[strong] check, move |_| {
         order.borrow_mut().remove(row.index() as usize);
@@ -241,9 +241,9 @@ fn row(file: &Path, list: &gtk::ListBox, order: &Rc<RefCell<Vec<PathBuf>>>, chec
         }
         let opened = Book::new(&file, Kind::Pdf, None).open("").await;
         about.set_label(&match opened {
-            Opened::Ready(sizes) => format::count(sizes.len(), "page", "pages"),
-            Opened::Locked { .. } => "Needs a password, so it can’t be joined".into(),
-            _ => "Can’t be read. It may be damaged.".into(),
+            Opened::Ready(sizes) => tn!("{n} page", "{n} pages", n = sizes.len()),
+            Opened::Locked { .. } => t!("Needs a password, so it can’t be joined").into(),
+            _ => t!("Can’t be read. It may be damaged.").into(),
         });
     }));
     row

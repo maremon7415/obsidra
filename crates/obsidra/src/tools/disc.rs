@@ -1,5 +1,6 @@
 //! Disc images as drives, through UDisks2. Everything is read-only and undone by ejecting.
 
+use obsidra_core::t;
 use super::{job, picked_files};
 use crate::window::Window;
 use adw::prelude::*;
@@ -85,7 +86,7 @@ impl Disks {
         }
         let found = self.file_systems(device).await;
         if found.is_empty() {
-            return Err("There is nothing in this image that can be opened as a drive.".into());
+            return Err(t!("There is nothing in this image that can be opened as a drive.").into());
         }
         let (mut first, mut why) = (None, String::new());
         for object in found {
@@ -108,9 +109,9 @@ fn said(e: &glib::Error) -> String {
     let name = gio::DBusError::remote_error(&e).unwrap_or_default();
     gio::DBusError::strip_remote_error(&mut e);
     match name.as_str() {
-        n if n.contains("NotAuthorized") => "Mounting an image needs permission, and it was not given. An .iso file can also be opened like a folder, without mounting it.".into(),
-        "org.freedesktop.DBus.Error.ServiceUnknown" => "Install udisks2 to mount disc images.".into(),
-        n if n.ends_with("DeviceBusy") => "Something on it is still open. Close it and try again.".into(),
+        n if n.contains("NotAuthorized") => t!("Mounting an image needs permission, and it was not given. An .iso file can also be opened like a folder, without mounting it.").into(),
+        "org.freedesktop.DBus.Error.ServiceUnknown" => t!("Install udisks2 to mount disc images.").into(),
+        n if n.ends_with("DeviceBusy") => t!("Something on it is still open. Close it and try again.").into(),
         _ => e.message().into(),
     }
 }
@@ -124,14 +125,14 @@ pub fn mount(window: &Window) {
             std::fs::File::open(&image).map(|f| (already, OwnedFd::from(f)))
         });
         let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let failed = |window: &Window, why: String| job::failed(window, &format!("“{name}” was not mounted"), &anyhow::anyhow!(why));
+        let failed = |window: &Window, why: String| job::failed(window, &t!("“{name}” was not mounted", name), &anyhow::anyhow!(why));
         let fd = match opened.await {
             Ok(Ok((Some(at), _))) => return window.pane().navigate(&Location::Path(at)),
             Ok(Ok((None, fd))) => fd,
             Ok(Err(e)) => return failed(&window, e.to_string()),
             Err(_) => return,
         };
-        window.toast(&format!("Mounting {name}…"));
+        window.toast(&t!("Mounting {name}…", name));
         let done = attach(fd).await;
         window.sidebar().drives_changed();
         match done {
@@ -147,7 +148,7 @@ async fn attach(file: OwnedFd) -> Result<PathBuf, String> {
     let at = list.append(file).map_err(|e| said(&e))?;
     let args = glib::Variant::tuple_from_iter([glib::variant::Handle(at).to_variant(), options(true).to_variant()]);
     let reply = disks.call("/org/freedesktop/UDisks2/Manager", "Manager", "LoopSetup", args, Some(list)).await.map_err(|e| said(&e))?;
-    let device = reply.try_child_value(0).and_then(|v| v.get::<glib::variant::ObjectPath>()).ok_or("UDisks gave no answer")?;
+    let device = reply.try_child_value(0).and_then(|v| v.get::<glib::variant::ObjectPath>()).ok_or(t!("UDisks gave no answer"))?;
     let done = disks.mount(device.as_str()).await;
     // From here on the device goes away with its last mount, whoever unmounts it. One that was never mounted goes now.
     let _ = match done {

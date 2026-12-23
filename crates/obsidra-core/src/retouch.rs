@@ -6,7 +6,7 @@ mod keep;
 use crate::archive;
 use crate::convert::Tools;
 use crate::ops::Step;
-use crate::{Cancel, picture};
+use crate::{Cancel, picture, t};
 use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 use std::cell::RefCell;
@@ -96,8 +96,8 @@ pub struct Source {
 /// Reads the whole picture with its own colours: what GTK reads has been turned into sRGB on some systems, which would
 /// not fit the profile that stays in the file. `other` reads the formats that are neither JPEG nor PNG.
 pub fn read(file: &Path, other: fn(&Path) -> Result<Pixels>) -> Result<Source> {
-    let damaged = "This picture is damaged, so it was left alone";
-    let large = "This picture is too large to be changed here";
+    let damaged = t!("This picture is damaged, so it was left alone");
+    let large = t!("This picture is too large to be changed here");
     let mut start = [0; 8];
     std::io::Read::read_exact(&mut std::fs::File::open(file)?, &mut start).context(damaged)?;
     if start.starts_with(b"\xff\xd8") {
@@ -386,16 +386,16 @@ fn write(source: &Source, look: &Look, painter: Option<&Painter>, to: &Path, can
     match ending(to).as_str() {
         "jpg" | "jpeg" | "jpe" => {
             if w > 65_535 || h > 65_535 {
-                bail!("A JPEG can’t have more than 65,535 pixels on a side. Save it as PNG.");
+                bail!(t!("A JPEG can’t have more than 65,535 pixels on a side. Save it as PNG."));
             }
             let mut out = vec![];
             let mut encoder = jpeg_encoder::Encoder::new(&mut out, head.quality.unwrap_or(0).max(QUALITY));
             // Thin coloured lines need all of their colour.
             let fine = painter.is_some() || head.fine;
             encoder.set_sampling_factor(if fine { jpeg_encoder::SamplingFactor::F_1_1 } else { jpeg_encoder::SamplingFactor::F_2_2 });
-            encoder.encode_image(Rows { made: &made, band: RefCell::default(), size: (w, h), cancel }).context("The picture could not be written")?;
+            encoder.encode_image(Rows { made: &made, band: RefCell::default(), size: (w, h), cancel }).context(t!("The picture could not be written"))?;
             if cancel.is_cancelled() {
-                bail!("Cancelled");
+                bail!(t!("Cancelled"));
             }
             let mut file = BufWriter::new(std::fs::File::create(to)?);
             let (first, rest) = head.jpeg_parts(&out, (w as u32, h as u32));
@@ -418,7 +418,7 @@ fn write(source: &Source, look: &Look, painter: Option<&Painter>, to: &Path, can
             let mut band = vec![0; BAND * w * 4];
             for first in (0..h).step_by(BAND) {
                 if cancel.is_cancelled() {
-                    bail!("Cancelled");
+                    bail!(t!("Cancelled"));
                 }
                 let band = &mut band[..BAND.min(h - first) * w * 4];
                 made.rows(first, band);
@@ -434,7 +434,7 @@ fn write(source: &Source, look: &Look, painter: Option<&Painter>, to: &Path, can
             file.get_ref().sync_all()?;
         }
         end if writes(to) => {
-            let magick = Tools::get().magick.as_ref().context("Install ImageMagick to save this kind of picture")?;
+            let magick = Tools::get().magick.as_ref().context(t!("Install ImageMagick to save this kind of picture"))?;
             let middle = to.with_file_name("middle.png");
             write(source, look, painter, &middle, cancel)?;
             let mut command = Command::new(magick);
@@ -446,10 +446,10 @@ fn write(source: &Source, look: &Look, painter: Option<&Painter>, to: &Path, can
             }
             let done = command.arg(to).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status()?;
             if !done.success() || std::fs::metadata(to).map_or(0, |m| m.len()) == 0 {
-                bail!("ImageMagick could not write this kind of picture. Save it as PNG.");
+                bail!(t!("ImageMagick could not write this kind of picture. Save it as PNG."));
             }
         }
-        _ => bail!("Pictures can be saved as PNG and JPEG. Choose a name that ends in .png or .jpg."),
+        _ => bail!(t!("Pictures can be saved as PNG and JPEG. Choose a name that ends in .png or .jpg.")),
     }
     Ok(())
 }
@@ -510,7 +510,7 @@ pub fn save(file: &Path, look: &Look, painter: Option<&Painter>, other: fn(&Path
 /// Writes it under another name. What is there already goes to the trash: the file dialog has asked.
 pub fn save_as(file: &Path, to: &Path, look: &Look, painter: Option<&Painter>, other: fn(&Path) -> Result<Pixels>, cancel: &Cancel) -> Result<()> {
     if !writes(to) {
-        bail!("Pictures can be saved as PNG and JPEG. Choose a name that ends in .png or .jpg.");
+        bail!(t!("Pictures can be saved as PNG and JPEG. Choose a name that ends in .png or .jpg."));
     }
     archive::write_new(to, |part| write(&read(file, other)?, look, painter, part, cancel))
 }

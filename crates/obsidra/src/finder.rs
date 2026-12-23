@@ -2,6 +2,7 @@
 //! overview (org.gnome.Shell.SearchProvider2). D-Bus starts it, it needs no display, and it ends when nobody asks.
 //! What is chosen is opened by Obsidra itself.
 
+use obsidra_core::t;
 use crate::{connect, places, session, settings};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -110,6 +111,8 @@ struct Service {
 }
 
 pub fn run() -> glib::ExitCode {
+    crate::load_resources();
+    crate::lang::begin();
     let lines = glib::MainLoop::new(None, false);
     let service = Rc::new(Service { lines: lines.clone(), idle: RefCell::default(), busy: Rc::default(), token: RefCell::default(), last: RefCell::default() });
     service.rest();
@@ -179,7 +182,7 @@ impl Service {
         let text = |i: usize| args.child_value(i).get::<String>().unwrap_or_default();
         let list = |i: usize| args.child_value(i).get::<Vec<String>>().unwrap_or_default();
         match method {
-            "Actions" => Some((vec![("reveal", "Show in its folder", "document-open-folder")],).to_variant()),
+            "Actions" => Some((vec![("reveal", t!("Show in its folder"), "document-open-folder")],).to_variant()),
             "Config" => {
                 let config = glib::VariantDict::new(None);
                 config.insert("MinLetterCount", 2i32);
@@ -189,7 +192,7 @@ impl Service {
                 let found: Vec<glib::Variant> = self.search(&text(0)).await.iter().map(|hit| {
                     let more = glib::VariantDict::new(None);
                     more.insert("subtext", hit.about.as_str());
-                    more.insert("category", if hit.folder { "Folders" } else { "Files" });
+                    more.insert("category", if hit.folder { t!("Folders") } else { t!("Files") });
                     more.insert("urls", vec![hit.uri.as_str()]);
                     let actions: &[&str] = if hit.folder { &[] } else { &["reveal"] };
                     more.insert("actions", actions);
@@ -252,7 +255,7 @@ impl Service {
         match folder {
             _ if reveal => self.app(bus, "ActivateAction", ("reveal", vec![uri.to_variant()]).to_variant()).await,
             Some(false) => {
-                let context = gio::AppLaunchContext::new();
+                let context = crate::lang::context(None);
                 if let Some(token) = self.token.take() {
                     context.setenv("XDG_ACTIVATION_TOKEN", token);
                 }

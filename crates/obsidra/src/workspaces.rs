@@ -1,5 +1,6 @@
 //! Workspaces: the open tabs with their panes and looks under a name, to open again in one step.
 
+use obsidra_core::{mark, t, tn};
 use crate::actions::Action;
 use crate::pane::Look;
 use crate::session::Tabs;
@@ -8,7 +9,7 @@ use crate::ui;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
-use obsidra_core::{Location, format};
+use obsidra_core::Location;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,8 +17,8 @@ use std::rc::Rc;
 const FILE: &str = "workspaces.json";
 
 pub const ACTIONS: &[Action] = &[
-    Action { name: "save-workspace", label: "Save tabs as workspace…", group: "Tabs and windows", icon: "obsidra-workspace-new-symbolic", keys: &["<Ctrl><Alt>w"], run: save_as, enabled: None },
-    Action { name: "workspaces", label: "Workspaces…", group: "Tabs and windows", icon: "obsidra-workspace-symbolic", keys: &["<Ctrl><Shift>w"], run: present, enabled: None },
+    Action { name: "save-workspace", label: mark!("Save tabs as workspace…"), group: mark!("Tabs and windows"), icon: "obsidra-workspace-new-symbolic", keys: &["<Ctrl><Alt>w"], run: save_as, enabled: None },
+    Action { name: "workspaces", label: mark!("Workspaces…"), group: mark!("Tabs and windows"), icon: "obsidra-workspace-symbolic", keys: &["<Ctrl><Shift>w"], run: present, enabled: None },
 ];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -45,7 +46,7 @@ fn change(window: &Window, f: impl FnOnce(&mut Vec<Workspace>)) -> bool {
     match saved {
         Ok(()) => ALL.set(all),
         Err(e) => {
-            window.toast(&format!("The workspaces could not be saved: {e}"));
+            window.toast(&t!("The workspaces could not be saved: {e}", e));
             return false;
         }
     }
@@ -65,8 +66,8 @@ fn now(window: &Window, name: &str) -> Workspace {
 fn save_as(window: &Window) {
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let suggestion = window.pane().location().title();
-        let Some(name) = ui::ask_text(&window, "Save the open tabs as", &suggestion, "Save").await else { return };
-        if names().contains(&name) && !ui::confirm(&window, &format!("Replace \u{201c}{name}\u{201d}?"), "There is a workspace with this name already. The open tabs take the place of what it holds.", "Replace").await {
+        let Some(name) = ui::ask_text(&window, t!("Save the open tabs as"), &suggestion, t!("Save")).await else { return };
+        if names().contains(&name) && !ui::confirm(&window, &t!("Replace “{name}”?", name), t!("There is a workspace with this name already. The open tabs take the place of what it holds."), t!("Replace")).await {
             return;
         }
         let new = now(&window, &name);
@@ -74,7 +75,7 @@ fn save_as(window: &Window) {
             all.retain(|w| w.name != name);
             all.push(new);
         }) {
-            window.toast(&format!("Saved as \u{201c}{name}\u{201d}"));
+            window.toast(&t!("Saved as “{name}”", name));
         }
     }));
 }
@@ -84,7 +85,7 @@ pub fn open(window: &Window, name: &str) {
     let Some(it) = ALL.with_borrow(|all| all.iter().find(|w| w.name == name).cloned()).filter(|w| !w.tabs.tabs.is_empty()) else { return };
     let before = now(window, "");
     go(window, &it);
-    let toast = adw::Toast::builder().title(format!("Opened \u{201c}{name}\u{201d}")).use_markup(false).button_label("Go back").build();
+    let toast = adw::Toast::builder().title(t!("Opened “{name}”", name)).use_markup(false).button_label(t!("Go back")).build();
     toast.connect_button_clicked(glib::clone!(#[weak] window, move |_| go(&window, &before)));
     window.show_toast(toast);
 }
@@ -97,7 +98,7 @@ fn go(window: &Window, it: &Workspace) {
 /// "3 tabs: Photos, Code and Trash".
 fn summary(it: &Workspace) -> String {
     let titles: Vec<String> = it.tabs.tabs.iter().map(|t| t.panes.iter().map(|p| p.title()).collect::<Vec<_>>().join(" | ")).collect();
-    format!("{}: {}", format::count(titles.len(), "tab", "tabs"), titles.join(", "))
+    format!("{}: {}", tn!("{n} tab", "{n} tabs", n = titles.len()), titles.join(", "))
 }
 
 /// The part of the main menu that opens them.
@@ -118,24 +119,24 @@ pub fn menu(window: &Window, menu: &gio::Menu) {
     }
     menu.append_section(None, &all);
     let more = gio::Menu::new();
-    ACTIONS.iter().for_each(|a| more.append(Some(a.label), Some(&format!("win.{}", a.name))));
+    ACTIONS.iter().for_each(|a| more.append(Some(a.title()), Some(&format!("win.{}", a.name))));
     menu.append_section(None, &more);
 }
 
 fn present(window: &Window) {
     let stack = gtk::Stack::builder().vexpand(true).build();
-    let save = gtk::Button::builder().label("Save the open tabs…").css_classes(["pill"]).halign(gtk::Align::Center).build();
-    let nothing = adw::StatusPage::builder().icon_name("obsidra-workspace-symbolic").title("No workspaces yet").description("Keep the open tabs under a name, and open them all again in one step.").child(&save).css_classes(["compact"]).build();
+    let save = gtk::Button::builder().label(t!("Save the open tabs…")).css_classes(["pill"]).halign(gtk::Align::Center).build();
+    let nothing = adw::StatusPage::builder().icon_name("obsidra-workspace-symbolic").title(t!("No workspaces yet")).description(t!("Keep the open tabs under a name, and open them all again in one step.")).child(&save).css_classes(["compact"]).build();
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).valign(gtk::Align::Start).margin_start(18).margin_end(18).margin_top(6).margin_bottom(18).build();
-    list.update_property(&[gtk::accessible::Property::Label("Workspaces")]);
+    list.update_property(&[gtk::accessible::Property::Label(t!("Workspaces"))]);
     stack.add_named(&nothing, Some("nothing"));
     stack.add_named(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("list"));
     let header = adw::HeaderBar::new();
-    let add = ui::icon_button("obsidra-workspace-new-symbolic", "Save the open tabs as a workspace");
+    let add = ui::icon_button("obsidra-workspace-new-symbolic", t!("Save the open tabs as a workspace"));
     header.pack_start(&add);
     let page = adw::ToolbarView::builder().content(&stack).build();
     page.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title("Workspaces").content_width(520).content_height(440).child(&page).build();
+    let dialog = adw::Dialog::builder().title(t!("Workspaces")).content_width(520).content_height(440).child(&page).build();
     for button in [&save, &add] {
         button.connect_clicked(glib::clone!(#[weak] window, #[weak] dialog, move |_| {
             dialog.close();
@@ -159,23 +160,23 @@ fn fill(window: &Window, dialog: &adw::Dialog, list: &gtk::ListBox, stack: &gtk:
             button.connect_clicked(glib::clone!(#[weak] window, #[strong(rename_to = name)] it.name, #[strong] again, move |_| run(window.clone(), name.clone(), again.clone())));
             row.add_suffix(&button);
         };
-        tool("document-save-symbolic", "Keep the open tabs in this workspace", |window, name, again| _ = glib::spawn_future_local(async move {
-            if ui::confirm(&window, &format!("Replace \u{201c}{name}\u{201d}?"), "The open tabs take the place of what it holds.", "Replace").await {
+        tool("document-save-symbolic", t!("Keep the open tabs in this workspace"), |window, name, again| _ = glib::spawn_future_local(async move {
+            if ui::confirm(&window, &t!("Replace “{name}”?", name), t!("The open tabs take the place of what it holds."), t!("Replace")).await {
                 let new = now(&window, &name);
                 change(&window, |all| all.iter_mut().filter(|w| w.name == name).for_each(|w| *w = new.clone()));
                 again();
             }
         }));
-        tool("obsidra-rename-symbolic", "Rename this workspace", |window, name, again| _ = glib::spawn_future_local(async move {
-            let Some(new) = ui::ask_text(&window, "Rename the workspace", &name, "Rename").await.filter(|n| *n != name) else { return };
+        tool("obsidra-rename-symbolic", t!("Rename this workspace"), |window, name, again| _ = glib::spawn_future_local(async move {
+            let Some(new) = ui::ask_text(&window, t!("Rename the workspace"), &name, t!("Rename")).await.filter(|n| *n != name) else { return };
             if names().contains(&new) {
-                return window.toast("There is a workspace with this name already");
+                return window.toast(t!("There is a workspace with this name already"));
             }
             change(&window, |all| all.iter_mut().filter(|w| w.name == name).for_each(|w| w.name = new.clone()));
             again();
         }));
-        tool("user-trash-symbolic", "Remove this workspace", |window, name, again| _ = glib::spawn_future_local(async move {
-            if ui::confirm(&window, &format!("Remove \u{201c}{name}\u{201d}?"), "The folders and files in it are not touched.", "Remove").await {
+        tool("user-trash-symbolic", t!("Remove this workspace"), |window, name, again| _ = glib::spawn_future_local(async move {
+            if ui::confirm(&window, &t!("Remove “{name}”?", name), t!("The folders and files in it are not touched."), t!("Remove")).await {
                 change(&window, |all| all.retain(|w| w.name != name));
                 again();
             }

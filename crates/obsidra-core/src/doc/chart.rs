@@ -1,5 +1,6 @@
 //! Charts, as the values the program saved with them.
 
+use crate::t;
 use super::Rgb;
 use super::dml::{self, Theme};
 use super::markup::Node;
@@ -88,7 +89,7 @@ pub fn read(root: &Node, theme: &Theme) -> Option<Chart> {
                 }
             }
             out.series.push(Series {
-                name: words(s.kid("tx")).into_iter().next().unwrap_or_else(|| format!("Series {}", n + 1)),
+                name: words(s.kid("tx")).into_iter().next().unwrap_or_else(|| t!("Series {number}", number = n + 1)),
                 across: numbers(s.kid("xVal")).into_iter().enumerate().map(|(i, v)| v.unwrap_or(i as f64 + 1.0)).collect(),
                 values,
                 colour: own.unwrap_or_else(|| theme.accent(n)),

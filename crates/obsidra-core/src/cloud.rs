@@ -4,6 +4,7 @@
 //! new drive is thrown away, since the key is part of it. The mounts themselves are the only state: every one lies in
 //! a folder that only the user can enter, next to a socket on which its rclone answers questions.
 
+use crate::{lang::tr, mark, t};
 use crate::{Cancel, child};
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
@@ -42,8 +43,8 @@ impl Remote {
             "google photos" => "Google Photos",
             "sftp" => "SSH (sftp)",
             "ftp" => "FTP",
-            "smb" => "Windows share",
-            "crypt" => "Encrypted drive",
+            "smb" => t!("Windows share"),
+            "crypt" => t!("Encrypted drive"),
             other => other,
         }
     }
@@ -57,7 +58,7 @@ fn rclone() -> Command {
 }
 
 fn ask(args: &[&str]) -> anyhow::Result<child::Said> {
-    child::run(rclone().args(args), Duration::from_secs(20), 1 << 20, &Cancel::default(), |_| {}).context("rclone did not answer")
+    child::run(rclone().args(args), Duration::from_secs(20), 1 << 20, &Cancel::default(), |_| {}).context(t!("rclone did not answer"))
 }
 
 pub fn remotes() -> anyhow::Result<Vec<Remote>> {
@@ -93,26 +94,26 @@ pub fn settings_file() -> Option<PathBuf> {
 
 /// The last thing it said, without the date and its own marks.
 fn reason(said: &str) -> String {
-    let line = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it gave no reason");
+    let line = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(t!("it gave no reason"));
     let line = line.split_once("CRITICAL: ").or_else(|| line.split_once("ERROR : ")).or_else(|| line.split_once("Fatal error: ")).map_or(line, |l| l.1);
     plain(line)
 }
 
 /// What `mount` says when the key of a drive has run out.
-pub const EXPIRED: &str = "The sign-in is no longer valid.";
+pub const EXPIRED: &str = mark!("The sign-in is no longer valid.");
 
 fn plain(why: &str) -> String {
     let low = why.to_lowercase();
     if low.contains("unable to decrypt configuration") || low.contains("password") && low.contains("config") {
-        return "The settings of rclone are locked with a password. Name a command that gives it in RCLONE_PASSWORD_COMMAND.".into();
+        return t!("The settings of rclone are locked with a password. Name a command that gives it in RCLONE_PASSWORD_COMMAND.").into();
     }
     if ["invalid_grant", "token expired", "empty token", "couldn't fetch token", "unauthorized", "invalid_access_token", " 401"].iter().any(|w| low.contains(w)) {
-        return EXPIRED.into();
+        return tr(EXPIRED).into();
     }
     if ["no such host", "network is unreachable", "i/o timeout", "connection refused", "deadline exceeded"].iter().any(|w| low.contains(w)) {
-        return "It can't be reached. Check the connection.".into();
+        return t!("It can't be reached. Check the connection.").into();
     }
-    format!("rclone says: {}", why.trim())
+    t!("rclone says: {why}", why = why.trim())
 }
 
 /// The mounts of one session, all below one folder.
@@ -189,7 +190,7 @@ impl Drives {
             .stderr(messages)
             .process_group(0)
             .spawn()
-            .context("rclone did not start")?;
+            .context(t!("rclone did not start"))?;
         let end = Instant::now() + Duration::from_secs(20);
         while !(self.mounted().iter().any(|m| m == name) && socket.exists()) {
             let stopped = child.try_wait()?.is_some();
@@ -202,12 +203,12 @@ impl Drives {
                 let said = fs::read_to_string(&log).unwrap_or_default();
                 self.clear(name);
                 if cancel.is_cancelled() {
-                    bail!("Cancelled");
+                    bail!(t!("Cancelled"));
                 }
                 if said.contains("fusermount") {
-                    bail!("Mounting needs the package fuse3, which is not installed.");
+                    bail!(t!("Mounting needs the package fuse3, which is not installed."));
                 }
-                bail!("{}", if stopped { reason(&said) } else { "rclone did not mount it in time.".into() });
+                bail!("{}", if stopped { reason(&said) } else { t!("rclone did not mount it in time.").into() });
             }
             std::thread::sleep(Duration::from_millis(40));
         }
@@ -236,7 +237,7 @@ impl Drives {
         let meta = fs::symlink_metadata(own)?;
         // SAFETY: only asks.
         if !meta.is_dir() || meta.uid() != unsafe { libc::getuid() } || meta.mode() & 0o077 != 0 {
-            bail!("The folder {} can be entered by others.", own.display());
+            bail!(t!("The folder {folder} can be entered by others.", folder = own.display()));
         }
         match fs::DirBuilder::new().mode(0o700).create(folder) {
             Err(e) if e.kind() != ErrorKind::AlreadyExists => Err(e.into()),
@@ -279,7 +280,7 @@ impl Drives {
 
     /// Asks the rclone of a mount, over its socket.
     fn call(&self, name: &str, what: &str, args: &Value, limit: Duration, cancel: &Cancel) -> anyhow::Result<Value> {
-        let mut to = UnixStream::connect(self.socket(name)).context("rclone does not answer")?;
+        let mut to = UnixStream::connect(self.socket(name)).context(t!("rclone does not answer"))?;
         to.set_read_timeout(Some(Duration::from_millis(200)))?;
         to.set_write_timeout(Some(Duration::from_secs(2)))?;
         let args = args.to_string();
@@ -294,13 +295,13 @@ impl Drives {
                 Err(e) => return Err(e.into()),
             }
             if cancel.is_cancelled() {
-                bail!("Cancelled");
+                bail!(t!("Cancelled"));
             }
             if Instant::now() > end {
-                bail!("It did not answer in time.");
+                bail!(t!("It did not answer in time."));
             }
             if all.len() > 64 << 20 {
-                bail!("It answered with more than expected.");
+                bail!(t!("It answered with more than expected."));
             }
         }
         answer(&all)
@@ -308,11 +309,11 @@ impl Drives {
 }
 
 fn answer(all: &[u8]) -> anyhow::Result<Value> {
-    let head = all.windows(4).position(|w| w == b"\r\n\r\n").context("rclone did not answer")?;
+    let head = all.windows(4).position(|w| w == b"\r\n\r\n").context(t!("rclone did not answer"))?;
     let ok = String::from_utf8_lossy(&all[..head]).split(' ').nth(1) == Some("200");
     let said: Value = serde_json::from_slice(&all[head + 4..]).unwrap_or_default();
     if !ok {
-        bail!("{}", plain(said["error"].as_str().unwrap_or("it gave no reason")));
+        bail!("{}", plain(said["error"].as_str().unwrap_or(t!("it gave no reason"))));
     }
     Ok(said)
 }
@@ -328,7 +329,7 @@ fn fusermount(folder: &Path, lazy: bool) -> Result<(), String> {
             Err(e) => return Err(e.to_string()),
         }
     }
-    Err("the program fusermount3 is missing".into())
+    Err(t!("the program fusermount3 is missing").into())
 }
 
 /// The services whose sign-in is one page in the browser.
@@ -339,10 +340,10 @@ pub const SIGN_IN: [&str; 3] = ["drive", "onedrive", "dropbox"];
 pub fn create(name: &str, kind: &str, cancel: &Cancel, link: impl FnMut(&str)) -> anyhow::Result<()> {
     let name = name.trim();
     if !good_name(name) {
-        bail!("A name can have letters, digits, spaces and - _ . + @ in it.");
+        bail!(t!("A name can have letters, digits, spaces and - _ . + @ in it."));
     }
     if remotes()?.iter().any(|r| r.name.eq_ignore_ascii_case(name)) {
-        bail!("There is a cloud drive with this name already.");
+        bail!(t!("There is a cloud drive with this name already."));
     }
     let mut args = vec!["config", "create", name, kind];
     if kind == "drive" {
@@ -380,9 +381,9 @@ fn sign_in(args: &[&str], cancel: &Cancel, mut link: impl FnMut(&str)) -> anyhow
     match said {
         Ok(said) if said.ok => Ok(()),
         Ok(said) => bail!("{}", reason(&said.err)),
-        Err(e) if e.kind() == ErrorKind::Interrupted => bail!("Cancelled"),
-        Err(e) if e.kind() == ErrorKind::TimedOut => bail!("Nobody signed in for 15 minutes."),
-        Err(e) => Err(e).context("rclone did not start"),
+        Err(e) if e.kind() == ErrorKind::Interrupted => bail!(t!("Cancelled")),
+        Err(e) if e.kind() == ErrorKind::TimedOut => bail!(t!("Nobody signed in for 15 minutes.")),
+        Err(e) => Err(e).context(t!("rclone did not start")),
     }
 }
 
@@ -403,7 +404,7 @@ pub fn page(cancel: &Cancel) -> anyhow::Result<()> {
         Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::TimedOut) => Ok(()),
         Ok(said) if said.ok => Ok(()),
         Ok(said) => bail!("{}", reason(&said.err)),
-        Err(e) => Err(e).context("rclone did not start"),
+        Err(e) => Err(e).context(t!("rclone did not start")),
     }
 }
 

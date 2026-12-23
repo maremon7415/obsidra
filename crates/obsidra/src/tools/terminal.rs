@@ -1,5 +1,6 @@
 //! Opens whichever terminal this desktop has.
 
+use obsidra_core::t;
 use crate::window::Window;
 use gtk::{gio, glib};
 use std::ffi::{OsStr, OsString};
@@ -43,13 +44,13 @@ pub fn open(window: &Window) {
     let Some(dir) = super::folder(window) else { return };
     let terminal = std::env::var_os("TERMINAL");
     let Some(command) = command(terminal.as_deref(), &dir, |p| glib::find_program_in_path(p).is_some()) else {
-        return window.toast("No terminal was found. Install one, or name yours in the TERMINAL variable.");
+        return window.toast(t!("No terminal was found. Install one, or name yours in the TERMINAL variable."));
     };
-    let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
+    let launcher = crate::lang::launcher(gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
     launcher.set_cwd(&dir);
     let command: Vec<&OsStr> = command.iter().map(OsString::as_os_str).collect();
     if let Err(e) = launcher.spawn(&command) {
-        window.toast(&format!("{} did not start: {e}", command[0].to_string_lossy()));
+        window.toast(&t!("{command} did not start: {e}", command = command[0].to_string_lossy(), e));
     }
 }
 

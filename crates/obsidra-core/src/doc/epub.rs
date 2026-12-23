@@ -1,5 +1,6 @@
 //! Books: their chapters one after another, with the table of contents they bring along.
 
+use crate::t;
 use super::html::{self, Files, Writer, book_link, decode};
 use super::markup::Node;
 use super::pack::Pack;
@@ -26,7 +27,7 @@ pub fn read(path: &Path) -> Read<Doc> {
         };
         size += bytes.len();
         if size > MOST {
-            writer.doc.trouble = Some("This book is too long to be shown whole");
+            writer.doc.trouble = Some(t!("This book is too long to be shown whole"));
             break;
         }
         let tree = html::tree(decode(&bytes).as_bytes(), true);
@@ -50,7 +51,7 @@ pub fn read(path: &Path) -> Read<Doc> {
     }).collect();
     doc.title = book.title;
     if missing {
-        doc.trouble = doc.trouble.or(Some("Some chapters of this book are damaged, so they are missing here"));
+        doc.trouble = doc.trouble.or(Some(t!("Some chapters of this book are damaged, so they are missing here")));
     }
     Ok(doc.finish(path))
 }

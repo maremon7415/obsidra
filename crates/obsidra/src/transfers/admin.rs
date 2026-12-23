@@ -1,5 +1,6 @@
 //! Asks the helper that runs as root (`obsidra-admin`) to do what the user may not.
 
+use obsidra_core::{lang::tr, t};
 use super::Ask;
 use crate::pane::Pane;
 use crate::window::Window;
@@ -30,10 +31,10 @@ fn command() -> Result<Command, String> {
         return Ok(Command::new(helper));
     }
     let there = |list: &[&str]| list.iter().find(|p| Path::new(p).is_file()).map(|p| p.to_string());
-    let pkexec = there(&PKEXEC).ok_or("The program \u{201c}pkexec\u{201d} is not installed. It asks for the administrator's password. Install the package \u{201c}polkit\u{201d} (on Debian and Ubuntu \u{201c}pkexec\u{201d}).")?;
-    let helper = there(&HELPERS).ok_or("The helper program obsidra-admin is not installed. It comes with the packages of Obsidra; install one of those to work as administrator.")?;
+    let pkexec = there(&PKEXEC).ok_or(t!("The program “pkexec” is not installed. It asks for the administrator's password. Install the package “polkit” (on Debian and Ubuntu “pkexec”)."))?;
+    let helper = there(&HELPERS).ok_or(t!("The helper program obsidra-admin is not installed. It comes with the packages of Obsidra; install one of those to work as administrator."))?;
     if !POLICY.iter().any(|dir| Path::new(dir).join(format!("{}.policy", crate::APP_ID)).is_file()) {
-        return Err(format!("The file {}/{}.policy is missing, so the system does not know what Obsidra may ask for. Install Obsidra again.", POLICY[0], crate::APP_ID));
+        return Err(t!("The file {policy}/{app_id}.policy is missing, so the system does not know what Obsidra may ask for. Install Obsidra again.", policy = POLICY[0], app_id = crate::APP_ID));
     }
     let mut command = Command::new(pkexec);
     command.arg("--disable-internal-agent").arg(helper);
@@ -49,7 +50,7 @@ pub enum Trouble {
 /// Runs one job and blocks until it is over; for worker threads.
 pub fn talk(job: &Job, control: &Control, ask: &Ask, mut hear: impl FnMut(Event)) -> Result<Report, Trouble> {
     let failed = |text: String| Trouble::Failed(text);
-    let mut child = command().map_err(failed)?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| failed(format!("The administrator helper could not be started: {e}")))?;
+    let mut child = command().map_err(failed)?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| failed(t!("The administrator helper could not be started: {e}", e)))?;
     let say = Arc::new(Mutex::new(child.stdin.take()));
     let send = |what: &[u8]| {
         if let Some(to) = say.lock().unwrap().as_mut() {
@@ -85,7 +86,7 @@ pub fn talk(job: &Job, control: &Control, ask: &Ask, mut hear: impl FnMut(Event)
             Event::Progress(p) => control.mirror(&p),
             Event::Ask(conflict) => send(&serde_json::to_vec(&Say::Answer(ask(&conflict))).expect("plain data")),
             Event::Done(report) => result = Some(Ok(report)),
-            Event::Refused(why) => result = Some(Err(failed(why))),
+            Event::Refused(why) => result = Some(Err(failed(tr(&why).into()))),
             other => hear(other),
         }
     }
@@ -97,16 +98,27 @@ pub fn talk(job: &Job, control: &Control, ask: &Ask, mut hear: impl FnMut(Event)
     let _ = watcher.join();
     result.unwrap_or_else(|| Err(match status.ok().and_then(|s| s.code()) {
         Some(126) => Trouble::Dismissed,
-        Some(127) if complaint.contains("agent") => failed("Nothing on this desktop can ask for the administrator's password. Start a polkit agent, for example polkit-kde-agent or polkit-gnome.".into()),
-        Some(127) => failed("You were not allowed to work as administrator. The password was wrong too often, or your account is not an administrator.".into()),
-        _ => failed("The administrator helper stopped before it was done. Check the files before you try again.".into()),
+        Some(127) if complaint.contains("agent") => failed(t!("Nothing on this desktop can ask for the administrator's password. Start a polkit agent, for example polkit-kde-agent or polkit-gnome.").into()),
+        Some(127) => failed(t!("You were not allowed to work as administrator. The password was wrong too often, or your account is not an administrator.").into()),
+        _ => failed(t!("The administrator helper stopped before it was done. Check the files before you try again.").into()),
     }))
 }
 
 /// The same for the transfers panel, where everything is a report.
 pub fn report(job: &Job, control: &Control, ask: &Ask) -> Report {
     match talk(job, control, ask, drop) {
-        Ok(report) => report,
+        Ok(mut report) => {
+            // The helper speaks English: root's own settings have no say in the language here.
+            report.failed.iter_mut().for_each(|f| f.why = tr(&f.why).into());
+            for undo in report.undo.iter_mut().chain(&mut report.left) {
+                match job {
+                    Job::Do(request) => undo.label = obsidra_core::ops::label(request),
+                    Job::Change { paths, .. } => undo.label = t!("Change permissions of {what}", what = super::what(paths)),
+                    _ => {}
+                }
+            }
+            report
+        }
         Err(Trouble::Dismissed) => Report { cancelled: true, ..Report::default() },
         Err(Trouble::Failed(why)) => Report { failed: vec![Failure { path: PathBuf::new(), why, denied: false, no_trash: false }], ..Report::default() },
     }
@@ -156,7 +168,7 @@ pub fn edit(window: &Window, file: PathBuf) {
         let read = gio::spawn_blocking(move || {
             use std::os::unix::fs::DirBuilderExt;
             let name = asked.file_name().unwrap_or_default().to_owned();
-            let failed = |e: std::io::Error| Trouble::Failed(format!("There is no private folder to work in: {e}"));
+            let failed = |e: std::io::Error| Trouble::Failed(t!("There is no private folder to work in: {e}", e));
             std::fs::DirBuilder::new().recursive(true).mode(0o700).create(scratch()).map_err(failed)?;
             static NEXT: AtomicU64 = AtomicU64::new(0);
             let dir = scratch().join(NEXT.fetch_add(1, Relaxed).to_string());
@@ -176,8 +188,8 @@ pub fn edit(window: &Window, file: PathBuf) {
         match read {
             Ok(Ok((dir, copy, Some(seen)))) => follow(&window, file, dir, copy, seen),
             Ok(Err(Trouble::Dismissed)) => {}
-            Ok(Err(Trouble::Failed(why))) => super::say(&window, &format!("\u{201c}{name}\u{201d} was not opened"), &why),
-            _ => super::say(&window, &format!("\u{201c}{name}\u{201d} was not opened"), "The administrator helper gave no answer. Try again."),
+            Ok(Err(Trouble::Failed(why))) => super::say(&window, &t!("“{name}” was not opened", name), &why),
+            _ => super::say(&window, &t!("“{name}” was not opened", name), t!("The administrator helper gave no answer. Try again.")),
         }
     }));
 }
@@ -220,13 +232,13 @@ fn follow(window: &Window, file: PathBuf, dir: PathBuf, copy: PathBuf, seen: Sta
     }));
     COPIES.with_borrow_mut(|all| all.push(Copy { dir, changed, _monitor: monitor }));
     crate::pane::open_copy(window, &copy);
-    window.toast("This is a private copy. You are asked before it replaces the original.");
+    window.toast(t!("This is a private copy. You are asked before it replaces the original."));
 }
 
 async fn ask_to_save(window: &gtk::Window, file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let dialog = adw::AlertDialog::new(Some(&format!("Save \u{201c}{name}\u{201d} as administrator?")), Some(&format!("You changed your copy. Saving replaces {} for everyone who uses this computer.", file.display())));
-    dialog.add_responses(&[("no", "Not now"), ("yes", "Save as administrator")]);
+    let dialog = adw::AlertDialog::new(Some(&t!("Save “{name}” as administrator?", name)), Some(&t!("You changed your copy. Saving replaces {file} for everyone who uses this computer.", file = file.display())));
+    dialog.add_responses(&[("no", t!("Not now")), ("yes", t!("Save as administrator"))]);
     dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
     dialog.set_close_response("no");
     window.present();
@@ -249,12 +261,12 @@ async fn save(window: &Window, file: &Path, copy: &Path, seen: &Cell<Stamp>, cha
             seen.set(new);
             changed.set(false);
             let on = crate::viewer::window_of(copy).unwrap_or_else(|| window.clone().upcast());
-            crate::viewer::tell(&on, &format!("Saved \u{201c}{name}\u{201d} as administrator"));
+            crate::viewer::tell(&on, &t!("Saved “{name}” as administrator", name));
             window.panes().iter().for_each(Pane::reload);
         }
-        Ok(Err(Trouble::Dismissed)) => window.toast("Not saved. Your copy is still open."),
-        Ok(Err(Trouble::Failed(why))) => super::say(window, &format!("\u{201c}{name}\u{201d} was not saved"), &format!("{why}\n\nYour version is in {}", copy.display())),
-        _ => super::say(window, &format!("\u{201c}{name}\u{201d} was not saved"), &format!("The administrator helper gave no answer.\n\nYour version is in {}", copy.display())),
+        Ok(Err(Trouble::Dismissed)) => window.toast(t!("Not saved. Your copy is still open.")),
+        Ok(Err(Trouble::Failed(why))) => super::say(window, &t!("“{name}” was not saved", name), &t!("{why}\n\nYour version is in {copy}", why, copy = copy.display())),
+        _ => super::say(window, &t!("“{name}” was not saved", name), &t!("The administrator helper gave no answer.\n\nYour version is in {copy}", copy = copy.display())),
     }
 }
 

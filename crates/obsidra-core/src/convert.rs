@@ -1,6 +1,7 @@
 //! Converting pictures, sound, video, documents and archives with whatever programs are installed.
 //! A program never sees the real name of a file: it gets links and results in a hidden folder of our own.
 
+use crate::{mark, t};
 use crate::Cancel;
 use crate::archive::{self, Format, Level, OnProgress, Progress, Scratch};
 use anyhow::{Context, Result, bail};
@@ -119,39 +120,39 @@ const fn packed(ending: &'static str, about: &'static str, format: Format) -> Ta
 }
 
 const PICTURES: [Target; 11] = [
-    to("jpg", "Photos, opens anywhere", true),
-    to("png", "Exact, for screenshots", false),
-    to("webp", "Small, for the web", true),
-    to("avif", "Smallest, newer apps", true),
-    to("heic", "Apple devices", true),
-    to("jxl", "Small, few apps yet", true),
-    to("tiff", "Print and scans", false),
-    to("gif", "Few colours", false),
-    to("bmp", "Very old apps", false),
-    to("ico", "Website icons", false),
-    to("pdf", "As a document", true),
+    to("jpg", mark!("Photos, opens anywhere"), true),
+    to("png", mark!("Exact, for screenshots"), false),
+    to("webp", mark!("Small, for the web"), true),
+    to("avif", mark!("Smallest, newer apps"), true),
+    to("heic", mark!("Apple devices"), true),
+    to("jxl", mark!("Small, few apps yet"), true),
+    to("tiff", mark!("Print and scans"), false),
+    to("gif", mark!("Few colours"), false),
+    to("bmp", mark!("Very old apps"), false),
+    to("ico", mark!("Website icons"), false),
+    to("pdf", mark!("As a document"), true),
 ];
 const SOUNDS: [Target; 6] = [
-    to("mp3", "Plays anywhere", true),
-    to("m4a", "Apple devices", true),
-    to("ogg", "Free and good", true),
-    to("opus", "Smallest", true),
-    to("flac", "Exact, half the size", false),
-    to("wav", "Exact, for editing", false),
+    to("mp3", mark!("Plays anywhere"), true),
+    to("m4a", mark!("Apple devices"), true),
+    to("ogg", mark!("Free and good"), true),
+    to("opus", mark!("Smallest"), true),
+    to("flac", mark!("Exact, half the size"), false),
+    to("wav", mark!("Exact, for editing"), false),
 ];
-const VIDEOS: [Target; 4] = [to("mp4", "Plays anywhere", true), to("webm", "For the web", true), to("mkv", "Holds everything", true), to("gif", "Short loops", false)];
-const TEXTS: [Target; 5] = [to("pdf", "Looks the same anywhere", false), to("docx", "Microsoft Word", false), to("odt", "LibreOffice", false), to("html", "Web page", false), to("txt", "Only the words", false)];
-const SHEETS: [Target; 4] = [to("pdf", "Looks the same anywhere", false), to("xlsx", "Microsoft Excel", false), to("ods", "LibreOffice", false), to("csv", "First sheet only", false)];
-const SLIDES: [Target; 3] = [to("pdf", "Looks the same anywhere", false), to("pptx", "PowerPoint", false), to("odp", "LibreOffice", false)];
-const PAGES: [Target; 2] = [to("png", "A picture of each page", true), to("jpg", "Smaller pictures", true)];
+const VIDEOS: [Target; 4] = [to("mp4", mark!("Plays anywhere"), true), to("webm", mark!("For the web"), true), to("mkv", mark!("Holds everything"), true), to("gif", mark!("Short loops"), false)];
+const TEXTS: [Target; 5] = [to("pdf", mark!("Looks the same anywhere"), false), to("docx", mark!("Microsoft Word"), false), to("odt", mark!("LibreOffice"), false), to("html", mark!("Web page"), false), to("txt", mark!("Only the words"), false)];
+const SHEETS: [Target; 4] = [to("pdf", mark!("Looks the same anywhere"), false), to("xlsx", mark!("Microsoft Excel"), false), to("ods", mark!("LibreOffice"), false), to("csv", mark!("First sheet only"), false)];
+const SLIDES: [Target; 3] = [to("pdf", mark!("Looks the same anywhere"), false), to("pptx", mark!("PowerPoint"), false), to("odp", mark!("LibreOffice"), false)];
+const PAGES: [Target; 2] = [to("png", mark!("A picture of each page"), true), to("jpg", mark!("Smaller pictures"), true)];
 const ARCHIVES: [Target; 7] = [
-    packed("zip", "Opens anywhere", Format::Zip),
-    packed("7z", "Smallest files", Format::SevenZ),
-    packed("tar.gz", "Classic Linux", Format::TarGz),
-    packed("tar.xz", "Small, slower", Format::TarXz),
-    packed("tar.zst", "Fastest", Format::TarZst),
-    packed("tar.bz2", "Older Linux", Format::TarBz2),
-    packed("tar", "Not compressed", Format::Tar),
+    packed("zip", mark!("Opens anywhere"), Format::Zip),
+    packed("7z", mark!("Smallest files"), Format::SevenZ),
+    packed("tar.gz", mark!("Classic Linux"), Format::TarGz),
+    packed("tar.xz", mark!("Small, slower"), Format::TarXz),
+    packed("tar.zst", mark!("Fastest"), Format::TarZst),
+    packed("tar.bz2", mark!("Older Linux"), Format::TarBz2),
+    packed("tar", mark!("Not compressed"), Format::Tar),
 ];
 
 /// The encoders a sound or video needs: picture first.
@@ -209,17 +210,17 @@ pub fn missing(kinds: &[Kind], tools: &Tools) -> Option<&'static str> {
     let any = |all: &[Kind]| kinds.iter().any(|k| all.contains(k));
     let picture = |e: &str| tools.pictures.contains(e);
     if any(&[Kind::Sound, Kind::Video]) && tools.ffmpeg.is_none() {
-        Some("Install ffmpeg to convert sound and video.")
+        Some(t!("Install ffmpeg to convert sound and video."))
     } else if any(&[Kind::Text, Kind::Sheet, Kind::Slides]) && tools.office.is_none() {
-        Some("Install LibreOffice to convert documents.")
+        Some(t!("Install LibreOffice to convert documents."))
     } else if any(&[Kind::Pdf]) && tools.pdftoppm.is_none() {
-        Some("Install poppler (poppler-utils on Debian and Ubuntu) to turn PDF pages into pictures.")
+        Some(t!("Install poppler (poppler-utils on Debian and Ubuntu) to turn PDF pages into pictures."))
     } else if any(&[Kind::Picture]) && tools.magick.is_none() {
-        Some("Install ImageMagick for more formats, such as WebP, AVIF and PDF.")
+        Some(t!("Install ImageMagick for more formats, such as WebP, AVIF and PDF."))
     } else if any(&[Kind::Picture]) && (!picture("avif") || !picture("heic")) {
-        Some("Install libheif, and an ImageMagick built with it, for AVIF and HEIC.")
+        Some(t!("Install libheif, and an ImageMagick built with it, for AVIF and HEIC."))
     } else if any(&[Kind::Picture]) && !picture("jxl") {
-        Some("Install libjxl for JPEG XL.")
+        Some(t!("Install libjxl for JPEG XL."))
     } else {
         None
     }
@@ -243,7 +244,7 @@ pub struct How {
 pub fn result_name(from: &Path, ending: &str) -> OsString {
     let mut name = match kind(&from.file_name().unwrap_or_default().to_string_lossy()) {
         Some(Kind::Archive) => archive::stem(from),
-        _ => from.file_stem().unwrap_or(OsStr::new("Result")).to_owned(),
+        _ => from.file_stem().unwrap_or(OsStr::new(t!("Result"))).to_owned(),
     };
     name.push(".");
     name.push(ending);
@@ -253,17 +254,17 @@ pub fn result_name(from: &Path, ending: &str) -> OsString {
 /// Converts one file into a new one beside it and returns that. A name that is taken becomes "name (2)".
 /// A PDF of several pages becomes a folder of pictures.
 pub fn convert(from: &Path, how: &How, cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
-    let name = from.file_name().context("Pick a file")?.to_string_lossy().into_owned();
-    let kind = kind(&name).context("This kind of file can't be converted")?;
-    let dir = from.parent().context("Pick a file")?;
+    let name = from.file_name().context(t!("Pick a file"))?.to_string_lossy().into_owned();
+    let kind = kind(&name).context(t!("This kind of file can't be converted"))?;
+    let dir = from.parent().context(t!("Pick a file"))?;
     let result = result_name(from, how.target.ending);
     if let Some(format) = how.target.archive {
         let options = archive::Options { format, ..Default::default() };
         let done = archive::convert(from, &dir.join(result), &options, cancel, tell)?;
-        return done.items.into_iter().next().context("Nothing came out");
+        return done.items.into_iter().next().context(t!("Nothing came out"));
     }
     if !std::fs::metadata(from)?.is_file() {
-        bail!("Only files can be converted");
+        bail!(t!("Only files can be converted"));
     }
     let scratch = Scratch::new(dir)?;
     // The ending is one of ours, so this name holds no surprises for any program.
@@ -282,22 +283,22 @@ pub fn convert(from: &Path, how: &How, cancel: &Cancel, tell: OnProgress) -> Res
         _ => job.document(),
     };
     if cancel.is_cancelled() {
-        bail!("Cancelled");
+        bail!(t!("Cancelled"));
     }
     done?;
     let mut made: Vec<PathBuf> = std::fs::read_dir(&out)?.map(|e| e.map(|e| e.path())).collect::<std::io::Result<_>>()?;
     match &made[..] {
-        [] => bail!("The program that converts it made no file"),
-        [one] if std::fs::metadata(one)?.len() == 0 => bail!("The program that converts it made an empty file"),
+        [] => bail!(t!("The program that converts it made no file")),
+        [one] if std::fs::metadata(one)?.len() == 0 => bail!(t!("The program that converts it made an empty file")),
         [one] => archive::place(one, dir, &result),
-        _ if kind != Kind::Pdf => bail!("The program that converts it made several files instead of one"),
+        _ if kind != Kind::Pdf => bail!(t!("The program that converts it made several files instead of one")),
         _ => {
             made.sort();
             let digits = made.len().to_string().len();
             for (at, page) in made.iter().enumerate() {
-                std::fs::rename(page, out.join(format!("Page {:0digits$}.{}", at + 1, how.target.ending)))?;
+                std::fs::rename(page, out.join(t!("Page {number}.{ending}", number = format_args!("{:0digits$}", at + 1), ending = how.target.ending)))?;
             }
-            archive::place(&out, dir, from.file_stem().unwrap_or(OsStr::new("Pages")))
+            archive::place(&out, dir, from.file_stem().unwrap_or(OsStr::new(t!("Pages"))))
         }
     }
 }
@@ -392,7 +393,7 @@ impl Job<'_> {
     }
 
     fn ffmpeg(&self) -> Result<Command> {
-        let mut command = Command::new(self.tools.ffmpeg.as_ref().context("Install ffmpeg to convert this file")?);
+        let mut command = Command::new(self.tools.ffmpeg.as_ref().context(t!("Install ffmpeg to convert this file"))?);
         // Playlists that pass for a video must not fetch anything.
         command.args(["-nostdin", "-hide_banner", "-v", "error", "-protocol_whitelist", "file", "-i"]).arg(self.input);
         if !self.how.keep_metadata {
@@ -458,7 +459,7 @@ impl Job<'_> {
     }
 
     fn pages(&self) -> Result<()> {
-        let mut command = Command::new(self.tools.pdftoppm.as_ref().context("Install poppler to turn PDF pages into pictures")?);
+        let mut command = Command::new(self.tools.pdftoppm.as_ref().context(t!("Install poppler to turn PDF pages into pictures"))?);
         command.args(["-progress", "-r", self.pick(["96", "150", "300"])]);
         if self.how.target.ending == "png" {
             command.arg("-png");
@@ -479,7 +480,7 @@ impl Job<'_> {
     }
 
     fn document(&self) -> Result<()> {
-        let mut command = Command::new(self.tools.office.as_ref().context("Install LibreOffice to convert documents")?);
+        let mut command = Command::new(self.tools.office.as_ref().context(t!("Install LibreOffice to convert documents"))?);
         // A profile of its own: the person's LibreOffice may be open, and would take the job and lose it.
         let mut profile = OsString::from("-env:UserInstallation=file://");
         profile.push(uri(&self.scratch.join("profile")));
@@ -498,7 +499,7 @@ impl Job<'_> {
                 Ok(())
             })
         };
-        let mut child = command.process_group(0).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().with_context(|| format!("{program} did not start"))?;
+        let mut child = command.process_group(0).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().with_context(|| t!("{program} did not start", program))?;
         let (tx, rx) = std::sync::mpsc::channel();
         let pipe = |from: Box<dyn Read + Send>, tx: std::sync::mpsc::Sender<String>| {
             std::thread::spawn(move || {
@@ -529,7 +530,7 @@ impl Job<'_> {
                 // SAFETY: the group is the child's own, and the child has not been waited for, so its number is still taken.
                 unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
                 child.wait()?;
-                bail!("Cancelled");
+                bail!(t!("Cancelled"));
             }
             if let Ok(text) = rx.recv_timeout(Duration::from_millis(60)) {
                 hear(text, &mut said);
@@ -547,8 +548,8 @@ impl Job<'_> {
         if !status.success() {
             // Paths of our hidden folder mean nothing to anyone.
             let folder = format!("{}/", self.scratch.display());
-            let why = said.last().map(|l| l.replace(&folder, "")).unwrap_or_else(|| "it gave no reason".into());
-            bail!("{program} could not convert it: {why}");
+            let why = said.last().map(|l| l.replace(&folder, "")).unwrap_or_else(|| t!("it gave no reason").into());
+            bail!(t!("{program} could not convert it: {why}", program, why));
         }
         Ok(())
     }

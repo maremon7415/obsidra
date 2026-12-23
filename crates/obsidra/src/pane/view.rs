@@ -1,5 +1,6 @@
 //! The pane around the listing, and what mouse and keyboard do in it beyond selecting.
 
+use obsidra_core::{lang, t};
 use super::cell::Cell as FileCell;
 use super::board::{Board, is_title};
 use super::{Pane, Way, facts, header};
@@ -111,7 +112,9 @@ impl Pane {
     pub(super) fn dress(&self) {
         let imp = self.imp();
         let Some(board) = imp.board.get() else { return };
-        imp.line.set(self.create_pango_layout(Some("Ag")).pixel_size().1);
+        let line = self.create_pango_layout(Some("Ag"));
+        imp.line.set(line.pixel_size().1);
+        imp.base.set(line.baseline() / gtk::pango::SCALE);
         let class = match self.view() {
             ViewMode::Details => "rows",
             ViewMode::Grid => "tiles",
@@ -488,8 +491,8 @@ impl Pane {
         let bar = &self.imp().admin_bar;
         let line = gtk::Box::builder().spacing(10).css_classes(["admin-bar"]).build();
         line.append(&gtk::Image::from_icon_name("obsidra-admin-symbolic"));
-        line.append(&gtk::Label::builder().label("You are working as administrator. Changes here can break the system and skip the trash.").wrap(true).xalign(0.0).hexpand(true).build());
-        let stop = gtk::Button::builder().label("Stop").tooltip_text("Go on as yourself").css_classes(["pill-small"]).valign(gtk::Align::Center).build();
+        line.append(&gtk::Label::builder().label(t!("You are working as administrator. Changes here can break the system and skip the trash.")).wrap(true).xalign(0.0).hexpand(true).build());
+        let stop = gtk::Button::builder().label(t!("Stop")).tooltip_text(t!("Go on as yourself")).css_classes(["pill-small"]).valign(gtk::Align::Center).build();
         stop.connect_clicked(glib::clone!(
             #[weak(rename_to = pane)]
             self,
@@ -508,12 +511,12 @@ impl Pane {
         let imp = self.imp();
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.add_css_class("filter-bar");
-        imp.filter_text.set_placeholder_text(Some("Filter this folder"));
+        imp.filter_text.set_placeholder_text(Some(t!("Filter this folder")));
         imp.filter_text.set_hexpand(true);
-        imp.filter_text.update_property(&[gtk::accessible::Property::Label("Filter this folder")]);
+        imp.filter_text.update_property(&[gtk::accessible::Property::Label(t!("Filter this folder"))]);
         imp.filter_count.add_css_class("soft");
-        let close = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text("Close the filter").css_classes(["flat", "circular"]).build();
-        close.update_property(&[gtk::accessible::Property::Label("Close the filter")]);
+        let close = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t!("Close the filter")).css_classes(["flat", "circular"]).build();
+        close.update_property(&[gtk::accessible::Property::Label(t!("Close the filter"))]);
         line.append(&gtk::Image::from_icon_name("obsidra-filter-symbolic"));
         line.append(&imp.filter_text);
         line.append(&imp.filter_count);
@@ -593,7 +596,7 @@ impl Pane {
     pub(super) fn count_filtered(&self) {
         let imp = self.imp();
         if imp.filter_bar.reveals_child() {
-            let text = if imp.filter.borrow().is_empty() { String::new() } else { format!("{} of {}", self.entry_count(), imp.all.borrow().len()) };
+            let text = if imp.filter.borrow().is_empty() { String::new() } else { t!("{now} of {all}", now = lang::number(self.entry_count() as u64), all = lang::number(imp.all.borrow().len() as u64)) };
             imp.filter_count.set_label(&text);
         }
     }

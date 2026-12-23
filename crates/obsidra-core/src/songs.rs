@@ -1,5 +1,6 @@
 //! What a music file says about itself: reading it and writing it anew.
 
+use crate::t;
 use crate::ops::{self, Control, Step, sys};
 use crate::text::{Stamp, may_write};
 use lofty::config::{ParseOptions, WriteOptions};
@@ -59,8 +60,8 @@ pub fn can_edit(name: &str) -> bool {
 pub fn problem(field: Field, text: &str) -> Option<&'static str> {
     let number = |most: u32| text.is_empty() || text.parse::<u32>().is_ok_and(|n| (1..=most).contains(&n));
     match field {
-        Field::Track if !number(9999) => Some("The track is a number"),
-        Field::Year if !number(9999) => Some("The year is a number, like 1998"),
+        Field::Track if !number(9999) => Some(t!("The track is a number")),
+        Field::Year if !number(9999) => Some(t!("The year is a number, like 1998")),
         _ => None,
     }
 }
@@ -122,15 +123,15 @@ fn plain(e: &(dyn std::error::Error + 'static), otherwise: &str) -> io::Error {
 }
 
 fn open(path: &Path, covers: bool) -> io::Result<TaggedFile> {
-    let no = |e: &(dyn std::error::Error + 'static)| plain(e, "This music file can not be read. It may be damaged.");
+    let no = |e: &(dyn std::error::Error + 'static)| plain(e, t!("This music file can not be read. It may be damaged."));
     // A pipe would never begin.
     if !std::fs::metadata(path)?.is_file() {
-        return Err(io::Error::other("This is not a music file."));
+        return Err(io::Error::other(t!("This is not a music file.")));
     }
     let probe = lofty::probe::Probe::open(path).map_err(|e| no(&e))?.options(ParseOptions::new().read_cover_art(covers));
     let probe = probe.guess_file_type()?;
     if !matches!(probe.file_type(), Some(FileType::Mpeg | FileType::Flac | FileType::Vorbis | FileType::Opus | FileType::Mp4)) {
-        return Err(io::Error::other("The details of this kind of music file can not be changed."));
+        return Err(io::Error::other(t!("The details of this kind of music file can not be changed.")));
     }
     probe.read().map_err(|e| no(&e))
 }
@@ -147,7 +148,7 @@ pub fn read(path: &Path) -> io::Result<Song> {
 pub fn write(path: &Path, change: &Change, ctl: &Control) -> io::Result<Vec<Step>> {
     let path = &path.canonicalize()?;
     if change.fields.iter().any(|(f, t)| problem(*f, t.trim()).is_some()) {
-        return Err(io::Error::other("The track and the year have to be numbers."));
+        return Err(io::Error::other(t!("The track and the year have to be numbers.")));
     }
     let before = std::fs::metadata(path)?;
     if !may_write(path) {
@@ -171,11 +172,11 @@ pub fn write(path: &Path, change: &Change, ctl: &Control) -> io::Result<Vec<Step
         let told = |f| tag.map(|t| get(t, f)).unwrap_or_default();
         let whole = made.properties().duration().as_secs_f64();
         if (whole - seconds).abs() > 1.0 + seconds / 100.0 || change.fields.iter().any(|(f, t)| told(*f) != clean(*f, t)) {
-            return Err(io::Error::other("The new file did not come out right, so the old one was kept."));
+            return Err(io::Error::other(t!("The new file did not come out right, so the old one was kept.")));
         }
         let now = std::fs::metadata(path)?;
         if now.ino() != before.ino() || Stamp::from(&now) != Stamp::from(&before) {
-            return Err(io::Error::other("Another program changed this file in the meantime, so it was left alone."));
+            return Err(io::Error::other(t!("Another program changed this file in the meantime, so it was left alone.")));
         }
         ops::replace(&part, path, ctl)
     };
@@ -198,7 +199,7 @@ fn fill(part: &Path, change: &Change) -> io::Result<f64> {
     }
     let cover = match &change.cover {
         Some(Cover::Put(bytes)) => {
-            let mut picture = Picture::from_reader(&mut &bytes[..]).map_err(|_| io::Error::other("This picture can not be a cover. Take a JPEG or PNG file."))?;
+            let mut picture = Picture::from_reader(&mut &bytes[..]).map_err(|_| io::Error::other(t!("This picture can not be a cover. Take a JPEG or PNG file.")))?;
             picture.set_pic_type(PictureType::CoverFront);
             Some(picture)
         }
@@ -218,7 +219,7 @@ fn fill(part: &Path, change: &Change) -> io::Result<f64> {
             tag.push_picture(cover.clone());
         }
     }
-    file.save_to_path(part, WriteOptions::default()).map_err(|e| plain(&e, "The details could not be written into this file."))?;
+    file.save_to_path(part, WriteOptions::default()).map_err(|e| plain(&e, t!("The details could not be written into this file.")))?;
     Ok(seconds)
 }
 

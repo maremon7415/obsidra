@@ -1,3 +1,4 @@
+use crate::t;
 use crate::search::How;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -28,14 +29,14 @@ impl Location {
     pub fn title(&self) -> String {
         let name = |p: &Path| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
         match self {
-            Location::Home => "Home".into(),
+            Location::Home => t!("Home").into(),
             Location::Path(p) => name(p),
-            Location::Below(p) => format!("Everything in {}", name(p)),
+            Location::Below(p) => t!("Everything in {name}", name = name(p)),
             Location::Archive { file, inner } => name(if inner.as_os_str().is_empty() { file } else { inner }),
-            Location::Search { query, .. } => format!("Search: {query}"),
+            Location::Search { query, .. } => t!("Search: {query}", query),
             Location::Tag(t) => t.clone(),
-            Location::Recent => "Recent".into(),
-            Location::Trash => "Trash".into(),
+            Location::Recent => t!("Recent").into(),
+            Location::Trash => t!("Trash").into(),
         }
     }
 

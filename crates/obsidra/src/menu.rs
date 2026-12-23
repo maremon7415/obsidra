@@ -1,6 +1,7 @@
 //! Right-click menus, put together from the ACTIONS tables by name. A command that does not
 //! exist (yet) is simply left out.
 
+use obsidra_core::{lang::tr, t};
 use crate::actions;
 use crate::commands;
 use crate::pane::{Column, GROUPS, Pane, column_action, sort_name};
@@ -32,7 +33,7 @@ fn group(menu: &gio::Menu, title: Option<&str>, names: &[&str]) -> gio::Menu {
 
 fn item(name: &str) -> Option<gio::MenuItem> {
     let action = actions::all().find(|a| a.name == name)?;
-    let item = gio::MenuItem::new(Some(action.label), Some(&format!("win.{name}")));
+    let item = gio::MenuItem::new(Some(action.title()), Some(&format!("win.{name}")));
     item.set_attribute_value("verb-icon", Some(&action.icon.to_variant()));
     Some(item)
 }
@@ -120,14 +121,14 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         }
         with.append_section(None, &apps);
         group(&with, None, &["open-with"]);
-        opening.append_submenu(Some("Open with"), &with);
+        opening.append_submenu(Some(t!("Open with")), &with);
     }
     group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*copy-names", "*send-to", "*share-link"]);
     let packed = picked.iter().all(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         // One archive already gets a folder when it needs one.
         let own = if picked.len() > 1 { "*extract-own" } else { "" };
-        group(menu, Some("Archive"), &["extract-here", own, "extract-to", "*test-archive", "*join-parts"]);
+        group(menu, Some(t!("Archive")), &["extract-here", own, "extract-to", "*test-archive", "*join-parts"]);
     } else {
         group(menu, None, &["compress", "*convert", "*join-pdf", "*make-pdf", "*join-parts"]);
     }
@@ -136,14 +137,14 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         let holder = gio::MenuItem::new(None, None);
         holder.set_attribute_value("custom", Some(&"tags".to_variant()));
         row.append_item(&holder);
-        menu.append_section(Some("Tags"), &row);
+        menu.append_section(Some(t!("Tags")), &row);
     }
     let more = gio::Menu::new();
     group(&more, None, &["*rotate-left", "*rotate-right", "*resize-picture", "*strip-details"]);
     group(&more, None, &["*music-details", "*change-dates", "*split-file", "*verify-checksums", "*create-checksums"]);
     let tools = group(menu, None, &["*mount-image", "*open-terminal-here", "*disk-usage", "*wallpaper"]);
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
-        tools.append_submenu(Some("Tools"), &more);
+        tools.append_submenu(Some(t!("Tools")), &more);
     }
     if let Some(outside) = outside {
         menu.append_section(None, outside);
@@ -160,15 +161,15 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     let made = gio::Menu::new();
     templates.iter().for_each(|(name, path)| choice(&made, name, "listing.template", path));
     if made.n_items() > 0 {
-        new.append_section(Some("From a template"), &made);
+        new.append_section(Some(t!("From a template")), &made);
     }
     if new.n_items() > 0 {
-        places.append_submenu(Some("New"), &new);
+        places.append_submenu(Some(t!("New")), &new);
     }
     if crate::clipboard::has_files() {
         let links = gio::Menu::new();
         group(&links, None, &["paste-link", "paste-relative-link", "paste-hard-link"]);
-        places.append_submenu(Some("Paste as link"), &links);
+        places.append_submenu(Some(t!("Paste as link")), &links);
     }
     order(pane, &places);
     group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
@@ -189,26 +190,26 @@ fn order(pane: &Pane, menu: &gio::Menu) {
     if pane.is_everywhere() {
         group(&sorting, None, &["sort-match"]);
     }
-    for name in std::iter::once("Name").chain(Column::all().filter(|c| mixed || *c != Column::Folder).filter_map(Column::sort).map(sort_name)) {
+    for name in std::iter::once(t!("Name")).chain(Column::all().filter(|c| mixed || *c != Column::Folder).filter_map(Column::sort).map(sort_name)) {
         let usual = [SortBy::Name, SortBy::Modified, SortBy::Type, SortBy::Size].iter().any(|b| sort_name(*b) == name);
         choice(if usual { &by } else { &rest }, name, "listing.sort", name);
     }
-    by.append_submenu(Some("More"), &rest);
+    by.append_submenu(Some(t!("More")), &rest);
     let order = gio::Menu::new();
-    order.append(Some("Reverse order"), Some("listing.descending"));
-    order.append(Some("Folders first"), Some("listing.folders-first"));
+    order.append(Some(t!("Reverse order")), Some("listing.descending"));
+    order.append(Some(t!("Folders first")), Some("listing.folders-first"));
     sorting.append_section(None, &by);
     sorting.append_section(None, &order);
     if pane.view() == ViewMode::Details {
         let part = gio::Menu::new();
-        part.append_submenu(Some("Columns"), &column_menu(pane));
+        part.append_submenu(Some(t!("Columns")), &column_menu(pane));
         sorting.append_section(None, &part);
     }
-    menu.append_submenu(Some("Sort by"), &sorting);
+    menu.append_submenu(Some(t!("Sort by")), &sorting);
     let grouping = gio::Menu::new();
-    GROUPS.iter().filter(|g| mixed || g.0 != GroupBy::Folder).for_each(|(_, name)| choice(&grouping, name, "listing.group", name));
+    GROUPS.iter().filter(|g| mixed || g.0 != GroupBy::Folder).for_each(|(_, name)| choice(&grouping, tr(name), "listing.group", name));
     group(&grouping, None, &["*fold-groups"]);
-    menu.append_submenu(Some("Group by"), &grouping);
+    menu.append_submenu(Some(t!("Group by")), &grouping);
 }
 
 /// Name without its ending, and path, of every file in the desktop's templates folder.
@@ -244,8 +245,8 @@ fn column_menu(pane: &Pane) -> gio::Menu {
         menu.append_section(None, &part);
     }
     let whole = gio::Menu::new();
-    choice(&whole, "Use these columns everywhere", "listing.columns-everywhere", "");
-    choice(&whole, "Back to the usual columns", "listing.columns-standard", "");
+    choice(&whole, t!("Use these columns everywhere"), "listing.columns-everywhere", "");
+    choice(&whole, t!("Back to the usual columns"), "listing.columns-standard", "");
     menu.append_section(None, &whole);
     menu
 }
@@ -269,8 +270,8 @@ fn tag_row(pane: &Pane) -> gtk::Box {
     let row = gtk::Box::builder().spacing(4).css_classes(["tag-row"]).build();
     for name in tags::TAGS {
         let action = format!("tag-{}", name.to_lowercase());
-        let dot = gtk::Button::builder().css_classes(["flat", "tag-dot", &action]).tooltip_text(name).action_name(format!("win.{action}")).build();
-        dot.update_property(&[gtk::accessible::Property::Label(name)]);
+        let dot = gtk::Button::builder().css_classes(["flat", "tag-dot", &action]).tooltip_text(tr(name)).action_name(format!("win.{action}")).build();
+        dot.update_property(&[gtk::accessible::Property::Label(tr(name))]);
         dot.connect_clicked(glib::clone!(
             #[weak]
             pane,

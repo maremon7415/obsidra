@@ -1,6 +1,7 @@
 //! What a folder could do without: empty folders and files, broken links, big files, and files nobody
 //! touched for long. Only finds them; nothing here changes the disk.
 
+use crate::t;
 use crate::ops::sys;
 use crate::{Cancel, search};
 use anyhow::{Context, Result, ensure};
@@ -117,10 +118,10 @@ pub fn find(root: &Path, limits: Limits, keep: &[PathBuf], cancel: &Cancel, tick
     let mut dirs = vec![Dir { path: root.into(), parent: 0, touched: 0, full: true }];
     let mut found = vec![];
     let mut from = 0;
-    let pool = search::walkers().context("No threads left to read the folders")?;
+    let pool = search::walkers().context(t!("No threads left to read the folders"))?;
     // Level by level, so a chain of folders a thousand deep needs no deep stack.
     while from < dirs.len() && found.len() < MOST {
-        ensure!(!cancel.is_cancelled(), "Cancelled");
+        ensure!(!cancel.is_cancelled(), t!("Cancelled"));
         let to = dirs.len();
         let level: Vec<Seen> = pool.install(|| dirs[from..to].par_iter().map(|d| look(&d.path, limits, &seen, cancel)).collect());
         for (at, here) in level.into_iter().enumerate() {
@@ -137,7 +138,7 @@ pub fn find(root: &Path, limits: Limits, keep: &[PathBuf], cancel: &Cancel, tick
         from = to;
         tick(seen.load(Relaxed));
     }
-    ensure!(!cancel.is_cancelled(), "Cancelled");
+    ensure!(!cancel.is_cancelled(), t!("Cancelled"));
     let cut = found.len() >= MOST || from < dirs.len();
     // Folders that were not reached are not known to be empty.
     dirs[from..].iter_mut().for_each(|d| d.full = true);

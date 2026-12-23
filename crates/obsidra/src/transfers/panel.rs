@@ -1,5 +1,6 @@
 //! The transfers button in the header and the list behind it.
 
+use obsidra_core::{lang::{self, tr}, t, tn};
 use super::parts::{icon_button, label};
 use super::queue;
 use crate::settings;
@@ -142,10 +143,10 @@ pub fn tell_if_away(app: &gtk::Application, job: &Job, report: &Report) {
     if job.started.elapsed() < LONG || report.cancelled || app.windows().iter().any(|w| w.is_active()) {
         return;
     }
-    let note = gio::Notification::new(&if report.failed.is_empty() { format!("Finished: {}", job.title) } else { format!("Not everything worked: {}", job.title) });
+    let note = gio::Notification::new(&if report.failed.is_empty() { t!("Finished: {name}", name = job.title) } else { t!("Not everything worked: {name}", name = job.title) });
     note.set_body(Some(&match report.failed.len() {
         0 => job.places.clone(),
-        n => format!("{} could not be done. Obsidra says why.", format::count(n, "item", "items")),
+        n => tn!("{n} item could not be done. Obsidra says why.", "{n} items could not be done. Obsidra says why.", n = n),
     }));
     app.send_notification(Some("transfer"), &note);
 }
@@ -194,13 +195,13 @@ impl Row {
             text.append(&label(&job.places, &["soft", "caption"]));
         }
         let id = job.id;
-        let sooner = icon_button("go-up-symbolic", "Move up in the queue");
+        let sooner = icon_button("go-up-symbolic", t!("Move up in the queue"));
         sooner.connect_clicked(move |_| queue::sooner(id));
-        let now = gtk::Button::builder().label("Start now").tooltip_text("Do not wait for the other copy").valign(gtk::Align::Center).css_classes(["pill-small"]).build();
+        let now = gtk::Button::builder().label(t!("Start now")).tooltip_text(t!("Do not wait for the other copy")).valign(gtk::Align::Center).css_classes(["pill-small"]).build();
         now.connect_clicked(move |_| queue::start_now(id));
-        let pause = icon_button("media-playback-pause-symbolic", "Pause");
+        let pause = icon_button("media-playback-pause-symbolic", t!("Pause"));
         pause.connect_clicked(glib::clone!(#[strong] job, move |_| job.control.pause(!job.control.is_paused())));
-        let cancel = icon_button("window-close-symbolic", "Cancel");
+        let cancel = icon_button("window-close-symbolic", t!("Cancel"));
         cancel.connect_clicked(glib::clone!(#[strong] job, move |_| job.control.cancel()));
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         top.append(&text);
@@ -231,15 +232,15 @@ impl Row {
         let cancelled = job.control.canceller().is_cancelled();
         self.goal.set(if ended && !cancelled { 1.0 } else { p.fraction() });
         // Every byte counts twice then, which would look like a file of twice the size.
-        let amount = if by_bytes && job.control.is_verifying() { format!("{:.0}% copied and checked", (p.fraction() * 100.0).floor()) } else { amount(&p) };
+        let amount = if by_bytes && job.control.is_verifying() { t!("{percent}% copied and checked", percent = format_args!("{:.0}", (p.fraction() * 100.0).floor())) } else { amount(&p) };
         let (left, right) = match () {
-            _ if ended => (if cancelled { "Cancelled" } else { "Done" }.into(), String::new()),
-            _ if cancelled => ("Stopping and cleaning up".into(), String::new()),
-            _ if job.waiting.get() => ("Waiting for your answer".into(), String::new()),
-            _ if queued => ("Waiting for another copy on this drive".into(), String::new()),
-            _ if paused => ("Paused".into(), amount),
-            _ if p.finishing => ("Writing the last of it to the drive".into(), String::new()),
-            _ if p.files_total == 0 => ("Looking at what there is to do".into(), String::new()),
+            _ if ended => (if cancelled { t!("Cancelled") } else { t!("Done") }.into(), String::new()),
+            _ if cancelled => (t!("Stopping and cleaning up").into(), String::new()),
+            _ if job.waiting.get() => (t!("Waiting for your answer").into(), String::new()),
+            _ if queued => (t!("Waiting for another copy on this drive").into(), String::new()),
+            _ if paused => (t!("Paused").into(), amount),
+            _ if p.finishing => (t!("Writing the last of it to the drive").into(), String::new()),
+            _ if p.files_total == 0 => (t!("Looking at what there is to do").into(), String::new()),
             _ => match speed {
                 Some(speed) => {
                     let (total, done) = if by_bytes { (p.bytes_total, p.bytes) } else { (p.files_total, p.files) };
@@ -251,7 +252,7 @@ impl Row {
         };
         self.left.set_label(&left);
         self.right.set_label(&right);
-        let word = if paused { "Resume" } else { "Pause" };
+        let word = if paused { t!("Resume") } else { t!("Pause") };
         self.pause.set_icon_name(if paused { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
         self.pause.set_tooltip_text(Some(word));
         self.pause.update_property(&[gtk::accessible::Property::Label(word)]);
@@ -278,7 +279,9 @@ fn graph(job: &Rc<Job>) -> gtk::DrawingArea {
         let y = |speed: f64| h - 1.0 - (h - 2.0) * speed / top;
         let color = |name: &str| area.style_context().lookup_color(name).unwrap_or(area.color());
         let set = |c: gtk::gdk::RGBA, alpha: f64| cr.set_source_rgba(c.red() as f64, c.green() as f64, c.blue() as f64, alpha);
-        cr.move_to(first.0 * w, y(first.1));
+        // The first speed is known a moment after the start; the line begins at the start all the same.
+        cr.move_to(0.0, y(first.1));
+        cr.line_to(first.0 * w, y(first.1));
         for pair in curve.windows(2) {
             let ((x0, s0), (x1, s1)) = (pair[0], pair[1]);
             let middle = (x0 + x1) / 2.0 * w;
@@ -286,7 +289,7 @@ fn graph(job: &Rc<Job>) -> gtk::DrawingArea {
         }
         let Ok(line) = cr.copy_path() else { return };
         cr.line_to(last.0 * w, h);
-        cr.line_to(first.0 * w, h);
+        cr.line_to(0.0, h);
         cr.close_path();
         set(color("sheen_b"), 0.18);
         let _ = cr.fill();
@@ -307,33 +310,33 @@ fn graph(job: &Rc<Job>) -> gtk::DrawingArea {
 
 fn amount(p: &Progress) -> String {
     if p.bytes_total > 0 {
-        return format!("{} of {}", format::size(p.bytes.min(p.bytes_total)), format::size(p.bytes_total));
+        return t!("{now} of {all}", now = format::size(p.bytes.min(p.bytes_total)), all = format::size(p.bytes_total));
     }
-    let digits = |n: u64| format::count(n as usize, "", "").trim_end().to_string();
-    format!("{} of {}", digits(p.files.min(p.files_total)), digits(p.files_total))
+    let digits = |n: u64| lang::number(n);
+    t!("{now} of {all}", now = digits(p.files.min(p.files_total)), all = digits(p.files_total))
 }
 
 /// Rounded, because the last digit would only flicker.
 fn time_left(seconds: f64) -> String {
     match seconds as u64 {
-        0..5 => "A few seconds left".into(),
-        s @ 5..60 => format!("{} seconds left", s.div_ceil(5) * 5),
-        s @ 60..3600 => format::count(s.div_ceil(60) as usize, "minute left", "minutes left"),
-        s if s < 48 * 3600 => format!("{} h {} min left", s / 3600, s % 3600 / 60),
-        _ => "More than two days left".into(),
+        0..5 => t!("A few seconds left").into(),
+        s @ 5..60 => t!("{count} seconds left", count = s.div_ceil(5) * 5),
+        s @ 60..3600 => tn!("{n} minute left", "{n} minutes left", n = s.div_ceil(60)),
+        s if s < 48 * 3600 => t!("{hours} h {minutes} min left", hours = s / 3600, minutes = s % 3600 / 60),
+        _ => t!("More than two days left").into(),
     }
 }
 
 /// What holds for every copy, and can be changed while they run.
 fn foot() -> gtk::Box {
     let now = settings::get();
-    let check = gtk::CheckButton::builder().label("Check copies").tooltip_text("Reads every copy back and compares it with the original").active(now.verify_copies).hexpand(true).build();
+    let check = gtk::CheckButton::builder().label(t!("Check copies")).tooltip_text(t!("Reads every copy back and compares it with the original")).active(now.verify_copies).hexpand(true).build();
     check.connect_toggled(|c| if settings::get().verify_copies != c.is_active() {
         settings::update(|s| s.verify_copies = c.is_active());
     });
     let at = |s: &settings::Settings| super::SPEEDS.iter().position(|o| o.0 == s.speed_limit).unwrap_or(0) as u32;
-    let speed = gtk::DropDown::builder().model(&gtk::StringList::new(&super::SPEEDS.map(|s| s.1))).selected(at(&now)).tooltip_text("Speed limit for all copies together").build();
-    speed.update_property(&[gtk::accessible::Property::Label("Speed limit")]);
+    let speed = gtk::DropDown::builder().model(&gtk::StringList::new(&super::SPEEDS.map(|s| tr(s.1)))).selected(at(&now)).tooltip_text(t!("Speed limit for all copies together")).build();
+    speed.update_property(&[gtk::accessible::Property::Label(t!("Speed limit"))]);
     speed.connect_selected_notify(|d| {
         let limit = super::SPEEDS[d.selected() as usize].0;
         if settings::get().speed_limit != limit {
@@ -347,7 +350,7 @@ fn foot() -> gtk::Box {
     }));
     let foot = gtk::Box::builder().spacing(12).css_classes(["ops-foot"]).build();
     foot.append(&check);
-    foot.append(&label("Speed", &["soft"]));
+    foot.append(&label(t!("Speed"), &["soft"]));
     foot.append(&speed);
     foot
 }
@@ -369,8 +372,8 @@ pub fn indicator(_window: &Window) -> gtk::Widget {
     whole.append(&scroll);
     whole.append(&foot());
     let popover = gtk::Popover::builder().child(&whole).css_classes(["ops-popover"]).build();
-    let button = gtk::MenuButton::builder().child(&face).popover(&popover).tooltip_text("Transfers").css_classes(["flat", "ops-indicator"]).build();
-    button.update_property(&[gtk::accessible::Property::Label("Transfers")]);
+    let button = gtk::MenuButton::builder().child(&face).popover(&popover).tooltip_text(t!("Transfers")).css_classes(["flat", "ops-indicator"]).build();
+    button.update_property(&[gtk::accessible::Property::Label(t!("Transfers"))]);
     let root = gtk::Revealer::builder().child(&button).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(220).visible(false).build();
     // A hidden revealer still takes the spacing of the header.
     root.connect_child_revealed_notify(|r| if !r.reveals_child() { r.set_visible(r.is_child_revealed()) });
@@ -403,7 +406,7 @@ pub fn indicator(_window: &Window) -> gtk::Widget {
         let running = shown.iter().filter(|j| j.ended.get().is_none()).count();
         goal.set(live.values().map(|r| r.goal.get()).sum::<f64>() / live.len() as f64);
         percent.set_label(&match running {
-            0 => "Done".into(),
+            0 => t!("Done").into(),
             _ => format!("{:.0}%", (goal.get() * 100.0).floor()),
         });
         root.set_visible(true);

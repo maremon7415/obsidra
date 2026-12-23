@@ -3,6 +3,7 @@
 
 mod filter;
 
+use obsidra_core::{t, tn};
 pub use filter::Filter;
 
 use crate::pane::{Only, Pane, look};
@@ -226,12 +227,12 @@ impl Chooser {
     pub fn title(&self) -> &str {
         match self.ask.what {
             _ if !self.ask.title.trim().is_empty() => &self.ask.title,
-            What::File => "Open a file",
-            What::Files => "Open files",
-            What::Folder => "Choose a folder",
-            What::Folders => "Choose folders",
-            What::Save => "Save the file",
-            What::SaveAll => "Save the files",
+            What::File => t!("Open a file"),
+            What::Files => t!("Open files"),
+            What::Folder => t!("Choose a folder"),
+            What::Folders => t!("Choose folders"),
+            What::Save => t!("Save the file"),
+            What::SaveAll => t!("Save the files"),
         }
     }
 
@@ -254,12 +255,12 @@ impl Chooser {
     /// What to say about a folder with nothing to choose from. `any` tells that it is not empty.
     pub fn nothing(&self, any: bool) -> Option<(String, String)> {
         if self.for_folders() {
-            return Some(("No folders in here".into(), "You can choose this folder itself, or make a new one in it.".into()));
+            return Some((t!("No folders in here").into(), t!("You can choose this folder itself, or make a new one in it.").into()));
         }
         let filter = self.filter.borrow();
         let filter = filter.as_ref().filter(|_| any)?;
-        let which = if filter.name.is_empty() { "Files of another kind are here, but they are not what is asked for.".into() } else { format!("Only files that fit “{}” are shown.", filter.name) };
-        Some(("No file of this kind here".into(), which))
+        let which = if filter.name.is_empty() { t!("Files of another kind are here, but they are not what is asked for.").into() } else { t!("Only files that fit “{name}” are shown.", name = filter.name) };
+        Some((t!("No file of this kind here").into(), which))
     }
 
     /// The bar at the bottom. `says` tells what will happen, `space` what is free on the drive.
@@ -267,11 +268,11 @@ impl Chooser {
         let bar = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).css_classes(["choosing"]).build();
         if self.ask.what == What::Save {
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            let label = gtk::Label::builder().label("_Name").use_underline(true).mnemonic_widget(&self.name).build();
+            let label = gtk::Label::builder().label(t!("_Name")).use_underline(true).mnemonic_widget(&self.name).build();
             line.append(&label);
             line.append(&self.name);
             bar.append(&line);
-            self.name.update_property(&[gtk::accessible::Property::Label("Name")]);
+            self.name.update_property(&[gtk::accessible::Property::Label(t!("Name"))]);
             self.name.connect_activate(glib::clone!(#[weak(rename_to = chooser)] self, #[weak] window, move |_| chooser.accept(&window)));
             self.name.connect_changed(glib::clone!(#[weak] window, move |name| {
                 name.remove_css_class("error");
@@ -299,13 +300,13 @@ impl Chooser {
         if self.ask.filters.len() > 1 {
             foot.append(&self.build_filters(window));
         }
-        let cancel = gtk::Button::builder().label("_Cancel").use_underline(true).build();
+        let cancel = gtk::Button::builder().label(t!("_Cancel")).use_underline(true).build();
         cancel.connect_clicked(glib::clone!(#[weak] window, move |_| window.close()));
         self.accept.set_label(match self.ask.what {
             _ if !self.ask.accept.trim().is_empty() => &self.ask.accept,
-            What::File | What::Files => "_Open",
-            What::Folder | What::Folders => "_Choose",
-            What::Save | What::SaveAll => "_Save",
+            What::File | What::Files => t!("_Open"),
+            What::Folder | What::Folders => t!("_Choose"),
+            What::Save | What::SaveAll => t!("_Save"),
         });
         self.accept.connect_clicked(glib::clone!(#[weak(rename_to = chooser)] self, #[weak] window, move |_| chooser.accept(&window)));
         for button in [&cancel, &self.accept] {
@@ -336,8 +337,8 @@ impl Chooser {
         let names: Vec<&str> = self.ask.filters.iter().map(|f| f.name.as_str()).collect();
         let list = gtk::DropDown::from_strings(&names);
         list.add_css_class("kinds");
-        list.set_tooltip_text(Some("Which files are shown"));
-        list.update_property(&[gtk::accessible::Property::Label("Which files are shown")]);
+        list.set_tooltip_text(Some(t!("Which files are shown")));
+        list.update_property(&[gtk::accessible::Property::Label(t!("Which files are shown"))]);
         list.set_selected(self.ask.filters.iter().position(|f| Some(f) == self.filter.borrow().as_ref()).unwrap_or(0) as u32);
         list.connect_selected_notify(glib::clone!(#[weak(rename_to = chooser)] self, #[weak] window, move |l| {
             chooser.filter.replace(chooser.ask.filters.get(l.selected() as usize).cloned());
@@ -402,16 +403,16 @@ impl Chooser {
         let here = pane.location().folder().map(|f| Location::Path(f.into()).title());
         let count = self.ask.names.len();
         let (ready, says) = match (self.ask.what, picked) {
-            (What::File | What::Files, []) => (false, if self.ask.what == What::File { "Choose a file".into() } else { "Choose one or more files".into() }),
+            (What::File | What::Files, []) => (false, if self.ask.what == What::File { t!("Choose a file").into() } else { t!("Choose one or more files").into() }),
             (What::File | What::Files, [_]) => (true, usual.into()),
-            (What::File | What::Files, many) => (many.iter().all(|e| !e.is_dir()), if many.iter().any(|e| e.is_dir()) { "Folders can’t be chosen together with files".into() } else { usual.into() }),
-            (What::Folder, [one]) => (true, format!("“{}” will be chosen", one.display_name())),
+            (What::File | What::Files, many) => (many.iter().all(|e| !e.is_dir()), if many.iter().any(|e| e.is_dir()) { t!("Folders can’t be chosen together with files").into() } else { usual.into() }),
+            (What::Folder, [one]) => (true, t!("“{name}” will be chosen", name = one.display_name())),
             (What::Folders, [_, ..]) => (true, usual.into()),
-            (What::Folder | What::Folders, []) => (here.is_some(), here.map_or("Open a folder to choose it".into(), |h| format!("“{h}”, the open folder, will be chosen"))),
+            (What::Folder | What::Folders, []) => (here.is_some(), here.map_or(t!("Open a folder to choose it").into(), |h| t!("“{h}”, the open folder, will be chosen", h))),
             (What::SaveAll, _) => match picked.first().map(|e| e.display_name().into_owned()).or(here) {
-                Some(to) if count == 1 => (true, format!("One file will be saved in “{to}”")),
-                Some(to) => (true, format!("{count} files will be saved in “{to}”")),
-                None => (false, "Open a folder to save in".into()),
+                Some(to) if count == 1 => (true, t!("One file will be saved in “{to}”", to)),
+                Some(to) => (true, tn!("{n} file will be saved in “{to}”", "{n} files will be saved in “{to}”", n = count, to)),
+                None => (false, t!("Open a folder to save in").into()),
             },
             (What::Save, _) => {
                 if let [one] = picked && !one.is_dir() && self.picked.borrow().as_ref() != Some(&one.path()) {
@@ -421,8 +422,8 @@ impl Chooser {
                 }
                 let typed = self.name.text();
                 match here {
-                    Some(here) => (!typed.is_empty(), format!("In “{here}”")),
-                    None => (typed.contains('/'), "Open a folder to save in".into()),
+                    Some(here) => (!typed.is_empty(), t!("In “{here}”", here)),
+                    None => (typed.contains('/'), t!("Open a folder to save in").into()),
                 }
             }
             (What::Folder, _) => (false, String::new()),
@@ -477,7 +478,7 @@ impl Chooser {
                 self.work(window, move || {
                     let paths: Vec<PathBuf> = paths.into_iter().take(if one { 1 } else { usize::MAX }).collect();
                     match paths.iter().find(|p| p.metadata().is_err()) {
-                        Some(gone) => Err(format!("“{}” is no longer there", text(gone.file_name().unwrap_or_default()))),
+                        Some(gone) => Err(t!("“{name}” is no longer there", name = text(gone.file_name().unwrap_or_default()))),
                         None => Ok(paths),
                     }
                 }, |chooser, window, paths| chooser.done(window, paths));
@@ -504,7 +505,7 @@ impl Chooser {
         }
         self.accept.set_sensitive(false);
         glib::spawn_future_local(glib::clone!(#[strong(rename_to = chooser)] self, #[weak] window, async move {
-            let found = gio::spawn_blocking(look).await.unwrap_or_else(|_| Err("Something went wrong. Try again.".into()));
+            let found = gio::spawn_blocking(look).await.unwrap_or_else(|_| Err(t!("Something went wrong. Try again.").into()));
             chooser.busy.set(false);
             match found {
                 Ok(found) => {
@@ -548,7 +549,7 @@ impl Chooser {
                 glib::spawn_future_local(glib::clone!(#[strong] chooser, #[weak] window, async move {
                     let name = text(path.file_name().unwrap_or_default());
                     let folder = path.parent().map(|p| Location::Path(p.into()).title()).unwrap_or_default();
-                    if ui::confirm(&window, &format!("Replace “{name}”?"), &format!("A file with this name is already in “{folder}”. Saving replaces what is in it."), "Replace").await {
+                    if ui::confirm(&window, &t!("Replace “{name}”?", name), &t!("A file with this name is already in “{folder}”. Saving replaces what is in it.", folder), t!("Replace")).await {
                         chooser.done(&window, vec![path]);
                     }
                 }));
@@ -594,12 +595,12 @@ fn target(typed: &str, real: Option<&(String, OsString)>, base: Option<&Path>) -
     // "." and ".." are folders.
     match names::problem(&name).filter(|_| typed != "." && typed != "..") {
         Some(why) => Err(why.into()),
-        None => Ok(base.ok_or("Open a folder to save in first")?.join(name)),
+        None => Ok(base.ok_or(t!("Open a folder to save in first"))?.join(name)),
     }
 }
 
 fn cant_save(folder: &Path) -> String {
-    format!("You can’t save in “{}”: it belongs to someone else or can only be read", Location::Path(folder.into()).title())
+    t!("You can’t save in “{name}”: it belongs to someone else or can only be read", name = Location::Path(folder.into()).title())
 }
 
 /// Asks the kernel, which knows of read-only drives and access lists too.
@@ -618,7 +619,7 @@ fn look_at(path: PathBuf) -> Result<Target, String> {
     if path.is_dir() {
         return Ok(Target::Folder(path.canonicalize().unwrap_or(path)));
     }
-    let none = |folder: &Path| Err(format!("There is no folder “{}”", places::short(folder)));
+    let none = |folder: &Path| Err(t!("There is no folder “{folder}”", folder = places::short(folder)));
     let (Some(folder), Some(name), false) = (path.parent(), path.file_name(), path.as_os_str().as_encoded_bytes().ends_with(b"/")) else { return none(&path) };
     if let Some(why) = names::problem(name) {
         return Err(why.into());
@@ -631,7 +632,7 @@ fn look_at(path: PathBuf) -> Result<Target, String> {
     let path = if odd { folder.canonicalize().map_err(|e| e.to_string())?.join(name) } else { path.clone() };
     let there = path.symlink_metadata().is_ok();
     if path.metadata().is_ok_and(|m| !m.is_file()) {
-        return Err(format!("“{}” is a device or pipe, not a file", text(name)));
+        return Err(t!("“{name}” is a device or pipe, not a file", name = text(name)));
     }
     if !may_write(folder) && !(there && may_write(&path)) {
         return Err(cant_save(folder));

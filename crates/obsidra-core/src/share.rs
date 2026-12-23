@@ -7,6 +7,7 @@
 
 mod tree;
 
+use crate::{lang, mark, t, tn};
 use crate::localsend::{own_addresses, random, safe, wire};
 use crate::{Cancel, archive, format};
 use anyhow::{Context, Result, bail};
@@ -26,9 +27,9 @@ use wire::{Body, Head, Patient};
 
 /// Always the same when it is free, so that it can be allowed in a firewall.
 pub const PORT: u16 = 8490;
-const MOST_CONNECTIONS: usize = 48;
-/// A browser opens six at a time.
-const MOST_EACH: usize = 14;
+const MOST_CONNECTIONS: usize = 96;
+/// A browser opens six at a time for each page, and a finished one counts until the other side has closed it too.
+const MOST_EACH: usize = 32;
 const MOST_ROWS: usize = 5000;
 const MOST_OFFERED: usize = 500;
 /// How long someone may think about an offer.
@@ -144,10 +145,10 @@ impl Share {
     pub fn start(files: &[PathBuf], how: Options, tell: impl Fn(Event) + Send + Sync + 'static) -> Result<Self> {
         let tree = Tree::new(files);
         if tree.is_empty() {
-            bail!("There is nothing here that can be shared.");
+            bail!(t!("There is nothing here that can be shared."));
         }
-        let at = how.at.or_else(own_address).context("This computer is in no network now, so nobody could open the link.")?;
-        let server = TcpListener::bind((at, if at.is_loopback() { 0 } else { PORT })).or_else(|_| TcpListener::bind((at, 0))).context("The network can't be used")?;
+        let at = how.at.or_else(own_address).context(t!("This computer is in no network now, so nobody could open the link."))?;
+        let server = TcpListener::bind((at, if at.is_loopback() { 0 } else { PORT })).or_else(|_| TcpListener::bind((at, 0))).context(t!("The network can't be used"))?;
         server.set_nonblocking(true)?;
         let port = server.local_addr()?.port();
         let token = random()?;
@@ -255,14 +256,14 @@ impl Shared {
         let mut words = head.first.split(' ');
         let (method, path) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
         let path = path.split(['?', '#']).next().unwrap_or_default();
-        let Some(rest) = path.strip_prefix('/').and_then(|p| self.knows(p)) else { return plain(&mut stream, 404, "There is nothing here.") };
+        let Some(rest) = path.strip_prefix('/').and_then(|p| self.knows(p)) else { return plain(&mut stream, 404, t!("There is nothing here.")) };
         let device = device(&head.agent);
         match (method, rest.split_once('/').unwrap_or((rest, ""))) {
             ("GET" | "HEAD", (what @ ("" | "f" | "d" | "t" | "z"), place)) => self.give(&mut stream, &head, method == "HEAD", what, place, from, &device),
             ("POST", ("ask", _)) => self.asked(&mut stream, &head, from, &device),
             ("POST", ("put", place)) => self.put(&mut stream, &head, place, from, &device),
-            ("GET" | "HEAD" | "POST", _) => plain(&mut stream, 404, "There is nothing here."),
-            _ => plain(&mut stream, 405, "This is only for looking and downloading."),
+            ("GET" | "HEAD" | "POST", _) => plain(&mut stream, 404, t!("There is nothing here.")),
+            _ => plain(&mut stream, 405, t!("This is only for looking and downloading.")),
         }
     }
 
@@ -275,13 +276,13 @@ impl Shared {
 
     #[allow(clippy::too_many_arguments)]
     fn give(&self, to: &mut Stream, head: &Head, only_head: bool, what: &str, place: &str, from: IpAddr, device: &str) -> Result<()> {
-        let nothing = "This file is not here any more.";
+        let nothing = t!("This file is not here any more.");
         let Some(mut below) = names(place) else { return plain(to, 404, nothing) };
         if below.is_empty() {
             return match (what, self.tree.only_folder()) {
                 ("z", _) => self.zip(to, None, &[], only_head, from, device),
                 ("", Some(_)) => self.folder(to, 0, &[], only_head, from, device),
-                ("", None) => self.page(to, "Shared files", None, "z", self.tree.roots().into_iter().enumerate().map(|(i, item)| (i.to_string(), item)).collect(), only_head, from, device),
+                ("", None) => self.page(to, t!("Shared files"), None, "z", self.tree.roots().into_iter().enumerate().map(|(i, item)| (i.to_string(), item)).collect(), only_head, from, device),
                 _ => plain(to, 404, nothing),
             };
         }
@@ -337,7 +338,7 @@ impl Shared {
     }
 
     fn folder(&self, to: &mut Stream, root: usize, below: &[OsString], only_head: bool, from: IpAddr, device: &str) -> Result<()> {
-        let nothing = "This folder is not here any more.";
+        let nothing = t!("This folder is not here any more.");
         let Ok((folder, ..)) = self.tree.open(root, below) else { return plain(to, 404, nothing) };
         let Ok(items) = Tree::list(&folder, MOST_ROWS) else { return plain(to, 404, nothing) };
         let at = std::iter::once(root.to_string()).chain(below.iter().map(|n| escaped(n))).collect::<Vec<_>>().join("/");
@@ -354,36 +355,37 @@ impl Shared {
     fn page(&self, to: &mut Stream, title: &str, up: Option<String>, zip: &str, items: Vec<(String, tree::Item)>, only_head: bool, from: IpAddr, device: &str) -> Result<()> {
         let base = format!("/{}/", self.token);
         let nonce = random()?;
-        let title = html(title);
-        let mut page = format!("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><meta name=\"robots\" content=\"noindex\"><title>{title}</title><style nonce=\"{nonce}\">{}</style><main><header>", include_str!("share/page.css"));
+        let (title, speaks) = (html(title), lang::html());
+        let mut page = format!("<!doctype html><html{speaks}><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><meta name=\"robots\" content=\"noindex\"><title>{title}</title><style nonce=\"{nonce}\">{}</style><main><header>", include_str!("share/page.css"));
         if let Some(up) = up {
-            page += &format!("<a class=\"back\" href=\"{base}{up}\" aria-label=\"Back\">{BACK}</a>");
+            page += &format!("<a class=\"back\" href=\"{base}{up}\" aria-label=\"{}\">{BACK}</a>", html(t!("Back")));
         }
         let files = items.iter().filter(|(_, i)| i.about.is_file());
         let bytes = files.clone().map(|(_, i)| i.about.len()).sum::<u64>();
-        let count = format::count(items.len(), "item", "items");
+        let count = tn!("{n} item", "{n} items", n = items.len());
         let about = if files.count() == 0 { count } else { format!("{count}, {}", format::size(bytes)) };
         page += &format!("<div><h1>{title}</h1><p>{about}</p></div>");
         if items.is_empty() {
-            page += "</header><ul><li class=\"empty\">This folder is empty.</li></ul>";
+            page += &format!("</header><ul><li class=\"empty\">{}</li></ul>", html(t!("This folder is empty.")));
         } else {
-            page += &format!("<a class=\"all\" href=\"{base}{zip}\" download>Download all</a></header><ul>");
+            page += &format!("<a class=\"all\" href=\"{base}{zip}\" download>{}</a></header><ul>", html(t!("Download all")));
             for (at, item) in &items {
                 let (name, folder) = (item.name.to_string_lossy(), item.about.is_dir());
                 let picture = if !folder && has_picture(&item.name) { format!("<img src=\"{base}t/{at}\" loading=\"lazy\" alt=\"\">") } else { String::new() };
-                let about = if folder { "Folder".into() } else { format::size(item.about.len()) };
-                let (save, label) = if folder { ("z", "Download as a zip file") } else { ("d", "Download") };
-                page += &format!("<li><a href=\"{base}f/{at}\"><span class=\"pic\">{}{picture}</span><span><span class=\"name\">{}</span><span class=\"about\">{about}</span></span></a><a class=\"save\" href=\"{base}{save}/{at}\" download aria-label=\"{label}\" title=\"{label}\">{SAVE}</a></li>", if folder { FOLDER } else { FILE }, html(&name));
+                let about = if folder { t!("Folder").into() } else { format::size(item.about.len()) };
+                let (save, label) = if folder { ("z", t!("Download as a zip file")) } else { ("d", t!("Download")) };
+                let label = html(label);
+                page += &format!("<li><a href=\"{base}f/{at}\"><span class=\"pic\">{}{picture}</span><span><span class=\"name\">{}</span><span class=\"about\">{}</span></span></a><a class=\"save\" href=\"{base}{save}/{at}\" download aria-label=\"{label}\" title=\"{label}\">{SAVE}</a></li>", if folder { FOLDER } else { FILE }, html(&name), html(&about));
             }
             page += "</ul>";
             if items.len() == MOST_ROWS {
-                page += &format!("<p>Only the first {MOST_ROWS} are listed. The zip file has them all.</p>");
+                page += &format!("<p>{}</p>", html(&t!("Only the first {count} are listed. The zip file has them all.", count = lang::number(MOST_ROWS as u64))));
             }
         }
         if lock(&self.into).is_some() {
-            page += &format!("<section class=\"give\"><h2>Send files to this computer</h2><p id=\"say\" role=\"status\">Its owner is asked first.</p><progress id=\"bar\" value=\"0\" hidden></progress><input id=\"pick\" type=\"file\" multiple hidden><button id=\"go\">Choose files</button></section><script nonce=\"{nonce}\">const up=\"{base}\";{}</script>", include_str!("share/page.js"));
+            page += &format!("<section class=\"give\"><h2>{}</h2><p id=\"say\" role=\"status\">{}</p><progress id=\"bar\" value=\"0\" hidden></progress><input id=\"pick\" type=\"file\" multiple hidden><button id=\"go\">{}</button></section><script nonce=\"{nonce}\">const up=\"{base}\",words={};{}</script>", html(t!("Send files to this computer")), html(t!("Its owner is asked first.")), html(t!("Choose files")), words(), include_str!("share/page.js"));
         }
-        page += "<footer>Shared with Obsidra</footer></main></html>";
+        page += &format!("<footer>{}</footer></main></html>", html(t!("Shared with Obsidra")));
         let policy = format!("default-src 'none'; img-src 'self'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
         head_of(to, 200, "text/html; charset=utf-8", &[("Content-Length", &page.len().to_string()), ("Cache-Control", "no-store"), ("Content-Security-Policy", &policy)])?;
         lock(&self.visits).entry(from).or_insert_with(|| Visit { device: device.into(), address: from, file: None, sent: 0, total: None, running: 0, incoming: false });
@@ -396,7 +398,7 @@ impl Shared {
         let mut todo: Vec<(usize, Vec<OsString>, PathBuf)> = vec![];
         let title = match root {
             Some(root) => {
-                let Ok((_, about, _)) = self.tree.open(root, below) else { return plain(to, 404, "This folder is not here any more.") };
+                let Ok((_, about, _)) = self.tree.open(root, below) else { return plain(to, 404, t!("This folder is not here any more.")) };
                 let name = below.last().map(OsString::as_os_str).or(self.tree.name(root)).unwrap_or_default().to_owned();
                 todo.push((root, below.to_vec(), if about.is_dir() { PathBuf::new() } else { name.clone().into() }));
                 name
@@ -408,7 +410,7 @@ impl Shared {
                 }
                 None => {
                     todo.extend((0..).map_while(|i| Some((i, vec![], self.tree.name(i)?.into()))));
-                    "Shared files".into()
+                    t!("Shared files").into()
                 }
             },
         };
@@ -444,7 +446,7 @@ impl Shared {
         }
         let mut out = zip.finish()?.into_inner();
         out.flush()?;
-        let Ok(out) = out.into_inner() else { bail!("The connection was lost") };
+        let Ok(out) = out.into_inner() else { bail!(t!("The connection was lost")) };
         out.to.0.write_all(b"0\r\n\r\n")?;
         drop(visit);
         finish(to, &[])
@@ -538,7 +540,7 @@ fn keep(body: &mut impl Read, into: &Path, name: &str, size: u64, visit: &Runnin
     let mut out = File::create_new(&part)?;
     let got = io::copy(body, &mut Counted { to: &mut out, visit })?;
     if got != size {
-        bail!("The file did not arrive whole");
+        bail!(t!("The file did not arrive whole"));
     }
     out.sync_all()?;
     archive::place(&part, into, OsStr::new(name))
@@ -547,7 +549,7 @@ fn keep(body: &mut impl Read, into: &Path, name: &str, size: u64, visit: &Runnin
 /// Only the name, whatever else a browser sends along.
 fn tidy(name: &str) -> String {
     let name = safe(name).file_name().unwrap_or_default().to_string_lossy().trim_start_matches('.').to_owned();
-    if name.is_empty() { "File".into() } else { name }
+    if name.is_empty() { t!("File").into() } else { name }
 }
 
 fn free(path: &Path, taken: &mut std::collections::HashSet<String>) -> String {
@@ -719,10 +721,27 @@ fn html(text: &str) -> String {
     })
 }
 
+/// What the script of the page says, as an object for it.
+fn words() -> String {
+    let all = serde_json::json!({
+        "waiting": t!("Waiting for a yes on the computer…"),
+        "no": t!("The computer said no."),
+        "refused": t!("The files could not be offered."),
+        "sending": t!("Sending {name}"),
+        "partly": t!("Not everything arrived. Try again."),
+        "lost": t!("The connection was lost. Try again."),
+        "sent": t!("Sent."),
+        "all": t!("All files are sent."),
+        "gone": t!("The computer can't be reached any more."),
+    });
+    // Nothing in it may end the script.
+    all.to_string().replace('<', "\\u003c")
+}
+
 /// In our words, never in those of the browser.
 fn device(agent: &str) -> String {
-    let known = [("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android device"), ("CrOS", "Chromebook"), ("Windows", "Windows computer"), ("Macintosh", "Mac"), ("Linux", "Linux computer")];
-    known.iter().find(|(mark, _)| agent.contains(mark)).map_or("Device", |(_, name)| name).into()
+    let known = [("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", mark!("Android device")), ("CrOS", "Chromebook"), ("Windows", mark!("Windows computer")), ("Macintosh", "Mac"), ("Linux", mark!("Linux computer"))];
+    known.iter().find(|(mark, _)| agent.contains(mark)).map_or(mark!("Device"), |(_, name)| name).into()
 }
 
 const BACK: &str = "<svg width=\"20\" height=\"20\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"><path d=\"M10.5 2.5 5 8l5.5 5.5\"/></svg>";

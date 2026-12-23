@@ -1,6 +1,7 @@
 //! Unpacking. Everything is written into a hidden folder of our own first. Links come last, after
 //! every file is in place, so an archive can't make a link and then write through it.
 
+use crate::{lang::tr, mark, t};
 use super::*;
 use std::collections::HashSet;
 use std::fs::{DirBuilder, OpenOptions};
@@ -90,7 +91,7 @@ impl Job<'_> {
         const STEP: u64 = 16 << 20;
         let before = self.written.fetch_add(bytes, Relaxed);
         if before / STEP != (before + bytes) / STEP && free_space(&self.root)? < KEEP_FREE + bytes {
-            return Err(io::Error::other(NO_ROOM));
+            return Err(io::Error::other(tr(NO_ROOM)));
         }
         Ok(())
     }
@@ -133,7 +134,7 @@ impl Job<'_> {
     }
 }
 
-const NO_ROOM: &str = "There is not enough free space here for what is in this archive";
+const NO_ROOM: &str = mark!("There is not enough free space here for what is in this archive");
 
 /// Whether a link at `path` pointing to `to` stays in the archive, going by the text alone.
 fn stays_inside(path: &Path, to: &Path) -> bool {
@@ -263,7 +264,7 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
                 sum.saturating_add(e.size)
             });
             if total.saturating_add(KEEP_FREE) > free_space(&job.root)? {
-                bail!(NO_ROOM);
+                bail!(tr(NO_ROOM));
             }
             if locked {
                 archive.verify_password().map_err(explain)?;
@@ -351,7 +352,7 @@ pub fn extract(file: &Path, members: Option<&[PathBuf]>, dest: &Path, cancel: &C
     let (root, skipped) = run(file, members, &scratch, cancel, tell)?;
     let top = names(&root)?;
     if top.is_empty() && !skipped.is_empty() {
-        bail!("Nothing in this archive is safe to extract");
+        bail!(t!("Nothing in this archive is safe to extract"));
     }
     let items = if members.is_none() && top.len() != 1 {
         vec![place(&root, dest, &stem(file))?]
@@ -378,7 +379,7 @@ pub fn convert(file: &Path, to: &Path, how: &Options, cancel: &Cancel, tell: OnP
     if let Some(made) = edit::repack_tar(file, to, how, cancel, tell)? {
         return Ok(Extracted { items: vec![made], skipped: vec![] });
     }
-    let scratch = Scratch::new(to.parent().context("Pick a folder for the archive")?)?;
+    let scratch = Scratch::new(to.parent().context(t!("Pick a folder for the archive"))?)?;
     let (root, skipped) = run(file, None, &scratch, cancel, tell)?;
     let sources: Vec<PathBuf> = names(&root)?.iter().map(|n| root.join(n)).collect();
     let password = how.password.clone().or_else(|| password(file)).filter(|_| how.format.can_encrypt());
@@ -445,11 +446,11 @@ pub fn open_member(file: &Path, inner: &Path, cancel: &Cancel, tell: OnProgress)
         return Ok(copy.clone());
     }
     let dir = to_cache(file, &[inner.into()], cancel, tell)?;
-    let name = inner.file_name().context("Pick a file")?;
+    let name = inner.file_name().context(t!("Pick a file"))?;
     let out = dir.join(name);
     if !out.symlink_metadata().is_ok_and(|m| m.is_file()) {
         let _ = std::fs::remove_dir_all(dir);
-        bail!("{} can't be opened from inside the archive. Extract it first.", name.to_string_lossy());
+        bail!(t!("{name} can't be opened from inside the archive. Extract it first.", name = name.to_string_lossy()));
     }
     std::fs::set_permissions(&out, PermissionsExt::from_mode(if edit::may_change(file) { 0o600 } else { 0o400 }))?;
     OPENED.lock().unwrap().push((out.clone(), from));
@@ -511,7 +512,7 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
             });
             if done { Ok(()) } else { end }
         }
-        Family::Single(_) => bail!("This is one packed file, not an archive"),
+        Family::Single(_) => bail!(t!("This is one packed file, not an archive")),
     }
 }
 

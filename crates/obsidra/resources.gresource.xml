@@ -338,5 +338,6 @@
     <file alias="icons/scalable/actions/zoom-out-symbolic.svg">zoom-out-symbolic.svg</file>
     <file alias="icons/scalable/apps/io.github.maremon7415.Obsidra.svg">icons/hicolor/scalable/apps/io.github.maremon7415.Obsidra.svg</file>
     <file alias="icons/symbolic/apps/io.github.maremon7415.Obsidra-symbolic.svg">icons/hicolor/symbolic/apps/io.github.maremon7415.Obsidra-symbolic.svg</file>
+    <file compressed="true">bn.po</file>
   </gresource>
 </gresources>

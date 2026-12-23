@@ -1,6 +1,7 @@
 //! Reads a file into something that can be shown. Runs on a worker thread, and expects the worst:
 //! huge files, broken files, files made to hurt a decoder.
 
+use obsidra_core::{lang::tr, t, tn};
 use super::text::{self, Styled};
 use crate::pages::{self, Book, Opened};
 use crate::thumbs::{self, sandbox::Desk};
@@ -40,18 +41,18 @@ pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) ->
     let path = entry.path();
     let mut facts = vec![];
     if entry.kind == Kind::Special {
-        send(Shown::Nothing("This is a device or a socket, not a file with contents"));
-        return vec!["Special file".into()];
+        send(Shown::Nothing(t!("This is a device or a socket, not a file with contents")));
+        return vec![t!("Special file").into()];
     }
     if entry.broken {
-        send(Shown::Nothing("This link points to something that no longer exists"));
-        return vec!["Broken link".into()];
+        send(Shown::Nothing(t!("This link points to something that no longer exists")));
+        return vec![t!("Broken link").into()];
     }
     if entry.is_dir() {
-        facts.push("Folder".into());
+        facts.push(t!("Folder").into());
         match list::list_dir(&path) {
             Ok(all) => facts.push(names(all, send)),
-            Err(_) => send(Shown::Nothing("This folder can't be opened")),
+            Err(_) => send(Shown::Nothing(t!("This folder can't be opened"))),
         }
         facts.push(date(entry.modified));
         return facts;
@@ -59,7 +60,7 @@ pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) ->
     let head = head(&path, 4096);
     let (guess, _) = gio::content_type_guess(Some(&entry.name), Some(&head[..]));
     let mime = gio::content_type_get_mime_type(&guess).unwrap_or_default().to_string();
-    facts.push(gio::content_type_get_description(&guess).into());
+    facts.push(crate::icons::describe(&guess));
     facts.extend(contents(entry, &path, &mime, &head, dark, cancel, send));
     facts.push(format::size(entry.size));
     facts.push(date(entry.modified));
@@ -85,7 +86,7 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         return match archive::entries(path, Path::new("")) {
             Ok(all) => Some(names(all, send)),
             Err(_) => {
-                send(Shown::Nothing("This archive can't be opened"));
+                send(Shown::Nothing(t!("This archive can't be opened")));
                 None
             }
         };
@@ -131,26 +132,26 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
     }
     if mime.starts_with("font/") || mime.contains("opentype") || mime.contains("x-font") || ["ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str()) {
         // A font made to break its reader breaks a process of its own, not the app.
-        send(if crate::thumbs::font_is_sound(path) { Shown::Font } else { Shown::Nothing("This font can't be shown") });
+        send(if crate::thumbs::font_is_sound(path) { Shown::Font } else { Shown::Nothing(t!("This font can't be shown")) });
         return None;
     }
     if entry.size == 0 {
-        send(Shown::Nothing("This file is empty"));
+        send(Shown::Nothing(t!("This file is empty")));
         return None;
     }
     if head.is_empty() {
-        send(Shown::Nothing("This file can't be read. You may not have permission."));
+        send(Shown::Nothing(t!("This file can't be read. You may not have permission.")));
         return None;
     }
     if head.contains(&0) {
-        send(Shown::Nothing("There is no preview for this kind of file"));
+        send(Shown::Nothing(t!("There is no preview for this kind of file")));
         return None;
     }
     let bytes = self::head(path, TEXT_BYTES);
     let cut = entry.size > TEXT_BYTES;
     let text = String::from_utf8_lossy(&bytes);
     send(Shown::Text(text::code(&text, &entry.display_name(), dark, cancel)));
-    cut.then(|| "only the beginning is shown".into())
+    cut.then(|| t!("only the beginning is shown").into())
 }
 
 /// Kinds that only LibreOffice can draw.
@@ -179,7 +180,7 @@ fn by_suite(path: &Path, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String
     }
     match thumbs::cover(path) {
         Some(cover) => send(Shown::Picture(Loaded::of(texture(&cover)))),
-        None => send(Shown::Nothing(if suite.is_some() { "LibreOffice could not open this document. It may be damaged or need a password." } else { "Install LibreOffice to see this kind of document here" })),
+        None => send(Shown::Nothing(if suite.is_some() { t!("LibreOffice could not open this document. It may be damaged or need a password.") } else { t!("Install LibreOffice to see this kind of document here") })),
     }
     None
 }
@@ -198,11 +199,11 @@ fn names(mut all: Vec<Entry>, send: &dyn Fn(Shown)) -> String {
     all.sort_by(|a, b| sort::compare(a, b, sort::Sort::default()));
     all.truncate(200);
     send(Shown::Names { rows: all.iter().map(|e| (e.display_name().into_owned(), e.is_dir())).collect(), total });
-    format::count(total, "item", "items")
+    tn!("{n} item", "{n} items", n = total)
 }
 
 pub fn date(seconds: i64) -> String {
-    glib::DateTime::from_unix_local(seconds).and_then(|d| d.format("%-d %b %Y, %H:%M")).map(Into::into).unwrap_or_default()
+    crate::lang::moment(seconds, t!("%-d %b %Y, %H:%M"))
 }
 
 fn picture(path: &Path, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
@@ -227,13 +228,13 @@ fn paged(path: &Path, kind: pages::Kind, desk: Option<Desk>, cancel: &Cancel, se
     }
     match opened {
         Opened::Ready(sizes) => {
-            let count = format::count(sizes.len(), "page", "pages");
+            let count = tn!("{n} page", "{n} pages", n = sizes.len());
             send(Shown::Pages { book, sizes, whole: kind == pages::Kind::Comic });
             return Some(count);
         }
-        Opened::Locked { .. } => send(Shown::Nothing("This file needs a password. Open it to type the password.")),
-        Opened::Broken => send(Shown::Nothing("This file can’t be opened. It may be damaged or incomplete.")),
-        Opened::Missing(what) => send(Shown::Missing(what)),
+        Opened::Locked { .. } => send(Shown::Nothing(t!("This file needs a password. Open it to type the password."))),
+        Opened::Broken => send(Shown::Nothing(t!("This file can’t be opened. It may be damaged or incomplete."))),
+        Opened::Missing(what) => send(Shown::Missing(tr(&what).into())),
     }
     None
 }

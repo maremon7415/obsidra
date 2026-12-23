@@ -6,6 +6,7 @@ mod output;
 pub mod page;
 mod service;
 
+use obsidra_core::{lang::tr, t};
 use crate::settings;
 use crate::ui;
 use crate::window::Window;
@@ -89,7 +90,7 @@ impl Own {
 
     /// What is wrong with the command line, if anything is.
     fn problem(&self) -> Option<&'static str> {
-        self.lines(vec!["/a".into()]).err()
+        self.lines(vec!["/a".into()]).err().map(tr)
     }
 }
 
@@ -196,10 +197,10 @@ pub async fn section(window: &Window) -> Option<gio::Menu> {
     let holder = if of(Place::Own).count() > 6 { &own } else { &menu };
     of(Place::Own).for_each(|(i, o)| add(holder, i, o));
     if own.n_items() > 0 {
-        menu.append_submenu(Some("My commands"), &own);
+        menu.append_submenu(Some(t!("My commands")), &own);
     }
     of(Place::Top).for_each(|(i, o)| add(&menu, i, o));
-    for (place, title) in [(Place::Actions, "Actions"), (Place::Scripts, "Scripts")] {
+    for (place, title) in [(Place::Actions, t!("Actions")), (Place::Scripts, t!("Scripts"))] {
         let sub = gio::Menu::new();
         of(place).for_each(|(i, o)| add(&sub, i, o));
         if sub.n_items() > 0 {
@@ -277,8 +278,8 @@ pub fn run_own(window: &Window, index: usize) {
         let mut found = gio::spawn_blocking(move || collect(&ask)).await.unwrap_or_default();
         match found.pop() {
             Some(offer) => start(&window, offer.name, offer.run),
-            None if empty => window.toast(&format!("Select what \u{201c}{}\u{201d} should work on first", own.name)),
-            None => window.toast(&format!("\u{201c}{}\u{201d} is not meant for what is selected", own.name)),
+            None if empty => window.toast(&t!("Select what “{name}” should work on first", name = own.name)),
+            None => window.toast(&t!("“{name}” is not meant for what is selected", name = own.name)),
         }
     });
 }
@@ -288,8 +289,8 @@ fn start(window: &Window, name: String, run: Run) {
     glib::spawn_future_local(async move {
         let many = run.lines.len();
         if many > 20 && !run.output {
-            let body = format!("\u{201c}{name}\u{201d} takes one file at a time, so it would be started {many} times at once.");
-            if !ui::confirm(&window, "Start this many programs?", &body, "Start them").await {
+            let body = t!("“{name}” takes one file at a time, so it would be started {many} times at once.", name, many);
+            if !ui::confirm(&window, t!("Start this many programs?"), &body, t!("Start them")).await {
                 return;
             }
         }
@@ -305,18 +306,18 @@ fn start(window: &Window, name: String, run: Run) {
                         let code = if done && process.has_exited() { process.exit_status() } else { 0 };
                         // Other programs end with 1 when someone presses Cancel in them. 126 and 127 mean it never ran.
                         if ((own && code != 0) || code == 126 || code == 127) && let Some(window) = window.upgrade() {
-                            window.toast(&format!("\u{201c}{name}\u{201d} ended with error {code}"));
+                            window.toast(&t!("“{name}” ended with error {code}", name, code));
                         }
                     });
                 }
-                Err(e) => return window.toast(&format!("\u{201c}{name}\u{201d} could not be started. {}", e.message())),
+                Err(e) => return window.toast(&t!("“{name}” could not be started. {why}", name, why = e.message())),
             }
         }
     });
 }
 
 fn spawn(run: &Run, line: &[OsString], flags: gio::SubprocessFlags) -> Result<gio::Subprocess, glib::Error> {
-    let launcher = gio::SubprocessLauncher::new(flags);
+    let launcher = crate::lang::launcher(flags);
     launcher.set_cwd(&run.folder);
     run.env.iter().for_each(|(name, value)| launcher.setenv(name, value, true));
     launcher.spawn(&line.iter().map(OsString::as_os_str).collect::<Vec<&OsStr>>())

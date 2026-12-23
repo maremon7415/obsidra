@@ -1,5 +1,6 @@
 //! Servers that announce themselves on the local network, as they come in. Looked for only while the dialog is open.
 
+use obsidra_core::{lang::tr, mark, t};
 use crate::settings::{self, Server};
 use crate::sidebar;
 use crate::window::Window;
@@ -18,11 +19,11 @@ const OWN: u32 = 8 | 16;
 
 /// How a service announces itself, what a folder address of it starts with, its usual port, and its name for people.
 const SERVICES: [(&str, &str, u16, &str); 6] = [
-    ("_smb._tcp", "smb", 445, "Windows share"),
+    ("_smb._tcp", "smb", 445, mark!("Windows share")),
     ("_sftp-ssh._tcp", "sftp", 22, "SSH (sftp)"),
     ("_nfs._tcp", "nfs", 2049, "NFS"),
     ("_webdavs._tcp", "davs", 443, "WebDAV"),
-    ("_webdav._tcp", "dav", 80, "WebDAV without encryption"),
+    ("_webdav._tcp", "dav", 80, mark!("WebDAV without encryption")),
     ("_ftp._tcp", "ftp", 21, "FTP"),
 ];
 
@@ -120,7 +121,7 @@ async fn locate(found: &Found, service: usize) -> Result<String, String> {
         Found::Address(uri) => return Ok(uri.clone()),
         Found::Announced(card, protocol, name, kind, domain) => (card, protocol, name, kind, domain),
     };
-    let gone = || format!("{name} does not answer any more.");
+    let gone = || t!("{name} does not answer any more.", name);
     let bus = gio::bus_get_future(gio::BusType::System).await.map_err(|_| gone())?;
     let reply = ask_avahi(&bus, "ResolveService", (*card, *protocol, name, kind, domain, ANY, 0u32).to_variant()).await.map_err(|_| gone())?;
     let at = |i: usize| reply.try_child_value(i);
@@ -140,7 +141,7 @@ async fn shares(window: &Window, uri: &str) -> Result<Vec<(String, String)>, Str
     let computer = gio::File::for_uri(uri);
     let ask = gtk::MountOperation::new(Some(window));
     match computer.mount_enclosing_volume_future(gio::MountMountFlags::NONE, Some(&ask)).await {
-        Err(e) if e.matches(gio::IOErrorEnum::NotSupported) => return Err("Windows shares need the package gvfs-smb, which is not installed.".into()),
+        Err(e) if e.matches(gio::IOErrorEnum::NotSupported) => return Err(t!("Windows shares need the package gvfs-smb, which is not installed.").into()),
         Err(e) if !e.matches(gio::IOErrorEnum::AlreadyMounted) => return Err(e.message().into()),
         _ => {}
     }
@@ -162,16 +163,16 @@ async fn shares(window: &Window, uri: &str) -> Result<Vec<(String, String)>, Str
 pub fn page(window: &Window, pages: &adw::NavigationView, leave: Rc<dyn Fn()>) -> (gtk::Widget, impl Fn() + 'static) {
     let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let head = gtk::Box::builder().spacing(8).build();
-    head.append(&gtk::Label::builder().label("In this network").xalign(0.0).hexpand(true).css_classes(["heading"]).build());
-    let looking = gtk::Label::builder().label("Looking…").css_classes(["soft", "caption"]).valign(gtk::Align::End).build();
+    head.append(&gtk::Label::builder().label(t!("In this network")).xalign(0.0).hexpand(true).css_classes(["heading"]).build());
+    let looking = gtk::Label::builder().label(t!("Looking…")).css_classes(["soft", "caption"]).valign(gtk::Align::End).build();
     head.append(&looking);
     head.set_margin_bottom(8);
     all.append(&head);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let empty = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).css_classes(["send-empty"]).build();
     empty.append(&gtk::Image::builder().icon_name("network-server-symbolic").pixel_size(28).margin_bottom(6).css_classes(["soft"]).build());
-    let nobody = gtk::Label::builder().label("No server yet").css_classes(["heading"]).build();
-    let hint = gtk::Label::builder().label("Servers and computers that share files in the same network show up here.").wrap(true).justify(gtk::Justification::Center).css_classes(["soft", "caption"]).build();
+    let nobody = gtk::Label::builder().label(t!("No server yet")).css_classes(["heading"]).build();
+    let hint = gtk::Label::builder().label(t!("Servers and computers that share files in the same network show up here.")).wrap(true).justify(gtk::Justification::Center).css_classes(["soft", "caption"]).build();
     empty.append(&nobody);
     empty.append(&hint);
     list.set_placeholder(Some(&empty));
@@ -197,8 +198,8 @@ pub fn page(window: &Window, pages: &adw::NavigationView, leave: Rc<dyn Fn()>) -
         _ = tell.try_send(News::Settled);
         if !by_avahi && !by_gvfs {
             looking.set_visible(false);
-            nobody.set_label("Can't look for servers");
-            hint.set_label("Start the service avahi, or install gvfs, to see servers here. You can always type an address.");
+            nobody.set_label(t!("Can't look for servers"));
+            hint.set_label(t!("Start the service avahi, or install gvfs, to see servers here. You can always type an address."));
         }
     }));
     glib::spawn_future_local(glib::clone!(#[weak] window, #[weak] pages, #[weak] list, #[weak] looking, async move {
@@ -215,9 +216,9 @@ pub fn page(window: &Window, pages: &adw::NavigationView, leave: Rc<dyn Fn()>) -
                     let row = adw::ActionRow::builder().use_markup(false).activatable(true).build();
                     // The name comes from the network, and is never markup.
                     row.set_title(&name.replace(char::is_control, " "));
-                    row.set_subtitle(SERVICES[service].3);
+                    row.set_subtitle(tr(SERVICES[service].3));
                     row.add_prefix(&gtk::Image::from_icon_name(if service == 0 { "computer-symbolic" } else { "network-server-symbolic" }));
-                    row.add_suffix(&gtk::Image::builder().icon_name("go-next-symbolic").css_classes(["soft"]).tooltip_text("Connect").build());
+                    row.add_suffix(&gtk::Image::builder().icon_name("go-next-symbolic").css_classes(["soft"]).tooltip_text(t!("Connect")).build());
                     row.connect_activated(glib::clone!(#[weak] window, #[weak] pages, #[strong] leave, move |row| {
                         glib::spawn_future_local(choose(window, pages, row.clone(), name.clone(), service, found.clone(), leave.clone()));
                     }));
@@ -244,11 +245,11 @@ pub fn page(window: &Window, pages: &adw::NavigationView, leave: Rc<dyn Fn()>) -
 async fn choose(window: Window, pages: adw::NavigationView, row: adw::ActionRow, name: String, service: usize, found: Found, leave: Rc<dyn Fn()>) {
     row.set_sensitive(false);
     let about = row.subtitle();
-    row.set_subtitle("Asking where it is…");
+    row.set_subtitle(t!("Asking where it is…"));
     let at = locate(&found, service).await;
     let list = match &at {
         Ok(uri) if service == 0 => {
-            row.set_subtitle("Asking what it shares…");
+            row.set_subtitle(t!("Asking what it shares…"));
             Some(shares(&window, uri).await)
         }
         _ => None,
@@ -268,12 +269,12 @@ async fn choose(window: Window, pages: adw::NavigationView, row: adw::ActionRow,
         (_, Some(Ok(list))) => {
             let group = adw::PreferencesGroup::new();
             if list.is_empty() {
-                group.set_description(Some("This computer shares no folders."));
+                group.set_description(Some(t!("This computer shares no folders.")));
             }
             for (share, uri) in list {
                 let row = adw::ActionRow::builder().use_markup(false).title(&share).activatable(true).build();
                 row.add_prefix(&gtk::Image::from_icon_name("folder-remote-symbolic"));
-                row.add_suffix(&gtk::Image::builder().icon_name("go-next-symbolic").css_classes(["soft"]).tooltip_text("Open").build());
+                row.add_suffix(&gtk::Image::builder().icon_name("go-next-symbolic").css_classes(["soft"]).tooltip_text(t!("Open")).build());
                 let title = format!("{share}, {name}");
                 row.connect_activated(glib::clone!(#[weak] window, #[strong] leave, move |_| {
                     leave();

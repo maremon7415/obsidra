@@ -12,7 +12,8 @@ use gtk::{gdk, gdk_pixbuf, gio, glib};
 use marks::{Kind, Mark};
 use obsidra_core::ops::{self, Undo};
 use obsidra_core::retouch::{self, Look, Painter, Pixels};
-use obsidra_core::Cancel;
+use obsidra_core::lang::tr;
+use obsidra_core::{Cancel, mark, t, tc};
 use std::cell::{Cell, OnceCell};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -22,25 +23,25 @@ use std::rc::{Rc, Weak};
 const SMALL: i32 = 1200;
 
 /// Colours of the pens, from the style.
-const INKS: [(&str, &str); 8] = [("ink_red", "Red"), ("ink_orange", "Orange"), ("ink_yellow", "Yellow"), ("ink_green", "Green"), ("ink_blue", "Blue"), ("ink_purple", "Purple"), ("ink_black", "Black"), ("ink_white", "White")];
-const WIDTHS: [(f64, &str); 4] = [(2.4, "Thin"), (4.4, "Medium"), (8.0, "Thick"), (14.0, "Very thick")];
+const INKS: [(&str, &str); 8] = [("ink_red", mark!("Red")), ("ink_orange", mark!("Orange")), ("ink_yellow", mark!("Yellow")), ("ink_green", mark!("Green")), ("ink_blue", mark!("Blue")), ("ink_purple", mark!("Purple")), ("ink_black", mark!("Black")), ("ink_white", mark!("White"))];
+const WIDTHS: [(f64, &str); 4] = [(2.4, mark!("Thin")), (4.4, mark!("Medium")), (8.0, mark!("Thick")), (14.0, mark!("Very thick"))];
 
 const TOOLS: [(Option<Kind>, &str, &str); 11] = [
-    (None, "obsidra-pick-symbolic", "Pick and move what is drawn"),
-    (Some(Kind::Arrow), "obsidra-draw-arrow-symbolic", "Arrow"),
-    (Some(Kind::Line), "obsidra-draw-line-symbolic", "Line"),
-    (Some(Kind::Box), "obsidra-draw-box-symbolic", "Box"),
-    (Some(Kind::Ellipse), "obsidra-draw-ellipse-symbolic", "Ellipse"),
-    (Some(Kind::Pen), "obsidra-draw-pen-symbolic", "Pen"),
-    (Some(Kind::Marker), "obsidra-draw-marker-symbolic", "Marker"),
-    (Some(Kind::Text), "obsidra-draw-text-symbolic", "Text"),
-    (Some(Kind::Number), "obsidra-draw-number-symbolic", "Numbers, one after the other"),
-    (Some(Kind::Pixels), "obsidra-draw-pixels-symbolic", "Hide a part behind squares"),
-    (Some(Kind::Cover), "obsidra-draw-cover-symbolic", "Hide a part behind a solid box"),
+    (None, "obsidra-pick-symbolic", mark!("Pick and move what is drawn")),
+    (Some(Kind::Arrow), "obsidra-draw-arrow-symbolic", mark!("Arrow")),
+    (Some(Kind::Line), "obsidra-draw-line-symbolic", mark!("Line")),
+    (Some(Kind::Box), "obsidra-draw-box-symbolic", mark!("Box")),
+    (Some(Kind::Ellipse), "obsidra-draw-ellipse-symbolic", mark!("Ellipse")),
+    (Some(Kind::Pen), "obsidra-draw-pen-symbolic", mark!("Pen")),
+    (Some(Kind::Marker), "obsidra-draw-marker-symbolic", mark!("Marker")),
+    (Some(Kind::Text), "obsidra-draw-text-symbolic", mark!("Text")),
+    (Some(Kind::Number), "obsidra-draw-number-symbolic", mark!("Numbers, one after the other")),
+    (Some(Kind::Pixels), "obsidra-draw-pixels-symbolic", mark!("Hide a part behind squares")),
+    (Some(Kind::Cover), "obsidra-draw-cover-symbolic", mark!("Hide a part behind a solid box")),
 ];
 
 /// The shapes a cut can have, as width to height.
-const SHAPES: [(&str, Option<f64>); 6] = [("Any shape", None), ("As it was", Some(0.0)), ("Square", Some(1.0)), ("4 : 3", Some(4.0 / 3.0)), ("16 : 9", Some(16.0 / 9.0)), ("3 : 2", Some(1.5))];
+const SHAPES: [(&str, Option<f64>); 6] = [(mark!("Any shape"), None), (mark!("As it was"), Some(0.0)), (mark!("Square"), Some(1.0)), ("4 : 3", Some(4.0 / 3.0)), ("16 : 9", Some(16.0 / 9.0)), ("3 : 2", Some(1.5))];
 
 pub struct Editor {
     pub widget: gtk::Box,
@@ -158,7 +159,7 @@ impl Editor {
             button.update_property(&[gtk::accessible::Property::Label(tip)]);
             button
         };
-        let names: Vec<&str> = SHAPES.iter().map(|s| s.0).collect();
+        let names: Vec<&str> = SHAPES.iter().map(|s| tr(s.0)).collect();
         let widget = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["picture-edit"]).build();
         // Named colours are known without a window.
         let colour = |name: &str| {
@@ -171,8 +172,8 @@ impl Editor {
             button.update_property(&[gtk::accessible::Property::Label(name)]);
             button
         };
-        let inks = INKS.iter().map(|(ink, name)| (round(&spot(16.0, Some(colour(ink))), name), colour(ink))).collect();
-        let widths = WIDTHS.iter().zip([4.0, 7.0, 11.0, 16.0]).map(|((_, name), size)| round(&spot(size, None), name)).collect();
+        let inks = INKS.iter().map(|(ink, name)| (round(&spot(16.0, Some(colour(ink))), tr(name)), colour(ink))).collect();
+        let widths = WIDTHS.iter().zip([4.0, 7.0, 11.0, 16.0]).map(|((_, name), size)| round(&spot(size, None), tr(name))).collect();
         let colours = Cell::new([colour("ink_yellow"), colour("ink_black"), colour("ink_red")]);
         let editor = Rc::new(Editor {
             widget,
@@ -183,21 +184,21 @@ impl Editor {
             path,
             how: Cell::new(shown.how),
             replaces: Cell::new(true),
-            undo: ui::icon_button("edit-undo-symbolic", "Undo (Ctrl+Z)"),
-            redo: ui::icon_button("edit-redo-symbolic", "Redo (Ctrl+Shift+Z)"),
-            save: gtk::Button::builder().label("Save").tooltip_text("Save (Ctrl+S)").css_classes(["suggested-action"]).focus_on_click(false).build(),
-            modes: [mode("obsidra-crop-symbolic", "Crop", "Crop, turn and straighten"), mode("obsidra-draw-symbolic", "Draw", "Draw, write and hide"), mode("display-brightness-symbolic", "Light", "Light and colours")],
+            undo: ui::icon_button("edit-undo-symbolic", t!("Undo (Ctrl+Z)")),
+            redo: ui::icon_button("edit-redo-symbolic", t!("Redo (Ctrl+Shift+Z)")),
+            save: gtk::Button::builder().label(t!("Save")).tooltip_text(t!("Save (Ctrl+S)")).css_classes(["suggested-action"]).focus_on_click(false).build(),
+            modes: [mode("obsidra-crop-symbolic", t!("Crop"), t!("Crop, turn and straighten")), mode("obsidra-draw-symbolic", t!("Draw"), t!("Draw, write and hide")), mode("display-brightness-symbolic", tc!("a picture", "Light"), t!("Light and colours"))],
             panels: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).vhomogeneous(false).interpolate_size(true).build(),
             cut_size: gtk::Label::builder().css_classes(["numeric", "edit-size"]).width_chars(12).build(),
-            shape: gtk::DropDown::builder().model(&gtk::StringList::new(&names)).tooltip_text("Shape of the cut").valign(gtk::Align::Center).build(),
-            upright: toggle("orientation-portrait-symbolic", "Upright shape"),
-            angle: slider("Straighten", 45.0, 0.1, 190),
-            tones: [slider("Light", 100.0, 1.0, 150), slider("Contrast", 100.0, 1.0, 150), slider("Colour", 100.0, 1.0, 150)],
-            before: gtk::ToggleButton::builder().label("Before").tooltip_text("Show the picture as it was").valign(gtk::Align::Center).focus_on_click(false).build(),
+            shape: gtk::DropDown::builder().model(&gtk::StringList::new(&names)).tooltip_text(t!("Shape of the cut")).valign(gtk::Align::Center).build(),
+            upright: toggle("orientation-portrait-symbolic", t!("Upright shape")),
+            angle: slider(t!("Straighten"), 45.0, 0.1, 190),
+            tones: [slider(tc!("a picture", "Light"), 100.0, 1.0, 150), slider(t!("Contrast"), 100.0, 1.0, 150), slider(t!("Colour"), 100.0, 1.0, 150)],
+            before: gtk::ToggleButton::builder().label(t!("Before")).tooltip_text(t!("Show the picture as it was")).valign(gtk::Align::Center).focus_on_click(false).build(),
             inks,
-            other_ink: ui::icon_button("color-select-symbolic", "Another colour"),
+            other_ink: ui::icon_button("color-select-symbolic", t!("Another colour")),
             widths,
-            delete: ui::icon_button("edit-delete-symbolic", "Delete what is picked (Delete)"),
+            delete: ui::icon_button("edit-delete-symbolic", t!("Delete what is picked (Delete)")),
             tool: Cell::new(Some(Kind::Arrow)),
             colours,
             width: Cell::new(1),
@@ -220,7 +221,7 @@ impl Editor {
     fn build(&self) {
         let bar = gtk::CenterBox::builder().css_classes(["edit-bar"]).build();
         let start = gtk::Box::builder().spacing(2).build();
-        let cancel = gtk::Button::builder().label("Cancel").tooltip_text("Leave the picture as it is (Esc)").action_name("edit.leave").focus_on_click(false).build();
+        let cancel = gtk::Button::builder().label(t!("Cancel")).tooltip_text(t!("Leave the picture as it is (Esc)")).action_name("edit.leave").focus_on_click(false).build();
         for widget in [cancel.upcast_ref::<gtk::Widget>(), self.undo.upcast_ref(), self.redo.upcast_ref()] {
             start.append(widget);
         }
@@ -230,9 +231,9 @@ impl Editor {
         let modes = gtk::Box::builder().css_classes(["linked", "edit-modes"]).valign(gtk::Align::Center).build();
         self.modes.iter().for_each(|m| modes.append(m));
         let end = gtk::Box::builder().spacing(4).build();
-        let copy = ui::icon_button("edit-copy-symbolic", "Copy the picture as it is now (Ctrl+C)");
+        let copy = ui::icon_button("edit-copy-symbolic", t!("Copy the picture as it is now (Ctrl+C)"));
         copy.set_action_name(Some("edit.copy"));
-        let as_copy = ui::icon_button("document-save-as-symbolic", "Save a copy… (Ctrl+Shift+S)");
+        let as_copy = ui::icon_button("document-save-as-symbolic", t!("Save a copy… (Ctrl+Shift+S)"));
         as_copy.set_action_name(Some("view.save-as"));
         self.save.set_action_name(Some("edit.save"));
         end.append(&copy);
@@ -259,21 +260,21 @@ impl Editor {
 
         let turns = line(&[
             self.shape.upcast_ref(), self.upright.upcast_ref(), gap().upcast_ref(),
-            button("object-rotate-left-symbolic", "Turn left (Shift+R)", "edit.left").upcast_ref(),
-            button("object-rotate-right-symbolic", "Turn right (R)", "edit.right").upcast_ref(),
-            button("object-flip-horizontal-symbolic", "Mirror", "edit.mirror").upcast_ref(),
+            button("object-rotate-left-symbolic", t!("Turn left (Shift+R)"), "edit.left").upcast_ref(),
+            button("object-rotate-right-symbolic", t!("Turn right (R)"), "edit.right").upcast_ref(),
+            button("object-flip-horizontal-symbolic", t!("Mirror"), "edit.mirror").upcast_ref(),
         ]);
         let angle = line(&[
-            word("Straighten").upcast_ref(), self.angle.upcast_ref(), reading(&self.angle, |v| format!("{v:.1}°")).upcast_ref(), gap().upcast_ref(),
+            word(t!("Straighten")).upcast_ref(), self.angle.upcast_ref(), reading(&self.angle, |v| format!("{v:.1}°")).upcast_ref(), gap().upcast_ref(),
             self.cut_size.upcast_ref(),
-            gtk::Button::builder().label("Apply").tooltip_text("Show the picture cut like this (Enter)").action_name("edit.apply").focus_on_click(false).build().upcast_ref(),
+            gtk::Button::builder().label(t!("Apply")).tooltip_text(t!("Show the picture cut like this (Enter)")).action_name("edit.apply").focus_on_click(false).build().upcast_ref(),
         ]);
         let crop = panel(&[&turns, &angle]);
 
         let tools = row(0);
         let mut leader: Option<gtk::ToggleButton> = None;
         for (tool, icon, name) in TOOLS {
-            let button = toggle(icon, name);
+            let button = toggle(icon, tr(name));
             button.set_group(leader.as_ref());
             button.set_active(tool == self.tool.get());
             let me = self.me.get().cloned().unwrap_or_default();
@@ -294,7 +295,7 @@ impl Editor {
         let hundred = |v: f64| format!("{v:+.0}").replace("+0", "0").replace("-0", "0");
         // Their names are above them, so that three fit next to each other in any window.
         let tones = row(18);
-        for (name, scale) in ["Light", "Contrast", "Colour"].iter().zip(&self.tones) {
+        for (name, scale) in [tc!("a picture", "Light"), t!("Contrast"), t!("Colour")].iter().zip(&self.tones) {
             let head = gtk::Box::builder().margin_start(6).margin_end(6).build();
             head.append(&gtk::Label::builder().label(*name).css_classes(["soft"]).hexpand(true).xalign(0.0).build());
             head.append(&reading(scale, hundred));
@@ -303,13 +304,13 @@ impl Editor {
             tone.append(scale);
             tones.append(&tone);
         }
-        let last = line(&[self.before.upcast_ref(), button("obsidra-restore-symbolic", "Set all three back", "edit.plain").upcast_ref()]);
+        let last = line(&[self.before.upcast_ref(), button("obsidra-restore-symbolic", t!("Set all three back"), "edit.plain").upcast_ref()]);
         let light = panel(&[&tones, &last]);
 
         self.panels.add_named(&crop, Some("crop"));
         self.panels.add_named(&draw, Some("draw"));
         self.panels.add_named(&light, Some("light"));
-        self.panels.add_named(&gtk::Label::builder().label("Crop it, draw on it or change its light. Save when you like what you see.").wrap(true).justify(gtk::Justification::Center).css_classes(["soft", "edit-panel"]).build(), Some("view"));
+        self.panels.add_named(&gtk::Label::builder().label(t!("Crop it, draw on it or change its light. Save when you like what you see.")).wrap(true).justify(gtk::Justification::Center).css_classes(["soft", "edit-panel"]).build(), Some("view"));
 
         let paper = gtk::Overlay::builder().child(&self.board).vexpand(true).build();
         paper.add_overlay(&self.words);
@@ -395,7 +396,7 @@ impl Editor {
         self.other_ink.connect_clicked(glib::clone!(#[weak(rename_to = me)] self, move |_| {
             let Some(frame) = me.frame.upgrade() else { return };
             let [r, g, b] = me.colour().map(|v| v as f32);
-            let dialog = gtk::ColorDialog::builder().title("Colour").with_alpha(false).build();
+            let dialog = gtk::ColorDialog::builder().title(t!("Colour")).with_alpha(false).build();
             glib::spawn_future_local(async move {
                 if let Ok(c) = dialog.choose_rgba_future(Some(&frame.window), Some(&gdk::RGBA::new(r, g, b, 1.0))).await {
                     me.set_colour([c.red(), c.green(), c.blue()].map(f64::from));
@@ -486,8 +487,8 @@ impl Editor {
             let replaces = gio::spawn_blocking(move || retouch::may_replace(&path)).await.unwrap_or(false);
             me.replaces.set(replaces);
             if let Some(frame) = me.frame.upgrade().filter(|_| !replaces) {
-                me.save.set_label("Save a copy…");
-                frame.notice("copy", "This kind of picture can’t be written again. What you change is saved as a new picture, in PNG or JPEG.", vec![]);
+                me.save.set_label(t!("Save a copy…"));
+                frame.notice("copy", t!("This kind of picture can’t be written again. What you change is saved as a new picture, in PNG or JPEG."), vec![]);
             }
         }));
     }
@@ -756,10 +757,10 @@ impl Editor {
             match made {
                 Ok(Ok(texture)) => {
                     clipboard.set_texture(&texture);
-                    frame.toast("Copied the picture as it is now");
+                    frame.toast(t!("Copied the picture as it is now"));
                 }
-                Ok(Err(e)) => frame.toast(&format!("The picture could not be copied. {e}")),
-                Err(_) => frame.toast("The picture could not be copied"),
+                Ok(Err(e)) => frame.toast(&t!("The picture could not be copied. {e}", e)),
+                Err(_) => frame.toast(t!("The picture could not be copied")),
             }
         });
     }
@@ -770,7 +771,7 @@ impl Editor {
         let ends = Path::new(&name).extension().unwrap_or_default().to_string_lossy().to_lowercase();
         if self.replaces.get() {
             let (stem, end) = (Path::new(&name).file_stem().unwrap_or_default().to_string_lossy().into_owned(), ends);
-            return format!("{stem}, changed.{end}").into();
+            return t!("{stem}, changed.{end}", stem, end).into();
         }
         // Photos become JPEG, everything with sharp lines or holes PNG.
         let photo = !matches!(ends.as_str(), "svg" | "svgz" | "gif" | "png" | "apng" | "ico" | "webp" | "psd" | "xcf" | "xpm" | "xbm") && self.how.get() != How::Drawn;
@@ -799,17 +800,17 @@ impl Editor {
             match saved {
                 Ok(Ok(steps)) => {
                     let name = ops::name_of(&me.path).to_string_lossy().into_owned();
-                    let undo = Undo { label: format!("Change “{name}”"), steps };
+                    let undo = Undo { label: t!("Change “{name}”", name), steps };
                     (me.left)();
                     done(true);
                     frame.saved(&name, undo);
                 }
                 Ok(Err(e)) => {
-                    frame.toast(&format!("The picture was not changed. {e}"));
+                    frame.toast(&t!("The picture was not changed. {e}", e));
                     done(false);
                 }
                 Err(_) => {
-                    frame.toast("The picture was not changed. Something went wrong while it was saved.");
+                    frame.toast(t!("The picture was not changed. Something went wrong while it was saved."));
                     done(false);
                 }
             }
@@ -819,12 +820,12 @@ impl Editor {
     fn save_copy(self: &Rc<Self>, done: Done) {
         let Some(frame) = self.frame.upgrade() else { return done(false) };
         let folder = self.path.parent().filter(|d| obsidra_core::text::may_write(d)).map(Into::into);
-        let question = chooser::Ask { what: chooser::What::Save, title: "Save a copy".into(), name: Some(self.copy_name()), folder, app: "obsidra:view".into(), ..Default::default() };
+        let question = chooser::Ask { what: chooser::What::Save, title: t!("Save a copy").into(), name: Some(self.copy_name()), folder, app: "obsidra:view".into(), ..Default::default() };
         glib::spawn_future_local(glib::clone!(#[strong(rename_to = me)] self, async move {
             let Some(to) = chooser::ask(&frame.window, question).await.and_then(|a| a.path()) else { return done(false) };
             me.save_to(to, Box::new(move |saved| {
                 if saved {
-                    frame.toast("Saved the copy");
+                    frame.toast(t!("Saved the copy"));
                 }
                 done(saved);
             }), true);
@@ -850,11 +851,11 @@ impl Editor {
                     done(true);
                 }
                 Ok(Err(e)) => {
-                    frame.toast(&format!("The copy was not saved. {e}"));
+                    frame.toast(&t!("The copy was not saved. {e}", e));
                     done(false);
                 }
                 Err(_) => {
-                    frame.toast("The copy was not saved. Something went wrong on the way.");
+                    frame.toast(t!("The copy was not saved. Something went wrong on the way."));
                     done(false);
                 }
             }

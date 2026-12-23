@@ -1,5 +1,6 @@
 //! Renaming many items at once, with every new name visible before anything happens.
 
+use obsidra_core::{lang::{self, tr}, mark, t, tn};
 use super::parts::label;
 use crate::window::Window;
 use adw::prelude::*;
@@ -7,13 +8,13 @@ use gtk::{gio, glib, pango};
 use obsidra_core::ops::Request;
 use obsidra_core::rename::{Case, Line, Rule, plan};
 use obsidra_core::meta::{self, Need};
-use obsidra_core::{Cancel, Entry, format};
+use obsidra_core::{Cancel, Entry};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-const CASES: [(&str, Case); 5] = [("Keep as it is", Case::Keep), ("lower case", Case::Lower), ("UPPER CASE", Case::Upper), ("Title Case", Case::Title), ("Sentence case", Case::Sentence)];
+const CASES: [(&str, Case); 5] = [(mark!("Keep as it is"), Case::Keep), (mark!("lower case"), Case::Lower), (mark!("UPPER CASE"), Case::Upper), (mark!("Title Case"), Case::Title), (mark!("Sentence case"), Case::Sentence)];
 
 struct Form {
     mode: gtk::Stack,
@@ -76,18 +77,18 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
     if entries.is_empty() {
         return;
     }
-    let count = format::count(entries.len(), "item", "items");
+    let count = tn!("{n} item", "{n} items", n = entries.len());
     let form = Rc::new(Form {
         mode: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).vhomogeneous(true).build(),
         find: gtk::Entry::builder().hexpand(true).activates_default(true).build(),
-        replace: gtk::Entry::builder().hexpand(true).activates_default(true).placeholder_text("Nothing").build(),
-        regex: check("Regular expression"),
-        match_case: check("Match case"),
-        extension: check("Include extension"),
+        replace: gtk::Entry::builder().hexpand(true).activates_default(true).placeholder_text(t!("Nothing")).build(),
+        regex: check(t!("Regular expression")),
+        match_case: check(t!("Match case")),
+        extension: check(t!("Include extension")),
         template: gtk::Entry::builder().hexpand(true).activates_default(true).text("{name} {nn}").build(),
         start: gtk::SpinButton::with_range(0.0, 1e9, 1.0),
-        case: gtk::DropDown::from_strings(&CASES.map(|c| c.0)),
-        trim: check("Remove extra spaces"),
+        case: gtk::DropDown::from_strings(&CASES.map(|c| tr(c.0))),
+        trim: check(t!("Remove extra spaces")),
     });
     form.start.set_value(1.0);
 
@@ -95,21 +96,21 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
     let find = gtk::Box::new(gtk::Orientation::Vertical, 10);
     let fields = row(12);
     fields.set_homogeneous(true);
-    fields.append(&field("Find", &form.find));
-    fields.append(&field("Replace with", &form.replace));
+    fields.append(&field(t!("Find"), &form.find));
+    fields.append(&field(t!("Replace with"), &form.replace));
     find.append(&fields);
     let checks = row(18);
     [&form.match_case, &form.regex, &form.extension].into_iter().for_each(|c| checks.append(c));
     find.append(&checks);
-    form.mode.add_titled(&find, Some("find"), "Replace text");
+    form.mode.add_titled(&find, Some("find"), t!("Replace text"));
 
     let build = gtk::Box::new(gtk::Orientation::Vertical, 10);
     let fields = row(12);
-    fields.append(&field("New name", &form.template));
-    fields.append(&field("Count from", &form.start));
+    fields.append(&field(t!("New name"), &form.template));
+    fields.append(&field(t!("Count from"), &form.start));
     build.append(&fields);
     let tokens = row(6);
-    tokens.append(&label("Insert", &["soft"]));
+    tokens.append(&label(t!("Insert"), &["soft"]));
     let token = |text: &str, token: &'static str| {
         let button = gtk::Button::builder().label(text).css_classes(["ops-token"]).build();
         button.connect_clicked(glib::clone!(#[weak(rename_to = entry)] form.template, move |_| {
@@ -121,24 +122,24 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
         }));
         button
     };
-    for (text, word) in [("Current name", "{name}"), ("Number", "{n}"), ("001", "{nnn}"), ("Date changed", "{date}"), ("Extension", "{ext}")] {
+    for (text, word) in [(t!("Current name"), "{name}"), (t!("Number"), "{n}"), ("001", "{nnn}"), (t!("Date changed"), "{date}"), (t!("Extension"), "{ext}")] {
         tokens.append(&token(text, word));
     }
     tokens.append(&more(token));
     build.append(&tokens);
-    form.mode.add_titled(&build, Some("template"), "Build a name");
+    form.mode.add_titled(&build, Some("template"), t!("Build a name"));
 
     let switch = gtk::StackSwitcher::builder().stack(&form.mode).halign(gtk::Align::Center).build();
     let common = row(18);
     let case = row(8);
-    case.append(&gtk::Label::builder().label("Letters").css_classes(["soft"]).mnemonic_widget(&form.case).build());
+    case.append(&gtk::Label::builder().label(t!("Letters")).css_classes(["soft"]).mnemonic_widget(&form.case).build());
     case.append(&form.case);
     common.append(&case);
     common.append(&form.trim);
 
     let list = gio::ListStore::new::<glib::BoxedAnyObject>();
     let view = gtk::ListView::builder().model(&gtk::NoSelection::new(Some(list.clone()))).factory(&rows()).css_classes(["ops-preview"]).build();
-    view.update_property(&[gtk::accessible::Property::Label("Old and new names")]);
+    view.update_property(&[gtk::accessible::Property::Label(t!("Old and new names"))]);
     let scroll = gtk::ScrolledWindow::builder().child(&view).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).css_classes(["ops-slab"]).build();
     let status = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["soft"]).build();
 
@@ -149,14 +150,14 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
     body.append(&scroll);
     body.append(&status);
 
-    let apply = gtk::Button::builder().label("Rename").css_classes(["suggested-action"]).sensitive(false).build();
-    let cancel = gtk::Button::with_label("Cancel");
+    let apply = gtk::Button::builder().label(t!("Rename")).css_classes(["suggested-action"]).sensitive(false).build();
+    let cancel = gtk::Button::with_label(t!("Cancel"));
     let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).build();
     header.pack_start(&cancel);
     header.pack_end(&apply);
     let page = adw::ToolbarView::builder().content(&body).build();
     page.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title(format!("Rename {count}")).content_width(720).content_height(620).child(&page).default_widget(&apply).focus_widget(&form.find).build();
+    let dialog = adw::Dialog::builder().title(t!("Rename {count}", count)).content_width(720).content_height(620).child(&page).default_widget(&apply).focus_widget(&form.find).build();
     cancel.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
 
     let closed = Cancel::default();
@@ -177,7 +178,7 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
                 return;
             }
             if rule.reads_files() {
-                show_status(&status, "Reading what the files say about themselves", false);
+                show_status(&status, t!("Reading what the files say about themselves"), false);
             }
             let Ok(planned) = gio::spawn_blocking(move || {
                 if rule.reads_files() {
@@ -193,18 +194,18 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
             match planned {
                 Err(why) => {
                     form.find.add_css_class("error");
-                    show_status(&status, &format!("The search pattern has a mistake: {why}"), true);
+                    show_status(&status, &t!("The search pattern has a mistake: {why}", why), true);
                 }
                 Ok(planned) => {
                     let changed = planned.iter().filter(|l| l.changes()).count();
                     let bad = planned.iter().filter(|l| l.problem.is_some()).count();
                     let general = planned.iter().filter(|l| l.stand_in).count();
                     match (bad, changed) {
-                        (0, 1..) if general > 0 => show_status(&status, &format!("{} not say everything the name asks for, so something general stands there", format::count(general, "file does", "files do")), false),
-                        (0, 0) => show_status(&status, "Nothing changes yet", false),
-                        (0, n) if n == planned.len() => show_status(&status, "All of them get a new name", false),
-                        (0, n) => show_status(&status, &format!("{n} of {} get a new name", planned.len()), false),
-                        (n, _) => show_status(&status, &format!("{} can not be used", format::count(n, "new name", "new names")), true),
+                        (0, 1..) if general > 0 => show_status(&status, &tn!("{n} file does not say everything the name asks for, so something general stands there", "{n} files do not say everything the name asks for, so something general stands there", n = general), false),
+                        (0, 0) => show_status(&status, t!("Nothing changes yet"), false),
+                        (0, n) if n == planned.len() => show_status(&status, t!("All of them get a new name"), false),
+                        (0, n) => show_status(&status, &t!("{now} of {all} get a new name", now = lang::number(n as u64), all = lang::number(planned.len() as u64)), false),
+                        (n, _) => show_status(&status, &tn!("{n} new name can not be used", "{n} new names can not be used", n = n), true),
                     }
                     apply.set_sensitive(bad == 0 && changed > 0);
                     let rows: Vec<_> = planned.iter().map(|l| glib::BoxedAnyObject::new(l.clone())).collect();
@@ -230,9 +231,9 @@ fn more(token: impl Fn(&str, &'static str) -> gtk::Button) -> gtk::MenuButton {
     let all = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).css_classes(["ops-words"]).build();
     let popover = gtk::Popover::builder().child(&all).build();
     let groups: [(&str, &[(&str, &'static str)]); 3] = [
-        ("Any file", &[("Folder", "{folder}"), ("Size", "{size}")]),
-        ("Photos", &[("Date taken", "{taken}"), ("Camera", "{camera}"), ("Width", "{width}"), ("Height", "{height}")]),
-        ("Music", &[("Artist", "{artist}"), ("Album", "{album}"), ("Title", "{title}"), ("Track", "{track}"), ("Year", "{year}")]),
+        (t!("Any file"), &[(t!("Folder"), "{folder}"), (t!("Size"), "{size}")]),
+        (t!("Photos"), &[(t!("Date taken"), "{taken}"), (t!("Camera"), "{camera}"), (t!("Width"), "{width}"), (t!("Height"), "{height}")]),
+        (t!("Music"), &[(t!("Artist"), "{artist}"), (t!("Album"), "{album}"), (t!("Title"), "{title}"), (t!("Track"), "{track}"), (t!("Year"), "{year}")]),
     ];
     for (name, words) in groups {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -246,7 +247,7 @@ fn more(token: impl Fn(&str, &'static str) -> gtk::Button) -> gtk::MenuButton {
         part.append(&line);
         all.append(&part);
     }
-    gtk::MenuButton::builder().label("More").popover(&popover).css_classes(["ops-more"]).build()
+    gtk::MenuButton::builder().label(t!("More")).popover(&popover).css_classes(["ops-more"]).build()
 }
 
 fn show_status(status: &gtk::Label, text: &str, bad: bool) {

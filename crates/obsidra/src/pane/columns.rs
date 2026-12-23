@@ -1,5 +1,6 @@
 //! Which columns the details view has, in which order and how wide, and where they fall at a given width.
 
+use obsidra_core::{lang::tr, mark, t};
 use super::{Pane, look};
 use crate::settings::{self, ViewMode};
 use adw::prelude::*;
@@ -41,27 +42,27 @@ pub enum Column {
 type Facts = (Column, &'static str, Option<SortBy>, i32, bool, Need);
 
 const FACTS: [Facts; 21] = [
-    (Column::Folder, "Folder", Some(SortBy::Folder), 220, false, Need::NOTHING),
-    (Column::Modified, "Modified", Some(SortBy::Modified), 132, false, Need::NOTHING),
-    (Column::Kind, "Type", Some(SortBy::Type), 168, false, Need::NOTHING),
-    (Column::Size, "Size", Some(SortBy::Size), 84, true, Need::NOTHING),
-    (Column::Created, "Created", Some(SortBy::Created), 132, false, Need::NOTHING),
-    (Column::Opened, "Last opened", Some(SortBy::Opened), 132, false, Need::STAT),
-    (Column::Permissions, "Permissions", Some(SortBy::Permissions), 104, false, Need::NOTHING),
-    (Column::Owner, "Owner", Some(SortBy::Owner), 92, false, Need::NOTHING),
-    (Column::Group, "Group", Some(SortBy::Group), 92, false, Need::NOTHING),
-    (Column::Extension, "Extension", Some(SortBy::Extension), 84, false, Need::NOTHING),
-    (Column::Tags, "Tags", Some(SortBy::Tags), 120, false, Need::NOTHING),
-    (Column::Items, "Items", Some(SortBy::Items), 72, true, Need::ITEMS),
-    (Column::Target, "Link target", Some(SortBy::Target), 200, false, Need::STAT),
-    (Column::Dimensions, "Dimensions", Some(SortBy::Dimensions), 108, true, Need::MEDIA),
-    (Column::Taken, "Date taken", Some(SortBy::Taken), 132, false, Need::MEDIA),
-    (Column::Camera, "Camera", Some(SortBy::Camera), 150, false, Need::MEDIA),
-    (Column::Duration, "Duration", Some(SortBy::Duration), 80, true, Need::MEDIA),
-    (Column::Title, "Title", Some(SortBy::Title), 180, false, Need::MEDIA),
-    (Column::Artist, "Artist", Some(SortBy::Artist), 150, false, Need::MEDIA),
-    (Column::Album, "Album", Some(SortBy::Album), 150, false, Need::MEDIA),
-    (Column::Line, "Found line", None, 300, false, Need::NOTHING),
+    (Column::Folder, mark!("Folder"), Some(SortBy::Folder), 220, false, Need::NOTHING),
+    (Column::Modified, mark!("Modified"), Some(SortBy::Modified), 132, false, Need::NOTHING),
+    (Column::Kind, mark!("Type"), Some(SortBy::Type), 168, false, Need::NOTHING),
+    (Column::Size, mark!("Size"), Some(SortBy::Size), 84, true, Need::NOTHING),
+    (Column::Created, mark!("Created"), Some(SortBy::Created), 132, false, Need::NOTHING),
+    (Column::Opened, mark!("Last opened"), Some(SortBy::Opened), 132, false, Need::STAT),
+    (Column::Permissions, mark!("Permissions"), Some(SortBy::Permissions), 104, false, Need::NOTHING),
+    (Column::Owner, mark!("Owner"), Some(SortBy::Owner), 92, false, Need::NOTHING),
+    (Column::Group, mark!("Group"), Some(SortBy::Group), 92, false, Need::NOTHING),
+    (Column::Extension, mark!("Extension"), Some(SortBy::Extension), 84, false, Need::NOTHING),
+    (Column::Tags, mark!("Tags"), Some(SortBy::Tags), 120, false, Need::NOTHING),
+    (Column::Items, mark!("Items"), Some(SortBy::Items), 72, true, Need::ITEMS),
+    (Column::Target, mark!("Link target"), Some(SortBy::Target), 200, false, Need::STAT),
+    (Column::Dimensions, mark!("Dimensions"), Some(SortBy::Dimensions), 108, true, Need::MEDIA),
+    (Column::Taken, mark!("Date taken"), Some(SortBy::Taken), 132, false, Need::MEDIA),
+    (Column::Camera, mark!("Camera"), Some(SortBy::Camera), 150, false, Need::MEDIA),
+    (Column::Duration, mark!("Duration"), Some(SortBy::Duration), 80, true, Need::MEDIA),
+    (Column::Title, mark!("Title"), Some(SortBy::Title), 180, false, Need::MEDIA),
+    (Column::Artist, mark!("Artist"), Some(SortBy::Artist), 150, false, Need::MEDIA),
+    (Column::Album, mark!("Album"), Some(SortBy::Album), 150, false, Need::MEDIA),
+    (Column::Line, mark!("Found line"), None, 300, false, Need::NOTHING),
 ];
 
 impl Column {
@@ -74,11 +75,16 @@ impl Column {
         &FACTS[self as usize]
     }
 
+    /// The English title, which is also its name in actions.
+    pub fn name(self) -> &'static str {
+        self.facts().1
+    }
+
     pub fn title(self, trash: bool) -> &'static str {
         match self {
-            Column::Folder if trash => "Original place",
-            Column::Modified if trash => "Deleted",
-            _ => self.facts().1,
+            Column::Folder if trash => t!("Original place"),
+            Column::Modified if trash => t!("Deleted"),
+            _ => tr(self.facts().1),
         }
     }
 
@@ -224,7 +230,7 @@ impl Pane {
             // The new one is the last, which may be out of sight until the rows are laid out wider.
             glib::timeout_add_local_once(std::time::Duration::from_millis(50), glib::clone!(#[weak(rename_to = pane)] self, move || {
                 let across = pane.imp().scroller.hadjustment();
-                across.set_value(across.upper());
+                across.set_value(if pane.direction() == gtk::TextDirection::Rtl { 0.0 } else { across.upper() });
             }));
         }
         self.wake_thumbnails();

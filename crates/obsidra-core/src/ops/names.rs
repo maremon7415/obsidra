@@ -1,5 +1,6 @@
 //! Picking file names: free ones, copies, and which ones are allowed.
 
+use crate::{t, tc};
 use super::sys;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -36,13 +37,13 @@ pub fn join(stem: &[u8], middle: &str, ext: &[u8], max: usize) -> OsString {
 /// A name nobody uses: "a (copy).txt", "a (copy 2).txt" for copies, "a (2).txt" otherwise.
 pub fn free(path: &Path, is_dir: bool, copy: bool, taken: impl Fn(&Path) -> bool) -> PathBuf {
     let (stem, ext) = split(sys::name(path), is_dir);
-    let word = if copy { "copy" } else { "" };
+    let word = if copy { tc!("in the name of a file", "copy") } else { "" };
     // The copy of "a (copy)" is "a (copy 2)", not "a (copy) (copy)".
     let (base, from) = numbered(stem, word).unwrap_or((stem, 1));
     (from..)
         .map(|n| match (copy, n) {
-            (true, 1) => " (copy)".into(),
-            (true, n) => format!(" (copy {n})"),
+            (true, 1) => format!(" ({word})"),
+            (true, n) => format!(" ({word} {n})"),
             (false, n) => format!(" ({})", n + 1),
         })
         .map(|middle| path.with_file_name(join(base, &middle, ext, MAX)))
@@ -67,11 +68,11 @@ fn numbered<'a>(stem: &'a [u8], word: &str) -> Option<(&'a [u8], u32)> {
 pub fn problem(name: &OsStr) -> Option<&'static str> {
     let bytes = name.as_bytes();
     match bytes {
-        b"" => Some("Type a name"),
-        b"." | b".." => Some("\".\" and \"..\" have a special meaning, use another name"),
-        _ if bytes.contains(&b'/') => Some("A name can not contain \"/\""),
-        _ if bytes.contains(&0) => Some("A name can not contain a null character"),
-        _ if bytes.len() > MAX => Some("This name is too long"),
+        b"" => Some(t!("Type a name")),
+        b"." | b".." => Some(t!("\".\" and \"..\" have a special meaning, use another name")),
+        _ if bytes.contains(&b'/') => Some(t!("A name can not contain \"/\"")),
+        _ if bytes.contains(&0) => Some(t!("A name can not contain a null character")),
+        _ if bytes.len() > MAX => Some(t!("This name is too long")),
         _ => None,
     }
 }

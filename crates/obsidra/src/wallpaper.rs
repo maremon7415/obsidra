@@ -1,5 +1,6 @@
 //! Makes a picture the wallpaper, the way each desktop wants to be told.
 
+use obsidra_core::t;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -73,9 +74,9 @@ pub fn set_to(window: &gtk::Window, picture: PathBuf) {
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let done = gio::spawn_blocking(move || run(desktop, &picture)).await;
         crate::viewer::tell(&window, &match done {
-            Ok(Ok(())) => "The picture is your wallpaper now".to_owned(),
-            Ok(Err(why)) => format!("The wallpaper could not be set. {why}"),
-            Err(_) => "The wallpaper could not be set.".to_owned(),
+            Ok(Ok(())) => t!("The picture is your wallpaper now").to_owned(),
+            Ok(Err(why)) => t!("The wallpaper could not be set. {why}", why),
+            Err(_) => t!("The wallpaper could not be set.").to_owned(),
         });
     }));
 }
@@ -86,7 +87,7 @@ fn run(desktop: Desktop, picture: &Path) -> Result<(), String> {
     let lines = commands(desktop, picture, &listed);
     let results: Vec<_> = lines.iter().map(|l| output(l)).collect();
     match results.into_iter().next() {
-        None => Err("The desktop did not say where its wallpaper is kept.".into()),
+        None => Err(t!("The desktop did not say where its wallpaper is kept.").into()),
         Some(Ok(first)) if !first.status.success() => Err(String::from_utf8_lossy(&first.stderr).trim().to_owned()),
         Some(first) => first.map(|_| ()),
     }

@@ -6,6 +6,7 @@ pub(crate) use receive::safe;
 mod send;
 pub(crate) mod wire;
 
+use crate::t;
 pub use receive::{Offer, Received};
 pub use send::{Refusal, files_in, send};
 
@@ -54,7 +55,7 @@ impl Identity {
         params.distinguished_name = rcgen::DistinguishedName::new();
         params.distinguished_name.push(rcgen::DnType::CommonName, "LocalSend User");
         let pair = (params.self_signed(&key)?.der().to_vec(), key.serialize_der());
-        let dir = file.parent().context("The identity needs a folder")?;
+        let dir = file.parent().context(t!("The identity needs a folder"))?;
         std::fs::create_dir_all(dir)?;
         let part = dir.join(format!(".identity.{}.tmp", std::process::id()));
         let _ = std::fs::remove_file(&part);
@@ -197,10 +198,10 @@ impl Station {
     pub fn start(me: Arc<Me>, net: Net, into: PathBuf, tell: impl Fn(Event) + Send + Sync + 'static) -> Result<Self> {
         // The usual port may belong to LocalSend itself. Others learn the real one from the announcement.
         let usual = TcpListener::bind((net.at, if net.at.is_unspecified() { PORT } else { 0 }));
-        let server = usual.or_else(|_| TcpListener::bind((net.at, 0))).context("This computer's network can't be used")?;
+        let server = usual.or_else(|_| TcpListener::bind((net.at, 0))).context(t!("This computer's network can't be used"))?;
         server.set_nonblocking(true)?;
         let port = server.local_addr()?.port();
-        let group = meeting(net).context("Other devices can't be looked for")?;
+        let group = meeting(net).context(t!("Other devices can't be looked for"))?;
         let tls = Arc::new(me.identity.server()?);
         let shared = Arc::new(Shared {
             me,
@@ -344,7 +345,7 @@ fn meeting(net: Net) -> Result<UdpSocket> {
     }
     let joined = net.from().iter().filter(|at| socket.join_multicast_v4(&GROUP, at).is_ok()).count();
     if joined == 0 {
-        bail!("This computer is not connected to a network");
+        bail!(t!("This computer is not connected to a network"));
     }
     socket.set_read_timeout(Some(Duration::from_millis(250)))?;
     Ok(socket)

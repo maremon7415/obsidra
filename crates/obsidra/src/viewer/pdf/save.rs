@@ -1,11 +1,12 @@
 //! Pages saved as pictures or as a new PDF.
 
+use obsidra_core::{t, tn};
 use super::Paged;
 use crate::chooser::{self, What};
 use crate::pages::{self, Answer, Ask, Put, layout};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use obsidra_core::{archive, format};
+use obsidra_core::archive;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -18,8 +19,8 @@ async fn ask_pages(reader: &Rc<Paged>, title: &str, text: &str, yes: &str) -> Op
     let frame = reader.frame.upgrade()?;
     let count = reader.view.count();
     let field = gtk::Entry::builder().text(if count == 1 { "1".into() } else { format!("1-{count}") }).activates_default(true).build();
-    field.update_property(&[gtk::accessible::Property::Label("Pages")]);
-    let now = gtk::Button::builder().label("This page").build();
+    field.update_property(&[gtk::accessible::Property::Label(t!("Pages"))]);
+    let now = gtk::Button::builder().label(t!("This page")).build();
     let page = reader.view.now() + 1;
     now.connect_clicked(glib::clone!(#[weak] field, move |_| field.set_text(&page.to_string())));
     let line = gtk::Box::builder().spacing(8).build();
@@ -27,7 +28,7 @@ async fn ask_pages(reader: &Rc<Paged>, title: &str, text: &str, yes: &str) -> Op
     line.append(&field);
     line.append(&now);
     let dialog = adw::AlertDialog::builder().heading(title).body(text).extra_child(&line).default_response("yes").close_response("no").build();
-    dialog.add_responses(&[("no", "Cancel"), ("yes", yes)]);
+    dialog.add_responses(&[("no", t!("Cancel")), ("yes", yes)]);
     dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
     field.connect_changed(glib::clone!(#[weak] dialog, move |f| {
         let good = layout::ranges(&f.text(), count).is_some();
@@ -46,9 +47,9 @@ fn stem(reader: &Paged) -> Option<String> {
 pub fn pictures(reader: &Rc<Paged>) {
     let reader = reader.clone();
     glib::spawn_future_local(async move {
-        let Some(pages) = ask_pages(&reader, "Save pages as pictures", "Each page becomes a PNG file. Write pages as “1-3, 7”.", "Choose a folder…").await else { return };
+        let Some(pages) = ask_pages(&reader, t!("Save pages as pictures"), t!("Each page becomes a PNG file. Write pages as “1-3, 7”."), t!("Choose a folder…")).await else { return };
         let Some(frame) = reader.frame.upgrade() else { return };
-        let question = chooser::Ask { what: What::Folder, title: "Save the pictures in".into(), accept: "_Save here".into(), app: "obsidra:pages".into(), ..Default::default() };
+        let question = chooser::Ask { what: What::Folder, title: t!("Save the pictures in").into(), accept: t!("_Save here").into(), app: "obsidra:pages".into(), ..Default::default() };
         if let Some(folder) = chooser::ask(&frame.window, question).await.and_then(|a| a.path()) {
             save_pictures(&reader, pages, folder).await;
         }
@@ -66,7 +67,7 @@ pub async fn save_pictures(reader: &Rc<Paged>, pages: Vec<usize>, folder: PathBu
         if !reader.book.borrow().as_ref().is_some_and(|b| Rc::ptr_eq(b, &open)) {
             return;
         }
-        reader.busy.replace(Some(format!("Saving page {} of {all}", i + 1)));
+        reader.busy.replace(Some(t!("Saving page {number} of {all}", number = i + 1, all)));
         frame.refresh();
         let Some([w, h]) = reader.view.paper(page).map(|s| s.map(f64::from)) else { continue };
         // Comics have no inches, only a height that all pages share.
@@ -92,9 +93,9 @@ pub async fn save_pictures(reader: &Rc<Paged>, pages: Vec<usize>, folder: PathBu
     reader.busy.take();
     frame.refresh();
     frame.toast(&match why {
-        Some(why) => format!("The pictures could not be saved: {why}"),
-        None if saved < all => format!("{saved} of {all} pages were saved. The others can’t be drawn."),
-        None => format!("Saved {} in “{}”", format::count(saved, "picture", "pictures"), folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy()),
+        Some(why) => t!("The pictures could not be saved: {why}", why),
+        None if saved < all => t!("{saved} of {all} pages were saved. The others can’t be drawn.", saved, all),
+        None => tn!("Saved {n} picture in “{folder}”", "Saved {n} pictures in “{folder}”", n = saved, folder = folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy()),
     });
 }
 
@@ -108,7 +109,7 @@ fn write_new(folder: &Path, name: &std::ffi::OsStr, bytes: &[u8]) -> std::io::Re
 pub fn extract(reader: &Rc<Paged>) {
     let reader = reader.clone();
     glib::spawn_future_local(async move {
-        let Some(pages) = ask_pages(&reader, "Save some pages as a new PDF", "This file stays as it is. Write pages as “1-3, 7”.", "Save as…").await else { return };
+        let Some(pages) = ask_pages(&reader, t!("Save some pages as a new PDF"), t!("This file stays as it is. Write pages as “1-3, 7”."), t!("Save as…")).await else { return };
         take_out(&reader, pages, false).await;
     });
 }
@@ -117,18 +118,18 @@ pub fn extract(reader: &Rc<Paged>) {
 pub async fn take_out(reader: &Rc<Paged>, pages: Vec<usize>, offer: bool) {
     let (Some(frame), Some(name)) = (reader.frame.upgrade(), stem(reader)) else { return };
     let source = frame.path();
-    let called = if let [one] = pages[..] { format!("{name}, page {}.pdf", reader.label(one)) } else { format!("{name}, some pages.pdf") };
-    let question = chooser::Ask { what: What::Save, title: "Save the pages as".into(), name: Some(called.replace('/', "-").into()), folder: source.parent().map(Into::into), ..Default::default() };
+    let called = if let [one] = pages[..] { t!("{name}, page {page}.pdf", name, page = reader.label(one)) } else { t!("{name}, some pages.pdf", name) };
+    let question = chooser::Ask { what: What::Save, title: t!("Save the pages as").into(), name: Some(called.replace('/', "-").into()), folder: source.parent().map(Into::into), ..Default::default() };
     let Some(target) = chooser::ask(&frame.window, question).await.and_then(|a| a.path()) else { return };
     if target == source {
-        return frame.toast("Choose another name: this file is the one the pages come from");
+        return frame.toast(t!("Choose another name: this file is the one the pages come from"));
     }
     let shown = target.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let (plan, before) = { let change = reader.change.borrow(); let leaves = change.leaves(&pages); (change.plan(Some(leaves.clone())), leaves) };
     let done = gio::spawn_blocking(move || plan.save(Some(&target), &Default::default())).await;
     match done {
         Ok(Ok(_)) if offer && before.len() < reader.view.count() => {
-            let toast = adw::Toast::builder().title(format!("Saved “{shown}”")).use_markup(false).button_label("Delete them here").timeout(8).build();
+            let toast = adw::Toast::builder().title(t!("Saved “{shown}”", shown)).use_markup(false).button_label(t!("Delete them here")).timeout(8).build();
             toast.connect_button_clicked(glib::clone!(#[weak] reader, move |_| {
                 // Unless something else was done to them since.
                 if reader.change.borrow().leaves(&pages) == before {
@@ -138,8 +139,8 @@ pub async fn take_out(reader: &Rc<Paged>, pages: Vec<usize>, offer: bool) {
             }));
             frame.show_toast(toast);
         }
-        Ok(Ok(_)) => frame.toast(&format!("Saved “{shown}”")),
-        Ok(Err(why)) => frame.toast(&format!("The pages could not be saved. {why}")),
-        Err(_) => frame.toast("The pages could not be saved. Something went wrong on the way."),
+        Ok(Ok(_)) => frame.toast(&t!("Saved “{shown}”", shown)),
+        Ok(Err(why)) => frame.toast(&t!("The pages could not be saved. {why}", why)),
+        Err(_) => frame.toast(t!("The pages could not be saved. Something went wrong on the way.")),
     }
 }

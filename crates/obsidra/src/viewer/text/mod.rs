@@ -8,6 +8,7 @@ mod paint;
 mod paper;
 mod sheet;
 
+use obsidra_core::t;
 use super::{Can, Done, Frame, Group, How, Kind, Reader, Zoom};
 use crate::chooser::{self, Ask, What};
 use crate::settings;
@@ -124,12 +125,12 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
     // Not even opened when it is no file: a pipe would never answer.
     let meta = std::fs::metadata(path)?;
     if !meta.is_file() {
-        return Err(std::io::Error::other("This is a device or a socket, not a file with contents."));
+        return Err(std::io::Error::other(t!("This is a device or a socket, not a file with contents.")));
     }
     let head = pages::read(&std::fs::File::open(path)?, 0, 64 << 10);
     let whole = head.len() as u64 >= meta.len();
     let Some(coding) = wish.coding.or_else(|| text::detect(&head, whole)).filter(|_| !wish.bytes) else { return Ok(Loaded::Bytes) };
-    let large = || format!("This file is too large to edit here ({}). You can read all of it and look for words.", format::size(meta.len()));
+    let large = || t!("This file is too large to edit here ({size}). You can read all of it and look for words.", size = format::size(meta.len()));
     if meta.len() > EDIT {
         return Ok(Loaded::Pages(coding, large()));
     }
@@ -139,17 +140,17 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
     };
     let (text, lossless) = text::decode(&bytes, coding);
     if text.contains('\0') {
-        return Ok(Loaded::Pages(coding, "This file holds bytes that are no text, so it can’t be edited here.".into()));
+        return Ok(Loaded::Pages(coding, t!("This file holds bytes that are no text, so it can’t be edited here.").into()));
     }
     let mut text = text;
     let ends = Ends::of(&text);
     let whole = lossless && text::encode(&ends.written(ends.plain(text.clone())), coding).is_ok_and(|b| b == bytes);
     let formatted = wish.format && whole;
     if formatted {
-        text = text::json::format(&text, "  ").map_err(|why| std::io::Error::other(format!("This is not valid JSON. {why}")))?;
+        text = text::json::format(&text, "  ").map_err(|why| std::io::Error::other(t!("This is not valid JSON. {why}", why)))?;
     }
     if text.split(['\n', '\r']).any(|l| l.len() > LONG && l.chars().count() > LONG) {
-        return Ok(Loaded::Pages(coding, "This file has a line that is too long to edit here.".into()));
+        return Ok(Loaded::Pages(coding, t!("This file has a line that is too long to edit here.").into()));
     }
     let text = ends.plain(text);
     let mut finder = Finder::new(hides(name));
@@ -223,21 +224,21 @@ impl Text {
                         let mut buttons: Vec<super::Button> = vec![];
                         if is_json(&title) && size <= EDIT {
                             let text = Rc::downgrade(&text);
-                            buttons.push(("Format and edit", Box::new(move |_| if let Some(text) = text.upgrade() {
+                            buttons.push((t!("Format and edit"), Box::new(move |_| if let Some(text) = text.upgrade() {
                                 text.again(Wish { coding: Some(coding), format: true, ..Default::default() });
                             })));
                         }
                         frame.notice("large", &why, buttons);
                         paged
                     }
-                    Err(e) => return frame.fail("This file can’t be opened", &ops::explain(&e)),
+                    Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
                 },
                 Ok(Ok(Loaded::Bytes)) => match paper::Paged::open(&text, &frame, path, name, pages::Kind::Bytes(16), hide).await {
                     Ok(paged) => paged,
-                    Err(e) => return frame.fail("This file can’t be opened", &ops::explain(&e)),
+                    Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
                 },
-                Ok(Err(e)) => return frame.fail("This file can’t be opened", &ops::explain(&e)),
-                Err(_) => return frame.fail("This file can’t be opened", "Something went wrong while it was read."),
+                Ok(Err(e)) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
+                Err(_) => return frame.fail(t!("This file can’t be opened"), t!("Something went wrong while it was read.")),
             };
             if text.turn.get() == turn {
                 text.put(&frame, inner);
@@ -269,7 +270,7 @@ impl Text {
     fn again(&self, wish: Wish) {
         if let (Some(me), Some(frame)) = (self.me.upgrade(), self.frame.upgrade()) {
             if self.unsaved() {
-                return frame.toast("Save or undo your changes first");
+                return frame.toast(t!("Save or undo your changes first"));
             }
             for key in ["large", "bytes", "changed", "read-only"] {
                 frame.unnotice(key);
@@ -385,8 +386,8 @@ fn foot_button(tip: &str) -> gtk::MenuButton {
 
 /// Asks for the number of a line.
 fn line_asker(button: &gtk::MenuButton, go: impl Fn(u64) + 'static) {
-    let entry = gtk::Entry::builder().placeholder_text("Line number").input_purpose(gtk::InputPurpose::Digits).width_chars(14).build();
-    entry.update_property(&[gtk::accessible::Property::Label("Line number")]);
+    let entry = gtk::Entry::builder().placeholder_text(t!("Line number")).input_purpose(gtk::InputPurpose::Digits).width_chars(14).build();
+    entry.update_property(&[gtk::accessible::Property::Label(t!("Line number"))]);
     let popover = gtk::Popover::builder().child(&entry).position(gtk::PositionType::Top).build();
     entry.connect_activate(glib::clone!(#[weak] popover, move |entry| {
         if let Ok(line) = entry.text().trim().parse::<u64>() {
@@ -435,8 +436,8 @@ pub fn offer_unsaved(window: &crate::window::Window) {
         let paths: Vec<PathBuf> = notes.iter().map(|n| n.path()).filter(|p| super::window_of(p).is_none()).collect();
         let Some(first) = paths.first() else { return };
         let name = ops::name_of(first).to_string_lossy().into_owned();
-        let title = if paths.len() == 1 { format!("“{name}” has changes that were not saved") } else { format!("{} files have changes that were not saved", paths.len()) };
-        let toast = adw::Toast::builder().title(title).use_markup(false).button_label("Show").timeout(0).build();
+        let title = if paths.len() == 1 { t!("“{name}” has changes that were not saved", name) } else { t!("{count} files have changes that were not saved", count = paths.len()) };
+        let toast = adw::Toast::builder().title(title).use_markup(false).button_label(t!("Show")).timeout(0).build();
         toast.connect_button_clicked(glib::clone!(#[weak] window, move |_| {
             let paths = paths.clone();
             glib::spawn_future_local(glib::clone!(#[weak] window, async move {
@@ -455,15 +456,15 @@ pub fn offer_unsaved(window: &crate::window::Window) {
 /// The file is gone, but not what was typed into it.
 async fn offer_lost(window: &crate::window::Window, path: PathBuf) {
     let name = ops::name_of(&path).to_string_lossy().into_owned();
-    let dialog = adw::AlertDialog::new(Some(&format!("“{name}” no longer exists")), Some("What you typed was kept. You can save it as a new file."));
-    dialog.add_responses(&[("later", "Later"), ("drop", "Discard"), ("save", "Save as…")]);
+    let dialog = adw::AlertDialog::new(Some(&t!("“{name}” no longer exists", name)), Some(t!("What you typed was kept. You can save it as a new file.")));
+    dialog.add_responses(&[("later", t!("Later")), ("drop", t!("Discard")), ("save", t!("Save as…"))]);
     dialog.set_response_appearance("drop", adw::ResponseAppearance::Destructive);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_close_response("later");
     match dialog.choose_future(Some(window)).await.as_str() {
         "drop" => _ = gio::spawn_blocking(move || keep::drop(&unsaved_dir(&path), &path)).await,
         "save" => {
-            let question = Ask { what: What::Save, title: "Save as".into(), name: Some(name.clone().into()), app: "obsidra:view".into(), ..Default::default() };
+            let question = Ask { what: What::Save, title: t!("Save as").into(), name: Some(name.clone().into()), app: "obsidra:view".into(), ..Default::default() };
             let Some(to) = chooser::ask(window, question).await.and_then(|a| a.path()) else { return };
             let done = gio::spawn_blocking(move || {
                 let dir = unsaved_dir(&path);
@@ -477,8 +478,8 @@ async fn offer_lost(window: &crate::window::Window, path: PathBuf) {
                 Ok(())
             }).await;
             match done {
-                Ok(Ok(())) => window.toast(&format!("Saved “{name}”")),
-                Ok(Err(e)) => window.toast(&format!("The text was not saved, but is still kept. {}", ops::explain(&e))),
+                Ok(Ok(())) => window.toast(&t!("Saved “{name}”", name)),
+                Ok(Err(e)) => window.toast(&t!("The text was not saved, but is still kept. {why}", why = ops::explain(&e))),
                 Err(_) => {}
             }
         }

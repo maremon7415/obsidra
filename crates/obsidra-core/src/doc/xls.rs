@@ -1,5 +1,6 @@
 //! Excel's old sheets (97 to 2003), and those of Excel 5 as far as they are alike.
 
+use crate::t;
 use super::grid::{Across, Body, Cell, Columns, Formats, Grid, MOST_COLUMNS, MOST_ROWS, Range, Sheet, Style, Tell, Value, indexed, letters, needed};
 use super::ole::{Ole, cut, f64_at, u16_at, u32_at};
 use super::{Border, Look, Read, Rgb, Rise, Stand, Trouble, Under, number};
@@ -224,7 +225,7 @@ pub fn read(path: &Path, stop: &Cancel, tell: &Tell) -> Read<()> {
             break;
         }
         if !one(&bytes, at, &sheet, &grid, page, old, &names) {
-            grid.warn("This file is damaged. Its end is missing.");
+            grid.warn(t!("This file is damaged. Its end is missing."));
         }
         sheet.change(|b| b.done = true);
         (tell.grown)();

@@ -1,6 +1,7 @@
 //! PowerPoint's slides: what a slide leaves out comes from its layout, then from its master.
 //! `Tree` reads the shapes; drawings in Excel's sheets are written the same way.
 
+use crate::t;
 use super::dml::{self, Dml, EMU, Theme};
 use super::markup::Node;
 use super::pack::{Links, Pack};
@@ -633,7 +634,7 @@ pub fn read(path: &Path) -> Read<Deck> {
         deck.slides.push(out);
     }
     if lost > 0 {
-        deck.doc.trouble = Some("This file is damaged. Some slides are missing.");
+        deck.doc.trouble = Some(t!("This file is damaged. Some slides are missing."));
     }
     if deck.slides.is_empty() && !ids.is_empty() {
         return Err(Trouble::Damaged);

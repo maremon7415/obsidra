@@ -1,5 +1,6 @@
 //! Slides: small ones down the side, one large, its notes below, and the whole screen for showing them.
 
+use obsidra_core::t;
 use super::draw::{Area, Canvas, named};
 use super::gallery::Gallery;
 use super::pages::{Spot, Spots, marks, open_link, paint, print};
@@ -99,12 +100,12 @@ impl Slides {
     pub fn new(frame: Weak<Frame>, path: PathBuf) -> Rc<Self> {
         let (small, large) = (Plane::new(), Plane::new());
         small.add_css_class("slide-strip");
-        small.update_property(&[gtk::accessible::Property::Label("All slides")]);
+        small.update_property(&[gtk::accessible::Property::Label(t!("All slides"))]);
         large.add_css_class("paper-ground");
-        large.update_property(&[gtk::accessible::Property::Label("Slide")]);
+        large.update_property(&[gtk::accessible::Property::Label(t!("Slide"))]);
         let side = gtk::ScrolledWindow::builder().child(&small).hscrollbar_policy(gtk::PolicyType::Never).css_classes(["headings"]).build();
         let notes = gtk::TextView::builder().editable(false).cursor_visible(false).wrap_mode(gtk::WrapMode::WordChar).left_margin(18).right_margin(18).top_margin(12).bottom_margin(12).css_classes(["slide-notes"]).build();
-        notes.update_property(&[gtk::accessible::Property::Label("Notes")]);
+        notes.update_property(&[gtk::accessible::Property::Label(t!("Notes"))]);
         let noted = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideUp).child(&gtk::ScrolledWindow::builder().child(&notes).min_content_height(110).max_content_height(180).propagate_natural_height(true).build()).build();
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
         page.append(&gtk::ScrolledWindow::builder().child(&large).vexpand(true).build());
@@ -123,8 +124,8 @@ impl Slides {
             b.update_property(&[gtk::accessible::Property::Label(name)]);
             b
         };
-        let play = gtk::Button::builder().icon_name("view-fullscreen-symbolic").tooltip_text("Show from this slide on (Shift+F5)").css_classes(["flat"]).valign(gtk::Align::Center).build();
-        play.update_property(&[gtk::accessible::Property::Label("Show the slides")]);
+        let play = gtk::Button::builder().icon_name("view-fullscreen-symbolic").tooltip_text(t!("Show from this slide on (Shift+F5)")).css_classes(["flat"]).valign(gtk::Align::Center).build();
+        play.update_property(&[gtk::accessible::Property::Label(t!("Show the slides"))]);
         let slides = Rc::new(Slides {
             me: OnceCell::new(),
             frame,
@@ -135,11 +136,11 @@ impl Slides {
             split,
             small,
             large,
-            aside: toggle("sidebar-show-symbolic", "All slides (F9)"),
+            aside: toggle("sidebar-show-symbolic", t!("All slides (F9)")),
             play,
             notes,
             noted,
-            talk: toggle("text-x-generic-symbolic", "Notes"),
+            talk: toggle("text-x-generic-symbolic", t!("Notes")),
             deck: RefCell::default(),
             set: RefCell::default(),
             gallery: RefCell::default(),
@@ -198,7 +199,7 @@ impl Slides {
                     }
                 }
                 Err(_) if s.deck.borrow().is_some() => {}
-                Err(why) => super::fail(frame, &s.stage, "These slides can’t be shown", why),
+                Err(why) => super::fail(frame, &s.stage, t!("These slides can’t be shown"), why),
             }
         }));
     }
@@ -464,11 +465,11 @@ impl Slides {
             };
             let mut items = vec![];
             if s.range().is_some() {
-                items.push(("Copy", act(|s| s.copy())));
+                items.push((t!("Copy"), act(|s| s.copy())));
             }
-            items.push(("Select the text of this slide", act(|s| s.select_all())));
+            items.push((t!("Select the text of this slide"), act(|s| s.select_all())));
             items.push(ui::gap());
-            items.push(("Show from this slide on", act(|s| s.start(s.now.get()))));
+            items.push((t!("Show from this slide on"), act(|s| s.start(s.now.get()))));
             ui::popup(&s.large, at, items);
         }));
         self.split.bind_property("show-sidebar", &self.aside, "active").sync_create().bidirectional().build();
@@ -485,9 +486,9 @@ impl Slides {
         self.selected.set(None);
         let plane = Plane::new();
         plane.add_css_class("slide-show");
-        plane.update_property(&[gtk::accessible::Property::Label("Slide show")]);
+        plane.update_property(&[gtk::accessible::Property::Label(t!("Slide show"))]);
         let Some(app) = frame.window.application() else { return };
-        let window = gtk::Window::builder().title("Slide show").application(&app).transient_for(&frame.window).child(&plane).css_classes(["slide-show"]).decorated(false).build();
+        let window = gtk::Window::builder().title(t!("Slide show")).application(&app).transient_for(&frame.window).child(&plane).css_classes(["slide-show"]).decorated(false).build();
         let show = Rc::new(Show { of: Rc::downgrade(self), window: window.clone(), plane: plane.clone(), at: Cell::new(i), black: Cell::default(), end: Cell::default(), typed: Cell::default(), hide: RefCell::default(), pointer: Cell::default() });
         let scene: Weak<dyn Scene> = Rc::downgrade(&show) as _;
         plane.set_scene(scene);
@@ -641,8 +642,8 @@ impl Reader for Slides {
         let deck = self.deck.borrow();
         let Some(deck) = &*deck else { return String::new() };
         let slide = &deck.slides[self.now.get().min(deck.slides.len() - 1)];
-        let hidden = if slide.hidden { " · hidden in the show" } else { "" };
-        format!("Slide {} of {}{hidden} · for viewing only", self.now.get() + 1, deck.slides.len())
+        let (page, slides) = (self.now.get() + 1, deck.slides.len());
+        if slide.hidden { t!("Slide {page} of {slides} · hidden in the show · for viewing only", page, slides) } else { t!("Slide {page} of {slides} · for viewing only", page, slides) }
     }
 
     fn picked(&self) -> Option<String> {
@@ -849,7 +850,7 @@ impl Scene for Show {
             return;
         }
         if self.end.get() {
-            let label = self.plane.create_pango_layout(Some("The end. One more step closes the show."));
+            let label = self.plane.create_pango_layout(Some(t!("The end. One more step closes the show.")));
             let (w, _) = label.pixel_size();
             snapshot.save();
             snapshot.translate(&gtk::graphene::Point::new((view.0 as f32 - w as f32) / 2.0, 24.0));

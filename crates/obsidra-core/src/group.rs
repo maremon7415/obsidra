@@ -1,7 +1,8 @@
 //! Cutting a listing into groups with a title: by letter, kind, date, size or tag.
 
+use crate::{lang::{self, tr}, mark, t, tn};
 use crate::entry::Entry;
-use crate::format::{self, local_time};
+use crate::format::local_time;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -55,19 +56,19 @@ pub fn gather(entries: &mut Vec<Arc<Entry>>, backwards: bool, rank: impl Fn(&Ent
 pub fn letter(name: &str) -> (i64, String) {
     let first = name.trim_start_matches('.').chars().next().unwrap_or('#');
     if first.is_numeric() {
-        return (1, "0 to 9".into());
+        return (1, t!("0 to 9").into());
     }
     if !first.is_alphabetic() {
-        return (0, "Signs".into());
+        return (0, t!("Signs").into());
     }
     let upper = first.to_uppercase().next().unwrap_or(first);
     (2 + upper as i64, upper.into())
 }
 
 pub fn size(bytes: u64) -> (i64, String) {
-    const BANDS: [(u64, &str); 7] = [(1 << 30, "Over 1 GB"), (100 << 20, "100 MB to 1 GB"), (10 << 20, "10 to 100 MB"), (1 << 20, "1 to 10 MB"), (100 << 10, "100 KB to 1 MB"), (1, "Under 100 KB"), (0, "Empty")];
+    const BANDS: [(u64, &str); 7] = [(1 << 30, mark!("Over 1 GB")), (100 << 20, mark!("100 MB to 1 GB")), (10 << 20, mark!("10 to 100 MB")), (1 << 20, mark!("1 to 10 MB")), (100 << 10, mark!("100 KB to 1 MB")), (1, mark!("Under 100 KB")), (0, mark!("Empty"))];
     let at = BANDS.iter().position(|(from, _)| bytes >= *from).expect("0 is the last band");
-    (at as i64, BANDS[at].1.into())
+    (at as i64, tr(BANDS[at].1).into())
 }
 
 /// Days of the calendar since 1970, counted where the computer is.
@@ -95,21 +96,21 @@ impl Calendar {
     }
 
     pub fn group(&self, at: i64) -> (i64, String) {
-        const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        const MONTHS: [&str; 12] = [mark!("January"), mark!("February"), mark!("March"), mark!("April"), mark!("May"), mark!("June"), mark!("July"), mark!("August"), mark!("September"), mark!("October"), mark!("November"), mark!("December")];
         let tm = local_time(at);
         let (day, year, month) = (day(&tm), tm.tm_year + 1900, tm.tm_mon);
         let near = if day > self.today {
-            Some((0, "Later than today"))
+            Some((0, t!("Later than today")))
         } else if day == self.today {
-            Some((1, "Today"))
+            Some((1, t!("Today")))
         } else if day == self.today - 1 {
-            Some((2, "Yesterday"))
+            Some((2, t!("Yesterday")))
         } else if day >= self.week {
-            Some((3, "Earlier this week"))
+            Some((3, t!("Earlier this week")))
         } else if day >= self.week - 7 {
-            Some((4, "Last week"))
+            Some((4, t!("Last week")))
         } else if (year, month) == (self.year, self.month) {
-            Some((5, "Earlier this month"))
+            Some((5, t!("Earlier this month")))
         } else {
             None
         };
@@ -118,9 +119,9 @@ impl Calendar {
         }
         let back = i64::from(self.year - year) * 12 + i64::from(self.month - month);
         if year == self.year {
-            (10 + back, MONTHS[month as usize].into())
+            (10 + back, tr(MONTHS[month as usize]).into())
         } else if self.months {
-            (10 + back, format!("{} {year}", MONTHS[month as usize]))
+            (10 + back, t!("{month} {year}", month = tr(MONTHS[month as usize]), year))
         } else {
             (10 + i64::from(self.year - year) * 12, year.to_string())
         }
@@ -129,11 +130,11 @@ impl Calendar {
 
 /// "1,204 items", and how many of them are picked.
 pub fn count(len: usize, picked: usize) -> String {
-    let all = format::count(len, "item", "items");
+    let all = tn!("{n} item", "{n} items", n = len);
     match picked {
         0 => all,
-        n if n == len => format!("{all}, all selected"),
-        n => format!("{all}, {} selected", format::count(n, "", "").trim()),
+        n if n == len => t!("{all}, all selected", all),
+        n => t!("{all}, {count} selected", all, count = lang::number(n as u64)),
     }
 }
 
