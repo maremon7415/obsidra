@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub use copy::{TEMP, contents, leftovers, temp_in};
+pub use copy::{TEMP, contents, leftovers, nameless, temp_in};
 
 /// A change to the disk the user asked for. Every one of them goes through the engine,
 /// so every one has progress, conflicts and undo.

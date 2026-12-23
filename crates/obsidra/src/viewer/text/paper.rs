@@ -3,6 +3,7 @@
 use obsidra_core::{t, tn};
 use super::pages::{Ask, Got, Kind, Pages, Row, read};
 use super::bar::Bar;
+use super::outline::{Outline, Source};
 use super::bytes::{self, Form, Values};
 use super::{Text, Wish, asker, coding_at, coding_menu, foot_button, line_asker, number_action};
 use crate::settings;
@@ -12,6 +13,7 @@ use crate::chooser::{self, Ask as Question, What};
 use adw::prelude::*;
 use obsidra_core::lang;
 use obsidra_core::text::log::Level;
+use obsidra_core::text::tree;
 use std::fs::File;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
@@ -928,6 +930,7 @@ pub struct Paged {
     actions: gio::SimpleActionGroup,
     how: RefCell<How>,
     finding: Cell<u64>,
+    outline: Option<Rc<Outline>>,
     /// The bar of a log.
     log: Option<Rc<Bar>>,
     /// All of the file was looked through.
@@ -937,6 +940,7 @@ pub struct Paged {
 
 impl Paged {
     pub async fn open(text: &Rc<Text>, frame: &Rc<Frame>, file: File, path: PathBuf, name: String, kind: Kind, hide: Hide, log: Option<i64>, wish: Wish) -> std::io::Result<Rc<Self>> {
+        let title = name.clone();
         let (pages, told) = gio::spawn_blocking(move || Pages::open(file, kind, name, hide, log)).await.map_err(|_| std::io::Error::other(t!("Something went wrong.")))??;
         let paper = Paper::new(pages);
         let grid = gtk::Grid::new();
@@ -966,7 +970,17 @@ impl Paged {
             toggle.connect_toggled(|b| settings::update(|s| s.editor.byte_values = b.is_active()));
             (values, toggle)
         });
-        let paged = Rc::new_cyclic(|me| Paged {
+        let plain = matches!(kind, Kind::Text(coding) if coding.letters == obsidra_core::text::Coding::default().letters);
+        let form = tree::Form::of(&title).filter(|_| plain && log.is_none());
+        let paged = Rc::new_cyclic(|me: &Weak<Paged>| Paged {
+            outline: form.map(|form| {
+                let (me, toast) = (me.clone(), Rc::downgrade(frame));
+                Outline::new(form, hide, &grid, move |at| if let Some(paged) = me.upgrade() {
+                    let (from, to) = (at.start as u64, at.end as u64);
+                    paged.paper.select(from, to);
+                    paged.paper.show_place(from);
+                }, move |said| if let Some(frame) = toast.upgrade() { frame.toast(said) })
+            }),
             me: me.clone(),
             text: Rc::downgrade(text),
             frame: Rc::downgrade(frame),
@@ -985,6 +999,7 @@ impl Paged {
             dark: RefCell::default(),
         });
         paged.connect();
+        paged.structure();
         paged.paper.jump(if wish.follow { u64::MAX } else { 0 });
         let weak = paged.me.clone();
         glib::spawn_future_local(async move {
@@ -994,6 +1009,12 @@ impl Paged {
             }
         });
         Ok(paged)
+    }
+
+    fn structure(&self) {
+        if let Some(outline) = &self.outline {
+            outline.show(Source::File(self.paper.pages().file(), self.paper.pages().len()));
+        }
     }
 
     fn got(&self, got: Got) {
@@ -1042,7 +1063,8 @@ impl Paged {
         part.connect_activate(glib::clone!(#[strong] me, move |_, _| if let Some(paged) = me.upgrade() { paged.save_part() }));
         self.actions.add_action(&part);
         self.paper.connect_local("picked", false, glib::clone!(#[strong] me, move |_| {
-            me.upgrade()?.tell_values();
+            let paged = me.upgrade()?;
+            paged.tell_values();
             None
         }));
         let line = gio::SimpleAction::new("line", None);
@@ -1097,6 +1119,13 @@ impl Paged {
             Kind::Text(coding) => coding.name(),
             Kind::Bytes(_) => t!("Bytes"),
         });
+        if let Some(outline) = &self.outline {
+            // A click into the text, not a selection that the tree has made.
+            let click = gtk::GestureClick::new();
+            click.connect_released(glib::clone!(#[weak] outline, #[weak(rename_to = paper)] self.paper, move |_, _, _, _| outline.at(paper.imp().picked.get().1 as usize)));
+            self.paper.add_controller(click);
+            self.values.connect_toggled(glib::clone!(#[weak] outline, move |b| outline.show_all(b.is_active())));
+        }
         self.values.connect_toggled(glib::clone!(#[weak(rename_to = paper)] self.paper, move |b| {
             paper.imp().show_all.set(b.is_active());
             paper.imp().shown.borrow_mut().clear();
@@ -1206,6 +1235,9 @@ impl Paged {
                 self.paper.select(at, at + u64::from(len));
             }
             self.paper.show_place(at);
+            if let Some(outline) = &self.outline {
+                outline.at(at as usize);
+            }
         }
         self.count(frame);
     }
@@ -1221,6 +1253,9 @@ impl Paged {
 
 impl Reader for Paged {
     fn widget(&self) -> gtk::Widget {
+        if let Some(outline) = &self.outline {
+            return outline.widget.clone().upcast();
+        }
         self.grid.clone().upcast()
     }
 
@@ -1229,11 +1264,11 @@ impl Reader for Paged {
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {
-        std::iter::once(self.values.clone().upcast()).chain(self.meaning.iter().map(|m| m.1.clone().upcast())).collect()
+        std::iter::once(self.values.clone().upcast()).chain(self.meaning.iter().map(|m| m.1.clone().upcast())).chain(self.outline.iter().map(|o| o.toggle.clone().upcast())).collect()
     }
 
     fn foot(&self) -> Vec<gtk::Widget> {
-        vec![self.place.clone().upcast(), self.letters.clone().upcast()]
+        self.outline.iter().map(|o| o.flaw.clone().upcast()).chain([self.place.clone().upcast(), self.letters.clone().upcast()]).collect()
     }
 
     fn way(&self) -> Way {
@@ -1310,6 +1345,7 @@ impl Reader for Paged {
                 Some((true, size)) if size > before => {
                     paged.paper.pages().grown(size);
                     paged.paper.more_below(before);
+                    paged.structure();
                 }
                 Some((true, size)) if size == before => paged.paper.jump(paged.paper.top_place()),
                 Some(_) => if let Some(text) = paged.text.upgrade() {

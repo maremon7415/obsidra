@@ -147,6 +147,23 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 /// A name for unfinished work. Listings hide everything that starts with `TEMP`.
 pub const TEMP: &str = ".obsidra-";
 
+/// A file to write to and read from that has no name: it is gone when nobody reads it any more.
+pub fn nameless(dir: &Path) -> std::io::Result<File> {
+    let _ = std::fs::create_dir_all(dir);
+    let how = || {
+        let mut how = OpenOptions::new();
+        how.read(true).write(true).mode(0o600);
+        how
+    };
+    // Not every file system can make files without a name.
+    how().custom_flags(libc::O_TMPFILE).open(dir).or_else(|_| {
+        let path = temp_in(dir);
+        let file = how().create_new(true).open(&path)?;
+        std::fs::remove_file(&path)?;
+        Ok(file)
+    })
+}
+
 pub fn temp_in(dir: &Path) -> PathBuf {
     loop {
         let path = dir.join(format!("{TEMP}{:x}-{:x}.part", std::process::id(), NEXT.fetch_add(1, Relaxed)));

@@ -27,6 +27,13 @@
 @define-color found_now alpha(#e08a3c, 0.62);
 @define-color cover alpha(@view_fg_color, 0.10);
 
+/* The tree beside the text of JSON and the like. */
+.outline-side { border-left: 1px solid @hairline; background-color: @view_bg_color; }
+.outline { background: none; padding: 6px 4px; }
+.outline > row { min-height: 24px; padding: 0 6px; border-radius: 5px; font-size: 0.94em; }
+.outline-foot { padding: 4px 6px 4px 12px; border-top: 1px solid @hairline; min-height: 34px; }
+.flaw { color: @error_color; font-size: 0.9em; padding: 0 8px; min-height: 24px; }
+
 /* Above a log. */
 .log-bar { padding: 6px 8px; border-bottom: 1px solid @hairline; }
 .log-bar button { padding: 0 10px; min-height: 30px; font-weight: 400; }

@@ -2,14 +2,16 @@
 
 use obsidra_core::{t, tn};
 use super::paint::{self, Job, Painted, Said};
+use super::outline::{Outline, Source};
 use super::sheet::{Numbers, Sheet};
-use super::{Doc, LONG, Look, Text, Wish, coding_at, coding_menu, find, foot_button, is_json, line_asker, lines, number_action, number_item, unsaved_dir};
+use super::{said, Doc, LONG, Look, Text, Wish, coding_at, coding_menu, find, foot_button, is_json, line_asker, lines, number_action, number_item, unsaved_dir};
 use crate::settings;
 use crate::ui;
 use crate::viewer::{Can, Done, Frame, Group, How, Reader, Way, Zoom, kinds, syntax};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::text::secret::{Hide, hides};
+use obsidra_core::text::tree::Form;
 use obsidra_core::text::{self, Coding, Ends, Indent, Refused, Stamp, json, keep};
 use obsidra_core::ops;
 use std::cell::{Cell, RefCell};
@@ -54,6 +56,8 @@ pub struct Editor {
     forgotten: Cell<bool>,
     /// Counts the changes, for work that comes back late.
     edits: Cell<u64>,
+    /// The edits that the tree beside the text knows of.
+    structured: Cell<u64>,
     total: Cell<i32>,
     /// A copy is being written, or is about to be.
     keeping: Cell<bool>,
@@ -75,6 +79,7 @@ pub struct Editor {
     kind: gtk::Label,
     values: gtk::ToggleButton,
     actions: gio::SimpleActionGroup,
+    outline: Option<Rc<Outline>>,
     dark: RefCell<Option<glib::SignalHandlerId>>,
 }
 
@@ -89,11 +94,16 @@ impl Editor {
         let (jobs, said) = paint::start(name.to_owned());
         let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text(t!("Show the hidden values")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(doc.secrets || hides(name) == Hide::Every).build();
         values.update_property(&[gtk::accessible::Property::Label(t!("Show the hidden values"))]);
+        let page = gtk::ScrolledWindow::builder().child(&sheet).hexpand(true).vexpand(true).build();
         let editor = Rc::new_cyclic(|me: &Weak<Editor>| Editor {
             me: me.clone(),
             text: Rc::downgrade(text),
             frame: Rc::downgrade(frame),
-            page: gtk::ScrolledWindow::builder().child(&sheet).hexpand(true).vexpand(true).build(),
+            outline: Form::of(name).map(|form| {
+                let (me, toast) = (me.clone(), Rc::downgrade(frame));
+                Outline::new(form, hides(name), &page, move |at| if let Some(editor) = me.upgrade() { editor.go_to_bytes(at) }, move |said| if let Some(frame) = toast.upgrade() { frame.toast(said) })
+            }),
+            page,
             numbers,
             buffer,
             name: name.to_owned(),
@@ -109,6 +119,7 @@ impl Editor {
             saving: Cell::default(),
             forgotten: Cell::default(),
             edits: Cell::default(),
+            structured: Cell::default(),
             total: Cell::new(1),
             keeping: Cell::default(),
             told: Cell::default(),
@@ -174,6 +185,7 @@ impl Editor {
         self.buffer.end_irreversible_action();
         self.buffer.set_modified(false);
         self.ready.set(true);
+        self.structure();
         self.other.set(self.formatted);
         if let Some(frame) = self.frame.upgrade() {
             frame.refresh();
@@ -274,7 +286,12 @@ impl Editor {
         scroll.connect_changed(glib::clone!(#[weak(rename_to = editor)] self, move |_| editor.want()));
         let dark = adw::StyleManager::default().connect_dark_notify(glib::clone!(#[weak(rename_to = editor)] self, move |_| editor.colour_tags()));
         self.dark.replace(Some(dark));
-        self.values.connect_toggled(glib::clone!(#[weak(rename_to = editor)] self, move |b| editor.sheet.show_all(b.is_active())));
+        self.values.connect_toggled(glib::clone!(#[weak(rename_to = editor)] self, move |b| {
+            editor.sheet.show_all(b.is_active());
+            if let Some(outline) = &editor.outline {
+                outline.show_all(b.is_active());
+            }
+        }));
 
         let click = gtk::GestureClick::new();
         click.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -318,6 +335,7 @@ impl Editor {
         self.numbers.count(total);
         self.want();
         if self.ready.get() {
+            self.structure_soon();
             let place = self.buffer.iter_at_offset(at);
             if place.line() == to && !self.whole_text.get() {
                 self.sheet.typed_in(to, place.line_offset());
@@ -338,6 +356,42 @@ impl Editor {
         self.sheet.set_pair(self.pair(at));
         self.sheet.queue_draw();
         self.numbers.queue_draw();
+        if let Some(outline) = self.outline.as_ref().filter(|o| o.toggle.is_active() && self.structured.get() == self.edits.get()) {
+            // From characters to bytes.
+            let text = outline.text().unwrap_or_default();
+            let place = std::str::from_utf8(&text).ok().and_then(|t| t.char_indices().nth(at.offset() as usize)).map_or(text.len(), |c| c.0);
+            outline.at(place);
+        }
+    }
+
+    /// Makes the tree beside the text anew.
+    fn structure(&self) {
+        if let Some(outline) = &self.outline {
+            self.structured.set(self.edits.get());
+            outline.show(Source::Here(self.all().into_bytes().into()));
+        }
+    }
+
+    fn structure_soon(self: &Rc<Self>) {
+        if self.outline.is_none() {
+            return;
+        }
+        let edits = self.edits.get();
+        glib::timeout_add_local_once(Duration::from_millis(400), glib::clone!(#[weak(rename_to = editor)] self, move || if editor.edits.get() == edits {
+            editor.structure();
+        }));
+    }
+
+    /// Selects a part of the text the tree was made of.
+    fn go_to_bytes(&self, at: Range<usize>) {
+        let Some(text) = self.outline.as_ref().and_then(|o| o.text()).filter(|_| self.structured.get() == self.edits.get()) else { return };
+        let count = |to: usize| text[..to.min(text.len())].iter().filter(|b| **b & 0xc0 != 0x80).count() as i32;
+        let (from, to) = (self.buffer.iter_at_offset(count(at.start)), self.buffer.iter_at_offset(count(at.end)));
+        self.buffer.select_range(&from, &to);
+        self.sheet.scroll_to_mark(&self.buffer.get_insert(), 0.0, true, 0.0, 0.3);
+        if at.is_empty() {
+            self.sheet.grab_focus();
+        }
     }
 
     /// The bracket at the cursor and the one that belongs to it.
@@ -653,7 +707,8 @@ impl Editor {
         add("line", |e| e.place.popup());
         add("comment", |e| if e.sheet.is_editable() { e.comment() });
         add("duplicate", |e| if e.sheet.is_editable() { e.duplicate() });
-        add("format", Self::format);
+        add("format", |e| e.format(false));
+        add("compact", |e| e.format(true));
 
         number_action(&self.actions, "read-as", glib::clone!(#[weak(rename_to = editor)] self, move |i| if let Some(text) = editor.text.upgrade() {
             // The mark at the start stays what it is when the letters are the same.
@@ -730,19 +785,20 @@ impl Editor {
         self.label();
     }
 
-    fn format(self: &Rc<Self>) {
+    fn format(self: &Rc<Self>, small: bool) {
         let Some(frame) = self.frame.upgrade() else { return };
         if !self.sheet.is_editable() {
             return;
         }
         let (text, step, edits) = (self.all(), self.indent.get().text(), self.edits.get());
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = editor)] self, async move {
-            let done = gio::spawn_blocking(move || json::format(&text, &step)).await;
+            let loose = matches!(Form::of(&editor.name), Some(Form::Json(true)));
+            let done = gio::spawn_blocking(move || json::format(&text, (!small).then_some(&step), loose).map_err(|f| said(&f, text.as_bytes()))).await;
             match done {
                 Ok(Ok(_)) if editor.edits.get() != edits => {}
                 Ok(Ok(new)) => {
                     editor.put_all(&new);
-                    frame.toast(t!("Formatted"));
+                    frame.toast(if small { t!("Made compact") } else { t!("Formatted") });
                 }
                 Ok(Err(why)) => frame.toast(&t!("This is not valid JSON. {why}", why)),
                 Err(_) => frame.toast(t!("The text could not be formatted")),
@@ -1012,6 +1068,9 @@ fn cut(text: &str, most: usize) -> usize {
 
 impl Reader for Editor {
     fn widget(&self) -> gtk::Widget {
+        if let Some(outline) = &self.outline {
+            return outline.widget.clone().upcast();
+        }
         self.page.clone().upcast()
     }
 
@@ -1028,6 +1087,7 @@ impl Reader for Editor {
 
     fn tools(&self) -> Vec<gtk::Widget> {
         let mut out: Vec<gtk::Widget> = vec![self.values.clone().upcast()];
+        out.extend(self.outline.iter().map(|o| o.toggle.clone().upcast()));
         // The editor shows the source of what another reader shows as a page.
         if let Some(frame) = self.frame.upgrade() {
             let mime = frame.mime.borrow().clone();
@@ -1052,7 +1112,9 @@ impl Reader for Editor {
     }
 
     fn foot(&self) -> Vec<gtk::Widget> {
-        vec![self.kind.clone().upcast(), self.place.clone().upcast(), self.margin.clone().upcast(), self.letters.clone().upcast(), self.lines.clone().upcast()]
+        let mut out = self.outline.iter().map(|o| o.flaw.clone().upcast()).collect::<Vec<_>>();
+        out.extend([self.kind.clone().upcast(), self.place.clone().upcast(), self.margin.clone().upcast(), self.letters.clone().upcast(), self.lines.clone().upcast()]);
+        out
     }
 
     fn way(&self) -> Way {
@@ -1081,6 +1143,10 @@ impl Reader for Editor {
         let lines = gio::Menu::new();
         lines.append(Some(t!("Comment lines on or off")), Some("read.comment"));
         lines.append(Some(t!("Duplicate lines")), Some("read.duplicate"));
+        if is_json(&self.name) {
+            lines.append(Some(t!("Put every value on a line of its own")), Some("read.format"));
+            lines.append(Some(t!("Put everything on one line")), Some("read.compact"));
+        }
         let all = gio::Menu::new();
         all.append_section(None, &menu);
         all.append_section(None, &lines);

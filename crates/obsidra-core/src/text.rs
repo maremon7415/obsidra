@@ -5,6 +5,7 @@ pub mod json;
 pub mod keep;
 pub mod log;
 pub mod secret;
+pub mod tree;
 
 use crate::{lang::tr, mark, t};
 use crate::ops::{self, sys};

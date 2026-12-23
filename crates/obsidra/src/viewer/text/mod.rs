@@ -5,6 +5,7 @@ pub mod bytes;
 mod editor;
 mod find;
 mod lines;
+mod outline;
 mod pages;
 mod paint;
 mod paper;
@@ -18,6 +19,7 @@ use crate::settings;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::text::secret::{Finder, hides};
+use obsidra_core::text::tree::Form;
 use obsidra_core::text::{self, log, CODINGS, Coding, Ends, Indent, Stamp, keep};
 use obsidra_core::{Entry, format, ops};
 use serde::{Deserialize, Serialize};
@@ -61,11 +63,13 @@ pub struct Look {
     /// How numbers are read on a page of bytes, and whether they are shown at its side.
     pub big_endian: bool,
     pub byte_values: bool,
+    /// The tree beside JSON and the like.
+    pub outline: bool,
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Look { wrap: true, wrap_logs: false, numbers: true, zoom: 0, big_endian: false, byte_values: true }
+        Look { wrap: true, wrap_logs: false, numbers: true, zoom: 0, big_endian: false, byte_values: true, outline: true }
     }
 }
 
@@ -150,11 +154,25 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
     }
     let head = pages::read(&file, 0, 64 << 10);
     let whole = head.len() as u64 >= file.metadata()?.len();
+    // Of a form that is not for reading: the text it stands for is shown in its place.
+    let hidden = || obsidra_core::ops::nameless(glib::user_cache_dir().as_path());
+    if text::tree::plist::is_binary(&head) && !wish.text && !wish.bytes && meta.len() <= Form::Plist.largest() {
+        let xml = text::tree::plist::as_xml(&pages::read(&file, 0, meta.len() as usize)).ok_or_else(|| std::io::Error::other(t!("This property list is damaged.")))?;
+        let mut file = hidden()?;
+        std::io::Write::write_all(&mut file, xml.as_bytes())?;
+        return Ok(Loaded::Pages(Coding::default(), t!("This property list is stored in a form that is no text. This is what it says; it can’t be edited here.").into(), file));
+    }
     let Some(coding) = wish.coding.or_else(|| text::detect(&head, whole)).or(wish.text.then(Coding::default)).filter(|_| !wish.bytes) else { return Ok(Loaded::Bytes(file)) };
     // Other names may hold a log, too; its first lines tell.
     let maybe = || !wish.text && !wish.format && ["", "txt", "out", "err"].contains(&name.rsplit_once('.').map_or("", |(_, e)| e)) && log::looks_like(&text::decode(&head, coding).0);
     if named || maybe() {
         return Ok(Loaded::Log(coding, file, meta.mtime()));
+    }
+    if wish.format && meta.len() > EDIT && meta.len() <= Form::Json(false).largest() {
+        let bytes = pages::read(&file, 0, meta.len() as usize);
+        let mut out = std::io::BufWriter::new(hidden()?);
+        text::json::write(&bytes, Some("  "), loose(name), &mut out)?.map_err(|f| std::io::Error::other(t!("This is not valid JSON. {why}", why = said(&f, &bytes))))?;
+        return Ok(Loaded::Pages(coding, t!("Every value is on a line of its own here. The file itself is as it was.").into(), out.into_inner().map_err(|e| e.into_error())?));
     }
     let large = || t!("This file is too large to edit here ({size}). You can read all of it and look for words.", size = format::size(meta.len()));
     if meta.len() > EDIT {
@@ -173,7 +191,7 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
     let whole = lossless && text::encode(&ends.written(ends.plain(text.clone())), coding).is_ok_and(|b| b == bytes);
     let formatted = wish.format && whole;
     if formatted {
-        text = text::json::format(&text, "  ").map_err(|why| std::io::Error::other(t!("This is not valid JSON. {why}", why)))?;
+        text = text::json::format(&text, Some("  "), loose(name)).map_err(|f| std::io::Error::other(t!("This is not valid JSON. {why}", why = said(&f, text.as_bytes()))))?;
     }
     if text.split(['\n', '\r']).any(|l| l.len() > LONG && l.chars().count() > LONG) {
         return Ok(Loaded::Pages(coding, t!("This file has a line that is too long to edit here.").into(), file));
@@ -262,6 +280,12 @@ impl Text {
                 Ok(Ok(Loaded::Pages(coding, why, file))) => match paper::Paged::open(&text, &frame, file, path, name, pages::Kind::Text(coding), hide, None, wish).await {
                     Ok(paged) => {
                         let mut buttons: Vec<super::Button> = vec![];
+                        if is_json(&title) && !wish.format && size > EDIT && size <= Form::Json(false).largest() {
+                            let text = Rc::downgrade(&text);
+                            buttons.push((t!("Format"), Box::new(move |_| if let Some(text) = text.upgrade() {
+                                text.again(Wish { coding: Some(coding), format: true, ..Default::default() });
+                            })));
+                        }
                         if is_json(&title) && size <= EDIT {
                             let text = Rc::downgrade(&text);
                             buttons.push((t!("Format and edit"), Box::new(move |_| if let Some(text) = text.upgrade() {
@@ -428,8 +452,17 @@ impl Reader for Text {
 // ---- what the editor and the page share
 
 fn is_json(name: &str) -> bool {
-    let name = name.to_lowercase();
-    ["json", "jsonc", "geojson", "webmanifest", "ipynb"].contains(&name.rsplit_once('.').map_or("", |(_, e)| e))
+    matches!(Form::of(name), Some(Form::Json(_)))
+}
+
+fn loose(name: &str) -> bool {
+    matches!(Form::of(name), Some(Form::Json(true)))
+}
+
+/// A mistake in words.
+fn said(flaw: &text::tree::Flaw, text: &[u8]) -> String {
+    let (line, column) = flaw.place(text);
+    t!("Line {line}, column {column}: {what}", line, column, what = flaw.what)
 }
 
 /// A button in the line at the bottom that opens a menu.
