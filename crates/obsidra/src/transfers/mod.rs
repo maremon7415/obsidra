@@ -421,6 +421,9 @@ fn run_numbered(
     });
 }
 
+/// Paths that can be undone before older work is forgotten.
+const MOST_STEPS: usize = 300_000;
+
 struct Entered {
     id: u64,
     undo: Undo,
@@ -451,8 +454,14 @@ impl Stack {
         let id = NEXT.replace(NEXT.get() + 1);
         self.with(|s| {
             s.push(Entered { id, undo, when: glib::real_time() / 1_000_000, admin });
-            let extra = s.len().saturating_sub(100);
-            s.drain(..extra);
+            // Moving a hundred thousand files a few times is all right to keep, a hundred times is not.
+            let mut steps = 0;
+            let kept = s.iter().rev().take(100).take_while(|e| {
+                let fits = steps < MOST_STEPS;
+                steps += e.undo.steps.len();
+                fits
+            }).count();
+            s.drain(..s.len() - kept);
         });
         id
     }

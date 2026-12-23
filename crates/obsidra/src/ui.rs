@@ -157,6 +157,13 @@ pub fn held_keys(widget: &impl IsA<gtk::Widget>) -> gdk::ModifierType {
     widget.display().default_seat().and_then(|s| s.keyboard()).map_or(gdk::ModifierType::empty(), |k| k.modifier_state())
 }
 
+/// Calls `f` when the theme turns dark or light, for as long as `widget` lives.
+pub fn on_dark(widget: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
+    let style = adw::StyleManager::default();
+    let watch = std::cell::Cell::new(Some(style.connect_dark_notify(move |_| f())));
+    widget.connect_destroy(move |_| if let Some(watch) = watch.take() { style.disconnect(watch) });
+}
+
 pub fn animations() -> bool {
     gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations())
 }

@@ -381,7 +381,7 @@ impl Window {
                 glib::spawn_future_local(glib::clone!(#[weak] window, #[strong] tabs, #[strong] page, async move {
                     let sure = window.end_programs(&[program], t!("Close this tab?"), t!("Close tab")).await;
                     if let Some(tab) = page.child().downcast_ref::<Tab>().filter(|_| sure) {
-                        window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
+                        window.remember_closed(tab.save(page.is_pinned()));
                     }
                     tabs.close_page_finish(&page, sure);
                     session::save_soon();
@@ -389,7 +389,7 @@ impl Window {
                 return glib::Propagation::Stop;
             }
             if let Some(tab) = page.child().downcast_ref::<Tab>() {
-                window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
+                window.remember_closed(tab.save(page.is_pinned()));
             }
             if tabs.n_pages() == 1 {
                 // Closing the last tab closes the window, with the tab still in it so the session keeps it.
@@ -498,6 +498,13 @@ impl Window {
         self.with_page(|_, page| if let Some(tab) = page.child().downcast_ref::<Tab>() {
             self.open_saved(&tab.save(false), true);
         });
+    }
+
+    fn remember_closed(&self, tab: session::Tab) {
+        let mut closed = self.imp().closed.borrow_mut();
+        closed.push(tab);
+        let extra = closed.len().saturating_sub(100);
+        closed.drain(..extra);
     }
 
     fn reopen_tab(&self) {
@@ -656,11 +663,13 @@ impl Window {
 
     /// Selects files as soon as the folder being opened has been read.
     pub fn select_when_loaded(&self, names: Vec<std::ffi::OsString>) {
-        let once = Cell::new(Some(names));
-        self.pane().connect("loaded", move |pane| if let Some(names) = once.take() {
+        let id = Rc::new(Cell::new(None));
+        let own = id.clone();
+        id.set(Some(self.pane().connect("loaded", move |pane| if let Some(id) = own.take() {
+            pane.disconnect(id);
             pane.select_names(&names);
             pane.focus_list();
-        });
+        })));
     }
 
     pub fn toast(&self, text: &str) {

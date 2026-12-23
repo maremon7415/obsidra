@@ -577,7 +577,11 @@ impl Pane {
         from.stop_renaming();
         if from.imp().arriving.get().is_none() {
             let names = from.names_picked();
-            imp.left.borrow_mut().insert(self.location(), names);
+            let mut left = imp.left.borrow_mut();
+            if left.len() >= 1000 {
+                left.clear();
+            }
+            left.insert(self.location(), names);
         }
     }
 
@@ -1213,11 +1217,11 @@ impl Pane {
         });
     }
 
-    pub fn connect(&self, signal: &str, f: impl Fn(&Self) + 'static) {
+    pub fn connect(&self, signal: &str, f: impl Fn(&Self) + 'static) -> glib::SignalHandlerId {
         self.connect_local(signal, false, move |v| {
             f(&v[0].get::<Self>().unwrap());
             None
-        });
+        })
     }
 }
 
