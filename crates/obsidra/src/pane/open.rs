@@ -400,7 +400,7 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     // The ones on the screen, and the many others while nothing else happens.
     let (now, later) = apps.split_at(apps.len().min(fitting.max(12)));
     now.iter().for_each(&add);
-    let mut later = later.to_vec().into_iter();
+    let mut later = Vec::from(later).into_iter();
     glib::idle_add_local(move || {
         later.by_ref().take(8).for_each(|app| add(&app));
         if later.len() > 0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }

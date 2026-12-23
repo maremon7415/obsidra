@@ -594,7 +594,7 @@ impl Pages {
                 p.split.set_show_sidebar(false);
             }
         }));
-        adw::StyleManager::default().connect_dark_notify(glib::clone!(#[weak(rename_to = p)] self, move |_| if p.column.get() && settings::get().documents.tone.is_none() {
+        ui::on_dark(&self.plane, glib::clone!(#[weak(rename_to = p)] self, move || if p.column.get() && settings::get().documents.tone.is_none() {
             p.lay_out();
         }));
     }

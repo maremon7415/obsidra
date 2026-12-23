@@ -348,7 +348,7 @@ mod tests {
     }
 
     fn look(file: &Path) -> String {
-        let out = Command::new(Tools::get().magick.as_ref().unwrap()).args(["identify", "-format", "%wx%h %[orientation] "]).arg(file).output().unwrap();
+        let out = Command::new(Tools::get().magick.as_ref().unwrap()).arg(file).args(["-format", "%wx%h %[orientation] ", "info:"]).output().unwrap();
         String::from_utf8_lossy(&out.stdout).trim().to_owned()
     }
 

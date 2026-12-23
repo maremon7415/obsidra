@@ -614,7 +614,7 @@ mod tests {
         let bytes = std::fs::read(&made).unwrap();
         assert!(bytes.starts_with(b"\xff\xd8") && !bytes.windows(6).any(|w| w == b"secret"));
         std::fs::copy(&made, t.path().join("plain")).unwrap();
-        let size = Command::new(magick).args(["identify", "-format", "%wx%h"]).arg(t.path().join("plain")).output().unwrap();
+        let size = Command::new(magick).arg(t.path().join("plain")).args(["-format", "%wx%h", "info:"]).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&size.stdout), "100x67");
         // Never over something that is there.
         assert_eq!(go(&from, &small).unwrap(), t.path().join("-size @x%d:[1] (2).jpg"));
