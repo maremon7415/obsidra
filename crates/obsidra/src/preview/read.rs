@@ -193,8 +193,8 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         return None;
     }
     if head.contains(&0) {
-        send(Shown::Nothing(t!("There is no preview for this kind of file")));
-        return None;
+        send(Shown::Text(text::bytes(&head[..head.len().min(2048)], dark)));
+        return (entry.size > 2048).then(|| t!("only the beginning is shown").into());
     }
     let bytes = self::head(path, TEXT_BYTES);
     let cut = entry.size > TEXT_BYTES;

@@ -32,6 +32,8 @@
 //! list FILE      save the list of all files here and below; its ending says in which form
 //! film MS        watch the film that plays for so long: pictures drawn, work for each of them, processor time, the decoder
 //! over PART      put the pointer over the line of that film, 0 to 1
+//! pull PART      pull the line there;   give FILE   as if it were dropped on the film;   player   print where it is
+//! stall          print the longest time since the last "stall" that nothing on the interface thread could run
 //! memory         print how much memory the app holds
 //! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
 //! pages WHAT     in the reader opened last: ready (waits for sharp pages), say, print FILE, extract NUMBERS FILE, or one of its actions
@@ -197,15 +199,18 @@ pub fn run(window: &Window) {
                     let (pane, clock) = (window.pane(), here.frame_clock().expect("shown"));
                     // In a window of its own, what is scrolled there.
                     let other = if here.is::<crate::window::Window>() { None } else { find_scroll(here.upcast_ref()) };
+                    let wheel = if other.is_none() { find_wheel(here.upcast_ref()) } else { None };
                     let started = std::rc::Rc::new(std::cell::Cell::new(None));
                     let work = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
                     let begin = clock.connect_before_paint(glib::clone!(#[strong] started, move |_| started.set(Some(std::time::Instant::now()))));
                     let end = clock.connect_after_paint(glib::clone!(#[strong] work, move |_| work.borrow_mut().extend(started.take().map(|t| t.elapsed().as_micros()))));
                     for frame in 0..20 {
                         let t = std::time::Instant::now();
-                        match &other {
-                            Some(all) => all.vadjustment().set_value(all.vadjustment().value() + step),
-                            None => pane.scroll_by(step),
+                        match (&other, &wheel) {
+                            (Some(all), _) => all.vadjustment().set_value(all.vadjustment().value() + step),
+                            // A page that scrolls by itself: so many steps of the wheel.
+                            (_, Some(wheel)) => _ = wheel.emit_by_name::<bool>("scroll", &[&0.0, &(step / 60.0)]),
+                            _ => pane.scroll_by(step),
                         }
                         let bound = t.elapsed().as_micros();
                         while work.borrow().len() <= frame {
@@ -295,6 +300,7 @@ pub fn run(window: &Window) {
                 "film" => crate::viewer::media::watch(&here, Duration::from_millis(rest.parse().expect("milliseconds"))).await,
                 "over" => crate::viewer::media::point(rest.parse().expect("0 to 1")),
                 "pull" | "give" | "player" => crate::viewer::media::player(verb, rest),
+                "stall" => println!("longest stall: {:?}", stall()),
                 "memory" => println!("memory: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("RssAnon")).collect::<Vec<_>>().join(", ").replace(['\t', ' '], "")),
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),
@@ -313,6 +319,33 @@ pub fn run(window: &Window) {
             }
         }
     });
+}
+
+/// What listens to the wheel on a page of text that is drawn by itself.
+fn find_wheel(top: &gtk::Widget) -> Option<gtk::EventControllerScroll> {
+    if top.has_css_class("paper") {
+        return top.observe_controllers().iter::<glib::Object>().flatten().find_map(|c| c.downcast().ok());
+    }
+    std::iter::successors(top.first_child(), |w| w.next_sibling()).filter(|w| w.is_mapped()).find_map(|w| find_wheel(&w))
+}
+
+/// The longest gap between two beats of a clock that runs with all other work of the main loop.
+fn stall() -> Duration {
+    thread_local! {
+        static BEAT: std::cell::Cell<Option<(std::time::Instant, Duration)>> = const { std::cell::Cell::new(None) };
+    }
+    let now = std::time::Instant::now();
+    let Some((last, longest)) = BEAT.get() else {
+        BEAT.set(Some((now, Duration::ZERO)));
+        glib::timeout_add_local_full(Duration::from_millis(2), glib::Priority::DEFAULT, || {
+            let (last, longest) = BEAT.get().expect("set before");
+            BEAT.set(Some((std::time::Instant::now(), longest.max(last.elapsed()))));
+            glib::ControlFlow::Continue
+        });
+        return Duration::ZERO;
+    };
+    BEAT.set(Some((now, Duration::ZERO)));
+    longest.max(last.elapsed())
 }
 
 fn hits(trigger: &gtk::ShortcutTrigger, key: gdk::Key, mods: gdk::ModifierType) -> bool {

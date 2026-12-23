@@ -398,14 +398,3 @@ impl Side {
 fn number(item: &gtk::ListItem) -> Option<usize> {
     item.item().and_downcast::<gtk::StringObject>()?.string().parse().ok()
 }
-
-/// The way to the text of the file, for readers that show something made of it.
-fn source_menu(frame: &Weak<Frame>) -> (gio::Menu, gio::SimpleActionGroup) {
-    let (menu, actions) = (gio::Menu::new(), gio::SimpleActionGroup::new());
-    menu.append(Some(t!("Show as text")), Some("read.source"));
-    let source = gio::SimpleAction::new("source", None);
-    let frame = frame.clone();
-    source.connect_activate(move |_, _| if let Some(frame) = frame.upgrade() { frame.show_as(super::text::make) });
-    actions.add_action(&source);
-    (menu, actions)
-}

@@ -189,10 +189,6 @@ impl Reader for People {
         }
     }
 
-    fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
-        Some(source_menu(&self.frame))
-    }
-
     fn turn(&self, by: i32) {
         if let Some((side, next)) = self.side.borrow().as_ref().and_then(|s| Some((s, s.beside(by)?))) {
             side.select(next);

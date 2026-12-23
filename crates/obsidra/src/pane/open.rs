@@ -62,6 +62,8 @@ impl Pane {
             _ if self.is_choosing() => None,
             // Packages say what they are first; from there a button leads into them.
             _ if obsidra_core::kinds::package::is_package(&entry.display_name()) && viewer::opens(&entry.display_name(), "").is_some() => None,
+            // A packed log is for reading.
+            _ if obsidra_core::text::log::is_log(&entry.display_name()) && viewer::opens(&entry.display_name(), "").is_some() => None,
             _ => archive::is_archive(&entry.display_name()).then(|| Location::Archive { file: entry.path(), inner: PathBuf::new() }),
         }
     }
@@ -291,7 +293,10 @@ pub async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
     for (mime, paths) in by_type {
         match crate::apps::of(&mime).default.clone() {
             Some(app) => launch(window.upcast_ref(), &app, paths),
-            None => app_dialog(window.upcast_ref(), paths, &mime),
+            // Nothing is unknown here: what no app opens is shown as what it is made of. Other apps are in its menu.
+            None => if let Some(app) = window.application() {
+                files.iter().filter(|e| paths.contains(&e.path())).for_each(|e| viewer::open_some(&app, e.clone(), vec![], true));
+            },
         }
     }
 }
@@ -323,9 +328,7 @@ async fn ask_to_run(window: &Window, entry: &Entry, readable: bool) -> glib::GSt
     let what = if readable { t!("This is a script. Running it can change your files; viewing it is safe.") } else { t!("This is a program. Only run it if you trust where it came from.") };
     let ask = adw::AlertDialog::new(Some(&t!("Run “{name}”?", name = entry.display_name())), Some(what));
     ask.add_response("cancel", t!("Cancel"));
-    if readable {
-        ask.add_response("view", t!("View"));
-    }
+    ask.add_response("view", t!("View"));
     ask.add_response("run", t!("Run"));
     ask.set_close_response("cancel");
     ask.set_default_response(Some(if readable { "view" } else { "cancel" }));

@@ -27,6 +27,27 @@
 @define-color found_now alpha(#e08a3c, 0.62);
 @define-color cover alpha(@view_fg_color, 0.10);
 
+/* The tree beside the text of JSON and the like. */
+.outline-side { border-left: 1px solid @hairline; background-color: @view_bg_color; }
+.outline { background: none; padding: 6px 4px; }
+.outline > row { min-height: 24px; padding: 0 6px; border-radius: 5px; font-size: 0.94em; }
+.outline-foot { padding: 4px 6px 4px 12px; border-top: 1px solid @hairline; min-height: 34px; }
+.flaw { color: @error_color; font-size: 0.9em; padding: 0 8px; min-height: 24px; }
+
+/* Above a log. */
+.log-bar { padding: 6px 8px; border-bottom: 1px solid @hairline; }
+.log-bar button { padding: 0 10px; min-height: 30px; font-weight: 400; }
+.log-count { font-size: 0.86em; font-feature-settings: "tnum"; }
+
+/* What the bytes at the cursor mean. */
+.byte-side { min-width: 292px; border-left: 1px solid @hairline; }
+.byte-values { padding: 10px 10px 14px 10px; }
+.byte-values .linked { margin-bottom: 8px; }
+.byte-values .linked > button { min-height: 28px; padding: 0 8px; }
+.byte-place { padding: 0 8px 4px 8px; }
+.byte-value { padding: 3px 8px; min-height: 22px; border-radius: 6px; font-weight: 400; }
+.byte-value .monospace { font-size: 0.94em; }
+
 /* Pictures. */
 .strip { background: none; padding: 6px 10px; border-top: 1px solid @hairline; }
 .strip > row { padding: 0; margin: 0 2px; border-radius: 9px; background: none; opacity: 0.62; transition: opacity 120ms ease-out, box-shadow 120ms ease-out; }

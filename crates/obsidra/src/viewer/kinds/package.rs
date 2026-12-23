@@ -169,11 +169,6 @@ impl Reader for Parcel {
         }
     }
 
-    fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
-        // The only one that is written as text.
-        (self.kind.get() == Some(Kind::Flatpak)).then(|| source_menu(&self.frame))
-    }
-
     fn turn(&self, by: i32) {
         if let Some(tree) = &*self.tree.borrow() {
             tree.turn(by);
