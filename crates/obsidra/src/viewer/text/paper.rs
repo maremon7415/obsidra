@@ -2,6 +2,7 @@
 
 use obsidra_core::{t, tn};
 use super::pages::{Ask, Got, Kind, Pages, Row, read};
+use super::bar::Bar;
 use super::bytes::{self, Form, Values};
 use super::{Text, Wish, asker, coding_at, coding_menu, foot_button, line_asker, number_action};
 use crate::settings;
@@ -9,6 +10,9 @@ use crate::ui;
 use crate::viewer::{Can, Frame, How, Reader, Way, Zoom, syntax};
 use crate::chooser::{self, Ask as Question, What};
 use adw::prelude::*;
+use obsidra_core::lang;
+use obsidra_core::text::log::Level;
+use std::fs::File;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
 use obsidra_core::format;
@@ -149,7 +153,7 @@ impl Paper {
         paper
     }
 
-    fn pages(&self) -> &Pages {
+    pub fn pages(&self) -> &Pages {
         self.imp().pages.get().expect("set when it was made")
     }
 
@@ -367,12 +371,25 @@ impl Paper {
             y -= 8.0;
         }
         let mut last = 0;
+        let filtered = self.pages().sift().is_some_and(|s| s.on);
         for line in lines.iter().skip(imp.top.get()) {
             if y > height {
                 break;
             }
             last = last.max(line.row.end);
             let x = gutter - imp.left.get();
+            if let Some(colour) = match line.row.level {
+                Some(Level::Error) => Some("error_color"),
+                Some(Level::Warning) => Some("warning_color"),
+                _ => None,
+            } {
+                let (colour, tall) = (self.colour(colour), self.tall(line));
+                // Where only such lines are left the ground needs no colour.
+                if !filtered {
+                    snapshot.append_color(&colour.with_alpha(0.09), &graphene::Rect::new(0.0, y as f32, width as f32, tall as f32));
+                }
+                snapshot.append_color(&colour, &graphene::Rect::new(0.0, y as f32, 3.0, tall as f32));
+            }
             snapshot.push_clip(&graphene::Rect::new((gutter - 4.0) as f32, 0.0, (width - gutter + 4.0) as f32, height as f32));
             for (l, t, w) in self.spans(line, from, to) {
                 snapshot.append_color(&picked, &boxed(x + l, y + t, w));
@@ -524,6 +541,40 @@ impl Paper {
         imp.quiet.set(false);
     }
 
+    pub fn up(&self) -> gtk::Adjustment {
+        self.imp().up.clone()
+    }
+
+    /// Goes no further along with the end of the file.
+    pub fn stay(&self) {
+        self.scroll(-1.0);
+    }
+
+    /// Whether the end of the file is shown, or is about to be.
+    pub fn follows(&self) -> bool {
+        self.imp().at_end.get() || self.imp().to_end.get()
+    }
+
+    /// Where the page begins.
+    pub fn top_place(&self) -> u64 {
+        self.imp().lines.borrow().get(self.imp().top.get()).map_or(0, |l| l.row.at)
+    }
+
+    /// There may be more below the last row now.
+    pub fn more_below(&self, before: u64) {
+        let imp = self.imp();
+        let (count, end) = { let lines = imp.lines.borrow(); (lines.len(), lines.back().map(|l| l.row.end)) };
+        if self.follows() {
+            self.jump(self.pages().len());
+        } else if count < 2 {
+            self.jump(0);
+        } else if end.is_some_and(|e| e >= before) {
+            // The last row may go on, so it is read again.
+            imp.lines.borrow_mut().pop_back();
+            self.settle();
+        }
+    }
+
     fn scroll(&self, rows: f64) {
         let imp = self.imp();
         imp.over.set(imp.over.get() + rows * self.cell().1);
@@ -533,7 +584,7 @@ impl Paper {
         self.settle();
     }
 
-    fn jump(&self, place: u64) {
+    pub fn jump(&self, place: u64) {
         self.leap(Ask::At { place: place.min(self.pages().len()), count: self.seen() + MORE });
     }
 
@@ -608,6 +659,10 @@ impl Paper {
             Got::Fresh(rows, place) => {
                 imp.leaps.set(imp.leaps.get().saturating_sub(1));
                 // Another jump is on its way: only where that one ends is shown.
+                if rows.is_empty() && self.pages().sift().is_some_and(|s| s.on) {
+                    imp.lines.borrow_mut().clear();
+                    return self.queue_draw();
+                }
                 if rows.is_empty() || imp.leaps.get() > 0 && !imp.lines.borrow().is_empty() {
                     return;
                 }
@@ -645,12 +700,14 @@ impl Paper {
             Got::Number(at, number) => {
                 let mut lines = imp.lines.borrow_mut();
                 let Some((first, mut number)) = lines.iter().position(|l| l.row.at == at).zip(number) else { return };
-                for l in lines.iter_mut().skip(first).filter(|l| l.row.first) {
+                // Between the lines that a filter keeps are others.
+                let filtered = self.pages().sift().is_some_and(|s| s.on);
+                for l in lines.iter_mut().skip(first).take(if filtered { 1 } else { usize::MAX }).filter(|l| l.row.first) {
                     l.row.number = Some(number);
                     number += 1;
                 }
             }
-            Got::Found(..) => return,
+            Got::Found(..) | Got::Sifted(_) => return,
         }
         self.settle();
     }
@@ -871,23 +928,30 @@ pub struct Paged {
     actions: gio::SimpleActionGroup,
     how: RefCell<How>,
     finding: Cell<u64>,
+    /// The bar of a log.
+    log: Option<Rc<Bar>>,
     /// All of the file was looked through.
     done: Cell<bool>,
     dark: RefCell<Option<glib::SignalHandlerId>>,
 }
 
 impl Paged {
-    pub async fn open(text: &Rc<Text>, frame: &Rc<Frame>, path: PathBuf, name: String, kind: Kind, hide: Hide) -> std::io::Result<Rc<Self>> {
-        let from = path.clone();
-        let (pages, told) = gio::spawn_blocking(move || Pages::open(&from, kind, name, hide)).await.map_err(|_| std::io::Error::other(t!("Something went wrong.")))??;
+    pub async fn open(text: &Rc<Text>, frame: &Rc<Frame>, file: File, path: PathBuf, name: String, kind: Kind, hide: Hide, log: Option<i64>, wish: Wish) -> std::io::Result<Rc<Self>> {
+        let (pages, told) = gio::spawn_blocking(move || Pages::open(file, kind, name, hide, log)).await.map_err(|_| std::io::Error::other(t!("Something went wrong.")))??;
         let paper = Paper::new(pages);
         let grid = gtk::Grid::new();
-        grid.attach(&paper, 0, 0, 1, 1);
+        let log = log.map(|_| Bar::new());
+        // Added first, so that the keys go to it and not to the bar.
+        grid.attach(&paper, 0, 1, 1, 1);
+        if let Some(log) = &log {
+            grid.attach(&log.widget, 0, 0, 3, 1);
+            grid.attach(&log.nothing, 0, 1, 1, 1);
+        }
         let bar = |way, by: &gtk::Adjustment| gtk::Scrollbar::builder().orientation(way).adjustment(by).build();
         let across = bar(gtk::Orientation::Horizontal, &paper.imp().across);
         paper.imp().across.connect_changed(glib::clone!(#[weak] across, move |a| across.set_visible(a.upper() > a.page_size() + 1.0)));
-        grid.attach(&bar(gtk::Orientation::Vertical, &paper.imp().up), 1, 0, 1, 1);
-        grid.attach(&across, 0, 1, 1, 1);
+        grid.attach(&bar(gtk::Orientation::Vertical, &paper.imp().up), 1, 1, 1, 1);
+        grid.attach(&across, 0, 2, 1, 1);
         let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text(t!("Show the hidden values")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(hide != Hide::Nothing && matches!(kind, Kind::Text(_))).build();
         values.update_property(&[gtk::accessible::Property::Label(t!("Show the hidden values"))]);
         let meaning = matches!(kind, Kind::Bytes(_)).then(|| {
@@ -896,7 +960,7 @@ impl Paged {
             let toggle = gtk::ToggleButton::builder().icon_name("obsidra-byte-values-symbolic").tooltip_text(t!("What the bytes at the cursor mean")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
             toggle.update_property(&[gtk::accessible::Property::Label(t!("What the bytes at the cursor mean"))]);
             let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&values.widget).hexpand(false).hexpand_set(true).css_classes(["byte-side"]).build();
-            grid.attach(&scroll, 2, 0, 1, 2);
+            grid.attach(&scroll, 2, 1, 1, 2);
             toggle.bind_property("active", &scroll, "visible").sync_create().build();
             toggle.set_active(settings::get().editor.byte_values);
             toggle.connect_toggled(|b| settings::update(|s| s.editor.byte_values = b.is_active()));
@@ -910,9 +974,10 @@ impl Paged {
             paper,
             path,
             meaning,
-            place: foot_button(if matches!(kind, Kind::Bytes(_)) { t!("Go to offset (Ctrl+G)") } else { t!("Go to line (Ctrl+G)") }),
+            place: foot_button(if matches!(kind, Kind::Bytes(_)) { t!("Go to offset (Ctrl+G)") } else if log.is_some() { t!("Go to line or time (Ctrl+G)") } else { t!("Go to line (Ctrl+G)") }),
             letters: foot_button(t!("Encoding")),
             values,
+            log,
             actions: gio::SimpleActionGroup::new(),
             how: RefCell::default(),
             finding: Cell::default(),
@@ -920,7 +985,7 @@ impl Paged {
             dark: RefCell::default(),
         });
         paged.connect();
-        paged.paper.jump(0);
+        paged.paper.jump(if wish.follow { u64::MAX } else { 0 });
         let weak = paged.me.clone();
         glib::spawn_future_local(async move {
             while let Ok(got) = told.recv().await {
@@ -934,7 +999,10 @@ impl Paged {
     fn got(&self, got: Got) {
         let Some(frame) = self.frame.upgrade() else { return };
         match got {
-            Got::Found(id, some, over) if id == self.finding.get() => {
+            Got::Found(id, mut some, over) if id == self.finding.get() => {
+                if let Some(sift) = self.paper.pages().sift() {
+                    some.retain(|m| sift.shows(m.0));
+                }
                 let first = self.paper.imp().matches.borrow().is_empty() && !some.is_empty();
                 self.paper.imp().matches.borrow_mut().extend(some);
                 self.done.set(over);
@@ -946,6 +1014,12 @@ impl Paged {
                 }
             }
             Got::Found(..) => {}
+            Got::Sifted(over) => {
+                if let Some(log) = &self.log {
+                    log.sifted(&self.paper, over);
+                    frame.refresh();
+                }
+            }
             Got::Counted(..) => {
                 self.paper.got(got);
                 frame.refresh();
@@ -974,12 +1048,15 @@ impl Paged {
         let line = gio::SimpleAction::new("line", None);
         line.connect_activate(glib::clone!(#[weak(rename_to = place)] self.place, move |_, _| place.popup()));
         self.actions.add_action(&line);
-        let wrap = gio::SimpleAction::new_stateful("wrap", None, &settings::get().editor.wrap.to_variant());
-        self.paper.imp().wrap.set(settings::get().editor.wrap);
+        // The lines of a log stay lines, unless the user says otherwise.
+        let log = self.log.is_some();
+        let wraps = if log { settings::get().editor.wrap_logs } else { settings::get().editor.wrap };
+        let wrap = gio::SimpleAction::new_stateful("wrap", None, &wraps.to_variant());
+        self.paper.imp().wrap.set(wraps);
         wrap.connect_activate(glib::clone!(#[weak(rename_to = paper)] self.paper, move |action, _| {
             let on = !paper.imp().wrap.get();
             action.set_state(&on.to_variant());
-            settings::update(|s| s.editor.wrap = on);
+            settings::update(|s| *(if log { &mut s.editor.wrap_logs } else { &mut s.editor.wrap }) = on);
             paper.set_wrap(on);
         }));
         self.actions.add_action(&wrap);
@@ -987,7 +1064,7 @@ impl Paged {
         number_action(&self.actions, "read-as", glib::clone!(#[strong(rename_to = text)] self.text, move |i| if let Some(text) = text.upgrade() {
             text.again(Wish { coding: Some(coding_at(i)), ..Default::default() });
         }));
-        self.place.set_label(if bytes { t!("Go to offset") } else { t!("Go to line") });
+        self.place.set_label(if bytes { t!("Go to offset") } else if log { t!("Go to") } else { t!("Go to line") });
         if bytes {
             asker(&self.place, t!("Such as 0x1f40, 8000 or +16"), false, glib::clone!(#[weak(rename_to = paper)] self.paper, #[upgrade_or] false, move |text| {
                 let to = bytes::offset(text, paper.imp().picked.get().1, paper.pages().len());
@@ -997,6 +1074,17 @@ impl Paged {
                     paper.grab_focus();
                 }
                 to.is_some()
+            }));
+        } else if log {
+            asker(&self.place, t!("Line, or a time such as 14:30"), false, glib::clone!(#[weak(rename_to = paper)] self.paper, #[upgrade_or] false, move |text| {
+                let ask = match (text.parse::<u64>(), obsidra_core::text::log::time(text.as_bytes())) {
+                    (Ok(number), _) => Ask::Line { number: number.max(1), count: paper.seen() + MORE },
+                    (_, Some((time, _))) => Ask::Time { time, near: paper.top_place(), count: paper.seen() + MORE },
+                    _ => return false,
+                };
+                paper.leap(ask);
+                paper.grab_focus();
+                true
             }));
         } else {
             line_asker(&self.place, glib::clone!(#[weak(rename_to = paper)] self.paper, move |number| {
@@ -1014,6 +1102,9 @@ impl Paged {
             paper.imp().shown.borrow_mut().clear();
             paper.queue_draw();
         }));
+        if let Some(log) = &self.log {
+            log.connect(&self.paper);
+        }
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(#[weak(rename_to = place)] self.place, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
             if key == gdk::Key::g && mods.contains(gdk::ModifierType::CONTROL_MASK) && !mods.contains(gdk::ModifierType::SHIFT_MASK) && place.is_visible() {
@@ -1048,9 +1139,12 @@ impl Paged {
             return;
         }
         let (file, kind) = (paper.pages().file(), paper.kind());
+        // Of a filtered log only what is seen.
+        let shown = paper.pages().sift().filter(|s| s.on).map(|s| s.lines(s.before(from + 1).saturating_sub(1)..s.before(to), to));
         glib::spawn_future_local(async move {
             let text = gio::spawn_blocking(move || {
-                let bytes = read(&file, from, (to - from) as usize);
+                let part = |(a, b): (u64, u64)| read(&file, a, b.saturating_sub(a) as usize);
+                let bytes = shown.map_or_else(|| part((from, to)), |lines| lines.iter().flat_map(|l| part((l.0.max(from), l.1.min(to)))).collect());
                 match (kind, form) {
                     (Kind::Text(coding), None) => decode(&bytes, coding).0.replace('\0', "\u{2400}"),
                     (_, form) => bytes::written(&bytes, form.unwrap_or(Form::Hex)),
@@ -1143,14 +1237,25 @@ impl Reader for Paged {
     }
 
     fn way(&self) -> Way {
-        if matches!(self.paper.kind(), Kind::Bytes(_)) { Way::Bytes } else { Way::Text }
+        match self.paper.kind() {
+            Kind::Bytes(_) => Way::Bytes,
+            _ if self.log.is_some() => Way::Usual,
+            _ => Way::Text,
+        }
     }
 
     fn facts(&self) -> String {
         let size = format::size(self.paper.pages().len());
         match self.paper.kind() {
             Kind::Bytes(_) => size,
-            Kind::Text(_) => format!("{size} · {}", tn!("{n} line", "{n} lines", n = self.paper.imp().all.get().max(1))),
+            Kind::Text(_) => {
+                let lines = self.paper.imp().all.get().max(1);
+                let shown = self.paper.pages().sift().filter(|s| s.on).map(|s| s.len());
+                format!("{size} · {}", match shown {
+                    Some(shown) => t!("{shown} of {all} lines shown", shown = lang::number(shown as u64), all = lang::number(lines)),
+                    None => tn!("{n} line", "{n} lines", n = lines),
+                })
+            }
         }
     }
 
@@ -1169,7 +1274,7 @@ impl Reader for Paged {
             menu.append(Some(t!("Save the selection…")), Some("read.save-part"));
         } else {
             menu.append(Some(t!("Wrap long lines")), Some("read.wrap"));
-            menu.append(Some(t!("Go to line…")), Some("read.line"));
+            menu.append(Some(if self.log.is_some() { t!("Go to line or time…") } else { t!("Go to line…") }), Some("read.line"));
         }
         Some((menu, self.actions.clone()))
     }
@@ -1203,23 +1308,13 @@ impl Reader for Paged {
             let before = paged.paper.pages().len();
             match now {
                 Some((true, size)) if size > before => {
-                    let end = paged.paper.imp().at_end.get();
                     paged.paper.pages().grown(size);
-                    // The last row may go on, so it is read again.
-                    let imp = paged.paper.imp();
-                    let last = imp.lines.borrow().back().map(|l| (l.row.at, l.row.end));
-                    if end {
-                        paged.paper.jump(size);
-                    } else if imp.lines.borrow().len() < 2 {
-                        paged.paper.jump(0);
-                    } else if last.is_some_and(|l| l.1 >= before) {
-                        imp.lines.borrow_mut().pop_back();
-                        paged.paper.settle();
-                    }
+                    paged.paper.more_below(before);
                 }
-                Some((true, size)) if size == before => paged.paper.jump(paged.paper.imp().lines.borrow().get(paged.paper.imp().top.get()).map_or(0, |l| l.row.at)),
+                Some((true, size)) if size == before => paged.paper.jump(paged.paper.top_place()),
                 Some(_) => if let Some(text) = paged.text.upgrade() {
-                    text.again(Wish::default());
+                    // A log that is put away and begun anew is followed further.
+                    text.again(Wish { follow: paged.log.is_some() && paged.paper.follows(), ..Default::default() });
                 },
                 None => {}
             }

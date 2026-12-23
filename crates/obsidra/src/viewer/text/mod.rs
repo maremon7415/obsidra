@@ -1,5 +1,6 @@
 //! Text of every kind: an editor, and for what is too big or no text at all a page that reads only what is on the screen.
 
+mod bar;
 pub mod bytes;
 mod editor;
 mod find;
@@ -8,6 +9,7 @@ mod pages;
 mod paint;
 mod paper;
 mod sheet;
+mod sift;
 
 use obsidra_core::t;
 use super::{Can, Done, Frame, Group, How, Kind, Reader, Way, Zoom};
@@ -16,10 +18,11 @@ use crate::settings;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::text::secret::{Finder, hides};
-use obsidra_core::text::{self, CODINGS, Coding, Ends, Indent, Stamp, keep};
+use obsidra_core::text::{self, log, CODINGS, Coding, Ends, Indent, Stamp, keep};
 use obsidra_core::{Entry, format, ops};
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -43,12 +46,15 @@ pub const KINDS: &[Kind] = &[Kind {
 const EDIT: u64 = 5 << 20;
 /// Characters in a line. Every change lays out the whole line again, and with it the typing begins to lag.
 const LONG: usize = 20_000;
+/// A packed log is unpacked up to this size.
+const UNPACKED: u64 = 8 << 30;
 
 /// How the user likes the page, in all windows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
     pub wrap: bool,
+    pub wrap_logs: bool,
     pub numbers: bool,
     /// Steps up or down from the usual size.
     pub zoom: i32,
@@ -59,7 +65,7 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { wrap: true, numbers: true, zoom: 0, big_endian: false, byte_values: true }
+        Look { wrap: true, wrap_logs: false, numbers: true, zoom: 0, big_endian: false, byte_values: true }
     }
 }
 
@@ -101,6 +107,8 @@ struct Wish {
     text: bool,
     /// JSON with every value on a line of its own.
     format: bool,
+    /// From the end of the file on.
+    follow: bool,
 }
 
 /// What the editor needs to know about a file.
@@ -123,8 +131,10 @@ struct Doc {
 enum Loaded {
     Doc(Box<Doc>),
     /// Too big, or with a line that is too long.
-    Pages(Coding, String),
-    Bytes,
+    Pages(Coding, String, std::fs::File),
+    Bytes(std::fs::File),
+    /// A log, unpacked if need be, and when it was written.
+    Log(Coding, std::fs::File, i64),
 }
 
 fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
@@ -133,20 +143,30 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
     if !meta.is_file() {
         return Err(std::io::Error::other(t!("This is a device or a socket, not a file with contents.")));
     }
-    let head = pages::read(&std::fs::File::open(path)?, 0, 64 << 10);
-    let whole = head.len() as u64 >= meta.len();
-    let Some(coding) = wish.coding.or_else(|| text::detect(&head, whole)).or(wish.text.then(Coding::default)).filter(|_| !wish.bytes) else { return Ok(Loaded::Bytes) };
+    let mut file = std::fs::File::open(path)?;
+    let named = log::is_log(name) && !wish.text && !wish.bytes;
+    if named && obsidra_core::archive::is_archive(name) {
+        file = obsidra_core::archive::unpacked(path, glib::user_cache_dir().as_path(), UNPACKED)?;
+    }
+    let head = pages::read(&file, 0, 64 << 10);
+    let whole = head.len() as u64 >= file.metadata()?.len();
+    let Some(coding) = wish.coding.or_else(|| text::detect(&head, whole)).or(wish.text.then(Coding::default)).filter(|_| !wish.bytes) else { return Ok(Loaded::Bytes(file)) };
+    // Other names may hold a log, too; its first lines tell.
+    let maybe = || !wish.text && !wish.format && ["", "txt", "out", "err"].contains(&name.rsplit_once('.').map_or("", |(_, e)| e)) && log::looks_like(&text::decode(&head, coding).0);
+    if named || maybe() {
+        return Ok(Loaded::Log(coding, file, meta.mtime()));
+    }
     let large = || t!("This file is too large to edit here ({size}). You can read all of it and look for words.", size = format::size(meta.len()));
     if meta.len() > EDIT {
-        return Ok(Loaded::Pages(coding, large()));
+        return Ok(Loaded::Pages(coding, large(), file));
     }
     let (bytes, seen) = match text::read(path, EDIT) {
-        Err(e) if e.raw_os_error() == Some(libc::EFBIG) => return Ok(Loaded::Pages(coding, large())),
+        Err(e) if e.raw_os_error() == Some(libc::EFBIG) => return Ok(Loaded::Pages(coding, large(), file)),
         read => read?,
     };
     let (text, lossless) = text::decode(&bytes, coding);
     if text.contains('\0') {
-        return Ok(Loaded::Pages(coding, t!("This file holds bytes that are no text, so it can’t be edited here.").into()));
+        return Ok(Loaded::Pages(coding, t!("This file holds bytes that are no text, so it can’t be edited here.").into(), file));
     }
     let mut text = text;
     let ends = Ends::of(&text);
@@ -156,7 +176,7 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
         text = text::json::format(&text, "  ").map_err(|why| std::io::Error::other(t!("This is not valid JSON. {why}", why)))?;
     }
     if text.split(['\n', '\r']).any(|l| l.len() > LONG && l.chars().count() > LONG) {
-        return Ok(Loaded::Pages(coding, t!("This file has a line that is too long to edit here.").into()));
+        return Ok(Loaded::Pages(coding, t!("This file has a line that is too long to edit here.").into(), file));
     }
     let text = ends.plain(text);
     let mut finder = Finder::new(hides(name));
@@ -239,7 +259,7 @@ impl Text {
             let (title, size) = (name.clone(), frame.entry.borrow().size);
             let inner: Rc<dyn Reader> = match loaded {
                 Ok(Ok(Loaded::Doc(doc))) => editor::Editor::new(&text, &frame, &name, *doc),
-                Ok(Ok(Loaded::Pages(coding, why))) => match paper::Paged::open(&text, &frame, path, name, pages::Kind::Text(coding), hide).await {
+                Ok(Ok(Loaded::Pages(coding, why, file))) => match paper::Paged::open(&text, &frame, file, path, name, pages::Kind::Text(coding), hide, None, wish).await {
                     Ok(paged) => {
                         let mut buttons: Vec<super::Button> = vec![];
                         if is_json(&title) && size <= EDIT {
@@ -253,10 +273,17 @@ impl Text {
                     }
                     Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
                 },
-                Ok(Ok(Loaded::Bytes)) => match paper::Paged::open(&text, &frame, path, name, pages::Kind::Bytes(16), hide).await {
-                    Ok(paged) => paged,
-                    Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
-                },
+                Ok(Ok(other)) => {
+                    let (file, kind, log) = match other {
+                        Loaded::Log(coding, file, written) => (file, pages::Kind::Text(coding), Some(written)),
+                        Loaded::Bytes(file) => (file, pages::Kind::Bytes(16), None),
+                        _ => return,
+                    };
+                    match paper::Paged::open(&text, &frame, file, path, name, kind, hide, log, wish).await {
+                        Ok(paged) => paged,
+                        Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
+                    }
+                }
                 Ok(Err(e)) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
                 Err(_) => return frame.fail(t!("This file can’t be opened"), t!("Something went wrong while it was read.")),
             };

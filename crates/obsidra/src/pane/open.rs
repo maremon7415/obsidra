@@ -62,6 +62,8 @@ impl Pane {
             _ if self.is_choosing() => None,
             // Packages say what they are first; from there a button leads into them.
             _ if obsidra_core::kinds::package::is_package(&entry.display_name()) && viewer::opens(&entry.display_name(), "").is_some() => None,
+            // A packed log is for reading.
+            _ if obsidra_core::text::log::is_log(&entry.display_name()) && viewer::opens(&entry.display_name(), "").is_some() => None,
             _ => archive::is_archive(&entry.display_name()).then(|| Location::Archive { file: entry.path(), inner: PathBuf::new() }),
         }
     }

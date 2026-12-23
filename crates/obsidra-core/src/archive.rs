@@ -226,6 +226,27 @@ fn unpack(file: &Path, packing: Packing, at: &Arc<AtomicU64>) -> Result<Box<dyn 
     }
 }
 
+/// What is in a compressed file, as a file in `dir` that has no name and is gone when nobody reads it any more.
+pub fn unpacked(file: &Path, dir: &Path, most: u64) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let Ok(Family::Single(packing)) = family(file) else { return Err(io::Error::other(t!("This is not an archive Obsidra can read"))) };
+    let mut from = unpack(file, packing, &Arc::default()).map_err(io::Error::other)?.take(most + 1);
+    let mut to = match std::fs::OpenOptions::new().read(true).write(true).mode(0o600).custom_flags(libc::O_TMPFILE).open(dir) {
+        // Not every file system can make files without a name.
+        Err(_) => {
+            let path = crate::ops::temp_in(dir);
+            let to = std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(&path)?;
+            std::fs::remove_file(&path)?;
+            to
+        }
+        to => to?,
+    };
+    if io::copy(&mut from, &mut to)? > most {
+        return Err(io::Error::other(t!("This is too large to unpack")));
+    }
+    Ok(to)
+}
+
 pub(crate) fn decode_as(raw: impl BufRead + 'static, name: &str) -> Result<Box<dyn Read>> {
     decode(raw, match name { "gz" | "gzip" => Packing::Gz, "bz2" | "bzip2" => Packing::Bz2, "xz" | "lzma" => Packing::Xz, "zst" | "zstd" => Packing::Zst, "" => Packing::None, _ => bail!(t!("This is not an archive Obsidra can read")) })
 }

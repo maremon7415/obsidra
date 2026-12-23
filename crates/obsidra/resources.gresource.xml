@@ -202,6 +202,7 @@
     <file alias="icons/scalable/actions/obsidra-fold-symbolic.svg">obsidra-fold-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-folder-look-symbolic.svg">obsidra-folder-look-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-folder-sizes-symbolic.svg">obsidra-folder-sizes-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-follow-symbolic.svg">obsidra-follow-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-hidden-symbolic.svg">obsidra-hidden-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-history-symbolic.svg">obsidra-history-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-join-parts-symbolic.svg">obsidra-join-parts-symbolic.svg</file>

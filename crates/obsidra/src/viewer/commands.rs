@@ -117,7 +117,7 @@ impl Frame {
         }
         let mime = self.mime.borrow().clone();
         let way = self.reader().map(|r| r.way()).unwrap_or_default();
-        let special = kind_of(&self.entry.borrow().display_name(), &mime).is_some_and(|k| k.group != Group::Text);
+        let special = kind_of(&self.entry.borrow().display_name(), &mime).is_some_and(|k| k.group != Group::Text) || obsidra_core::text::log::is_log(&self.entry.borrow().display_name());
         let ways = [(Way::Usual, t!("Show as usual"), "as-usual"), (Way::Text, t!("Show as text"), "as-text"), (Way::Bytes, t!("Show the bytes"), "as-bytes")];
         let ways: Vec<_> = ways.into_iter().filter(|w| w.0 != way && (w.0 != Way::Usual || special)).map(|w| (w.1, w.2)).collect();
         menu.append_section(None, &section(&ways));

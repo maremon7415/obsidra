@@ -27,6 +27,11 @@
 @define-color found_now alpha(#e08a3c, 0.62);
 @define-color cover alpha(@view_fg_color, 0.10);
 
+/* Above a log. */
+.log-bar { padding: 6px 8px; border-bottom: 1px solid @hairline; }
+.log-bar button { padding: 0 10px; min-height: 30px; font-weight: 400; }
+.log-count { font-size: 0.86em; font-feature-settings: "tnum"; }
+
 /* What the bytes at the cursor mean. */
 .byte-side { min-width: 292px; border-left: 1px solid @hairline; }
 .byte-values { padding: 10px 10px 14px 10px; }
