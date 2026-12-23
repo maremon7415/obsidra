@@ -44,6 +44,11 @@ button:focus-visible, .places > row:focus-visible, checkbutton:focus-visible { o
 }
 
 /* The pens for drawing on pictures and pages: clear on photos and on white paper, light and dark alike. */
+@define-color marker_yellow #ffe45c;
+@define-color marker_green #a9e8a0;
+@define-color marker_blue #a3d6ff;
+@define-color marker_pink #ffb1d0;
+@define-color marker_orange #ffc88a;
 @define-color ink_red #e5322d;
 @define-color ink_orange #f28a1e;
 @define-color ink_yellow #ffd21f;

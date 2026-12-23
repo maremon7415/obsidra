@@ -1789,6 +1789,7 @@ msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Blue"
 msgstr ""
@@ -1811,23 +1812,27 @@ msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Green"
 msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Orange"
 msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Purple"
 msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Red"
 msgstr ""
@@ -1842,6 +1847,7 @@ msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Yellow"
 msgstr ""
@@ -2412,6 +2418,7 @@ msgid "Sign in with your Microsoft account"
 msgstr ""
 
 #: crates/obsidra/src/cloud.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Something else"
 msgstr ""
 
@@ -3232,6 +3239,7 @@ msgid "Picture for this folder"
 msgstr ""
 
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Pink"
 msgstr ""
 
@@ -9669,6 +9677,11 @@ msgid "Letter"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Mark and write on the pages (M)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf.rs
 msgid "Page options"
 msgstr ""
 
@@ -9719,6 +9732,10 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "That password does not open this file. Try again."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf.rs
+msgid "The owner of this document does not allow marks"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
@@ -9817,6 +9834,14 @@ msgid "Saving…"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Somebody has signed this document. The signature is not valid any more once you save a change."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Something went wrong on the way."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
 msgid "The document was not saved. Something went wrong on the way."
 msgstr ""
 
@@ -9825,11 +9850,75 @@ msgid "The document was not saved. {why}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/change.rs
+msgid "This can’t be put into this document. {why}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
 msgid "_Add"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/change.rs
 msgid "“{name}” can’t be added. {why}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Black"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Choose what to do, or click a mark to delete it"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Click outside when you are done"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Delete the mark (Delete)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Draw with a pen"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Field"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Highlight words"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Medium"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Note"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Put a note on the page"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Strike out words"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Thick"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Thin"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Underline words"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
@@ -10047,10 +10136,6 @@ msgid "Before"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture/edit.rs
-msgid "Black"
-msgstr ""
-
-#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Box"
 msgstr ""
 
@@ -10124,10 +10209,6 @@ msgid "Marker"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture/edit.rs
-msgid "Medium"
-msgstr ""
-
-#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Mirror"
 msgstr ""
 
@@ -10197,14 +10278,6 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "The picture was not changed. Something went wrong while it was saved."
-msgstr ""
-
-#: crates/obsidra/src/viewer/picture/edit.rs
-msgid "Thick"
-msgstr ""
-
-#: crates/obsidra/src/viewer/picture/edit.rs
-msgid "Thin"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture/edit.rs

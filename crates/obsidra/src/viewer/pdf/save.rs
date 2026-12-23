@@ -73,7 +73,7 @@ pub async fn save_pictures(reader: &Rc<Paged>, pages: Vec<usize>, folder: PathBu
         // Comics have no inches, only a height that all pages share.
         let scale = (if reader.kind == pages::Kind::Comic { 2.0 } else { FINE / 72.0 }).min((pages::PIXELS as f64 * 0.9 / (w * h)).sqrt());
         let put = Put { x: 0, y: 0, w: (w * scale).round().max(1.0) as u32, h: (h * scale).round().max(1.0) as u32 };
-        let Some((book, at, turn)) = reader.view.leaf(page) else { continue };
+        let Some((book, at, turn)) = reader.view.drawn(page) else { continue };
         let (Answer::Picture { .. }, rgb) = book.ask(30, Ask::Draw { page: at, turn, scale: scale as f32, put }).answer().await else { continue };
         let file = OsString::from(format!("{name} {:0digits$}.png", page + 1));
         let folder = folder.clone();

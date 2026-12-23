@@ -94,7 +94,7 @@ fn write(files: &[PathBuf], to: &Path, cancel: &Cancel, tell: archive::OnProgres
             paper::of_picture(file, &made, load::pixels, cancel).with_context(|| t!("“{name}” can’t be read", name = name(file)))?;
             made
         };
-        plan.leaves.extend((0..count).map(|page| Leaf { file: at, page, turn: 0 }));
+        plan.leaves.extend((0..count).map(|page| Leaf { file: at, page, ..Leaf::default() }));
         plan.files.push((from, String::new()));
         plan.names.push(file.file_stem().unwrap_or_default().to_string_lossy().into_owned());
     }

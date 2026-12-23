@@ -2,6 +2,7 @@
 //! what belonged only to a page that went is not in the file any more.
 
 mod lock;
+pub mod notes;
 mod out;
 pub mod value;
 
@@ -12,6 +13,7 @@ use anyhow::Context;
 use hayro::hayro_syntax::object::{String as Said, Array, Dict, MaybeRef, Name, Object, ObjectIdentifier as Id, Stream};
 use hayro::hayro_syntax::Pdf;
 use lock::Lock;
+use notes::{Edit, Fill};
 use out::Out;
 use obsidra_core::ops::Step;
 use obsidra_core::{Cancel, archive, t};
@@ -22,22 +24,33 @@ use std::path::{Path, PathBuf};
 use value::{Map, Value, name, numbers, words};
 
 /// One page of the new file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Leaf {
     /// Which of the files.
     pub file: usize,
     pub page: usize,
     /// Quarters to the right, on top of what the page has.
     pub turn: u8,
+    /// Which of the edits it has.
+    pub edit: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Plan {
     /// Each with its password. The first one goes on in the new file: its contents, its form and everything about it.
     pub files: Vec<(PathBuf, String)>,
     pub leaves: Vec<Leaf>,
     /// The files are equals: each gets this line in the contents.
     pub names: Vec<String>,
+    pub edits: Vec<Edit>,
+    /// Fields of the first file.
+    pub fills: Vec<Fill>,
+    /// What those look like, a page for each box.
+    pub faces: Option<PathBuf>,
+    /// Only to be looked at on the screen, so nobody has to allow it.
+    pub screen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,21 +142,26 @@ fn rules(pdf: &Pdf) -> Done<Option<i32>> {
     Ok(allows.map(|n| n.as_i64() as i32))
 }
 
-/// Whether pages may be put together anew: a change, or at least that.
-fn allowed(rules: Option<i32>) -> bool {
-    rules.is_none_or(|p| p & 0b1000 != 0)
+/// What the owner of a file lets others do.
+pub struct Allowed {
+    /// Why its pages can’t be changed.
+    pub pages: Option<Refused>,
+    pub marks: bool,
+    pub form: bool,
 }
 
 /// For the reader: whether this file can be changed, and if not, why.
-pub fn may_change(pdf: &Pdf) -> Option<Refused> {
+pub fn allows(pdf: &Pdf) -> Allowed {
     let root = pdf.xref().get::<Dict>(pdf.xref().root_id());
     if root.is_some_and(|r| r.get::<bool>(b"NeedsRendering".as_slice()) == Some(true)) {
-        return Some(Refused::Strange);
+        return Allowed { pages: Some(Refused::Strange), marks: false, form: false };
     }
     match rules(pdf) {
-        Ok(rules) if allowed(rules) => None,
-        Ok(_) => Some(Refused::Forbidden),
-        Err(why) => Some(why),
+        Ok(rules) => {
+            let may = |bits: i32| rules.is_none_or(|p| p & bits != 0);
+            Allowed { pages: (!may(1 << 3)).then_some(Refused::Forbidden), marks: may(1 << 5), form: may(1 << 5 | 1 << 8) }
+        }
+        Err(why) => Allowed { pages: Some(why), marks: false, form: false },
     }
 }
 
@@ -153,7 +171,7 @@ impl Plan {
         let write = |part: &Path| -> anyhow::Result<()> {
             let desk = Desk::new().context(t!("There is no room to work in"))?;
             let out = std::fs::File::create_new(part)?;
-            let files: Vec<&Path> = self.files.iter().map(|f| f.0.as_path()).collect();
+            let files: Vec<&Path> = self.files.iter().map(|f| f.0.as_path()).chain(self.faces.as_deref()).collect();
             match desk.pour(&std::env::current_exe()?, &["--page-writer".into()], &files, &serde_json::to_vec(self)?, out, &|| cancel.is_cancelled()) {
                 Some(0) => Ok(()),
                 _ if cancel.is_cancelled() => anyhow::bail!(t!("Stopped.")),
@@ -183,11 +201,20 @@ pub fn make(plan: &Plan, to: impl Write) -> Done<()> {
     let mut pdfs = vec![];
     let mut size = 0;
     let mut secret: Option<(&str, i32)> = None;
-    for (path, password) in &plan.files {
+    let faces = plan.faces.clone().map(|f| (f, String::new()));
+    for (path, password) in plan.files.iter().chain(&faces) {
         let bytes = super::worker::map(path).map_err(|_| Refused::Broken)?;
         size += AsRef::<[u8]>::as_ref(&*bytes).len() as u64;
         let pdf = Pdf::new_with_password(bytes, password).map_err(|_| Refused::Broken)?;
-        if let Some(why) = may_change(&pdf) {
+        // Pages that stay as they are, with marks or words on them, are less than a change.
+        let same = plan.files.len() == 1 && plan.leaves.len() == pdf.pages().len() && plan.leaves.iter().enumerate().all(|(i, l)| (l.page, l.turn) == (i, 0));
+        let allowed = allows(&pdf);
+        let marked = plan.leaves.iter().any(|l| l.edit.is_some());
+        let refused = match allowed.pages {
+            Some(Refused::Forbidden) if plan.screen || (same && (allowed.marks || !marked) && (allowed.form || plan.fills.is_empty())) => None,
+            why => why,
+        };
+        if let Some(why) = refused {
             return Err(why);
         }
         // One secret file among others makes all of it secret.
@@ -228,11 +255,18 @@ impl<'a, W: Write> Maker<'a, W> {
         for file in 0..self.files.len() {
             self.forget(file);
         }
+        let edits: Vec<Option<&Edit>> = plan.leaves.iter().map(|l| l.edit.map(|e| plan.edits.get(e).ok_or(Refused::Broken)).transpose()).collect::<Done<_>>()?;
+        for (leaf, edit) in plan.leaves.iter().zip(&edits) {
+            if let Some(edit) = edit {
+                self.drop_notes(leaf.file, leaf.page, edit);
+            }
+        }
+        self.fill(&plan.fills, plan.faces.as_ref().map(|_| plan.files.len()))?;
         let joined = !plan.names.is_empty();
         let (root, tree) = (self.out.claim(), self.out.claim());
-        let form = self.form()?;
-        for (leaf, id) in plan.leaves.iter().zip(&ids) {
-            self.page(leaf, *id, tree)?;
+        let form = self.form(!plan.fills.is_empty())?;
+        for ((leaf, id), edit) in plan.leaves.iter().zip(&ids).zip(&edits) {
+            self.page(leaf, *id, tree, *edit)?;
         }
         let mut catalog = self.catalog(joined)?;
         catalog.insert(b"Type".into(), name("Catalog"));
@@ -375,7 +409,7 @@ impl<'a, W: Write> Maker<'a, W> {
 
     // ---- pages
 
-    fn page(&mut self, leaf: &Leaf, id: u32, tree: u32) -> Done<()> {
+    fn page(&mut self, leaf: &Leaf, id: u32, tree: u32, edit: Option<&Edit>) -> Done<()> {
         let pdf = self.files[leaf.file].pdf;
         let page = &pdf.pages()[leaf.page];
         let raw = page.raw().clone();
@@ -386,6 +420,9 @@ impl<'a, W: Write> Maker<'a, W> {
                 Some(value) => map.insert(key.into(), value),
                 None => map.remove(key.as_bytes()),
             };
+        }
+        if let Some(edit) = edit {
+            map.insert(b"Annots".into(), self.notes(leaf.file, page, id, edit)?);
         }
         map.insert(b"Type".into(), name("Page"));
         map.insert(b"Parent".into(), Value::At(tree));
@@ -511,7 +548,7 @@ impl<'a, W: Write> Maker<'a, W> {
     }
 
     /// The form of the first file, with the fields that came along with other pages.
-    fn form(&mut self) -> Done<Option<Value>> {
+    fn form(&mut self, filled: bool) -> Done<Option<Value>> {
         let mut form: Option<Map> = None;
         let (mut fields, mut taken) = (vec![], HashSet::new());
         for file in 0..self.files.len() {
@@ -554,7 +591,7 @@ impl<'a, W: Write> Maker<'a, W> {
         Ok(form.map(|mut form| {
             form.insert(b"Fields".into(), Value::List(fields));
             // It holds the same form once more, in another language, and would be the old one.
-            if self.files.len() > 1 || self.files[0].leaves.iter().any(Option::is_none) {
+            if filled || self.files.len() > 1 || self.files[0].leaves.iter().any(Option::is_none) {
                 form.remove(&b"XFA"[..]);
             }
             Value::Dict(form)

@@ -897,6 +897,15 @@ obsidra-draw-marker-symbolic
   line M5.5 8.5 L10.5 1.9 L14 4.6 L9 11.2 Z M5.5 8.5 L4.8 11.5 L6.3 12.6 L9 11.2
   face M1 13 H13 V15.5 H1 Z
   solid M4.6 11 L6.8 12.7 L3 13 Z
+obsidra-marks-symbolic
+  line M2 4 H9 M2 8 H6.5 M2 12 H5
+  line M8 13.5 L8.6 10.6 L13 4.6 L15 6.1 L10.6 12.1 Z
+obsidra-underline-symbolic
+  line M4 1.8 V7 A 4 4 0 0 0 12 7 V1.8 M2.5 14 H13.5
+obsidra-strike-out-symbolic
+  line M11.8 4.2 A 3.2 2.8 0 0 0 8.6 2 H7.2 A 2.7 2.7 0 0 0 5 6.2 M11 9.8 A 2.7 2.7 0 0 1 8.8 14 H7.4 A 3.2 2.8 0 0 1 4.2 11.8 M1.5 8 H14.5
+obsidra-note-symbolic
+  line M1.8 2.5 H14.2 V11 H8 L5 14 V11 H1.8 Z M4.8 5.6 H11.2 M4.8 8.2 H9
 obsidra-draw-text-symbolic
   line M2.5 4.5 V2.5 H13.5 V4.5 M8 2.5 V13.5 M5.5 13.5 H10.5
 obsidra-draw-number-symbolic

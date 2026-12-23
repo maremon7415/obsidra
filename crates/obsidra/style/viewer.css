@@ -63,6 +63,14 @@
 .edit-panel scale marks { color: @ink_soft; }
 board:focus-visible { outline: none; }
 .typing, .typing > text { background: none; }
+/* Marks and forms in a PDF. */
+.marks-bar { border-bottom: 1px solid @hairline; }
+.typing.field { outline-style: solid; outline-width: 2px; box-shadow: none; }
+.note-words, .note-words > text { background-color: transparent; }
+.note-popover scrolledwindow { border-radius: 8px; background-color: @hover; }
+.choices { background: none; }
+.choices > row { border-radius: 8px; padding: 6px 10px; }
+.choices > row:selected { background-color: @picked; color: inherit; }
 .typing { padding: 3px; border-radius: 4px; outline: 1px dashed @accent_bg_color; box-shadow: 0 0 0 1px alpha(@view_bg_color, 0.5); }
 
 /* Sound and films. */

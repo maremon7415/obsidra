@@ -65,6 +65,10 @@ fn pdf() -> Vec<u8> {
         "<</Type/Outlines/First 11 0 R/Last 11 0 R/Count 1>>".into(),
         "<</Title(Last part)/Parent 10 0 R/Dest[5 0 R/Fit]>>".into(),
     ];
+    document(&objects)
+}
+
+fn document(objects: &[String]) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n".to_vec();
     let mut places = vec![];
     for (i, o) in objects.iter().enumerate() {
@@ -155,6 +159,14 @@ fn damaged_files() {
         (seed >> 33) as usize % most
     };
     let mut files = vec![vec![], b"%PDF-1.7".to_vec()];
+    for _ in 0..40 {
+        let mut bad = form();
+        for _ in 0..1 + next(12) {
+            let at = next(bad.len());
+            bad[at] = if next(3) == 0 { b'9' } else { next(256) as u8 };
+        }
+        files.push(bad);
+    }
     files.extend((1..12).map(|n| good[..good.len() * n / 12].to_vec()));
     for _ in 0..60 {
         let mut bad = good.clone();
@@ -177,9 +189,11 @@ fn damaged_files() {
         std::thread::spawn(move || {
             let pages = worker.open().and_then(|o| Some(o["Ready"].as_array()?.len())).unwrap_or(0);
             let _ = worker.ask(json!("More"));
+            let _ = worker.ask(json!("Fields"));
             for page in 0..pages.min(4) {
                 let _ = worker.ask(draw(page, 300, 400));
                 let _ = worker.ask(json!({"Text": {"page": page, "turn": 1}}));
+                let _ = worker.ask(json!({"Notes": {"page": page}}));
             }
             let _ = done.send(());
         });
@@ -230,4 +244,78 @@ fn pages_in_a_new_order() {
     assert_eq!(lines, [("One", 0, Some(0)), ("Zwei ä", 0, Some(1)), ("Last part", 1, Some(2))]);
     // Nonsense is refused.
     assert_ne!(write(json!({"files": [[file, ""]], "leaves": [leaf(0, 9, 0)], "names": []}), &made), 0);
+}
+
+/// A page on its side with a mark, its window and an answer to it, a field for text, a box to check, and a field nobody may change.
+fn form() -> Vec<u8> {
+    let look = |ink: &str| format!("<</Type/XObject/Subtype/Form/BBox[0 0 20 20]/Length {}>>stream\n{ink} rg 0 0 20 20 re f\nendstream", ink.len() + 18);
+    document(&[
+        "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[8 0 R 9 0 R 12 0 R]/DA(/Helv 0 Tf 0 0 1 rg)/NeedAppearances true>>>>".to_owned(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>".into(),
+        "<</Type/Page/Parent 2 0 R/Rotate 90/MediaBox[0 0 300 400]/Contents 4 0 R/Annots[5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 12 0 R]>>".into(),
+        "<</Length 0>>stream\n\nendstream".into(),
+        "<</Type/Annot/Subtype/Highlight/Rect[100 100 200 120]/QuadPoints[100 120 200 120 100 100 200 100]/C[1 1 0]/Contents(Look here)/T(Ada)/Popup 6 0 R>>".into(),
+        "<</Type/Annot/Subtype/Popup/Rect[200 100 300 200]/Parent 5 0 R>>".into(),
+        "<</Type/Annot/Subtype/Text/Rect[100 100 120 120]/IRT 5 0 R/Contents(An answer)>>".into(),
+        "<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/TU(Your name)/V(Ada)/MaxLen 30/Rect[50 300 150 320]>>".into(),
+        "<</Type/Annot/Subtype/Widget/FT/Btn/T(ok)/V/Off/AS/Off/Rect[50 200 70 220]/AP<</N<</Yes 10 0 R/Off 11 0 R>>>>>>".into(),
+        look("0 1 0"),
+        look("1 1 1"),
+        "<</Type/Annot/Subtype/Widget/FT/Tx/T(fixed)/Ff 1/V(No)/Rect[50 250 150 270]>>".into(),
+    ])
+}
+
+#[test]
+fn marks_and_a_form() {
+    let t = tempfile::tempdir().unwrap();
+    let (file, faces, made) = (t.path().join("a.pdf"), t.path().join("f.pdf"), t.path().join("b.pdf"));
+    std::fs::write(&file, form()).unwrap();
+    std::fs::write(&faces, pdf()).unwrap();
+    let mut worker = Worker::new("pdf", &file);
+    assert_eq!(worker.open().unwrap()["Ready"], json!([[400.0, 300.0]]));
+    let more = worker.ask(json!("More")).unwrap().0["More"].clone();
+    assert_eq!((&more["marks"], &more["form"], &more["signed"]), (&json!(true), &json!(true), &json!(false)));
+    let notes = worker.ask(json!({"Notes": {"page": 0}})).unwrap().0["Notes"].clone();
+    assert_eq!(notes.as_array().unwrap().len(), 1, "answers and windows belong to their mark");
+    // The page is turned to the right: what was up from the bottom left is now to the right from the top left.
+    assert_eq!((&notes[0]["at"], &notes[0]["boxes"], &notes[0]["text"], &notes[0]["by"]), (&json!(0), &json!([[100.0, 100.0, 20.0, 100.0]]), &json!("Look here"), &json!("Ada")));
+    let fields = worker.ask(json!("Fields")).unwrap().0["Fields"].clone();
+    assert_eq!(fields.as_array().unwrap().iter().map(|f| (f["name"].as_str().unwrap(), f["value"].as_str().unwrap())).collect::<Vec<_>>(), [("Your name", "Ada"), ("ok", "")]);
+    assert_eq!((&fields[0]["ink"], &fields[0]["most"], &fields[1]["on"]), (&json!([0.0, 0.0, 1.0]), &json!(30), &json!("Yes")));
+
+    let plan = json!({
+        "files": [[file, ""]],
+        "leaves": [{"file": 0, "page": 0, "turn": 0, "edit": 0}],
+        "edits": [{"new": [
+            {"kind": "Highlight", "colour": [1.0, 0.0, 0.0], "width": 1.0, "boxes": [[200.0, 200.0, 50.0, 20.0]], "strokes": [], "text": "", "made": "D:20261223101500"},
+            {"kind": "Pen", "colour": [0.0, 0.0, 1.0], "width": 6.0, "boxes": [], "strokes": [[[10.0, 10.0], [50.0, 10.0], [90.0, 10.0]]], "text": "", "made": "D:20261223101500"},
+            {"kind": "Note", "colour": [1.0, 1.0, 0.0], "width": 1.0, "boxes": [[300.0, 20.0, 20.0, 20.0]], "strokes": [], "text": "Größe\nzwei", "made": "D:20261223101500"},
+        ], "gone": [0]}],
+        "fills": [
+            {"id": fields[0]["id"], "value": "বাংলা", "button": false, "faces": [[fields[0]["widget"], 0]]},
+            {"id": fields[1]["id"], "value": "Yes", "button": true, "faces": []},
+        ],
+        "faces": faces,
+    });
+    assert_eq!(write(plan.clone(), &made), 0);
+    let mut worker = Worker::new("pdf", &made);
+    assert_eq!(worker.open().unwrap()["Ready"], json!([[400.0, 300.0]]));
+    let notes = worker.ask(json!({"Notes": {"page": 0}})).unwrap().0["Notes"].clone();
+    assert_eq!(notes.as_array().unwrap().iter().map(|n| n["kind"].as_str().unwrap()).collect::<Vec<_>>(), ["Highlight", "Ink", "Text"], "the old mark is gone");
+    assert_eq!((&notes[0]["boxes"], &notes[1]["strokes"][0][2], &notes[2]["text"]), (&json!([[200.0, 200.0, 50.0, 20.0]]), &json!([90.0, 10.0]), &json!("Größe\nzwei")));
+    let bytes = std::fs::read(&made).unwrap();
+    assert!(!bytes.windows(9).any(|w| w == b"Look here" || w == b"An answer"), "nothing of it stays in the file");
+    let fields = worker.ask(json!("Fields")).unwrap().0["Fields"].clone();
+    assert_eq!((&fields[0]["value"], &fields[1]["value"]), (&json!("বাংলা"), &json!("Yes")));
+    let (_, rgb) = worker.ask(draw(0, 400, 300)).unwrap();
+    let at = |x: usize, y: usize| <[u8; 3]>::try_from(&rgb[(y * 400 + x) * 3..][..3]).unwrap();
+    assert_eq!((at(225, 210), at(50, 10), at(110, 150)), ([255, 0, 0], [0, 0, 255], [255; 3]), "the new marks, and no old one");
+    assert_eq!(at(210, 60), [0, 255, 0], "the box is checked");
+
+    // Marks that are not there, or made of nothing, are refused.
+    for (key, bad) in [("leaves", json!([{"file": 0, "page": 0, "turn": 0, "edit": 7}])), ("edits", json!([{"new": [{"kind": "Pen", "colour": [0.0, 0.0, 0.0], "width": 1.0, "boxes": [], "strokes": [], "text": "", "made": ""}], "gone": []}])), ("faces", json!(null))] {
+        let mut plan = plan.clone();
+        plan[key] = bad;
+        assert_ne!(write(plan, &t.path().join("c.pdf")), 0, "{key}");
+    }
 }

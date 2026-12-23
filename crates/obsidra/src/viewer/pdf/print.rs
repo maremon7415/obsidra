@@ -40,7 +40,7 @@ pub fn start(reader: &Rc<Paged>, how: gtk::PrintOperationAction, file: Option<&s
         let Some([w, h]) = sizes.get(page as usize).map(|s| s.map(f64::from)) else { return };
         let scale = (FINE / 72.0).min((PIXELS / (w * h)).sqrt());
         let put = Put { x: 0, y: 0, w: (w * scale).round().max(1.0) as u32, h: (h * scale).round().max(1.0) as u32 };
-        let Some((book, page, turn)) = view.leaf(page as usize) else { return };
+        let Some((book, page, turn)) = view.drawn(page as usize) else { return };
         let job = book.ask(5, Ask::Draw { page, turn, scale: scale as f32, put });
         // The page is finished when it is drawn, and the window goes on meanwhile.
         print.set_defer_drawing();

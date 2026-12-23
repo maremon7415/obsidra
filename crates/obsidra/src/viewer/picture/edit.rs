@@ -84,14 +84,14 @@ pub struct Editor {
     cancel: Cancel,
 }
 
-fn toggle(icon: &str, name: &str) -> gtk::ToggleButton {
+pub(in crate::viewer) fn toggle(icon: &str, name: &str) -> gtk::ToggleButton {
     let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(name).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     button
 }
 
 /// A round spot as the face of a button.
-fn spot(size: f64, colour: Option<[f64; 3]>) -> gtk::DrawingArea {
+pub(in crate::viewer) fn spot(size: f64, colour: Option<[f64; 3]>) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::builder().content_width(18).content_height(18).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
     area.set_draw_func(move |area, cr, w, h| {
         let ink = area.color();
@@ -108,7 +108,7 @@ fn spot(size: f64, colour: Option<[f64; 3]>) -> gtk::DrawingArea {
     area
 }
 
-fn row(spacing: i32) -> gtk::Box {
+pub(in crate::viewer) fn row(spacing: i32) -> gtk::Box {
     gtk::Box::builder().spacing(spacing).halign(gtk::Align::Center).valign(gtk::Align::Center).build()
 }
 

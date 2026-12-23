@@ -1,6 +1,8 @@
 //! Reads files made of pages: PDF, comics, DjVu, PostScript and XPS.
 
 mod change;
+mod faces;
+mod marks;
 mod print;
 mod save;
 mod seen;
@@ -64,6 +66,10 @@ struct Paged {
     labels: RefCell<Vec<String>>,
     /// The next file that opens is what is on the screen already.
     adopt: Cell<bool>,
+    marks: marks::Marks,
+    /// Pages with what was done to them, and how often that was asked for.
+    preview: RefCell<Option<change::Preview>>,
+    previewing: Cell<u64>,
     undo: gtk::Button,
     redo: gtk::Button,
 }
@@ -81,7 +87,12 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
     let foot = gtk::Box::builder().spacing(6).visible(false).valign(gtk::Align::Center).build();
     foot.append(&page);
     foot.append(&count);
+    let marks = marks::Marks::new(&gtk::ScrolledWindow::builder().child(&view).build());
+    marks.button.set_visible(kind == pages::Kind::Pdf);
     let reader = Rc::new(Paged {
+        marks,
+        preview: RefCell::default(),
+        previewing: Cell::default(),
         frame: Rc::downgrade(frame),
         me: OnceCell::new(),
         kind,
@@ -125,7 +136,11 @@ impl Paged {
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 620px").expect("a valid condition"));
         narrow.add_setter(&self.split, "collapsed", Some(&true.to_value()));
         hold.add_breakpoint(narrow);
-        self.split.set_content(Some(&gtk::ScrolledWindow::builder().child(&self.view).build()));
+        let pages = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        pages.append(&self.marks.bar);
+        pages.append(&self.marks.paper);
+        self.split.set_content(Some(&pages));
+        self.build_marks();
         self.split.set_sidebar(Some(&self.side.widget));
         self.split.bind_property("show-sidebar", &self.side_button, "active").bidirectional().build();
         self.split.connect_show_sidebar_notify(glib::clone!(#[weak(rename_to = me)] self, move |s| if s.shows_sidebar() { me.side.follow(me.view.now()) }));
@@ -135,6 +150,9 @@ impl Paged {
         self.view.on_told(glib::clone!(#[weak(rename_to = me)] self, move |told| match told {
             Told::Moved => me.moved(),
             Told::Follow(to) => me.follow(to),
+            Told::Words => me.mark_words(),
+            Told::Point(page, at) => me.clicked(page, at),
+            Told::Stroke(page, line) => me.mark_line(page, line),
             _ => {}
         }));
         self.side.on_pick(glib::clone!(#[weak(rename_to = me)] self, move |page, y| {
@@ -248,6 +266,11 @@ impl Paged {
         let may = self.may_change();
         for name in ["extract", "page-left", "page-right", "page-delete", "page-take", "page-add"] {
             set(name, may);
+        }
+        self.marks.button.set_sensitive(self.may_mark());
+        self.marks.button.set_tooltip_text(Some(if self.book.borrow().is_none() || self.may_mark() || self.more.borrow().fixed.is_none() { t!("Mark and write on the pages (M)") } else { t!("The owner of this document does not allow marks") }));
+        if !self.may_mark() {
+            self.marks.button.set_active(false);
         }
         let (undo, redo) = self.change.borrow().can_undo();
         set("undo", undo);
@@ -387,6 +410,7 @@ impl Paged {
             me.tell_more();
             me.enable();
             me.moved();
+            me.read_form().await;
         }));
     }
 
@@ -601,15 +625,15 @@ impl Reader for Paged {
 
     fn can(&self) -> Can {
         let open = self.book.borrow().is_some();
-        Can { find: open && self.more.borrow().text, zoom: open, print: open, save: self.may_change(), ..Can::default() }
+        Can { find: open && self.more.borrow().text, zoom: open, print: open, save: self.may_change() || self.may_mark() || self.has_fields(), ..Can::default() }
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {
-        vec![self.undo.clone().upcast(), self.redo.clone().upcast(), self.side_button.clone().upcast(), self.menu.clone().upcast()]
+        vec![self.undo.clone().upcast(), self.redo.clone().upcast(), self.marks.button.clone().upcast(), self.side_button.clone().upcast(), self.menu.clone().upcast()]
     }
 
     fn unsaved(&self) -> bool {
-        self.change.borrow().is_unsaved()
+        self.change.borrow().is_unsaved() || self.marks.unsaved() || self.is_typing()
     }
 
     fn save(&self, done: Done) {

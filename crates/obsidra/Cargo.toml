@@ -26,6 +26,7 @@ png = "0.18.1"
 qrcodegen = "1.8.0"
 syntect = "5.3.0"
 two-face = "0.5.3"
+cairo-rs = { version = "0.22", features = ["pdf"] }
 pangocairo = "0.22"
 
 [build-dependencies]

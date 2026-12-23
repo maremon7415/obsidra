@@ -1574,6 +1574,7 @@ dependencies = [
  "aes 0.9.4",
  "anyhow",
  "async-channel",
+ "cairo-rs",
  "flate2",
  "glib-build-tools",
  "gtk4",

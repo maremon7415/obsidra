@@ -1,7 +1,7 @@
 //! Pictures: one at a time, the next ones ready before they are asked for.
 
 mod canvas;
-mod edit;
+pub(super) mod edit;
 pub mod load;
 mod strip;
 
