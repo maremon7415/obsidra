@@ -3907,6 +3907,7 @@ msgid "Install djvulibre (djvulibre-bin on Debian and Ubuntu) to read DjVu files
 msgstr "এখানে DjVu ফাইল পড়তে djvulibre (Debian আর Ubuntu তে djvulibre-bin) ইনস্টল করুন।"
 
 #: crates/obsidra/src/pages/view.rs
+#: crates/obsidra/src/viewer/print.rs
 msgid "Page {page} of {count}"
 msgstr "পৃষ্ঠা {page}, মোট {count}"
 
@@ -9399,16 +9400,6 @@ msgid "Show picture larger"
 msgstr "ছবি বড় করে দেখান"
 
 #: crates/obsidra/src/viewer/office/pages.rs
-#: crates/obsidra/src/viewer/pdf/print.rs
-msgid "The file was not printed. {e}"
-msgstr "ফাইলটি প্রিন্ট হয়নি। {e}"
-
-#: crates/obsidra/src/viewer/office/pages.rs
-#: crates/obsidra/src/viewer/pdf/print.rs
-msgid "The file was not printed. {why}"
-msgstr "ফাইলটি প্রিন্ট হয়নি। {why}"
-
-#: crates/obsidra/src/viewer/office/pages.rs
 msgid "The place this link leads to is not in the document"
 msgstr "লিংকটি যেখানে যায়, সেই জায়গা ডকুমেন্টে নেই"
 
@@ -9753,6 +9744,16 @@ msgstr "{name}, ঘোরানো, {size}"
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "{width} × {height} mm"
 msgstr "{width} × {height} মিমি"
+
+#: crates/obsidra/src/viewer/pdf/print.rs
+#: crates/obsidra/src/viewer/print.rs
+msgid "The file was not printed. {e}"
+msgstr "ফাইলটি প্রিন্ট হয়নি। {e}"
+
+#: crates/obsidra/src/viewer/pdf/print.rs
+#: crates/obsidra/src/viewer/print.rs
+msgid "The file was not printed. {why}"
+msgstr "ফাইলটি প্রিন্ট হয়নি। {why}"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "Choose a folder…"

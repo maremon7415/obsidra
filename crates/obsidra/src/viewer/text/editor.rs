@@ -1017,7 +1017,14 @@ impl Reader for Editor {
     }
 
     fn can(&self) -> Can {
-        Can { find: true, zoom: true, save: self.whole, print: false, type_in: true }
+        Can { find: true, zoom: true, save: self.whole, print: self.whole, type_in: true }
+    }
+
+    fn print(&self) {
+        if let Some(frame) = self.frame.upgrade() {
+            let (start, end) = self.buffer.bounds();
+            crate::viewer::print::text(&frame, self.buffer.text(&start, &end, true).into());
+        }
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {

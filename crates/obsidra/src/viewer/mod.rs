@@ -7,6 +7,7 @@ pub mod media;
 pub mod office;
 pub mod pdf;
 pub mod picture;
+mod print;
 pub mod syntax;
 pub mod text;
 
