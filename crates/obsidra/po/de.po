@@ -165,6 +165,7 @@ msgstr ""
 
 #: crates/obsidra-core/src/about.rs
 #: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Text"
@@ -1529,6 +1530,7 @@ msgid "Very old apps"
 msgstr ""
 
 #: crates/obsidra-core/src/convert.rs
+#: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/viewer/kinds/contacts.rs
 #: crates/obsidra/src/viewer/kinds/package.rs
@@ -2104,6 +2106,7 @@ msgstr ""
 #: crates/obsidra-core/src/ops/mod.rs
 #: crates/obsidra/src/tools/compress.rs
 #: crates/obsidra/src/tools/inside.rs
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Create {what}"
 msgstr ""
 
@@ -4292,11 +4295,20 @@ msgid "The shell did not start"
 msgstr ""
 
 #: crates/obsidra/src/console/mod.rs
+msgid "The terminal has an unfinished line. Finish or clear it first."
+msgstr ""
+
+#: crates/obsidra/src/console/mod.rs
 msgid "The terminal needs one more package"
 msgstr ""
 
 #: crates/obsidra/src/console/mod.rs
+#: crates/obsidra/src/tools/handy.rs
 msgid "This shell has no way to write that name"
+msgstr ""
+
+#: crates/obsidra/src/console/mod.rs
+msgid "“{program}” is still running in the terminal"
 msgstr ""
 
 #: crates/obsidra/src/finder.rs
@@ -4411,6 +4423,7 @@ msgstr ""
 #: crates/obsidra/src/home.rs
 #: crates/obsidra/src/viewer/kinds/calendar.rs
 #: crates/obsidra/src/viewer/kinds/contacts.rs
+#: crates/obsidra/src/viewer/text/repo.rs
 msgid "%-d %B %Y"
 msgstr ""
 
@@ -4922,6 +4935,10 @@ msgid "Back to the usual columns"
 msgstr ""
 
 #: crates/obsidra/src/menu.rs
+msgid "Copy as"
+msgstr ""
+
+#: crates/obsidra/src/menu.rs
 msgid "Folders first"
 msgstr ""
 
@@ -4946,6 +4963,16 @@ msgstr ""
 #: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/window/header.rs
 msgid "New"
+msgstr ""
+
+#: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/tools/handy.rs
+#: crates/obsidra/src/transfers/mod.rs
+msgid "New file"
+msgstr ""
+
+#: crates/obsidra/src/menu.rs
+msgid "Open in"
 msgstr ""
 
 #: crates/obsidra/src/menu.rs
@@ -4976,6 +5003,7 @@ msgid "Tags"
 msgstr ""
 
 #: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tools/mod.rs
 msgid "Tools"
 msgstr ""
@@ -5423,11 +5451,13 @@ msgid "Paste into folder"
 msgstr ""
 
 #: crates/obsidra/src/pane/mod.rs
+#: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tree.rs
 msgid "Path copied"
 msgstr ""
 
 #: crates/obsidra/src/pane/mod.rs
+#: crates/obsidra/src/tools/handy.rs
 msgid "Paths copied"
 msgstr ""
 
@@ -5576,6 +5606,10 @@ msgstr ""
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/transfers/access.rs
 msgid "Run"
+msgstr ""
+
+#: crates/obsidra/src/pane/open.rs
+msgid "Run in the terminal"
 msgstr ""
 
 #: crates/obsidra/src/pane/open.rs
@@ -7772,6 +7806,82 @@ msgstr ""
 msgid "“{name}” was not extracted"
 msgstr ""
 
+#: crates/obsidra/src/tools/handy.rs
+msgid "Allow running it"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+#: crates/obsidra/src/transfers/packed.rs
+#: crates/obsidra/src/transfers/properties.rs
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Contents"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Contents copied"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "File address"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "JSON"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Markdown"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Path for the shell"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Path within the project"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Python script"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Run in the terminal panel"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Shell script"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+#: crates/obsidra/src/tools/repo.rs
+#: crates/obsidra/src/transfers/mod.rs
+#: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/kinds/mod.rs
+#: crates/obsidra/src/viewer/office/sheet.rs
+#: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/viewer/text/outline.rs
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Something went wrong."
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Table (CSV)"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "This file does not hold text"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "Windows path"
+msgstr ""
+
+#: crates/obsidra/src/tools/handy.rs
+msgid "{name} in the terminal panel"
+msgstr ""
+
 #: crates/obsidra/src/tools/inside.rs
 msgid ". The originals could not be moved to the trash, so they are still there."
 msgstr ""
@@ -8440,6 +8550,42 @@ msgstr ""
 
 #: crates/obsidra/src/tools/parts.rs
 msgid "The parts were not joined"
+msgstr ""
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Changes since the last commit"
+msgstr ""
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Copy web link"
+msgstr ""
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Git"
+msgstr ""
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Git ignores {n} item from now on"
+msgid_plural "Git ignores {n} items from now on"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Git ignores “{name}” from now on"
+msgstr ""
+
+#: crates/obsidra/src/tools/repo.rs
+msgid "Let Git ignore it"
+msgstr ""
+
+#: crates/obsidra/src/tools/repo.rs
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "The repository has no website that Obsidra knows"
+msgstr ""
+
+#: crates/obsidra/src/tools/repo.rs
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "Web link copied"
 msgstr ""
 
 #: crates/obsidra/src/tools/send.rs
@@ -9587,10 +9733,6 @@ msgid "Music details…"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
-msgid "New file"
-msgstr ""
-
-#: crates/obsidra/src/transfers/mod.rs
 msgid "New file.txt"
 msgstr ""
 
@@ -9849,12 +9991,6 @@ msgid "{what}, {n} item already done"
 msgid_plural "{what}, {n} items already done"
 msgstr[0] ""
 msgstr[1] ""
-
-#: crates/obsidra/src/transfers/packed.rs
-#: crates/obsidra/src/transfers/properties.rs
-#: crates/obsidra/src/viewer/pdf/side.rs
-msgid "Contents"
-msgstr ""
 
 #: crates/obsidra/src/transfers/packed.rs
 msgid "Needed"
@@ -10242,6 +10378,10 @@ msgid "Earlier version"
 msgstr ""
 
 #: crates/obsidra/src/transfers/versions.rs
+msgid "Last commit"
+msgstr ""
+
+#: crates/obsidra/src/transfers/versions.rs
 msgid "Look at this version"
 msgstr ""
 
@@ -10279,6 +10419,10 @@ msgstr ""
 
 #: crates/obsidra/src/transfers/versions.rs
 msgid "There are no earlier versions of {what}"
+msgstr ""
+
+#: crates/obsidra/src/transfers/versions.rs
+msgid "This file is not in a commit yet"
 msgstr ""
 
 #: crates/obsidra/src/transfers/versions.rs
@@ -10495,16 +10639,6 @@ msgstr ""
 #: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/mod.rs
 msgid "Show the bytes"
-msgstr ""
-
-#: crates/obsidra/src/viewer/commands.rs
-#: crates/obsidra/src/viewer/kinds/database.rs
-#: crates/obsidra/src/viewer/kinds/mod.rs
-#: crates/obsidra/src/viewer/office/sheet.rs
-#: crates/obsidra/src/viewer/text/editor.rs
-#: crates/obsidra/src/viewer/text/outline.rs
-#: crates/obsidra/src/viewer/text/paper.rs
-msgid "Something went wrong."
 msgstr ""
 
 #: crates/obsidra/src/viewer/commands.rs
@@ -12810,6 +12944,22 @@ msgstr ""
 msgid "{shown} of {all} lines shown"
 msgstr ""
 
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "Copy web link to this line"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "This line is not in a commit yet"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "Who wrote this line"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/repo.rs
+msgid "{name}, {date}: {subject} ({commit})"
+msgstr ""
+
 #: crates/obsidra/src/wallpaper.rs
 msgid "The desktop did not say where its wallpaper is kept."
 msgstr ""
@@ -12901,6 +13051,10 @@ msgstr ""
 
 #: crates/obsidra/src/window/mod.rs
 msgid "Folder icon and colour…"
+msgstr ""
+
+#: crates/obsidra/src/window/mod.rs
+msgid "Git branch {name}"
 msgstr ""
 
 #: crates/obsidra/src/window/mod.rs
@@ -13009,6 +13163,18 @@ msgstr ""
 #: crates/obsidra/src/window/mod.rs
 msgid "{name} - Obsidra"
 msgstr ""
+
+#: crates/obsidra/src/window/mod.rs
+msgid "{n} commit is only at the other side"
+msgid_plural "{n} commits are only at the other side"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/obsidra/src/window/mod.rs
+msgid "{n} commit is only here"
+msgid_plural "{n} commits are only here"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/obsidra/src/window/mod.rs
 msgid "{n} item selected"
