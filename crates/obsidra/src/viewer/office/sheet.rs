@@ -694,7 +694,7 @@ impl Sheets {
             let dressed = body.dressed.iter().find(|d| d.range.has(row, column));
             let mut head = false;
             if let Some(d) = dressed {
-                head = row == d.range.top && d.head.is_some();
+                head = row == d.range.top && d.head.is_some() && style.fill.is_none();
                 let banded = row > d.range.top && (row - d.range.top) % 2 == 1;
                 out.fill = if head { d.head } else { d.band.filter(|_| banded) }.map(|c| rgba(tone.of(c), 1.0));
             }
@@ -741,7 +741,9 @@ impl Sheets {
                     layout.set_wrap(pango::WrapMode::WordChar);
                 }
                 out.size = size_of(&layout);
-                out.ink = said.colour.or(look.colour).map(|c| rgba(tone.of(c), 1.0)).unwrap_or(if head { gdk::RGBA::WHITE } else { tone.ink() });
+                // Most files name black as the colour of any cell; the head of a table goes over that.
+                let own = look.colour.filter(|c| !(head && *c == [0; 3]));
+                out.ink = said.colour.or(own).map(|c| rgba(tone.of(c), 1.0)).unwrap_or(if head { gdk::RGBA::WHITE } else { tone.ink() });
                 if out.across == Across::General {
                     out.across = match cell.value() { Value::Number(_) => Across::Right, Value::Truth(_) | Value::Wrong(_) => Across::Centre, _ => Across::Left };
                 }
