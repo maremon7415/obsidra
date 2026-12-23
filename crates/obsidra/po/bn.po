@@ -9519,7 +9519,7 @@ msgstr "এর মধ্যে ফাইলটি বদলে গেছে।"
 
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "There is nothing on this sheet to print"
-msgstr "এই শীটে প্রিন্ট করার মতো কিছু নেই"
+msgstr "এই শিটে প্রিন্ট করার মতো কিছু নেই"
 
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "This table can’t be shown"
