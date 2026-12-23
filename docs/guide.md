@@ -246,6 +246,14 @@ A part is saved without loss and at once, exactly to the picture, as its sound a
 | Extract here | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>X</kbd> |
 | Extract to | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>E</kbd> |
 
+### Git
+
+In a folder that Git watches, the status bar shows the branch and how many commits are only here (↑) or only at the server (↓), and changed files carry a letter.
+
+| | |
+|---|---|
+| Changes since the last commit | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>G</kbd> |
+
 ### Tools
 
 | | |

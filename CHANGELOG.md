@@ -13,6 +13,8 @@ Faster everywhere, films on the graphics card, and tools for people who write co
 - **The preview pane adds up** what a folder or a selection holds, by kind and size.
 - **Pictures of other programs:** Photoshop, GIMP, Krita, OpenRaster, Procreate, Sketch, Affinity, Illustrator, camera files, OpenEXR, Radiance, DDS, TGA, QOI and icons, with their colour profiles and small pictures in the folder.
 - **For code and servers:** every file as its bytes, with what they mean as numbers and times; logs with levels in colour, a filter and following; the structure of JSON, YAML, TOML, XML and property lists beside the text; what is in programs, libraries, certificates, keys, compiled modules and Parquet files.
+- **Git:** the branch and what is not pushed in the status bar, a file against the last commit, links to the file or line on the website, who wrote a line, and files that Git is to ignore.
+- **Shorter ways for developers:** “Copy as” for paths and contents, “Open in editor”, new files of common types, and scripts that run in the terminal panel.
 - **More archives:** lz4, lzip, lzma, brotli and .Z without another program; xar, lha, Windows images, squashfs, disk images and installers through bsdtar and 7-Zip. Apps, e-books and documents can be looked into.
 - **More for archives:** one archive for each item, names that are left out, originals and archives to the trash afterwards, a question for each name that is taken, the good part of a damaged archive, names of old zips in their own alphabet, and what an archive is like in its properties.
 
@@ -29,6 +31,7 @@ Faster everywhere, films on the graphics card, and tools for people who write co
 
 ### Fixed
 
+- A film was black for a moment when it opened. Its small picture is there at once now.
 - A bold font was shown as the regular one in quick look when that is installed too.
 - Tables without row numbers in SQLite databases could be shown in another order than that of their key.
 - A film in the preview pane pushed the list of files aside.
