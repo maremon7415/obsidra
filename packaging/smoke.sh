@@ -17,10 +17,10 @@ if command -v apt-get >/dev/null; then
     quiet apt-get install -y --no-install-recommends $package xvfb xdotool imagemagick dbus fonts-dejavu-core
 elif command -v dnf >/dev/null; then
     [ "$kind" = appimage ] && package= || package=$(ls $src/dist/*.rpm)
-    quiet dnf install -y --setopt=install_weak_deps=False $package xorg-x11-server-Xvfb xdotool ImageMagick dbus-daemon dejavu-sans-fonts
+    quiet dnf install -y --setopt=install_weak_deps=False $package xorg-x11-server-Xvfb xdotool ImageMagick dbus-daemon dejavu-sans-fonts findutils diffutils
 elif command -v zypper >/dev/null; then
     [ "$kind" = appimage ] && package= || package=$(ls $src/dist/*.rpm)
-    quiet zypper -n --no-gpg-checks install --allow-unsigned-rpm --no-recommends $package xorg-x11-server-Xvfb xdotool ImageMagick dbus-1-daemon dejavu-fonts
+    quiet zypper -n --no-gpg-checks install --allow-unsigned-rpm --no-recommends $package xorg-x11-server-Xvfb xdotool ImageMagick dbus-1-daemon dejavu-fonts findutils diffutils
 elif command -v apk >/dev/null; then
     quiet apk add xvfb xdotool imagemagick dbus font-dejavu
 else

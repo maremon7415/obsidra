@@ -249,6 +249,7 @@ fn default_app() -> adw::ActionRow {
     button.connect_clicked(move |button| {
         let done = match gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|i| i == id)) {
             Some(app) => app.set_as_default_for_type(FOLDER).map_err(|e| e.message().to_string()),
+            None if bundle::DIR.is_some() => Err("First switch on \u{201c}Show in the applications menu\u{201d} below.".into()),
             None => Err("Install Obsidra first: its launcher file is not in your applications folder.".into()),
         };
         match done {
@@ -299,7 +300,7 @@ fn for_other_apps() -> adw::SwitchRow {
         // What is on can always be switched off.
         row.set_sensitive(on || installed);
         if !installed {
-            row.set_subtitle("This needs the files of an installed Obsidra. It does not work from a build folder.");
+            row.set_subtitle(if bundle::DIR.is_some() { "First switch on \u{201c}Show in the applications menu\u{201d} below, then open the preferences again." } else { "This needs the files of an installed Obsidra. It does not work from a build folder." });
         }
         quiet.set(false);
     }));
