@@ -167,6 +167,7 @@ msgstr ""
 #: crates/obsidra-core/src/about/parquet.rs
 #: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/kinds/font.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Text"
 msgstr ""
@@ -733,6 +734,7 @@ msgid "Variables"
 msgstr ""
 
 #: crates/obsidra-core/src/about/modules.rs
+#: crates/obsidra-core/src/font.rs
 msgid "Version"
 msgstr ""
 
@@ -901,6 +903,7 @@ msgstr ""
 #: crates/obsidra-core/src/archive/extract.rs
 #: crates/obsidra-core/src/archive/parts.rs
 #: crates/obsidra-core/src/convert.rs
+#: crates/obsidra-core/src/font.rs
 #: crates/obsidra-core/src/picture.rs
 msgid "Pick a file"
 msgstr ""
@@ -1645,6 +1648,54 @@ msgstr ""
 #: crates/obsidra-core/src/film.rs
 #: crates/obsidra/src/viewer/media/film.rs
 msgid "Install ffmpeg to take parts out of films"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+#: crates/obsidra-core/src/shot.rs
+msgid "Copyright"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Description"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+msgid "Designer"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+msgid "Family"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+msgid "Fonts in this file"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Licence"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+msgid "Licence text"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+msgid "Maker"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Style"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+msgid "This font can't be read"
+msgstr ""
+
+#: crates/obsidra-core/src/font.rs
+msgid "Website"
 msgstr ""
 
 #: crates/obsidra-core/src/format.rs
@@ -2586,10 +2637,6 @@ msgstr ""
 #: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Camera"
-msgstr ""
-
-#: crates/obsidra-core/src/shot.rs
-msgid "Copyright"
 msgstr ""
 
 #: crates/obsidra-core/src/shot.rs
@@ -6765,6 +6812,7 @@ msgid "This folder can't be opened"
 msgstr ""
 
 #: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/viewer/kinds/font.rs
 msgid "This font can't be shown"
 msgstr ""
 
@@ -11173,6 +11221,49 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "About"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Characters"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Copy {text}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Install"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Installed"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Installed. Programs that are open may need a restart to see it."
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Make this font available in all of your programs"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Text to show"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "This font could not be installed"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "{n} character"
+msgid_plural "{n} characters"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #: crates/obsidra/src/viewer/kinds/letter.rs
 #: crates/obsidra/src/viewer/kinds/torrent.rs
 msgid "%A, %-d %B %Y, %H:%M"
@@ -11277,15 +11368,7 @@ msgid "Comes from"
 msgstr ""
 
 #: crates/obsidra/src/viewer/kinds/package.rs
-msgid "Description"
-msgstr ""
-
-#: crates/obsidra/src/viewer/kinds/package.rs
 msgid "Installed size"
-msgstr ""
-
-#: crates/obsidra/src/viewer/kinds/package.rs
-msgid "Licence"
 msgstr ""
 
 #: crates/obsidra/src/viewer/kinds/package.rs

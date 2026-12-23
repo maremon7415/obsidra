@@ -127,6 +127,55 @@ fn unpack(bytes: &[u8]) -> Option<Vec<u8>> {
     wuff::decompress_woff1_with_custom_z(bytes, &mut |from, size| limited(&mut flate2::read::ZlibDecoder::new(from), size)).ok()
 }
 
+// ---- words to show it with
+
+/// What stands for a font in a small picture, and a sentence that shows it: the letters most fonts have.
+pub const LATIN: (&str, &str) = ("Ag", "Sphinx of black quartz, judge my vow. 0123456789");
+
+/// The same for the scripts of Europe, which many fonts have beside Latin letters. The sentences here and below are
+/// how the Universal Declaration of Human Rights begins: "All human beings are born free and equal".
+const EUROPE: &[(&str, &str)] = &[
+    ("Аб", "Все люди рождаются свободными и равными в своем достоинстве и правах."),
+    ("Αβ", "Όλοι οι άνθρωποι γεννιούνται ελεύθεροι και ίσοι στην αξιοπρέπεια και τα δικαιώματα."),
+    ("აბ", "ყველა ადამიანი იბადება თავისუფალი და თანასწორი თავისი ღირსებითა და უფლებებით."),
+    ("Աբ", "Բոլոր մարդիկ ծնվում են ազատ ու հավասար՝ իրենց արժանապատվությամբ և իրավունքներով։"),
+];
+
+/// Scripts that fonts are made for. Those of China, Japan and Korea share letters, so their order counts.
+const OTHERS: &[(&str, &str)] = &[
+    ("অআ", "সমস্ত মানুষ স্বাধীনভাবে সমান মর্যাদা এবং অধিকার নিয়ে জন্মগ্রহণ করে।"),
+    ("अआ", "सभी मनुष्यों को गौरव और अधिकारों के मामले में जन्मजात स्वतन्त्रता और समानता प्राप्त है।"),
+    ("ਅਆ", "ਸਾਰਾ ਮਨੁੱਖੀ ਪਰਿਵਾਰ ਆਪਣੀ ਮਹਿਮਾ, ਸ਼ਾਨ ਅਤੇ ਹੱਕਾਂ ਦੇ ਪੱਖੋਂ ਜਨਮ ਤੋਂ ਹੀ ਆਜ਼ਾਦ ਹੈ।"),
+    ("અઆ", "પ્રતિષ્ઠા અને અધિકારોની દૃષ્ટિએ સર્વ માનવો જન્મથી સ્વતંત્ર અને સમાન હોય છે."),
+    ("அஆ", "மனிதப் பிறவியினர் சகலரும் சுதந்திரமாகவே பிறக்கின்றனர்."),
+    ("అఆ", "ప్రతిపత్తిస్వత్వముల విషయమున మానవులెల్లరును జన్మతః స్వతంత్రులును సమానులును నగుదురు."),
+    ("ಅಆ", "ಎಲ್ಲಾ ಮಾನವರೂ ಸ್ವತಂತ್ರರಾಗಿಯೇ ಜನಿಸಿದ್ದಾರೆ."),
+    ("അആ", "മനുഷ്യരെല്ലാവരും തുല്യാവകാശങ്ങളോടും അന്തസ്സോടും സ്വാതന്ത്ര്യത്തോടുംകൂടി ജനിച്ചിട്ടുള്ളവരാണ്."),
+    ("กข", "มนุษย์ทั้งหลายเกิดมามีอิสระและเสมอภาคกันในเกียรติศักดิ์และสิทธิ"),
+    ("أب", "يولد جميع الناس أحرارا متساوين في الكرامة والحقوق."),
+    ("אב", "כל בני האדם נולדו בני חורין ושווים בערכם ובזכויותיהם."),
+    ("永", "人人生而自由，在尊严和权利上一律平等。"),
+    ("한글", "모든 인간은 태어날 때부터 자유로우며 그 존엄과 권리에 있어 동등하다."),
+    ("あ永", "すべての人間は、生まれながらにして自由であり、かつ、尊厳と権利とについて平等である。"),
+    ("永", "人人生而自由，在尊嚴和權利上一律平等。"),
+];
+
+/// Letters and a sentence for a font with these characters, in the script it is made for. None when it has too few of
+/// any, as a font of symbols does.
+pub fn words(has: impl Fn(char) -> bool) -> Option<(&'static str, &'static str)> {
+    let whole = |w: &&(&str, &str)| w.0.chars().chain(w.1.chars()).all(|c| c.is_whitespace() || c.is_ascii_punctuation() || has(c));
+    let han = |w: &(&str, &str)| w.0.contains(['永', '한']);
+    let mut made_for: Vec<_> = OTHERS.iter().filter(whole).collect();
+    if made_for.iter().all(|w| han(w)) {
+        made_for.truncate(1);
+    }
+    // One with the letters of many is made for all the world, which reads Latin ones best.
+    match made_for[..] {
+        [one] => Some(*one),
+        _ => std::iter::once(&LATIN).chain(EUROPE).chain(made_for).find(whole).copied(),
+    }
+}
+
 // ---- for the whole system
 
 /// Where a font of this name and with this content is already.
@@ -248,6 +297,21 @@ mod tests {
             assert_eq!(all.axes, [Axis { tag: "wght".into(), name: "Weight".into(), least: 100.0, usual: 400.0, most: 900.0 }]);
             assert_eq!(all.styles, [("Bold".to_owned(), vec![700.0])]);
         }
+    }
+
+    #[test]
+    fn words_are_those_of_the_script_it_is_made_for() {
+        let with = |all: &[&str]| { let all = all.concat(); move |c| all.contains(c) };
+        let latin = LATIN.0.to_owned() + LATIN.1;
+        assert_eq!(words(with(&[&latin])), Some(LATIN));
+        assert_eq!(words(|_| true), Some(LATIN));
+        assert_eq!(words(with(&["\u{e000}★✂"])), None);
+        for one in OTHERS {
+            assert_eq!(words(with(&[one.0, one.1])), Some(*one));
+            assert_eq!(words(with(&[&latin, EUROPE[0].0, EUROPE[0].1, one.0, one.1])), Some(*one), "with Latin letters beside them");
+        }
+        assert_eq!(words(with(&[EUROPE[1].0, EUROPE[1].1])), Some(EUROPE[1]));
+        assert_eq!(words(with(&[&latin, OTHERS[0].0, OTHERS[0].1, OTHERS[1].0, OTHERS[1].1])), Some(LATIN));
     }
 
     #[test]

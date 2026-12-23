@@ -14,6 +14,7 @@ Faster everywhere, films on the graphics card, and tools for people who write co
 - **Pictures of other programs:** Photoshop, GIMP, Krita, OpenRaster, Procreate, Sketch, Affinity, Illustrator, camera files, OpenEXR, Radiance, DDS, TGA, QOI and icons, with their colour profiles and small pictures in the folder.
 - **For designers:** pick colours under a magnifier as HEX, RGB, HSL or OKLCH, the colours a picture is made of, a histogram, layers, two pictures beside each other with one zoom, and palettes of GIMP, Krita, Adobe and LibreOffice as swatches.
 - **Many pictures at once:** size, format, names, a folder of their own, words in the corner, and what they say about the person taken out.
+- **Fonts open in a window of their own:** your own words in eight sizes, every style and the sliders of variable fonts, all characters to copy, designer and licence, and a button that installs them. Quick look and small pictures show a font in the script it is made for, such as Bangla or Arabic.
 - **For code and servers:** every file as its bytes, with what they mean as numbers and times; logs with levels in colour, a filter and following; the structure of JSON, YAML, TOML, XML and property lists beside the text; what is in programs, libraries, certificates, keys, compiled modules and Parquet files.
 - **Git:** the branch and what is not pushed in the status bar, a file against the last commit, links to the file or line on the website, who wrote a line, and files that Git is to ignore.
 - **Shorter ways for developers:** “Copy as” for paths and contents, “Open in editor”, new files of common types, and scripts that run in the terminal panel.
@@ -29,11 +30,13 @@ Faster everywhere, films on the graphics card, and tools for people who write co
 - A network share that does not answer no longer holds up the window.
 - Large folders are deleted by several threads, and the bar of a copy to a stick no longer runs ahead of the stick.
 - After a transfer the app rests, instead of waking the processor 60 times a second.
-- The home page has the whole window, and the button of the compress dialog stays in sight.
+- The home page has the whole window, and the buttons of the dialogs for archives and other formats stay in sight.
+- “Open in editor” is offered only for what an editor can edit.
 
 ### Fixed
 
 - A film was black for a moment when it opened. Its small picture is there at once now.
+- Fonts of web pages (WOFF and WOFF2) were not shown.
 - A bold font was shown as the regular one in quick look when that is installed too.
 - Tables without row numbers in SQLite databases could be shown in another order than that of their key.
 - A film in the preview pane pushed the list of files aside.

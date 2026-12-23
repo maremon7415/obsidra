@@ -201,7 +201,7 @@ fn attributes(styled: &Styled, dark: bool) -> pango::AttrList {
     list
 }
 
-/// "Ag" in the font itself, or the first letters it has.
+/// Two letters of its script in the font itself, or the first it has.
 fn font(path: &Path, px: i32) -> Option<Pixbuf> {
     let font = crate::preview::font::Font::open(path)?;
     let map = font.map()?;
@@ -211,7 +211,11 @@ fn font(path: &Path, px: i32) -> Option<Pixbuf> {
     look.set_absolute_size(px as f64 * 0.5 * pango::SCALE as f64);
     let loaded = context.load_font(&look)?;
     let has = |c: char| loaded.has_char(c);
-    let letters: String = if has('A') && has('g') { "Ag".into() } else { ('\u{370}'..'\u{ffff}').chain('!'..'\u{370}').filter(|c| c.is_alphanumeric() && has(*c)).take(2).collect() };
+    let letters = match obsidra_core::font::words(has) {
+        Some((letters, _)) => letters.to_owned(),
+        None if has('A') && has('g') => "Ag".into(),
+        None => crate::preview::font::letters(has, 2),
+    };
     let size = px as f64;
     paint(px, (size * 0.8) as i32, |cr| {
         paper(cr, false);

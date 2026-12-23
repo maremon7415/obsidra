@@ -213,6 +213,10 @@ A small card over the folder. With two files selected it shows them side by side
 | Other pictures of the folder | <kbd>T</kbd> |
 | Slide show | <kbd>F5</kbd> |
 
+### Fonts
+
+A font opens with a line of text in eight sizes: type your own words into it, choose a style, or pull the sliders of a variable font. “Characters” shows all it has, and a click copies one. “About” names its designer and licence. “Install” makes it available in all of your programs, for you alone; to take it away again, delete it from `~/.local/share/fonts`.
+
 ### Films and songs
 
 They open in small windows: a film fills its own, and its controls come when the pointer moves; a song has a compact player with the other files of its folder below it. Hold a film anywhere to move its window.

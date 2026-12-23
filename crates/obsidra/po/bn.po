@@ -167,6 +167,7 @@ msgstr "সাবটাইটেল"
 #: crates/obsidra-core/src/about/parquet.rs
 #: crates/obsidra/src/tools/handy.rs
 #: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/kinds/font.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Text"
 msgstr "টেক্সট"
@@ -729,6 +730,7 @@ msgid "Variables"
 msgstr "ভেরিয়েবল"
 
 #: crates/obsidra-core/src/about/modules.rs
+#: crates/obsidra-core/src/font.rs
 msgid "Version"
 msgstr "ভার্সন"
 
@@ -895,6 +897,7 @@ msgstr "এই ধরনের আর্কাইভ খুলতে bsdtar (lib
 #: crates/obsidra-core/src/archive/extract.rs
 #: crates/obsidra-core/src/archive/parts.rs
 #: crates/obsidra-core/src/convert.rs
+#: crates/obsidra-core/src/font.rs
 #: crates/obsidra-core/src/picture.rs
 msgid "Pick a file"
 msgstr "একটি ফাইল বাছুন"
@@ -1640,6 +1643,54 @@ msgstr "{folder} পড়া যায়নি"
 #: crates/obsidra/src/viewer/media/film.rs
 msgid "Install ffmpeg to take parts out of films"
 msgstr "ভিডিও থেকে অংশ কেটে নিতে ffmpeg ইনস্টল করুন"
+
+#: crates/obsidra-core/src/font.rs
+#: crates/obsidra-core/src/shot.rs
+msgid "Copyright"
+msgstr "কপিরাইট"
+
+#: crates/obsidra-core/src/font.rs
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Description"
+msgstr "বিবরণ"
+
+#: crates/obsidra-core/src/font.rs
+msgid "Designer"
+msgstr "ডিজাইনার"
+
+#: crates/obsidra-core/src/font.rs
+msgid "Family"
+msgstr "ফ্যামিলি"
+
+#: crates/obsidra-core/src/font.rs
+msgid "Fonts in this file"
+msgstr "এই ফাইলে ফন্ট"
+
+#: crates/obsidra-core/src/font.rs
+#: crates/obsidra/src/viewer/kinds/package.rs
+msgid "Licence"
+msgstr "লাইসেন্স"
+
+#: crates/obsidra-core/src/font.rs
+msgid "Licence text"
+msgstr "লাইসেন্সের লেখা"
+
+#: crates/obsidra-core/src/font.rs
+msgid "Maker"
+msgstr "নির্মাতা"
+
+#: crates/obsidra-core/src/font.rs
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Style"
+msgstr "স্টাইল"
+
+#: crates/obsidra-core/src/font.rs
+msgid "This font can't be read"
+msgstr "ফন্টটি পড়া যাচ্ছে না"
+
+#: crates/obsidra-core/src/font.rs
+msgid "Website"
+msgstr "ওয়েবসাইট"
 
 #: crates/obsidra-core/src/format.rs
 msgid "B"
@@ -2579,10 +2630,6 @@ msgstr "শিল্পী"
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Camera"
 msgstr "ক্যামেরা"
-
-#: crates/obsidra-core/src/shot.rs
-msgid "Copyright"
-msgstr "কপিরাইট"
 
 #: crates/obsidra-core/src/shot.rs
 msgid "Exposure"
@@ -6738,6 +6785,7 @@ msgid "This folder can't be opened"
 msgstr "ফোল্ডারটি খোলা যাচ্ছে না"
 
 #: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/viewer/kinds/font.rs
 msgid "This font can't be shown"
 msgstr "ফন্টটি দেখানো যাচ্ছে না"
 
@@ -11073,6 +11121,48 @@ msgid_plural "{n} tables"
 msgstr[0] "{n}টি টেবিল"
 msgstr[1] "{n}টি টেবিল"
 
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "About"
+msgstr "পরিচিতি"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Characters"
+msgstr "অক্ষর"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Copy {text}"
+msgstr "{text} কপি করুন"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Install"
+msgstr "ইনস্টল করুন"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Installed"
+msgstr "ইনস্টল করা আছে"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Installed. Programs that are open may need a restart to see it."
+msgstr "ইনস্টল হয়েছে। যেসব প্রোগ্রাম খোলা আছে, সেগুলো আবার চালু করলে ফন্টটি দেখা যেতে পারে।"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Make this font available in all of your programs"
+msgstr "আপনার সব প্রোগ্রামে এই ফন্ট ব্যবহারের ব্যবস্থা করুন"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "Text to show"
+msgstr "যে লেখা দেখানো হবে"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "This font could not be installed"
+msgstr "ফন্টটি ইনস্টল করা যায়নি"
+
+#: crates/obsidra/src/viewer/kinds/font.rs
+msgid "{n} character"
+msgid_plural "{n} characters"
+msgstr[0] "{n}টি অক্ষর"
+msgstr[1] "{n}টি অক্ষর"
+
 #: crates/obsidra/src/viewer/kinds/letter.rs
 #: crates/obsidra/src/viewer/kinds/torrent.rs
 msgid "%A, %-d %B %Y, %H:%M"
@@ -11174,16 +11264,8 @@ msgid "Comes from"
 msgstr "উৎস"
 
 #: crates/obsidra/src/viewer/kinds/package.rs
-msgid "Description"
-msgstr "বিবরণ"
-
-#: crates/obsidra/src/viewer/kinds/package.rs
 msgid "Installed size"
 msgstr "ইনস্টলের পর সাইজ"
-
-#: crates/obsidra/src/viewer/kinds/package.rs
-msgid "Licence"
-msgstr "লাইসেন্স"
 
 #: crates/obsidra/src/viewer/kinds/package.rs
 msgid "Looking at the files…"

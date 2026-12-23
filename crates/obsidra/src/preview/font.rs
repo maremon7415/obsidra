@@ -88,6 +88,14 @@ impl Font {
     }
 }
 
+/// The first characters of a font that stand by themselves: letters where it has them, those of its own script first.
+pub fn letters(has: impl Fn(char) -> bool, most: usize) -> String {
+    // SAFETY: only looks the number up in a table.
+    let is_mark = |c: char| unsafe { glib::ffi::g_unichar_ismark(c.into()) != 0 };
+    let all = |fits: fn(char) -> bool| ('\u{370}'..='\u{ffff}').chain('!'..'\u{370}').filter(move |c| fits(*c)).filter(|c| has(*c) && !is_mark(*c)).take(most).collect::<String>();
+    Some(all(char::is_alphabetic)).filter(|a| !a.is_empty()).unwrap_or_else(|| all(|c| !c.is_control() && !c.is_whitespace()))
+}
+
 /// A font and what to write in it, in which sizes.
 pub struct Sample {
     font: Font,
@@ -102,15 +110,18 @@ impl Sample {
         let map = font.map()?;
         let loaded = map.create_context().load_font(&font.look(20))?;
         let has = |c: char| loaded.has_char(c);
-        let lines = if has('a') && has('Q') {
+        let words = obsidra_core::font::words(has);
+        let lines = if words == Some(obsidra_core::font::LATIN) || words.is_none() && has('a') && has('Q') {
             [(44, "Sphinx of black quartz"), (26, "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz"), (26, "0123456789 &?!@#%*()[]{}"), (18, "Sphinx of black quartz, judge my vow."), (13, "Sphinx of black quartz, judge my vow.")]
                 .map(|(size, text)| (size, text.chars().filter(|c| *c == ' ' || has(*c)).collect()))
                 .into()
         } else {
             // A font for another script, or for symbols, shows the characters it really has.
-            let own: String = ('\u{370}'..='\u{ffff}').chain('!'..'\u{370}').filter(|c| !c.is_control() && has(*c)).take(80).collect();
-            let first: String = own.chars().filter(|c| c.is_alphanumeric()).take(12).collect();
-            vec![(44, first), (26, own.clone()), (18, own)]
+            let own = letters(has, 80);
+            match words {
+                Some((first, sentence)) => vec![(44, first.into()), (26, sentence.into()), (26, own), (18, sentence.into()), (13, sentence.into())],
+                None => vec![(44, own.chars().take(12).collect()), (26, own.clone()), (18, own)],
+            }
         };
         Some(Sample { font, lines })
     }
