@@ -5,10 +5,7 @@ _obsidra() {
     else
         compopt -o filenames 2>/dev/null
         local IFS=$'\n'
-        case " ${COMP_WORDS[*]:1:COMP_CWORD-1} " in
-        *' --select '* | *' --view '*) COMPREPLY=($(compgen -f -- "$cur")) ;;
-        *) COMPREPLY=($(compgen -d -- "$cur")) ;;
-        esac
+        COMPREPLY=($(compgen -f -- "$cur"))
     fi
 }
 complete -F _obsidra obsidra

@@ -27,7 +27,7 @@ else
     package=$(ls $src/packaging/*.pkg.tar.zst 2>/dev/null | tail -1)
     [ "$kind" = package ] || package=
     # The recipe's own dependencies, for the tar.gz too.
-    quiet pacman -Syu --noconfirm --needed gtk4 libadwaita librsvg adwaita-icon-theme shared-mime-info xorg-server-xvfb xdotool imagemagick dbus ttf-dejavu
+    quiet pacman -Syu --noconfirm --needed gtk4 libadwaita librsvg adwaita-icon-theme shared-mime-info xorg-server-xvfb xdotool imagemagick dbus ttf-dejavu diffutils
     if [ "$kind" = tar ]; then tar -xzf $src/dist/obsidra-*.tar.gz --strip-components=1 -C /usr/local
     elif [ -n "$package" ]; then quiet pacman -U --noconfirm "$package"; fi
 fi
