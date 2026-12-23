@@ -143,14 +143,13 @@ fn clock(time: i64) -> String {
     meta::length((time.max(0) / SECOND) as u32)
 }
 
-/// The packages that bring the missing parts, by the names of this system.
-fn packages() -> &'static str {
+/// The package that plays everything, by the name of this system.
+pub fn packages() -> &'static str {
     let id = [glib::os_info("ID"), glib::os_info("ID_LIKE")].into_iter().flatten().collect::<Vec<_>>().join(" ").to_lowercase();
     match () {
-        _ if id.contains("debian") || id.contains("ubuntu") => "gstreamer1.0-libav, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad and libgtk-4-media-gstreamer",
-        _ if id.contains("fedora") || id.contains("rhel") => "gstreamer1-plugin-libav, gstreamer1-plugins-good and gstreamer1-plugins-bad-free",
-        _ if id.contains("suse") => "gstreamer-plugins-libav, gstreamer-plugins-good and gstreamer-plugins-bad",
-        _ => "gst-libav, gst-plugins-good and gst-plugins-bad",
+        _ if id.contains("debian") || id.contains("ubuntu") || id.contains("suse") => "libmpv2",
+        _ if id.contains("fedora") || id.contains("rhel") => "mpv-libs",
+        _ => "mpv",
     }
 }
 
@@ -576,7 +575,7 @@ impl Player {
             let why = if self.engine.borrow().as_ref().is_some_and(|e| e.mpv().is_some()) {
                 t!("The file is damaged, or of a kind that nobody here can read.\n\n{error}", error)
             } else {
-                t!("A part that reads this format may be missing. Install {packages} and open it again. If you have them, the file is damaged.\n\n{error}", packages = packages(), error)
+                t!("A part that reads this format may be missing. Install {packages} and open it again. If you have it, the file is damaged.\n\n{error}", packages = packages(), error)
             };
             page.set_description(Some(&glib::markup_escape_text(&why)));
         }
@@ -1287,6 +1286,18 @@ thread_local! {
 pub fn point(part: f64) {
     if let Some(player) = LAST.with_borrow(Weak::upgrade) {
         player.line.point(part * f64::from(player.line.scale.width()), &player.over);
+    }
+}
+
+/// Pulls the line to a place, gives the player a file, or says where it is. For the test script.
+#[cfg(debug_assertions)]
+pub fn player(does: &str, with: &str) {
+    let Some(player) = LAST.with_borrow(Weak::upgrade) else { return eprintln!("script: no player") };
+    let Some(media) = player.media() else { return eprintln!("script: nothing plays") };
+    match does {
+        "pull" => player.drag((with.parse::<f64>().expect("0 to 1") * media.duration() as f64) as i64),
+        "give" => println!("taken: {}", player.takes(&[with.into()])),
+        _ => println!("player: {:.3} s of {:.3}, {}, part {:?}", media.timestamp() as f64 / 1e6, media.duration() as f64 / 1e6, if media.is_playing() { "plays" } else { "stands" }, player.marked()),
     }
 }
 

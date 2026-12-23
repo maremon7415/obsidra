@@ -353,7 +353,7 @@ impl Viewer {
             }
             let what = if video { t!("This video can't be played here.") } else { t!("This sound can't be played here.") };
             show.append(&gtk::Label::builder()
-                .label(t!("{what} GStreamer or the codec it needs is missing; your distribution offers them as gst-plugins-good, gst-plugins-bad and gst-libav.", what))
+                .label(t!("{what} The part that reads it may be missing; it comes with the package {package}.", what, package = crate::viewer::media::packages()))
                 .wrap(true).justify(gtk::Justification::Center).max_width_chars(40).vexpand(true).css_classes(["soft", "nothing"]).build());
         });
         failed(&media);

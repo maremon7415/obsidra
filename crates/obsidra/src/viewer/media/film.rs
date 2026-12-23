@@ -152,7 +152,7 @@ impl Player {
     }
 
     /// The marked part, up to the ends of the film where only one side is marked.
-    fn marked(&self) -> Option<Part> {
+    pub(super) fn marked(&self) -> Option<Part> {
         let (from, to) = self.part.get();
         let long = self.media().map_or(0, |m| m.duration());
         (from.is_some() || to.is_some()).then(|| Part { from: from.unwrap_or(0), to: to.unwrap_or(long) }).filter(|p| p.to > p.from)

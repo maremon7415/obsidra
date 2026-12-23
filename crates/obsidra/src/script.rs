@@ -294,6 +294,7 @@ pub fn run(window: &Window) {
                 "list" => crate::tools::save_list_now(&window, rest.into()),
                 "film" => crate::viewer::media::watch(&here, Duration::from_millis(rest.parse().expect("milliseconds"))).await,
                 "over" => crate::viewer::media::point(rest.parse().expect("0 to 1")),
+                "pull" | "give" | "player" => crate::viewer::media::player(verb, rest),
                 "memory" => println!("memory: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("RssAnon")).collect::<Vec<_>>().join(", ").replace(['\t', ' '], "")),
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),
