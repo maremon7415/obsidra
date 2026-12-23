@@ -1,5 +1,7 @@
 //! Office documents, sheets and slides, books, web pages and Markdown, drawn by ourselves.
 
+#![allow(clippy::type_complexity)]
+
 mod book;
 mod chart;
 mod draw;

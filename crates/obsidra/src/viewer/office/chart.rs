@@ -190,6 +190,7 @@ fn upright(pen: &mut Pen, chart: &Chart, plot: Area) {
         let at = |i: usize, v: f64| (area.x + slot * (i as f32 + 0.5), y(v));
         let below = under.clone();
         let mut run: Vec<(usize, f64)> = vec![];
+        #[allow(clippy::needless_range_loop)]
         for i in 0..=s.values.len() {
             if let Some(v) = s.values.get(i).copied().flatten() {
                 let v = share(v, i) + if chart.stacked { under[i] } else { 0.0 };

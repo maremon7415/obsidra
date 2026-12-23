@@ -749,7 +749,8 @@ impl Show {
     }
 
     fn go(&self, i: usize) {
-        (self.black.set(false), self.end.set(false));
+        self.black.set(false);
+        self.end.set(false);
         self.at.set(i.min(self.of.upgrade().map_or(1, |s| s.count()).saturating_sub(1)));
         self.plane.queue_draw();
     }

@@ -89,7 +89,7 @@ impl Ole {
         let mini = out.chain(u32_at(&out.bytes, 60), usize::MAX);
         out.mini = (0..mini.len() / 4).map(|i| u32_at(&mini, i * 4)).collect();
         let dir = out.chain(u32_at(&out.bytes, 48), usize::MAX);
-        for e in dir.chunks_exact(128) {
+        for e in dir.as_chunks::<128>().0 {
             let len = u16_at(e, 64).min(64);
             let name: Vec<u16> = (0..len / 2).map(|i| u16_at(e, i * 2) as u16).take_while(|c| *c != 0).collect();
             let place = (u32_at(e, 116), u32_at(e, 120) as usize);

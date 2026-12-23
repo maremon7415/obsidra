@@ -506,7 +506,7 @@ impl Doc {
         }
         let one = |(i, p): (usize, &Para)| {
             let text = p.plain(0, p.text.len()).split_whitespace().collect::<Vec<_>>().join(" ");
-            (p.level > 0 && self.homes[i] != u32::MAX && !text.is_empty()).then(|| (p.level, text, i as u32))
+            (p.level > 0 && self.homes[i] != u32::MAX && !text.is_empty()).then_some((p.level, text, i as u32))
         };
         self.paras.iter().enumerate().filter_map(one).take(20_000).collect()
     }

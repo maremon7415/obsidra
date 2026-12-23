@@ -589,7 +589,7 @@ impl Setter {
         self.said.borrow_mut().0 = sheet.numbers.write(start.number);
         let mut items = vec![];
         let room = sheet.width - sheet.margin[1] - sheet.margin[3];
-        let kind = if start.first && sheet.first_differs { 1 } else if doc.even_differs && start.number % 2 == 0 { 2 } else { 0 };
+        let kind = if start.first && sheet.first_differs { 1 } else if doc.even_differs && start.number.is_multiple_of(2) { 2 } else { 0 };
         let (mut top, mut bottom) = (sheet.margin[0], sheet.height - sheet.margin[2]);
         for (blocks, head) in [(&sheet.heads[kind], true), (&sheet.feet[kind], false)] {
             let Some(blocks) = blocks else { continue };
@@ -622,8 +622,7 @@ impl Setter {
         flow.x = sheet.margin[3];
         let mut lowest = top;
         let mut first_of_next = false;
-        loop {
-            let Some(block) = doc.blocks.get(at.block as usize) else { break };
+        while let Some(block) = doc.blocks.get(at.block as usize) {
             // A new section may go on down the page, with columns of its own.
             while let Some(next) = doc.sections.get(section + 1).filter(|s| s.from as u32 <= at.block) {
                 section += 1;
@@ -957,7 +956,7 @@ impl<'a> Flow<'a> {
                 let end = start + wide;
                 first = if end + 1.0 <= x0 { 0.0 } else {
                     let next = look.tabs.iter().map(|t| self.x + t.at).find(|t| *t > end + 1.0).filter(|t| *t < end + 60.0);
-                    next.unwrap_or(end + wide.min(6.0).max(4.0)) - x0
+                    next.unwrap_or(end + wide.clamp(4.0, 6.0)) - x0
                 };
                 marker = Some((start, layout, self.tint(m.look.colour)));
             }
@@ -1273,8 +1272,8 @@ impl<'a> Flow<'a> {
         order.extend(row..table.rows.len());
         let mut late: Vec<Item> = vec![];
         // The rest of cells that began on the page before is only their ground.
-        for back in row.saturating_sub(200)..row {
-            open.extend(table.rows[back].cells.iter().filter(|c| back + c.tall > row).map(|c| (c, vec![], 0.0, self.y, back + c.tall - 1)));
+        for (back, before) in table.rows.iter().enumerate().take(row).skip(row.saturating_sub(200)) {
+            open.extend(before.cells.iter().filter(|c| back + c.tall > row).map(|c| (c, vec![], 0.0, self.y, back + c.tall - 1)));
         }
         let began = self.y;
         for r in order {

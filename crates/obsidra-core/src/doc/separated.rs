@@ -186,7 +186,7 @@ impl Separated {
             self.starts.push(at as u32);
             let (end, next) = row_end(self.text.as_bytes(), at, self.mark);
             // Not every row: a million are cut only to be thrown away.
-            if self.starts.len() < 2000 || self.starts.len() % 64 == 0 {
+            if self.starts.len() < 2000 || self.starts.len().is_multiple_of(64) {
                 self.wide = self.wide.max(fields(&self.text[at..end], self.mark).len());
             }
             at = next;
@@ -207,7 +207,7 @@ impl Separated {
     fn raw(&self, row: usize) -> (&str, &str) {
         let (from, to) = if row < self.old() { (self.starts[row] as usize, self.starts[row + 1] as usize) } else { (0, 0) };
         let whole = &self.text[from..to];
-        let bare = if whole.ends_with("\r\n") { &whole[..whole.len() - 2] } else { whole.strip_suffix(['\n', '\r']).unwrap_or(whole) };
+        let bare = whole.strip_suffix("\r\n").or_else(|| whole.strip_suffix(['\n', '\r'])).unwrap_or(whole);
         (self.changed.get(&row).map_or(bare, String::as_str), &whole[bare.len()..])
     }
 

@@ -44,7 +44,7 @@ fn real(font: &str, c: char) -> Option<char> {
         return Some(match code { b'a' => '✓', b'r' => '✗', b'4' => '▶', b'3' => '◀', b'5' => '▲', b'6' => '▼', b'c' => '□', b'g' => '■', b'n' => '●', b'=' => '■', _ => '•' });
     }
     // Some programs keep the place and lose the font.
-    (0xF020..=0xF0FF).contains(&(c as u32)).then(|| match code { 0xB7 => '•', 0xA7 => '▪', 0xD8 => '➢', 0xFC => '✓', 0x76 => '❖', 0x71 => '❑', 0x6E => '■', 0x6C => '●', 0xA8 => '◻', 0xE0 => '➔', _ => '•' })
+    (0xF020..=0xF0FF).contains(&(c as u32)).then_some(match code { 0xB7 => '•', 0xA7 => '▪', 0xD8 => '➢', 0xFC => '✓', 0x76 => '❖', 0x71 => '❑', 0x6E => '■', 0x6C => '●', 0xA8 => '◻', 0xE0 => '➔', _ => '•' })
 }
 
 /// The text with real characters, and whether any were changed, so that another font must draw them.

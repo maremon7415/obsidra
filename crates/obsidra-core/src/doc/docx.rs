@@ -78,6 +78,7 @@ struct Level {
 }
 
 #[derive(Default)]
+#[allow(clippy::type_complexity)]
 struct Lists {
     kinds: HashMap<String, Vec<Level>>,
     /// The list each number id stands for, and levels it changes or starts anew.
@@ -907,8 +908,8 @@ impl Reader {
         let styles = self.styles.clone();
         let props = node.kid("tblPr").cloned().unwrap_or_default();
         let chain = styles.chain(props.val("tblStyle"), "table");
-        let mut out = Table::default();
-        out.columns = node.kid("tblGrid").iter().flat_map(|g| g.each("gridCol")).take(256).map(|c| twips(c, "w").unwrap_or(0.0).max(0.0)).collect();
+        let columns = node.kid("tblGrid").iter().flat_map(|g| g.each("gridCol")).take(256).map(|c| twips(c, "w").unwrap_or(0.0).max(0.0)).collect();
+        let mut out = Table { columns, ..Table::default() };
         out.align = match props.val("jc") { Some("center") => Align::Centre, Some("right" | "end") => Align::Right, _ => Align::Left };
         out.indent = props.kid("tblInd").and_then(|i| twips(i, "w")).unwrap_or(0.0);
         let bands = |name: &str| chain.iter().rev().find_map(|s| s.at(&["tblPr", name])).and_then(|n| n.int("val")).unwrap_or(1).max(1) as usize;
@@ -1195,7 +1196,7 @@ impl Reader {
             if let Some(text) = node.at(&["textbox", "txbxContent"]) {
                 shape.text = Some(self.box_text(&text.clone(), None, None));
             }
-            if style.iter().any(|p| *p == ("position", "absolute")) {
+            if style.contains(&("position", "absolute")) {
                 let place = |kind: &str, from: &str, margin: &str| {
                     let word = |name: &str| style.iter().find(|p| p.0 == name).map(|p| p.1);
                     let at = match word(kind) { Some("center") => At::Middle, Some("right" | "bottom") => At::End, Some("left" | "top") => At::Start, _ => At::Off(get(margin).unwrap_or(0.0)) };

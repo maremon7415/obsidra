@@ -198,7 +198,7 @@ fn all_words<'a>(from: impl Iterator<Item = escher::Record<'a>>) -> Vec<Words> {
         }
         let Some(now) = out.last_mut() else { continue };
         match r.kind {
-            0x0FA0 => now.units = r.body.chunks_exact(2).map(|c| u16_at(c, 0) as u16).collect(),
+            0x0FA0 => now.units = r.body.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect(),
             0x0FA8 => now.units = r.body.iter().map(|b| *b as u16).collect(),
             0x0FA1 => now.styles = r.body.to_vec(),
             0x0FD8 => now.numbers.push(u32_at(r.body, 0) as usize),

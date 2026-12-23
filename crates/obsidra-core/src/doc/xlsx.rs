@@ -357,7 +357,7 @@ fn extras(pack: &mut Pack, part: &str, sheet: &Sheet, theme: &Theme) {
         if n == 0 {
             continue;
         }
-        let base = if (n - 1) % 7 == 0 { [89, 89, 89] } else { theme.accent((n - 1) % 7 - 1) };
+        let base = if (n - 1).is_multiple_of(7) { [89, 89, 89] } else { theme.accent((n - 1) % 7 - 1) };
         let headed = tree.attr("headerRowCount") != Some("0");
         let strong = !name.contains("Light");
         let dressed = Dressed { range, head: (headed && strong).then_some(base), band: yes(style, "showRowStripes").then(|| dml::tinted(base, 0.8)) };

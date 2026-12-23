@@ -112,13 +112,13 @@ pub fn read(path: &Path, stop: &Cancel, tell: &Tell) -> Read<()> {
     }
     let bytes = ole.read("Workbook").or_else(|| ole.read("Book")).ok_or(Trouble::Damaged)?;
     drop(ole);
-    let mut records = Records { bytes: &bytes, at: 0 };
+    let records = Records { bytes: &bytes, at: 0 };
     let (mut fonts, mut formats, mut looks, mut sheets, mut palette) = (vec![], HashMap::new(), vec![], vec![], vec![]);
     let mut parts: Vec<&[u8]> = vec![];
     let (mut in_shared, mut from_1904, mut first, mut old) = (false, false, 0, false);
     let mut page = encoding_rs::WINDOWS_1252;
     let mut begun = false;
-    while let Some((kind, b)) = records.next() {
+    for (kind, b) in records {
         if kind != 0x3C {
             in_shared = false;
         }
@@ -317,9 +317,7 @@ fn one(bytes: &[u8], at: usize, sheet: &Sheet, grid: &Grid, page: &'static encod
                 body.lines = here.0 & 2 != 0;
                 frozen = here.0 & 8 != 0;
             }
-            0x41 => if frozen {
-                body.frozen = (here.1.min(1000), here.0.min(255));
-            },
+            0x41 if frozen => body.frozen = (here.1.min(1000), here.0.min(255)),
             _ => {}
         }
         if cells.len() > 12_000_000 {

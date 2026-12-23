@@ -584,12 +584,10 @@ pub fn read(path: &Path) -> Read<Deck> {
         let shows = |p: &Node| yes(p, "showMasterSp") != Some(false);
         let mut out = Slide { shapes: vec![], back: Fill::Solid([255; 3], 1.0), notes: vec![], hidden: yes(&slide.tree, "show") == Some(false), title: String::new() };
         let mut order: Vec<(&Part, bool)> = vec![(&slide, true)];
-        if shows(&slide.tree) {
-            if let Some(l) = layout.as_deref() {
-                order.push((l, false));
-                if shows(&l.tree) {
-                    order.extend(master.as_deref().map(|m| (&m.part, false)));
-                }
+        if shows(&slide.tree) && let Some(l) = layout.as_deref() {
+            order.push((l, false));
+            if shows(&l.tree) {
+                order.extend(master.as_deref().map(|m| (&m.part, false)));
             }
         }
         for (from, own) in order.iter().rev() {

@@ -307,7 +307,7 @@ impl Section {
             let count = places.len() - 1 - k;
             let mut piece = String::new();
             let put = |piece: &mut String, c: char, n: usize| {
-                if grouped && n > 0 && n % 3 == 0 {
+                if grouped && n > 0 && n.is_multiple_of(3) {
                     piece.insert(0, ',');
                 }
                 piece.insert(0, c);
