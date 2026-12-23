@@ -142,13 +142,14 @@ fn tell_dock() {
 pub fn stop_all() {
     let threads: Vec<_> = JOBS.with_borrow(|jobs| {
         jobs.iter().for_each(|j| j.control.cancel());
-        // One that waits for an answer has not begun.
+        // One that waits for an answer has not touched anything but its own hidden folder.
         jobs.iter().filter(|j| !j.waiting.get()).filter_map(|j| j.thread.take()).collect()
     });
     let started = Instant::now();
     while threads.iter().any(|t| !t.is_finished()) && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(20));
     }
+    obsidra_core::archive::clean_up();
     JOBS.with_borrow_mut(Vec::clear);
     tell_dock();
 }

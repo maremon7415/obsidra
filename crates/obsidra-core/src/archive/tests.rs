@@ -1,4 +1,5 @@
 use super::*;
+use crate::ops::{Answer, Choice, Conflict, Step};
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
@@ -38,7 +39,7 @@ fn round_trips() {
     let src = sample(t.path());
     for format in FORMATS {
         for level in [Level::Fast, Level::Normal, Level::Small] {
-            let options = Options { format, level, password: None, split: None };
+            let options = Options { format, level, ..Default::default() };
             let made = create(&t.path().join(format!("a.{}", format.extension())), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
             let out = tempfile::tempdir().unwrap();
             let got = go(&made, out.path()).unwrap();
@@ -62,7 +63,7 @@ fn browses_and_picks() {
     let t = tempfile::tempdir().unwrap();
     let src = sample(t.path());
     for format in FORMATS {
-        let options = Options { format, level: Level::Fast, password: None, split: None };
+        let options = Options { format, level: Level::Fast, ..Default::default() };
         let file = create(&t.path().join(format!("b.{}", format.extension())), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
         let top = entries(&file, Path::new("")).unwrap();
         assert_eq!(top.len(), 1);
@@ -106,7 +107,9 @@ fn passwords() {
     let t = tempfile::tempdir().unwrap();
     let src = sample(t.path());
     for format in [Format::Zip, Format::SevenZ] {
-        let options = Options { format, level: Level::Fast, password: Some("pässword".into()), split: None };
+        // One that no other archive has had, or it would just open.
+        let password = format!("pässword {format:?}");
+        let options = Options { format, level: Level::Fast, password: Some(password.clone()), ..Default::default() };
         let file = create(&t.path().join(format!("p.{}", format.extension())), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
         let out = tempfile::tempdir().unwrap();
         let why = |r: Result<Extracted>| r.err().unwrap().downcast::<Locked>().unwrap();
@@ -115,7 +118,7 @@ fn passwords() {
         assert!(listing(out.path()).is_empty());
         // A 7z hides its names, a zip does not.
         assert_eq!(entries(&file, Path::new("")).is_err(), format == Format::SevenZ);
-        unlock(&file, "pässword").unwrap();
+        unlock(&file, &password).unwrap();
         go(&file, out.path()).unwrap();
         assert_eq!(fs::read_to_string(out.path().join("My stuff/sub/deeper/größe.txt")).unwrap(), "hello");
     }
@@ -235,7 +238,7 @@ fn endless_names_and_cut_files_fail_cleanly() {
 
     let src = sample(t.path());
     for format in FORMATS {
-        let options = Options { format, level: Level::Fast, password: None, split: None };
+        let options = Options { format, level: Level::Fast, ..Default::default() };
         let file = create(&t.path().join(format!("cut.{}", format.extension())), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
         let bytes = fs::read(&file).unwrap();
         fs::write(&file, &bytes[..bytes.len() / 2]).unwrap();
@@ -283,7 +286,7 @@ fn cancel_leaves_nothing() {
         fs::write(src.join(format!("{i}")), vec![i as u8; 200_000]).unwrap();
     }
     for format in FORMATS {
-        let options = Options { format, level: Level::Fast, password: None, split: None };
+        let options = Options { format, level: Level::Fast, ..Default::default() };
         let to = t.path().join(format!("c.{}", format.extension()));
         let stop = Cancel::default();
         let err = create(&to, std::slice::from_ref(&src), &options, &stop, &|_| stop.cancel()).unwrap_err();
@@ -307,7 +310,7 @@ fn progress_reaches_the_end() {
     for format in FORMATS {
         let last = Mutex::new(Progress::default());
         let keep: OnProgress = &|p| *last.lock().unwrap() = p;
-        let options = Options { format, level: Level::Fast, password: None, split: None };
+        let options = Options { format, level: Level::Fast, ..Default::default() };
         let file = create(&t.path().join(format!("p.{}", format.extension())), &[t.path().join("x")], &options, &Cancel::default(), keep).unwrap();
         let p = last.lock().unwrap().clone();
         assert!(p.total == 5_000_000 && p.done <= p.total && p.name == "x", "{format:?} {p:?}");
@@ -321,7 +324,7 @@ fn smart_folder_and_names() {
     let t = tempfile::tempdir().unwrap();
     fs::write(t.path().join("a.txt"), "a").unwrap();
     fs::write(t.path().join("b.txt"), "b").unwrap();
-    let options = Options { format: Format::TarGz, level: Level::Normal, password: None, split: None };
+    let options = Options { format: Format::TarGz, level: Level::Normal, ..Default::default() };
     let both = [t.path().join("a.txt"), t.path().join("b.txt")];
     let file = create(&t.path().join("two.tar.gz"), &both, &options, &Cancel::default(), QUIET).unwrap();
     for name in ["two", "two (2)"] {
@@ -412,7 +415,7 @@ fn reads_rar() {
 fn opens_one_member_and_foreign_kinds() {
     let t = tempfile::tempdir().unwrap();
     let src = sample(t.path());
-    let options = Options { format: Format::SevenZ, level: Level::Fast, password: None, split: None };
+    let options = Options { format: Format::SevenZ, level: Level::Fast, ..Default::default() };
     let file = create(&t.path().join("o.7z"), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET).unwrap();
     // SAFETY: no other test reads this variable.
     unsafe { std::env::set_var("XDG_CACHE_HOME", t.path().join("cache")) };
@@ -436,7 +439,7 @@ fn opens_one_member_and_foreign_kinds() {
 /// Everything in an archive: path, contents or link target, and permissions.
 fn contents(file: &Path) -> Vec<(String, Vec<u8>, u32)> {
     let out = tempfile::tempdir().unwrap();
-    let root = extract_to_own_folder(file, out.path(), &Cancel::default(), QUIET).unwrap();
+    let root = extract_how(file, None, out.path(), How { own_folder: true, ..Default::default() }, &Cancel::default(), QUIET).unwrap();
     assert!(root.skipped.is_empty(), "{:?}", root.skipped);
     let (mut all, mut left) = (vec![], vec![root.items[0].clone()]);
     while let Some(dir) = left.pop() {
@@ -476,7 +479,7 @@ fn changes_every_kind() {
     let new = t.path().join("new.txt");
     fs::write(&new, "new").unwrap();
     for (format, password) in FORMATS.iter().map(|f| (*f, None)).chain([(Format::Zip, Some("s3cret")), (Format::SevenZ, Some("s3cret"))]) {
-        let how = Options { format, level: Level::Fast, password: password.map(Into::into), split: None };
+        let how = Options { format, level: Level::Fast, password: password.map(Into::into), ..Default::default() };
         let file = create(&t.path().join(format!("e.{}", format.extension())), std::slice::from_ref(&src), &how, &Cancel::default(), QUIET).unwrap();
         let add = |into: &str, clash| Change::Add { sources: vec![new.clone()], into: into.into(), clash };
         if let Some(p) = password {
@@ -526,11 +529,10 @@ fn changes_every_kind() {
         assert_eq!(test(&file, &Cancel::default(), QUIET).unwrap().files, 4 + u64::from(format.can_encrypt()), "{format:?}");
 
         if password.is_some() {
-            // Still locked, new files too. A second name knows no password yet.
+            // Still locked, new files too.
             let copy = t.path().join("copy").with_extension(format.extension());
             fs::copy(&file, &copy).unwrap();
-            assert_eq!(go(&copy, t.path()).err().unwrap().downcast::<Locked>().unwrap(), Locked::Needed);
-            assert_eq!(entries(&copy, Path::new("")).is_err(), format == Format::SevenZ);
+            assert_eq!(open_with(&copy, None).map(|a| a.needs_password()).ok(), (format == Format::Zip).then_some(true));
             fs::remove_file(copy).unwrap();
         }
         // Another program agrees. Not every 7z knows zst.
@@ -703,7 +705,7 @@ fn split_and_joined() {
     assert!(is_part("a.001") && !is_part("a.000") && !is_part(".001") && !is_part("a.01") && !is_part("ü"));
 
     for format in [Format::Zip, Format::SevenZ] {
-        let how = Options { format, level: Level::Fast, password: Some("p".into()), split: Some(400_000) };
+        let how = Options { format, level: Level::Fast, password: Some("p".into()), split: Some(400_000), ..Default::default() };
         let first = create(&t.path().join(format!("v.{}", format.extension())), std::slice::from_ref(&whole), &how, &Cancel::default(), QUIET).unwrap();
         assert_eq!((first.extension().unwrap().to_str(), parts(&first).unwrap().len()), (Some("001"), 3), "{format:?}");
         unlock(&first, "p").unwrap();
@@ -834,7 +836,7 @@ fn large_and_packed_files() {
         fs::write(src.join(format!("small {n}")), format!("number {n}")).unwrap();
     }
     for (format, password) in [(Format::Zip, None), (Format::Zip, Some("key")), (Format::SevenZ, None), (Format::SevenZ, Some("key")), (Format::TarGz, None), (Format::TarXz, None)] {
-        let how = Options { format, level: Level::Normal, password: password.map(Into::into), split: None };
+        let how = Options { format, level: Level::Normal, password: password.map(Into::into), ..Default::default() };
         let made = create(&t.path().join(format!("a.{}", format.extension())), std::slice::from_ref(&src), &how, &Cancel::default(), QUIET).unwrap();
         assert!(made.metadata().unwrap().len() < 5_400_000, "{format:?}");
         if let Some(password) = password {
@@ -969,4 +971,258 @@ fn links_out_of_other_kinds_are_left_out() {
     let got = go(&t.path().join("x.squashfs"), t.path()).unwrap();
     assert_eq!(listing(&got.items[0]), ["a", "good"]);
     assert_eq!(got.skipped.len(), 2, "{:?}", got.skipped);
+}
+
+#[test]
+fn names_of_another_country() {
+    let t = tempfile::tempdir().unwrap();
+    let name = encoding_rs::SHIFT_JIS.encode("写真/夏の表.txt").0.into_owned();
+    let plain = "n".repeat(name.len());
+    let mut zip = zip::ZipWriter::new(io::Cursor::new(vec![]));
+    for (name, text) in [(plain.as_str(), "umi"), ("other.txt", "yama")] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    let mut bytes = zip.finish().unwrap().into_inner();
+    let places: Vec<usize> = bytes.windows(plain.len()).enumerate().filter(|(_, w)| *w == plain.as_bytes()).map(|(at, _)| at).collect();
+    assert_eq!(places.len(), 2);
+    places.iter().for_each(|&at| bytes[at..at + name.len()].copy_from_slice(&name));
+    let file = t.path().join("old.zip");
+    fs::write(&file, bytes).unwrap();
+
+    assert_eq!(entries(&file, Path::new("写真")).unwrap()[0].name, "夏の表.txt");
+    let (odd, now) = odd_names(&file).unwrap();
+    assert_eq!((odd.len(), now.read(&odd[0]).as_str()), (1, "写真/夏の表.txt"));
+    let out = t.path().join("out");
+    fs::create_dir(&out).unwrap();
+    go(&file, &out).unwrap();
+    assert_eq!(fs::read_to_string(out.join("old/写真/夏の表.txt")).unwrap(), "umi");
+    // Someone who knows better is believed.
+    read_names_as(&file, Alphabet::ALL[0]);
+    assert!(entries(&file, Path::new("写真")).is_err());
+    read_names_as(&file, now);
+    // A change writes all of them in the alphabet of today.
+    change(&file, &Change::Rename(vec![("other.txt".into(), "写真/山.txt".into())]), &Cancel::default(), QUIET).unwrap();
+    assert_eq!(rarchive::Archive::open(&file).unwrap().entries().iter().map(|e| e.name.clone()).collect::<Vec<_>>(), ["写真/夏の表.txt", "写真/山.txt"]);
+    assert!(odd_names(&file).is_none() && entries(&file, Path::new("写真")).unwrap().len() == 2 && odd_names(&file).is_none());
+}
+
+fn flip(file: &Path, at: usize) {
+    let mut bytes = fs::read(file).unwrap();
+    bytes[at] ^= 0xFF;
+    fs::write(file, bytes).unwrap();
+}
+
+/// What a damaged archive still gives, as the names in the folder and those said to be damaged.
+fn rescue(file: &Path) -> (Vec<String>, Vec<String>, PathBuf) {
+    let out = file.with_extension("out");
+    let _ = fs::remove_dir_all(&out);
+    fs::create_dir(&out).unwrap();
+    assert!(extract(file, None, &out, &Cancel::default(), QUIET).err().unwrap().is::<Damaged>(), "{file:?}");
+    assert_eq!(listing(&out), [""; 0]);
+    let how = How { own_folder: true, broken: true, ..Default::default() };
+    let got = extract_how(file, None, &out, how, &Cancel::default(), QUIET).unwrap();
+    (listing(&got.items[0]), got.damaged, got.items[0].clone())
+}
+
+#[test]
+fn damaged_archives_give_what_is_good() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("in");
+    fs::create_dir(&dir).unwrap();
+    // Numbers in words don't pack to nothing, and every file differs.
+    let text = |n: u32| (0..20_000u32).map(|i| format!("{} ", i.wrapping_mul(2_654_435_761 + n))).collect::<String>();
+    for (n, name) in ["a.txt", "b.txt", "c.txt", "d.txt"].iter().enumerate() {
+        fs::write(dir.join(name), text(n as u32)).unwrap();
+    }
+    let sources: Vec<PathBuf> = ["a.txt", "b.txt", "c.txt", "d.txt"].iter().map(|n| dir.join(n)).collect();
+    let make = |name: &str, format| create(&t.path().join(name), &sources, &Options { format, ..Default::default() }, &Cancel::default(), QUIET).unwrap();
+    let good = |dir: &Path, name: &str, n: u32| assert!(fs::read_to_string(dir.join(name)).unwrap() == text(n), "{name}");
+
+    let zip = make("one.zip", Format::Zip);
+    let len = fs::metadata(&zip).unwrap().len() as usize;
+    flip(&zip, len * 3 / 8);
+    let (all, damaged, at) = rescue(&zip);
+    // Small members come whole or not at all.
+    assert_eq!((all, damaged), (vec!["a.txt".into(), "c.txt".into(), "d.txt".into()], vec!["b.txt".to_owned()]));
+    [("a.txt", 0), ("c.txt", 2), ("d.txt", 3)].iter().for_each(|(name, n)| good(&at, name, *n));
+
+    // A download that stopped early.
+    let zip = make("two.zip", Format::Zip);
+    File::options().write(true).open(&zip).unwrap().set_len(len as u64 * 5 / 8).unwrap();
+    let (all, damaged, at) = rescue(&zip);
+    assert_eq!(all, ["a.txt", "b.txt", "c.txt"]);
+    assert_eq!(damaged[0], "c.txt");
+    [("a.txt", 0), ("b.txt", 1)].iter().for_each(|(name, n)| good(&at, name, *n));
+
+    // The same for one that was written as a stream, where sizes come behind the data.
+    let mut stream = zip::ZipWriter::new_stream(vec![]);
+    for (n, name) in ["a.txt", "b.txt", "c.txt"].iter().enumerate() {
+        stream.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        stream.write_all(text(n as u32).as_bytes()).unwrap();
+    }
+    let bytes = stream.finish().unwrap().into_inner();
+    let file = t.path().join("three.zip");
+    fs::write(&file, &bytes[..bytes.len() * 5 / 6]).unwrap();
+    let (all, damaged, at) = rescue(&file);
+    assert_eq!((all.len(), damaged[0].as_str()), (3, "c.txt"));
+    [("a.txt", 0), ("b.txt", 1)].iter().for_each(|(name, n)| good(&at, name, *n));
+
+    for format in [Format::TarGz, Format::TarXz, Format::TarZst, Format::Tar] {
+        let tar = make(&format!("four.{}", format.extension()), format);
+        let len = fs::metadata(&tar).unwrap().len();
+        File::options().write(true).open(&tar).unwrap().set_len(len * 5 / 8).unwrap();
+        let (all, damaged, at) = rescue(&tar);
+        assert!(!damaged.is_empty(), "{format:?}");
+        // Some compressors hand out nothing of a block until it is whole.
+        if matches!(format, Format::TarGz | Format::Tar) {
+            assert_eq!(all, ["a.txt", "b.txt", "c.txt"]);
+            [("a.txt", 0), ("b.txt", 1)].iter().for_each(|(name, n)| good(&at, name, *n));
+        }
+    }
+}
+
+#[test]
+fn asks_about_names_that_are_taken() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("in/set");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("a.txt"), "new").unwrap();
+    fs::write(dir.join("b.txt"), "b").unwrap();
+    let file = create(&t.path().join("set.zip"), &[dir], &Options::default(), &Cancel::default(), QUIET).unwrap();
+    let out = t.path().join("out");
+    let again = |answer: Answer| {
+        let _ = fs::remove_dir_all(&out);
+        fs::create_dir_all(out.join("set")).unwrap();
+        fs::write(out.join("set/a.txt"), "old").unwrap();
+        fs::write(out.join("set/mine.txt"), "mine").unwrap();
+        let asked = Cell::new(0);
+        let ask = |c: &Conflict| {
+            assert!(c.packed);
+            asked.set(asked.get() + 1);
+            Choice { answer: if c.can_merge() && answer != Answer::Cancel { Answer::Merge } else { answer }, for_all: false }
+        };
+        let got = extract_how(&file, None, &out, How { ask: Some(&ask), ..Default::default() }, &Cancel::default(), QUIET);
+        (got, asked.get(), listing(&out.join("set")), listing(&out))
+    };
+    let (got, asked, files, top) = again(Answer::KeepBoth);
+    assert_eq!((asked, files, top.len()), (2, vec!["a (2).txt".into(), "a.txt".into(), "b.txt".into(), "mine.txt".into()], 1));
+    let steps = got.unwrap().steps;
+    assert!(steps.iter().all(|s| matches!(s, Step::Made(p) if p.starts_with(&out))) && steps.len() == 2, "{steps:?}");
+    let (got, _, files, _) = again(Answer::Skip);
+    assert_eq!((got.unwrap().items, files), (vec![out.join("set/b.txt")], vec!["a.txt".into(), "b.txt".into(), "mine.txt".into()]));
+    assert_eq!(fs::read_to_string(out.join("set/a.txt")).unwrap(), "old");
+    let (got, _, files, top) = again(Answer::Cancel);
+    assert!(got.is_err() && files.len() == 2 && top.len() == 1);
+}
+
+#[test]
+fn one_password_opens_all_of_a_set() {
+    let t = tempfile::tempdir().unwrap();
+    fs::write(t.path().join("a.txt"), "a").unwrap();
+    let make = |name: &str, format, password: &str| create(&t.path().join(name), &[t.path().join("a.txt")], &Options { format, password: Some(password.into()), ..Default::default() }, &Cancel::default(), QUIET).unwrap();
+    let (one, two, three) = (make("1.7z", Format::SevenZ, "set password"), make("2.zip", Format::Zip, "set password"), make("3.7z", Format::SevenZ, "another"));
+    unlock(&one, "set password").unwrap();
+    assert_eq!(test(&two, &Cancel::default(), QUIET).unwrap().files, 1);
+    assert!(entries(&three, Path::new("")).unwrap_err().is::<Locked>());
+}
+
+#[test]
+fn tells_what_an_archive_is_like() {
+    let t = tempfile::tempdir().unwrap();
+    let src = sample(t.path());
+    let make = |format: Format, password: Option<&str>| create(&t.path().join(format!("d.{}", format.extension())), std::slice::from_ref(&src), &Options { format, password: password.map(Into::into), ..Default::default() }, &Cancel::default(), QUIET).unwrap();
+    for (format, method, solid) in [(Format::Zip, "Deflate", false), (Format::SevenZ, "LZMA2", true), (Format::TarGz, "Deflate", true), (Format::TarZst, "Zstandard", true)] {
+        let d = details(&make(format, None)).unwrap();
+        assert_eq!((d.files, d.folders, d.locked, d.solid), (5, 4, false, solid), "{format:?}");
+        assert!(d.size > 3_200_000 && d.packed < 100_000 && d.methods.iter().any(|m| m == method), "{d:?}");
+    }
+    assert!(details(&make(Format::SevenZ, Some("only here"))).unwrap_err().is::<Locked>());
+    let file = make(Format::Zip, Some("only there"));
+    assert!(details(&file).unwrap().locked);
+    let mut zip = zip::ZipWriter::new_append(File::options().read(true).write(true).open(&file).unwrap()).unwrap();
+    zip.set_comment("Made by hand").unwrap();
+    zip.finish().unwrap();
+    assert_eq!(details(&file).unwrap().comment, "Made by hand");
+}
+
+/// Whatever the damage, what comes out is less, and never a crash or an endless loop.
+#[test]
+fn rescues_from_anything() {
+    let t = tempfile::tempdir().unwrap();
+    let src = sample(t.path());
+    let mut seed = 11u32;
+    let mut random = |below: usize| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as usize % below
+    };
+    for format in FORMATS {
+        let file = create(&t.path().join(format!("r.{}", format.extension())), std::slice::from_ref(&src), &Options { format, level: Level::Fast, ..Default::default() }, &Cancel::default(), QUIET).unwrap();
+        let bytes = fs::read(&file).unwrap();
+        for n in 0..12 {
+            let mut bad = bytes.clone();
+            for _ in 0..random(20) + 1 {
+                let at = random(bad.len());
+                bad[at] = random(256) as u8;
+            }
+            if n % 2 == 0 {
+                bad.truncate(random(bytes.len()));
+            }
+            fs::write(&file, bad).unwrap();
+            let out = tempfile::tempdir_in(t.path()).unwrap();
+            let done = extract_how(&file, None, out.path(), How { broken: true, ..Default::default() }, &Cancel::default(), QUIET);
+            assert_eq!(listing(out.path()).is_empty(), done.is_err(), "{format:?}");
+            let _ = details(&file);
+        }
+    }
+}
+
+#[test]
+fn leaves_out_what_was_named() {
+    let t = tempfile::tempdir().unwrap();
+    let src = sample(t.path());
+    for dir in ["node_modules/x", "sub/Node_Modules/y"] {
+        fs::create_dir_all(src.join(dir)).unwrap();
+        fs::write(src.join(dir).join("z.js"), "z").unwrap();
+    }
+    let make = |leave_out: &[&str], apart| {
+        let options = Options { format: Format::SevenZ, apart, leave_out: leave_out.iter().map(|s| (*s).into()).collect(), ..Default::default() };
+        create(&t.path().join("l.7z"), std::slice::from_ref(&src), &options, &Cancel::default(), QUIET)
+    };
+    let file = make(&["node_modules/", " *.sh", ""], true).unwrap();
+    let mut names: Vec<_> = files(&file).unwrap().into_iter().map(|(p, _)| p.to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["My stuff/empty", "My stuff/sub/big.txt", "My stuff/sub/deeper/größe.txt"]);
+    assert!(entries(&file, Path::new("My stuff/sub/Node_Modules")).is_err());
+    assert!(make(&["my*"], false).is_err());
+}
+
+#[test]
+fn finds_all_parts() {
+    let t = tempfile::tempdir().unwrap();
+    for name in ["a.part1.rar", "a.part2.rar", "a.rar", "b.rar", "b.r00", "b.r01", "b.rtf", "c.zip", "c.z01", "d.7z.001", "d.7z.002", "e.zip"] {
+        fs::write(t.path().join(name), "").unwrap();
+    }
+    for (file, want) in [("a.part1.rar", &["a.part1.rar", "a.part2.rar"][..]), ("a.rar", &["a.rar"]), ("b.rar", &["b.r00", "b.r01", "b.rar"]), ("c.zip", &["c.z01", "c.zip"]), ("d.7z.001", &["d.7z.001", "d.7z.002"]), ("e.zip", &["e.zip"])] {
+        assert_eq!(volumes(&t.path().join(file)), want.iter().map(|n| t.path().join(n)).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn old_leftovers_go() {
+    let t = tempfile::tempdir().unwrap();
+    // No process has a number this high.
+    let make = |name: &str, days: u64| {
+        fs::create_dir(t.path().join(name)).unwrap();
+        fs::write(t.path().join(name).join("part"), "").unwrap();
+        fs::File::open(t.path().join(name)).unwrap().set_modified(SystemTime::now() - std::time::Duration::from_secs(days * 86400)).unwrap();
+    };
+    make(".obsidra-4294967295-0", 2);
+    make(".obsidra-4294967295-1", 0);
+    make(".obsidra-notes", 2);
+    make(&format!(".obsidra-{}-77777", std::process::id()), 2);
+    drop(Scratch::new(t.path()).unwrap());
+    let mut want = [".obsidra-4294967295-1".to_owned(), format!(".obsidra-{}-77777", std::process::id()), ".obsidra-notes".into()];
+    want.sort();
+    assert_eq!(listing(t.path()), want);
 }

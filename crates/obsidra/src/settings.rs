@@ -97,6 +97,12 @@ pub struct Settings {
     pub pack_format: Format,
     pub pack_level: Level,
     pub pack_split: Option<u64>,
+    pub pack_apart: bool,
+    /// Names that stay out of archives, and whether they do.
+    pub pack_leave_out: String,
+    pub pack_leaves_out: bool,
+    /// Whether the folder is opened after "Extract to".
+    pub unpack_opens: bool,
     /// Formats files were converted to, newest first.
     pub convert_to: Vec<String>,
     pub convert_quality: Level,
@@ -175,6 +181,10 @@ impl Default for Settings {
             pack_format: Format::default(),
             pack_level: Level::default(),
             pack_split: None,
+            pack_apart: false,
+            pack_leave_out: "node_modules, .git, target, *.tmp".into(),
+            pack_leaves_out: false,
+            unpack_opens: false,
             convert_to: vec![],
             convert_quality: Level::default(),
             convert_metadata: true,

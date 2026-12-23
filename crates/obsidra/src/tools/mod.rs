@@ -1,5 +1,6 @@
 //! Archives, disk usage, duplicates, tags and the terminal.
 
+mod alphabet;
 mod arrange;
 mod cleanup;
 mod compress;
@@ -43,7 +44,9 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "extract-here", label: mark!("Extract here"), group: mark!("Archives"), icon: "obsidra-extract-symbolic", keys: &["<Ctrl><Alt>x"], run: extract::here, enabled: Some(|w| !extract::wanted(w).is_empty()) },
     Action { name: "extract-to", label: mark!("Extract to…"), group: mark!("Archives"), icon: "obsidra-extract-to-symbolic", keys: &["<Ctrl><Alt>e"], run: extract::to, enabled: Some(|w| !extract::wanted(w).is_empty()) },
     Action { name: "extract-own", label: mark!("Extract to own folder"), group: mark!("Archives"), icon: "obsidra-extract-folder-symbolic", keys: &[], run: extract::own, enabled: Some(|w| extract::wanted(w).iter().any(|a| a.members.is_none())) },
+    Action { name: "look-inside", label: mark!("Look inside"), group: mark!("Archives"), icon: "obsidra-look-inside-symbolic", keys: &[], run: extract::look_inside, enabled: Some(|w| extract::insides(w).is_some()) },
     Action { name: "test-archive", label: mark!("Test for damage"), group: mark!("Archives"), icon: "obsidra-archive-test-symbolic", keys: &[], run: extract::test, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "read-names", label: mark!("Read names as…"), group: mark!("Archives"), icon: "obsidra-read-names-symbolic", keys: &[], run: alphabet::pick, enabled: Some(alphabet::can_pick) },
     Action { name: "split-file", label: mark!("Split file…"), group: mark!("Archives"), icon: "obsidra-split-file-symbolic", keys: &[], run: parts::split, enabled: Some(parts::can_split) },
     Action { name: "join-parts", label: mark!("Join parts"), group: mark!("Archives"), icon: "obsidra-join-parts-symbolic", keys: &[], run: parts::join, enabled: Some(|w| parts::joinable(w).is_some()) },
     Action { name: "convert", label: mark!("Convert to…"), group: mark!("Tools"), icon: "obsidra-convert-symbolic", keys: &["<Ctrl><Alt>f"], run: convert::open, enabled: Some(convert::can_convert) },

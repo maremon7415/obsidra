@@ -62,6 +62,10 @@ pub struct Options {
     pub password: Option<String>,
     /// zip and 7z only: the most bytes one file may have, as "name.7z.001", "name.7z.002" and so on.
     pub split: Option<u64>,
+    /// 7z only: files are packed in small groups, so that one of them opens quickly and damage stays small.
+    pub apart: bool,
+    /// Files and folders with these names stay out, at any depth. `*` stands for anything.
+    pub leave_out: Vec<String>,
 }
 
 pub(super) struct Item {
@@ -80,11 +84,13 @@ impl Item {
 }
 
 /// Everything below `sources`, folders before what is in them. Links are kept as links; sockets and devices are left out.
-pub(super) fn collect(sources: &[PathBuf], into: &Path, cancel: &Cancel) -> Result<Vec<Item>> {
+pub(super) fn collect(sources: &[PathBuf], into: &Path, leave_out: &[String], cancel: &Cancel) -> Result<Vec<Item>> {
     let mut items = vec![];
     let mut used = std::collections::HashSet::new();
     let mut todo = vec![];
-    for source in sources.iter().rev() {
+    let leave_out: Vec<Vec<char>> = leave_out.iter().map(|p| p.trim().trim_end_matches('/').to_lowercase().chars().collect()).filter(|p: &Vec<char>| !p.is_empty()).collect();
+    let stays = |name: &OsStr| leave_out.is_empty() || { let name = name.to_string_lossy().to_lowercase(); !leave_out.iter().any(|p| crate::search::glob(p, &name)) };
+    for source in sources.iter().rev().filter(|s| s.file_name().is_none_or(&stays)) {
         let name = source.file_name().with_context(|| t!("{path} can't be put in an archive", path = source.display()))?;
         // Files picked from a search can share a name.
         let name = (1..).map(|n| numbered(name, n, false)).find(|n| used.insert(n.clone())).expect("some number is free");
@@ -98,6 +104,7 @@ pub(super) fn collect(sources: &[PathBuf], into: &Path, cancel: &Cancel) -> Resu
         let kind = meta.file_type();
         if kind.is_dir() {
             let mut inside = std::fs::read_dir(&path).and_then(|d| d.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>()).with_context(|| t!("Could not read {path}", path = path.display()))?;
+            inside.retain(|n| stays(n));
             inside.sort_unstable_by(|a, b| b.cmp(a));
             todo.extend(inside.into_iter().map(|n| (path.join(&n), name.join(n))));
         }
@@ -167,7 +174,10 @@ pub fn create(to: &Path, sources: &[PathBuf], how: &Options, cancel: &Cancel, te
     if how.split.is_some() && !how.format.can_split() {
         bail!(t!("Only zip and 7z archives can be split into parts"));
     }
-    let items = collect(sources, Path::new(""), cancel)?;
+    let items = collect(sources, Path::new(""), &how.leave_out, cancel)?;
+    if items.is_empty() {
+        bail!(t!("There is nothing left to put in the archive"));
+    }
     let scratch = Scratch::new(dir)?;
     let part = scratch.0.join("part");
     let written = cores::aside(|| write(&part, &items, how, &Meter::new(total(&items), cancel, tell)));
@@ -199,6 +209,9 @@ fn write(part: &Path, items: &[Item], how: &Options, meter: &Meter) -> Result<us
         },
         Format::SevenZ => {
             let mut writer = SevenZ::new(out, how.level, how.password.as_deref().map(|p| (p, true, ROUNDS)), meter.cancel)?;
+            if how.apart {
+                writer.together = 4 << 20;
+            }
             writer.push(items, meter)?;
             writer.finish()?
         }

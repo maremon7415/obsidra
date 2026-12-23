@@ -14,6 +14,8 @@ pub async fn ask(window: &Window, conflict: &Conflict, many: bool) -> Choice {
     let place = conflict.old.dir.file_name().map_or_else(|| "/".into(), |n| n.to_string_lossy().into_owned());
     let merge = conflict.can_merge();
     let all = match (merge, conflict.moving) {
+        (true, _) if conflict.packed => t!("Do this for all folders in this archive"),
+        (false, _) if conflict.packed => t!("Do this for all files in this archive"),
         (true, true) => t!("Do this for all folders in this move"),
         (true, false) => t!("Do this for all folders in this copy"),
         (false, true) => t!("Do this for all files in this move"),
@@ -31,7 +33,7 @@ pub async fn ask(window: &Window, conflict: &Conflict, many: bool) -> Choice {
 
     let cards = gtk::Box::builder().spacing(10).homogeneous(true).build();
     cards.append(&card(t!("Already there"), &conflict.old, &conflict.new, merge));
-    cards.append(&card(if conflict.moving { t!("Being moved") } else { t!("Being copied") }, &conflict.new, &conflict.old, merge));
+    cards.append(&card(if conflict.packed { t!("In the archive") } else if conflict.moving { t!("Being moved") } else { t!("Being copied") }, &conflict.new, &conflict.old, merge));
 
     let for_all = gtk::CheckButton::builder().label(all).halign(gtk::Align::Start).build();
     for_all.set_visible(many || merge);
@@ -58,7 +60,7 @@ pub async fn ask(window: &Window, conflict: &Conflict, many: bool) -> Choice {
         buttons.append(&button);
     }
 
-    let close = icon_button("window-close-symbolic", if conflict.moving { t!("Cancel the move") } else { t!("Cancel the copy") });
+    let close = icon_button("window-close-symbolic", if conflict.packed { t!("Cancel") } else if conflict.moving { t!("Cancel the move") } else { t!("Cancel the copy") });
     close.set_halign(gtk::Align::End);
     close.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
 

@@ -4,11 +4,14 @@
 
 mod cores;
 mod create;
+mod details;
 mod edit;
 mod extract;
+mod names;
 mod old;
 mod outside;
 mod parts;
+mod salvage;
 #[cfg(test)]
 mod tests;
 mod zipped;
@@ -16,10 +19,12 @@ mod zipped;
 pub(crate) use create::dos_time;
 use crate::t;
 pub use create::{Format, Level, Options, create};
+pub use details::{Details, details};
 pub use edit::{Change, Clash, Tested, change, clashes, holds, may_change, rewrite, test, write_new};
 pub(crate) use edit::put_in_place;
-pub use extract::{Extracted, cache_file, convert, extract, extract_to_own_folder, files, open_member, origin, read_members, take_out};
-pub use parts::{is_part, join, parts, split};
+pub use names::{Alphabet, read_names_as};
+pub use extract::{Extracted, How, cache_file, convert, extract, extract_how, files, open_member, origin, read_members, take_out};
+pub use parts::{is_part, join, parts, split, volumes};
 
 use crate::{Cancel, Entry, Kind};
 use anyhow::{Context, Result, bail};
@@ -277,7 +282,7 @@ impl Read for Piped {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = self.0.stdout.as_mut().expect("piped").read(buf)?;
         if n == 0 && !buf.is_empty() && !self.0.wait()?.success() {
-            return Err(io::Error::other(t!("The archive is damaged or of a kind that can't be read")));
+            return Err(io::Error::new(io::ErrorKind::InvalidData, t!("The archive is damaged or of a kind that can't be read")));
         }
         Ok(n)
     }
@@ -467,9 +472,21 @@ impl std::fmt::Display for Stopped {
 
 impl std::error::Error for Stopped {}
 
+/// The archive itself is broken. `How::broken` gets out what is still good.
+#[derive(Debug)]
+pub struct Damaged(String);
+
+impl std::fmt::Display for Damaged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Damaged {}
+
 fn damaged(e: io::Error) -> anyhow::Error {
     match e.kind() {
-        io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput => anyhow::anyhow!(t!("The archive is damaged or incomplete ({e})", e)),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput => Damaged(t!("The archive is damaged or incomplete ({e})", e)).into(),
         _ => e.into(),
     }
 }
@@ -483,27 +500,79 @@ fn explain(e: rarchive::Error) -> anyhow::Error {
         E::NotArchive => anyhow::anyhow!(t!("This is not an archive Obsidra can read")),
         E::OldFormat => anyhow::anyhow!(t!("RAR 1.3 and 1.4 archives are too old to read")),
         E::Unsupported(what) => anyhow::anyhow!(t!("This archive uses something Obsidra can't read: {what}", what)),
-        E::Corrupt(what) => anyhow::anyhow!(t!("The archive is damaged ({what})", what)),
-        E::BadChecksum(name) => anyhow::anyhow!(t!("The archive is damaged: {name} does not match its checksum", name)),
+        E::Corrupt(what) => Damaged(t!("The archive is damaged ({what})", what)).into(),
+        E::BadChecksum(name) => Damaged(t!("The archive is damaged: {name} does not match its checksum", name)).into(),
     }
 }
 
-static PASSWORDS: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
+/// `explain` for an archive whose password was found to be right: what still looks wrong is damage.
+fn explain_open(e: rarchive::Error) -> anyhow::Error {
+    match e {
+        rarchive::Error::BadPassword => Damaged(t!("The archive is damaged ({what})", what = "checksum")).into(),
+        e => explain(e),
+    }
+}
+
+/// The last one given comes last.
+static PASSWORDS: Mutex<Vec<(PathBuf, String)>> = Mutex::new(vec![]);
 
 /// Checks the password and keeps it in memory until Obsidra closes; every function here uses it.
 pub fn unlock(file: &Path, password: &str) -> Result<()> {
     let archive = rarchive::Archive::open_with_password(file, Some(password)).map_err(explain)?;
     archive.verify_password().map_err(explain)?;
-    PASSWORDS.lock().unwrap().get_or_insert_default().insert(file.into(), password.into());
+    let mut all = PASSWORDS.lock().unwrap();
+    all.retain(|(f, _)| f != file);
+    all.push((file.into(), password.into()));
     Ok(())
 }
 
 fn password(file: &Path) -> Option<String> {
-    PASSWORDS.lock().unwrap().as_ref()?.get(file).cloned()
+    PASSWORDS.lock().unwrap().iter().find(|(f, _)| f == file).map(|(_, p)| p.clone())
 }
 
-fn open_packed(file: &Path) -> Result<rarchive::Archive> {
-    rarchive::Archive::open_with_password(file, password(file).as_deref()).map_err(explain)
+/// Tries what opened other archives, the newest first: what comes from one place mostly has one password.
+fn try_known(file: &Path) -> bool {
+    let mut known: Vec<String> = vec![];
+    for (_, password) in PASSWORDS.lock().unwrap().iter().rev() {
+        // Each try is slow on purpose.
+        if known.len() < 5 && !known.contains(password) {
+            known.push(password.clone());
+        }
+    }
+    known.iter().any(|p| unlock(file, p).is_ok())
+}
+
+fn open_packed(file: &Path) -> Result<Packed> {
+    let own = password(file);
+    let first = open_with(file, own.as_deref());
+    let locked = match &first {
+        Ok(archive) => own.is_none() && archive.needs_password(),
+        Err(e) => e.is::<Locked>(),
+    };
+    if locked && try_known(file) { open_with(file, password(file).as_deref()) } else { first }
+}
+
+fn open_with(file: &Path, password: Option<&str>) -> Result<Packed> {
+    let inner = rarchive::Archive::open_with_password(file, password).map_err(|e| match e {
+        // It begins like one. What a download that stopped early lacks is the end, and there the list is.
+        rarchive::Error::NotArchive if salvage::is_zip(file) => Damaged(t!("The end of this archive is missing. Perhaps the download stopped early.").into()).into(),
+        e => explain(e),
+    })?;
+    Ok(Packed { names: names::Names::new(file, &inner), inner })
+}
+
+/// A zip, 7z or rar with its names in readable form. Nothing should use `Entry::name` itself.
+struct Packed {
+    inner: rarchive::Archive,
+    names: names::Names,
+}
+
+impl std::ops::Deref for Packed {
+    type Target = rarchive::Archive;
+
+    fn deref(&self) -> &rarchive::Archive {
+        &self.inner
+    }
 }
 
 /// A member's path made safe, or None: absolute paths lose their root, `..` is refused,
@@ -558,6 +627,9 @@ struct Index {
     folders: HashMap<PathBuf, Vec<Entry>>,
     /// Where each path's row is: its folder's list and the position there.
     rows: HashMap<PathBuf, usize>,
+    /// Names that are not UTF-8, and how they were read.
+    odd: Vec<Vec<u8>>,
+    alphabet: Option<Alphabet>,
 }
 
 struct Row {
@@ -617,10 +689,12 @@ impl Index {
         index.folders.insert(PathBuf::new(), vec![]);
         match family(file)? {
             Family::Packed => {
-                let archive = rarchive::Archive::open_with_password(file, password).map_err(explain)?;
+                let archive = open_with(file, password)?;
+                index.odd = archive.names.odd.iter().take(20).cloned().collect();
+                index.alphabet = archive.names.alphabet;
                 let rar = is_rar(file);
                 for e in archive.entries() {
-                    let Some(path) = clean(e.name.as_bytes()) else { continue };
+                    let Some(path) = clean(archive.names.of(e).as_bytes()) else { continue };
                     let kind = if e.is_dir { Kind::Dir } else { Kind::File };
                     index.add(file, &path, Row { kind, is_link: e.is_link, size: e.size, modified: seconds(modified(e)), mode: unix_mode(e, rar) })?;
                 }
@@ -671,14 +745,32 @@ fn is_rar(file: &Path) -> bool {
 
 type Stamp = (PathBuf, SystemTime, u64);
 
+static RECENT: Mutex<Vec<(Stamp, Arc<Index>)>> = Mutex::new(vec![]);
+
+/// Reads the archive anew the next time.
+fn forget(file: &Path) {
+    RECENT.lock().unwrap().retain(|(s, _)| s.0 != file);
+}
+
+/// Some names of an archive on screen that don't say what alphabet they are in, and the one they were read with.
+/// Costs nothing: it knows only archives that were read already.
+pub fn odd_names(file: &Path) -> Option<(Vec<Vec<u8>>, Alphabet)> {
+    let recent = RECENT.lock().unwrap();
+    let (_, index) = recent.iter().find(|(s, _)| s.0 == file)?;
+    Some((index.odd.clone(), index.alphabet?))
+}
+
 fn index(file: &Path) -> Result<Arc<Index>> {
-    static RECENT: Mutex<Vec<(Stamp, Arc<Index>)>> = Mutex::new(vec![]);
     let meta = std::fs::metadata(file).with_context(|| t!("Could not open {file}", file = file.display()))?;
     let stamp: Stamp = (file.into(), meta.modified()?, meta.len());
     if let Some((_, found)) = RECENT.lock().unwrap().iter().find(|(s, _)| *s == stamp) {
         return Ok(found.clone());
     }
-    let index = Arc::new(Index::read(file, password(file).as_deref())?);
+    let index = match Index::read(file, password(file).as_deref()) {
+        Err(e) if e.is::<Locked>() && try_known(file) => Index::read(file, password(file).as_deref()),
+        read => read,
+    };
+    let index = Arc::new(index?);
     let mut recent = RECENT.lock().unwrap();
     recent.retain(|(s, _)| s.0 != stamp.0);
     recent.truncate(3);
@@ -738,11 +830,15 @@ impl Scratch {
     pub(crate) fn new(dir: &Path) -> Result<Self> {
         use std::os::unix::fs::DirBuilderExt;
         static COUNT: AtomicU64 = AtomicU64::new(0);
+        clear_old(dir);
         loop {
             let path = dir.join(format!(".obsidra-{}-{}", std::process::id(), COUNT.fetch_add(1, Relaxed)));
             match std::fs::DirBuilder::new().mode(0o700).create(&path) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                made => return made.with_context(|| t!("Could not write in {folder}", folder = dir.display())).map(|()| Scratch(path)),
+                made => return made.with_context(|| t!("Could not write in {folder}", folder = dir.display())).map(|()| {
+                    LIVE.lock().unwrap().push(path.clone());
+                    Scratch(path)
+                }),
             }
         }
     }
@@ -751,6 +847,30 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+        LIVE.lock().unwrap().retain(|p| *p != self.0);
+    }
+}
+
+static LIVE: Mutex<Vec<PathBuf>> = Mutex::new(vec![]);
+
+/// Takes away the unfinished work of threads that will not end by themselves any more, when Obsidra closes.
+pub fn clean_up() {
+    for path in std::mem::take(&mut *LIVE.lock().unwrap()) {
+        let _ = std::fs::remove_dir_all(path);
+    }
+}
+
+/// What a crash or a power cut left behind in `dir`. A day old, because another sandbox may have the same numbers.
+fn clear_old(dir: &Path) {
+    let day = std::time::Duration::from_secs(86400);
+    for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = old.file_name();
+        let numbers = name.to_str().and_then(|n| n.strip_prefix(".obsidra-")).and_then(|n| n.split_once('-'));
+        let Some((Ok(process), Ok(_))) = numbers.map(|(p, n)| (p.parse::<u32>(), n.parse::<u64>())) else { continue };
+        let left = old.metadata().is_ok_and(|m| m.is_dir() && m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day)));
+        if left && !Path::new(&format!("/proc/{process}")).exists() {
+            let _ = std::fs::remove_dir_all(old.path());
+        }
     }
 }
 
