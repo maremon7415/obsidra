@@ -360,12 +360,11 @@ pub async fn start_app(on: &impl IsA<gtk::Widget>, app: &gio::AppInfo, paths: Ve
 pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     let name = paths.first().and_then(|p| p.file_name()).unwrap_or(OsStr::new("")).to_string_lossy().into_owned();
     let kind = crate::icons::describe(mime);
-    let ours = |a: &gio::AppInfo| a.id().is_some_and(|id| id.starts_with(crate::APP_ID));
     let known = viewer::knows(&name, mime);
     let mut apps = gio::AppInfo::recommended_for_type(mime);
-    apps.retain(|a| a.should_show() && !ours(a));
+    apps.retain(|a| a.should_show() && !viewer::ours(a));
     let fitting = apps.len();
-    let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !ours(a) && !apps.iter().any(|b| b.id() == a.id())).collect();
+    let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !viewer::ours(a) && !apps.iter().any(|b| b.id() == a.id())).collect();
     rest.sort_by_key(|a| a.display_name().to_lowercase());
     apps.extend(rest);
     // None is Obsidra itself.

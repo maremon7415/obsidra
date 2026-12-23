@@ -10266,6 +10266,14 @@ msgid "Reopen closed tab"
 msgstr ""
 
 #: crates/obsidra/src/window/mod.rs
+msgid "Showing the best {n} results"
+msgstr ""
+
+#: crates/obsidra/src/window/mod.rs
+msgid "Showing the first {n} files"
+msgstr ""
+
+#: crates/obsidra/src/window/mod.rs
 msgid "Split view"
 msgstr ""
 

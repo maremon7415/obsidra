@@ -3,6 +3,7 @@
 use obsidra_core::{t, tn};
 use super::parts::{date, exact_size, label, picture};
 use super::{access, toast, what};
+use crate::viewer;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -81,7 +82,7 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     if let Some(one) = single {
         general.add(&times(one, &change_dates));
         if !one.entry.is_dir() && !one.entry.broken {
-            general.add(&opens_with(window, &one.kind));
+            general.add(&opens_with(window, &one.entry.display_name(), &one.kind));
         }
     }
     stack.add_titled_with_icon(&general, Some("general"), t!("General"), "document-properties-symbolic");
@@ -281,23 +282,25 @@ fn times(one: &Details, change: &gtk::Button) -> adw::PreferencesGroup {
     group
 }
 
-fn opens_with(window: &Window, kind: &str) -> adw::PreferencesGroup {
+fn opens_with(window: &Window, name: &str, kind: &str) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
-    let apps = gio::AppInfo::all_for_type(kind);
+    // None is Obsidra itself.
+    let ours = viewer::knows(name, kind).then_some(None);
+    let apps: Vec<Option<gio::AppInfo>> = ours.into_iter().chain(gio::AppInfo::all_for_type(kind).into_iter().filter(|a| !viewer::ours(a)).map(Some)).collect();
     let what = crate::icons::describe(kind);
     if apps.is_empty() {
         group.add(&line(t!("Opens with"), t!("No app for this type is installed")));
         return group;
     }
-    let names: Vec<_> = apps.iter().map(|a| a.display_name()).collect();
+    let names: Vec<_> = apps.iter().map(|a| a.as_ref().map_or("Obsidra".into(), |a| a.display_name())).collect();
     let row = adw::ComboRow::builder().title(t!("Opens with")).subtitle(t!("For every file of the type “{what}”", what)).model(&gtk::StringList::new(&names.iter().map(|n| n.as_str()).collect::<Vec<_>>())).build();
-    let default = gio::AppInfo::default_for_type(kind, false);
-    let current = default.and_then(|d| apps.iter().position(|a| a.equal(&d)));
+    let default = if viewer::opens(name, kind).is_some() { None } else { gio::AppInfo::default_for_type(kind, false) };
+    let current = apps.iter().position(|a| match (a, &default) { (Some(a), Some(d)) => a.equal(d), (None, None) => true, _ => false });
     row.set_selected(current.map_or(gtk::INVALID_LIST_POSITION, |i| i as u32));
     let kind = kind.to_string();
     row.connect_selected_notify(glib::clone!(#[weak] window, move |row| {
         let Some(app) = apps.get(row.selected() as usize) else { return };
-        if let Err(e) = app.set_as_default_for_type(&kind) {
+        if let Err(e) = viewer::always(&kind, app.as_ref()) {
             toast(&window, &t!("The default app was not changed: {e}", e), None);
         }
     }));

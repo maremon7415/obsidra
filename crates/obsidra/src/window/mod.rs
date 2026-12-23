@@ -23,7 +23,7 @@ use crate::ui::{self, Meter};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
-use obsidra_core::{Location, format, list, ops::Request};
+use obsidra_core::{Location, below, format, lang, list, ops::Request, search};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -796,7 +796,12 @@ impl Window {
         let text = if pane.location() == Location::Home {
             String::new()
         } else if picked.is_empty() {
-            tn!("{n} item", "{n} items", n = pane.entry_count())
+            let n = pane.entry_count();
+            match pane.location() {
+                Location::Below(_) if n >= below::MOST => t!("Showing the first {n} files", n = lang::number(n as u64)),
+                Location::Search { .. } if n == search::MOST => t!("Showing the best {n} results", n = lang::number(n as u64)),
+                _ => tn!("{n} item", "{n} items", n),
+            }
         } else {
             let size: u64 = picked.iter().map(|e| e.size).sum();
             let what = match &picked[..] {

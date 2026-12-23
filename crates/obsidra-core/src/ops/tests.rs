@@ -10,6 +10,12 @@ static CAN: LazyLock<tempfile::TempDir> = LazyLock::new(|| {
     let dir = tempfile::tempdir().unwrap();
     // SAFETY: LazyLock runs this once, before any engine call of any test reads the variable.
     unsafe { std::env::set_var("OBSIDRA_TRASH_DIR", dir.path()) };
+    // A static is never dropped.
+    extern "C" fn empty() {
+        let _ = fs::remove_dir_all(CAN.path());
+    }
+    // SAFETY: a plain function, at the end of the run.
+    unsafe { libc::atexit(empty) };
     dir
 });
 

@@ -107,6 +107,11 @@ pub fn knows(name: &str, mime: &str) -> bool {
     kind_of(name, mime).is_some()
 }
 
+/// Whether this is Obsidra, which the lists of apps name themselves.
+pub fn ours(app: &gio::AppInfo) -> bool {
+    app.id().is_some_and(|id| id.starts_with(crate::APP_ID))
+}
+
 /// From now on files of this type open here, or in the app.
 pub fn always(mime: &str, app: Option<&gio::AppInfo>) -> Result<(), glib::Error> {
     if let Some(app) = app {

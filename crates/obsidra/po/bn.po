@@ -10266,6 +10266,14 @@ msgid "Reopen closed tab"
 msgstr "বন্ধ করা ট্যাব আবার খুলুন"
 
 #: crates/obsidra/src/window/mod.rs
+msgid "Showing the best {n} results"
+msgstr "সেরা {n}টি ফলাফল দেখানো হচ্ছে"
+
+#: crates/obsidra/src/window/mod.rs
+msgid "Showing the first {n} files"
+msgstr "প্রথম {n}টি ফাইল দেখানো হচ্ছে"
+
+#: crates/obsidra/src/window/mod.rs
 msgid "Split view"
 msgstr "দুই ভাগে দেখুন"
 
