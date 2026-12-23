@@ -37,6 +37,10 @@ pub(super) enum Which {
 
 pub(super) type Pick = (usize, Which);
 
+/// Changes what is on one page.
+type Work = Box<dyn FnOnce(&mut Edit, &Paged)>;
+type Known = HashMap<(usize, usize), Rc<Vec<Seen>>>;
+
 /// The words of a note while they are read or written.
 struct Talk {
     popover: gtk::Popover,
@@ -63,7 +67,7 @@ pub struct Marks {
     width: Cell<usize>,
     picked: Cell<Option<Pick>>,
     /// What the files have, by file and page.
-    seen: RefCell<HashMap<(usize, usize), Rc<Vec<Seen>>>>,
+    seen: RefCell<Known>,
     /// Marks that are not drawn into their page yet, and the look the page has when they are.
     coming: RefCell<Vec<(usize, Note, u64)>>,
     talk: RefCell<Option<Talk>>,
@@ -368,7 +372,7 @@ impl Paged {
     // ---- changing them
 
     /// Every page once.
-    fn change_marks(&self, pages: Vec<(usize, Box<dyn FnOnce(&mut Edit, &Self)>)>) {
+    fn change_marks(&self, pages: Vec<(usize, Work)>) {
         let state = {
             let mut state: State = self.change.borrow().now.clone();
             for (page, how) in pages {
@@ -386,7 +390,7 @@ impl Paged {
 
     fn add_marks(&self, new: Vec<(usize, Note)>) {
         let coming = new.clone();
-        self.change_marks(new.into_iter().map(|(page, note)| (page, Box::new(move |e: &mut Edit, _: &Self| e.new.push(note)) as Box<dyn FnOnce(&mut Edit, &Self)>)).collect());
+        self.change_marks(new.into_iter().map(|(page, note)| (page, Box::new(move |e: &mut Edit, _: &Self| e.new.push(note)) as Work)).collect());
         let change = self.change.borrow();
         self.marks.coming.borrow_mut().extend(coming.into_iter().filter_map(|(page, note)| Some((page, note, change.look(page)?))));
         self.view.queue_draw();

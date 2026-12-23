@@ -144,6 +144,9 @@ enum Press {
     Over,
 }
 
+/// Pages from one, so many, and where they are in their file.
+type Run = (usize, usize, (Rc<Book>, usize, u8));
+
 /// A place in the words: the page and the gap between characters.
 type Gap = (usize, usize);
 
@@ -553,9 +556,9 @@ impl Sheets {
     }
 
     /// These pages in pieces that lie together in one file: where they begin, how many, and the first one's leaf.
-    pub fn runs(&self, pages: std::ops::Range<usize>, most: usize) -> Vec<(usize, usize, (Rc<Book>, usize, u8))> {
+    pub fn runs(&self, pages: std::ops::Range<usize>, most: usize) -> Vec<Run> {
         let leaves = self.imp().leaves.borrow();
-        let mut out: Vec<(usize, usize, (Rc<Book>, usize, u8))> = vec![];
+        let mut out: Vec<Run> = vec![];
         for page in pages {
             let Some(leaf) = leaves.get(page) else { break };
             if let Some((from, count, _)) = out.last_mut().filter(|(_, count, _)| *count < most) {

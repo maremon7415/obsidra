@@ -1032,10 +1032,8 @@ impl Board {
         }));
         self.add_controller(pan);
         let double = gtk::GestureClick::new();
-        double.connect_pressed(glib::clone!(#[weak(rename_to = b)] self, move |_, times, x, y| if times == 2 {
-            if let Some(i) = b.mark_at((x, y)).filter(|i| b.mode() == Mode::Draw && b.imp().state.borrow().marks[*i].kind == Kind::Text) {
-                b.tell(News::Retype(i));
-            }
+        double.connect_pressed(glib::clone!(#[weak(rename_to = b)] self, move |_, times, x, y| if times == 2 && let Some(i) = b.mark_at((x, y)).filter(|i| b.mode() == Mode::Draw && b.imp().state.borrow().marks[*i].kind == Kind::Text) {
+            b.tell(News::Retype(i));
         }));
         self.add_controller(double);
         let keys = gtk::EventControllerKey::new();

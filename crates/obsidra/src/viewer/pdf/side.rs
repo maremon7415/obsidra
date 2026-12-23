@@ -14,6 +14,8 @@ const SHORT: usize = 30;
 
 type Pick = Rc<dyn Fn(usize, f32)>;
 
+type Listener = Rc<RefCell<Option<Box<dyn Fn(Told)>>>>;
+
 pub struct Side {
     pub widget: gtk::Box,
     pub small: Sheets,
@@ -22,7 +24,7 @@ pub struct Side {
     list: gtk::ListView,
     marks: RefCell<Rc<Vec<Mark>>>,
     pick: Rc<RefCell<Option<Pick>>>,
-    told: Rc<RefCell<Option<Box<dyn Fn(Told)>>>>,
+    told: Listener,
     /// What can be done with the chosen pages.
     bar: gtk::Box,
     /// Why nothing can be done with them.

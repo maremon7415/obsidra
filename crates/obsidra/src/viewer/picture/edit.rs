@@ -380,7 +380,8 @@ impl Editor {
             let angle = (s.value() * 10.0).round() / 10.0;
             me.board.change("angle", |s| s.look.angle = angle);
         }));
-        let tones: [(&'static str, fn(&mut Look, f64)); 3] = [("light", |l, v| l.light = v), ("contrast", |l, v| l.contrast = v), ("colour", |l, v| l.colour = v)];
+        type Set = fn(&mut Look, f64);
+        let tones: [(&'static str, Set); 3] = [("light", |l, v| l.light = v), ("contrast", |l, v| l.contrast = v), ("colour", |l, v| l.colour = v)];
         for (scale, (name, set)) in self.tones.iter().zip(tones) {
             scale.connect_value_changed(glib::clone!(#[weak(rename_to = me)] self, move |s| if !me.quiet.get() {
                 let value = s.value().round() / 100.0;

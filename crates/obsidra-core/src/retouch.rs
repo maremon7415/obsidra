@@ -55,7 +55,7 @@ impl Pixels {
             8 => (last_x, y, -x),
             _ => (0, x, y),
         };
-        let (wide, high) = if lies >= 5 && lies <= 8 { (h, w) } else { (w, h) };
+        let (wide, high) = if (5..=8).contains(&lies) { (h, w) } else { (w, h) };
         Some(Pixels { bytes, deep, wide, high, start, right, down })
     }
 

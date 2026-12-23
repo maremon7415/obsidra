@@ -437,7 +437,7 @@ impl<'a, W: Write> Maker<'a, W> {
         }
         let turned = page.rotation() as u8 + leaf.turn;
         map.remove(&b"Rotate"[..]);
-        if turned % 4 != 0 {
+        if !turned.is_multiple_of(4) {
             map.insert(b"Rotate".into(), Value::Number(f64::from(turned % 4) * 90.0));
         }
         self.out.put(id, &Value::Dict(map))

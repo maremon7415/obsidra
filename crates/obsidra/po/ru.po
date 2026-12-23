@@ -10559,6 +10559,10 @@ msgid "This file can’t be read. It may be gone, or you may not have permission
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture/load.rs
+msgid "This picture can’t be read"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/load.rs
 msgid "This picture can’t be shown. The file may be damaged."
 msgstr ""
 
