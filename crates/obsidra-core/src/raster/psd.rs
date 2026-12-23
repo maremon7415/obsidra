@@ -171,7 +171,7 @@ fn coloured(raster: Raster, head: &Head, own: usize, clear: bool) -> Raster {
                 3 => [p[0], p[1], p[2]],
                 4 if !printed.is_empty() => [printed[i * 3], printed[i * 3 + 1], printed[i * 3 + 2]],
                 4 => from_inks([p[0], p[1], p[2], p[3]].map(|v| 1.0 - f32::from(v) / 255.0)),
-                9 => from_lab(p[0], p[1], p[2]),
+                9 => from_lab(f32::from(p[0]) / 2.55, f32::from(p[1]) - 128.0, f32::from(p[2]) - 128.0),
                 _ => [p[0]; 3],
             };
             if clear {
@@ -191,15 +191,6 @@ fn coloured(raster: Raster, head: &Head, own: usize, clear: bool) -> Raster {
         change.apply(&mut made.bytes, made.wide * deep, made.wide * deep, deep);
     }
     made
-}
-
-/// Lightness and two colours around the light of a printing house.
-fn from_lab(l: u8, a: u8, b: u8) -> [u8; 3] {
-    let y = (f32::from(l) * 100.0 / 255.0 + 16.0) / 116.0;
-    let (x, z) = (y + (f32::from(a) - 128.0) / 500.0, y - (f32::from(b) - 128.0) / 200.0);
-    let back = |t: f32| if t > 6.0 / 29.0 { t * t * t } else { (t - 4.0 / 29.0) * 108.0 / 841.0 };
-    let (x, y, z) = (back(x) * 0.9642, back(y), back(z) * 0.8249);
-    [3.1339 * x - 1.6169 * y - 0.4906 * z, -0.9785 * x + 1.9160 * y + 0.0333 * z, 0.0720 * x - 0.2290 * y + 1.4057 * z].map(from_light)
 }
 
 /// PackBits: so many as they stand, or one so many times.

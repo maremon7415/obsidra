@@ -298,6 +298,12 @@ pub fn run(window: &Window) {
                 }
                 "list" => crate::tools::save_list_now(&window, rest.into()),
                 "film" => crate::viewer::media::watch(&here, Duration::from_millis(rest.parse().expect("milliseconds"))).await,
+                // In a picture: X Y, how many times enlarged (0 leaves it), and "click".
+                "aim" => {
+                    let at: Vec<&str> = rest.split_whitespace().collect();
+                    let number = |i: usize| at.get(i).and_then(|n| n.parse::<f64>().ok());
+                    crate::viewer::picture::point(here.upcast_ref(), number(0).unwrap_or(0.0), number(1).unwrap_or(0.0), number(2).filter(|n| *n > 0.0), at.contains(&"click"));
+                }
                 "over" => crate::viewer::media::point(rest.parse().expect("0 to 1")),
                 "pull" | "give" | "player" => crate::viewer::media::player(verb, rest),
                 "stall" => println!("longest stall: {:?}", stall()),

@@ -502,7 +502,7 @@ msgstr ""
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/transfers/access.rs
 #: crates/obsidra/src/transfers/mod.rs
-#: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/about.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Name"
 msgstr ""
@@ -590,7 +590,7 @@ msgstr ""
 #: crates/obsidra/src/transfers/properties.rs
 #: crates/obsidra/src/viewer/kinds/package.rs
 #: crates/obsidra/src/viewer/media/film.rs
-#: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/about.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Size"
 msgstr ""
@@ -649,6 +649,7 @@ msgstr ""
 
 #: crates/obsidra-core/src/about/elf.rs
 #: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/viewer/picture/about.rs
 msgid "Yes"
 msgstr ""
 
@@ -2290,6 +2291,34 @@ msgstr ""
 
 #: crates/obsidra-core/src/picture.rs
 msgid "This picture is damaged or not what its name says, so it was left alone"
+msgstr ""
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Colour profile"
+msgstr ""
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Colour table"
+msgstr ""
+
+#: crates/obsidra-core/src/raster/facts.rs
+#: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/viewer/kinds/colours.rs
+#: crates/obsidra/src/viewer/media/film.rs
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Colours"
+msgstr ""
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Resolution"
+msgstr ""
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "{name}, {bits} bits per channel"
+msgstr ""
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "{n} dpi"
 msgstr ""
 
 #: crates/obsidra-core/src/rename.rs
@@ -6139,16 +6168,12 @@ msgid "Collects files from several folders, below the sidebar"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
-#: crates/obsidra/src/viewer/media/film.rs
-msgid "Colours"
-msgstr ""
-
-#: crates/obsidra/src/prefs.rs
 msgid "Copying"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
 #: crates/obsidra/src/viewer/office/pages.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Dark"
 msgstr ""
 
@@ -6259,6 +6284,7 @@ msgid "Letters alone jump to a file by its name. Add Ctrl or Alt."
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Light"
 msgstr ""
 
@@ -6541,10 +6567,6 @@ msgid "Differences"
 msgstr ""
 
 #: crates/obsidra/src/preview/compare.rs
-msgid "How much of the left picture shows"
-msgstr ""
-
-#: crates/obsidra/src/preview/compare.rs
 msgid "Left: {left}. Right: {right}"
 msgstr ""
 
@@ -6633,6 +6655,7 @@ msgid "Select a file to see it here"
 msgstr ""
 
 #: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "These files could not be compared"
 msgstr ""
 
@@ -10821,6 +10844,58 @@ msgid_plural "{people} and {n} more"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copied {n} colour"
+msgid_plural "Copied {n} colours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy as CSS"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy as a list"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy or save these colours"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy {colour}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "How colours are copied"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "No colours found"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save as CSS…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save for Adobe and Affinity…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save for GIMP, Inkscape and Krita…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "{n} colour"
+msgid_plural "{n} colours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "“{name}” holds no palette that can be read here."
+msgstr ""
+
 #: crates/obsidra/src/viewer/kinds/contacts.rs
 msgid "Anniversary"
 msgstr ""
@@ -12191,6 +12266,14 @@ msgid "About this picture (I)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
+msgid "Behind clear parts"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture.rs
+msgid "Compare with the next picture"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Copied the picture"
 msgstr ""
 
@@ -12207,7 +12290,7 @@ msgid "No picture to show"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
-msgid "On the drive"
+msgid "Pick colours (C)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
@@ -12241,6 +12324,10 @@ msgid "Something went wrong while it was read."
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
+msgid "Squares"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "The picture could not be copied"
 msgstr ""
@@ -12265,6 +12352,30 @@ msgstr ""
 #: crates/obsidra/src/viewer/picture.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Turn right (R)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Clear parts"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Hidden"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Histogram"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "How often each brightness is in the picture, from dark to light"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Layers"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "On the drive"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture/edit.rs
@@ -12470,6 +12581,22 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/picture/load.rs
 msgid "Your system can’t read this kind of picture yet. Install the package {package} and open it again. If you have it already, the file is damaged."
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "How much of the left picture shows"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "Side by side"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "Slider"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/picker.rs
+msgid "Stop picking colours (Esc)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture/strip.rs
@@ -13323,6 +13450,10 @@ msgid "Drives, phones, cloud drives and network servers in the sidebar, and shar
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "For developers: Git, logs, the structure of JSON and YAML, any file as bytes, and a terminal"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Its window for opening and saving files in other apps too, when you switch that on"
 msgstr ""
 
@@ -13340,6 +13471,10 @@ msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Photoshop, GIMP, Krita and camera files with previews, and films in a small window with tools to cut and save parts"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml

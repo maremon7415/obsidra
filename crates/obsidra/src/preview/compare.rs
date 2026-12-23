@@ -4,12 +4,14 @@
 use obsidra_core::{t, tn};
 use super::{Turn, read};
 use adw::prelude::*;
-use adw::subclass::prelude::*;
-use gtk::{gdk, gio, glib, graphene, gsk, pango};
+use crate::viewer::picture::load::Loaded;
+use crate::viewer::picture::pair;
+use gtk::{gio, glib, pango};
 use obsidra_core::diff::{self, Row};
 use obsidra_core::{Cancel, Entry, format};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::io::Read;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 /// More than this is compared as bytes only.
@@ -20,7 +22,7 @@ const LINE: usize = 600;
 
 pub enum Both {
     Texts { a: Vec<String>, b: Vec<String>, rows: Vec<Row> },
-    Pictures(gdk::Texture, gdk::Texture),
+    Pictures(Box<[(PathBuf, Loaded); 2]>),
     /// A sentence, and whether it is good news.
     Told(String, bool),
 }
@@ -33,9 +35,9 @@ pub fn compare(a: &Entry, b: &Entry, cancel: &Cancel) -> (Both, Vec<String>) {
         return (Both::Told(t!("These two files are the same, byte for byte").into(), true), vec![format::size(a.size)]);
     }
     if let (Some(one), Some(two)) = (read::still(a), read::still(b)) {
-        let size = |t: &gdk::Texture| format!("{} \u{d7} {}", t.width(), t.height());
-        let facts = vec![size(&one), size(&two)];
-        return (Both::Pictures(one, two), facts);
+        let size = |l: &Loaded, e: &Entry| format!("{} \u{d7} {}, {}", l.size.0, l.size.1, format::size(e.size));
+        let facts = vec![size(&one, a), size(&two, b)];
+        return (Both::Pictures(Box::new([(a.path(), one), (b.path(), two)])), facts);
     }
     if let (Some(one), Some(two)) = (lines(a), lines(b)) {
         let rows = diff::lines(&one, &two);
@@ -134,14 +136,9 @@ pub fn widget(both: Both, names: [&str; 2]) -> (gtk::Widget, Option<Turn>) {
             column.append(&gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).max_width_chars(40).build());
             (column.upcast(), None)
         }
-        Both::Pictures(a, b) => {
-            let slider = Slider::new(a, b);
-            let over = gtk::Overlay::builder().child(&slider).build();
-            for (name, side) in names.into_iter().zip([gtk::Align::Start, gtk::Align::End]) {
-                over.add_overlay(&gtk::Label::builder().label(name).halign(side).valign(gtk::Align::Start).ellipsize(pango::EllipsizeMode::Middle).max_width_chars(28).css_classes(["tab-name"]).can_target(false).build());
-            }
-            let turn = glib::clone!(#[weak] slider, move |by: i32| slider.move_to(slider.imp().at.get() + by as f64 * 0.05));
-            (over.upcast(), Some(Rc::new(turn)))
+        Both::Pictures(both) => {
+            let (widget, turn) = pair::widget(*both, names);
+            (widget, Some(turn))
         }
         Both::Texts { a, b, rows } => texts(a, b, rows, names),
     }
@@ -272,112 +269,6 @@ fn texts(a: Vec<String>, b: Vec<String>, rows: Vec<Row>, names: [&str; 2]) -> (g
         }
     });
     (column.upcast(), Some(Rc::new(turn)))
-}
-
-mod imp {
-    use super::*;
-
-    #[derive(Default)]
-    pub struct Slider {
-        pub pictures: RefCell<Option<(gdk::Texture, gdk::Texture)>>,
-        /// Where the edge between them is, from 0 to 1.
-        pub at: Cell<f64>,
-    }
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Slider {
-        const NAME: &'static str = "ObsidraCompare";
-        type Type = super::Slider;
-        type ParentType = gtk::Widget;
-
-        fn class_init(class: &mut Self::Class) {
-            class.set_accessible_role(gtk::AccessibleRole::Slider);
-        }
-    }
-
-    impl ObjectImpl for Slider {}
-    impl WidgetImpl for Slider {
-        fn measure(&self, _: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            (80, 320, -1, -1)
-        }
-
-        fn snapshot(&self, snapshot: &gtk::Snapshot) {
-            let widget = self.obj();
-            let Some((a, b)) = &*self.pictures.borrow() else { return };
-            let frame = widget.frame();
-            let edge = frame.x() + frame.width() * self.at.get() as f32;
-            let (left, width) = (edge - frame.x(), frame.width());
-            for (texture, clip) in [(a, graphene::Rect::new(frame.x(), frame.y(), left, frame.height())), (b, graphene::Rect::new(edge, frame.y(), width - left, frame.height()))] {
-                // Both fill the same frame's height or width, each in its own shape.
-                let k = (frame.width() / texture.width() as f32).min(frame.height() / texture.height() as f32);
-                let (w, h) = (texture.width() as f32 * k, texture.height() as f32 * k);
-                snapshot.push_clip(&clip);
-                snapshot.append_scaled_texture(texture, gsk::ScalingFilter::Trilinear, &graphene::Rect::new(frame.x() + (frame.width() - w) / 2.0, frame.y() + (frame.height() - h) / 2.0, w, h));
-                snapshot.pop();
-            }
-            let white = gdk::RGBA::WHITE;
-            let shade = gdk::RGBA::new(0.0, 0.0, 0.0, 0.35);
-            snapshot.append_color(&shade, &graphene::Rect::new(edge - 2.0, frame.y(), 4.0, frame.height()));
-            snapshot.append_color(&white, &graphene::Rect::new(edge - 1.0, frame.y(), 2.0, frame.height()));
-            let (r, mid) = (17.0, frame.y() + frame.height() / 2.0);
-            let knob = gsk::RoundedRect::from_rect(graphene::Rect::new(edge - r, mid - r, 2.0 * r, 2.0 * r), r);
-            snapshot.append_outset_shadow(&knob, &shade, 0.0, 1.0, 0.0, 6.0);
-            snapshot.push_rounded_clip(&knob);
-            snapshot.append_color(&white, knob.bounds());
-            snapshot.pop();
-            let arrows = gsk::PathBuilder::new();
-            for side in [-1.0, 1.0] {
-                arrows.move_to(edge + side * 4.5, mid - 5.0);
-                arrows.line_to(edge + side * 9.5, mid);
-                arrows.line_to(edge + side * 4.5, mid + 5.0);
-            }
-            let stroke = gsk::Stroke::new(2.0);
-            stroke.set_line_cap(gsk::LineCap::Round);
-            stroke.set_line_join(gsk::LineJoin::Round);
-            snapshot.append_stroke(&arrows.to_path(), &stroke, &gdk::RGBA::new(0.1, 0.12, 0.13, 1.0));
-        }
-    }
-}
-
-glib::wrapper! {
-    pub struct Slider(ObjectSubclass<imp::Slider>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
-impl Slider {
-    fn new(a: gdk::Texture, b: gdk::Texture) -> Self {
-        let slider: Self = glib::Object::builder().property("hexpand", true).property("vexpand", true).build();
-        slider.set_cursor_from_name(Some("ew-resize"));
-        slider.imp().pictures.replace(Some((a, b)));
-        slider.update_property(&[gtk::accessible::Property::Label(t!("How much of the left picture shows")), gtk::accessible::Property::ValueMin(0.0), gtk::accessible::Property::ValueMax(100.0)]);
-        slider.move_to(0.5);
-        let drag = gtk::GestureDrag::new();
-        let place = |s: &Self, x: f64| {
-            let frame = s.frame();
-            s.move_to((x - frame.x() as f64) / frame.width().max(1.0) as f64);
-        };
-        drag.connect_drag_begin(glib::clone!(#[weak] slider, move |_, x, _| place(&slider, x)));
-        drag.connect_drag_update(glib::clone!(#[weak] slider, move |d, x, _| if let Some((from, _)) = d.start_point() { place(&slider, from + x) }));
-        slider.add_controller(drag);
-        slider
-    }
-
-    fn move_to(&self, at: f64) {
-        let at = at.clamp(0.0, 1.0);
-        self.imp().at.set(at);
-        self.update_property(&[gtk::accessible::Property::ValueNow((at * 100.0).round())]);
-        self.queue_draw();
-    }
-
-    /// Where the larger of the two pictures goes.
-    fn frame(&self) -> graphene::Rect {
-        let (w, h) = (self.width() as f32, self.height() as f32);
-        let pictures = self.imp().pictures.borrow();
-        let Some((a, b)) = &*pictures else { return graphene::Rect::zero() };
-        let (tw, th) = (a.width().max(b.width()) as f32, a.height().max(b.height()) as f32);
-        // A very small picture is enlarged a little: this is for looking closely.
-        let k = (w / tw).min(h / th).min(4.0);
-        graphene::Rect::new((w - tw * k) / 2.0, (h - th * k) / 2.0, tw * k, th * k)
-    }
 }
 
 /// Whether the two picked files can be compared.

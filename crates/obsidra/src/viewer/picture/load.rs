@@ -97,6 +97,18 @@ pub struct Part {
     pub h: f64,
 }
 
+impl Part {
+    pub fn holds(&self, other: &Part) -> bool {
+        self.x <= other.x + 0.5 && self.y <= other.y + 0.5 && self.x + self.w >= other.x + other.w - 0.5 && self.y + self.h >= other.y + other.h - 0.5
+    }
+
+    /// Up to the edges of the pixels it cuts through.
+    pub fn on_pixels(&self) -> Part {
+        let (x, y) = (self.x.floor(), self.y.floor());
+        Part { x, y, w: (self.x + self.w).ceil() - x, h: (self.y + self.h).ceil() - y }
+    }
+}
+
 /// In the form graphics cards take as it is, so that nothing is left to do on the interface thread.
 fn for_card((w, h, bytes): (usize, usize, Vec<u8>)) -> gdk::Texture {
     let format = if cfg!(target_endian = "little") { gdk::MemoryFormat::B8g8r8a8Premultiplied } else { gdk::MemoryFormat::A8r8g8b8Premultiplied };
@@ -340,6 +352,19 @@ pub fn whole(path: &Path) -> Option<Pixels> {
         Some(Found::File { bytes, lies, .. }) => decode(&Source::Inside(glib::Bytes::from_owned(bytes)), lies),
         None => decode(&Source::File(path), 0),
     }
+}
+
+/// Pixels to look at, for their colours: all of them, or those of the small version when no others are to be had.
+pub fn colours(path: &Path, shown: &Loaded) -> Option<Arc<Pixels>> {
+    if shown.how == How::Whole && let Some(all) = shown.full.get(path) {
+        return Some(all);
+    }
+    // shortcut: the pixels of a picture of more than 64 million are a mix of a few neighbours.
+    let (w, h) = (shown.base.width() as usize, shown.base.height() as usize);
+    let mut from = gdk::TextureDownloader::new(&shown.base);
+    from.set_format(gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, row) = from.download_bytes();
+    Pixels::new(bytes.to_vec(), (w, h), row, 4, 1).map(Arc::new)
 }
 
 /// The same for the clipboard.

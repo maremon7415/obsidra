@@ -288,12 +288,12 @@ fn paged(path: &Path, kind: pages::Kind, desk: Option<Desk>, cancel: &Cancel, se
     None
 }
 
-/// One picture at a sensible size, for comparing. None when it is not a picture.
-pub fn still(entry: &Entry) -> Option<gdk::Texture> {
+/// The picture in a file, for comparing. None when it is none.
+pub fn still(entry: &Entry) -> Option<Loaded> {
     let path = entry.path();
     let (mime, _) = gio::content_type_guess(Some(&entry.name), Some(&head(&path, 4096)[..]));
-    if !mime.starts_with("image/") {
+    if !mime.starts_with("image/") && !obsidra_core::raster::knows(&entry.extension()) {
         return None;
     }
-    load::base(&path, &Cancel::default()).ok().map(|l| l.base)
+    load::base(&path, &Cancel::default()).ok()
 }

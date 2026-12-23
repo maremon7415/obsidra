@@ -504,7 +504,7 @@ msgstr "কার্নেলের মডিউল"
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/transfers/access.rs
 #: crates/obsidra/src/transfers/mod.rs
-#: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/about.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Name"
 msgstr "নাম"
@@ -592,7 +592,7 @@ msgstr "শেয়ার্ড লাইব্রেরি"
 #: crates/obsidra/src/transfers/properties.rs
 #: crates/obsidra/src/viewer/kinds/package.rs
 #: crates/obsidra/src/viewer/media/film.rs
-#: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/about.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Size"
 msgstr "সাইজ"
@@ -651,6 +651,7 @@ msgstr "চালু করার সময় যা জানা লাগে"
 
 #: crates/obsidra-core/src/about/elf.rs
 #: crates/obsidra-core/src/about/parquet.rs
+#: crates/obsidra/src/viewer/picture/about.rs
 msgid "Yes"
 msgstr "হ্যাঁ"
 
@@ -2293,6 +2294,34 @@ msgstr "ছবিটি ঘোরানো যায়নি"
 #: crates/obsidra-core/src/picture.rs
 msgid "This picture is damaged or not what its name says, so it was left alone"
 msgstr "ছবিটি নষ্ট, অথবা নাম দেখে যা মনে হয় তা নয়, তাই এটি ধরা হয়নি"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Colour profile"
+msgstr "রঙের প্রোফাইল"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Colour table"
+msgstr "রঙের তালিকা"
+
+#: crates/obsidra-core/src/raster/facts.rs
+#: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/viewer/kinds/colours.rs
+#: crates/obsidra/src/viewer/media/film.rs
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Colours"
+msgstr "রঙ"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "Resolution"
+msgstr "রেজোলিউশন"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "{name}, {bits} bits per channel"
+msgstr "{name}, প্রতি চ্যানেলে {bits} বিট"
+
+#: crates/obsidra-core/src/raster/facts.rs
+msgid "{n} dpi"
+msgstr "{n} dpi"
 
 #: crates/obsidra-core/src/rename.rs
 msgid "Another item gets the same name"
@@ -6141,16 +6170,12 @@ msgid "Collects files from several folders, below the sidebar"
 msgstr "কয়েকটি ফোল্ডার থেকে ফাইল জমা রাখে, সাইডবারের নিচে"
 
 #: crates/obsidra/src/prefs.rs
-#: crates/obsidra/src/viewer/media/film.rs
-msgid "Colours"
-msgstr "রঙ"
-
-#: crates/obsidra/src/prefs.rs
 msgid "Copying"
 msgstr "কপি করা"
 
 #: crates/obsidra/src/prefs.rs
 #: crates/obsidra/src/viewer/office/pages.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Dark"
 msgstr "ডার্ক"
 
@@ -6261,6 +6286,7 @@ msgid "Letters alone jump to a file by its name. Add Ctrl or Alt."
 msgstr "শুধু অক্ষর চাপলে সেই নামের ফাইলে যায়। Ctrl বা Alt যোগ করুন।"
 
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Light"
 msgstr "লাইট"
 
@@ -6543,10 +6569,6 @@ msgid "Differences"
 msgstr "পার্থক্য"
 
 #: crates/obsidra/src/preview/compare.rs
-msgid "How much of the left picture shows"
-msgstr "বাঁ পাশের ছবির কতটুকু দেখা যাবে"
-
-#: crates/obsidra/src/preview/compare.rs
 msgid "Left: {left}. Right: {right}"
 msgstr "বাঁয়ে: {left}। ডানে: {right}"
 
@@ -6635,6 +6657,7 @@ msgid "Select a file to see it here"
 msgstr "ফাইল সিলেক্ট করলে এখানে দেখা যাবে"
 
 #: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "These files could not be compared"
 msgstr "ফাইল দুটি তুলনা করা যায়নি"
 
@@ -10823,6 +10846,58 @@ msgid_plural "{people} and {n} more"
 msgstr[0] "{people} এবং আরও {n} জন"
 msgstr[1] "{people} এবং আরও {n} জন"
 
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copied {n} colour"
+msgid_plural "Copied {n} colours"
+msgstr[0] "{n}টি রং কপি হয়েছে"
+msgstr[1] "{n}টি রং কপি হয়েছে"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy as CSS"
+msgstr "CSS হিসেবে কপি করুন"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy as a list"
+msgstr "তালিকা হিসেবে কপি করুন"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy or save these colours"
+msgstr "এই রংগুলো কপি বা সেভ করুন"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Copy {colour}"
+msgstr "{colour} কপি করুন"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "How colours are copied"
+msgstr "রং কীভাবে কপি হবে"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "No colours found"
+msgstr "কোনো রং পাওয়া যায়নি"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save as CSS…"
+msgstr "CSS হিসেবে সেভ করুন…"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save for Adobe and Affinity…"
+msgstr "Adobe আর Affinity-এর জন্য সেভ করুন…"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "Save for GIMP, Inkscape and Krita…"
+msgstr "GIMP, Inkscape আর Krita-র জন্য সেভ করুন…"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "{n} colour"
+msgid_plural "{n} colours"
+msgstr[0] "{n}টি রং"
+msgstr[1] "{n}টি রং"
+
+#: crates/obsidra/src/viewer/kinds/colours.rs
+msgid "“{name}” holds no palette that can be read here."
+msgstr "“{name}” ফাইলে এখানে পড়ার মতো কোনো প্যালেট নেই।"
+
 #: crates/obsidra/src/viewer/kinds/contacts.rs
 msgid "Anniversary"
 msgstr "বার্ষিকী"
@@ -12193,6 +12268,14 @@ msgid "About this picture (I)"
 msgstr "ছবিটির তথ্য (I)"
 
 #: crates/obsidra/src/viewer/picture.rs
+msgid "Behind clear parts"
+msgstr "স্বচ্ছ অংশের পেছনে"
+
+#: crates/obsidra/src/viewer/picture.rs
+msgid "Compare with the next picture"
+msgstr "পরের ছবির সঙ্গে মেলান"
+
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Copied the picture"
 msgstr "ছবি কপি হয়েছে"
 
@@ -12209,8 +12292,8 @@ msgid "No picture to show"
 msgstr "দেখানোর মতো ছবি নেই"
 
 #: crates/obsidra/src/viewer/picture.rs
-msgid "On the drive"
-msgstr "ড্রাইভে"
+msgid "Pick colours (C)"
+msgstr "রং তুলুন (C)"
 
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Real size"
@@ -12243,6 +12326,10 @@ msgid "Something went wrong while it was read."
 msgstr "পড়ার সময় কিছু একটা সমস্যা হয়েছে।"
 
 #: crates/obsidra/src/viewer/picture.rs
+msgid "Squares"
+msgstr "চৌখুপি"
+
+#: crates/obsidra/src/viewer/picture.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "The picture could not be copied"
 msgstr "ছবিটি কপি করা যায়নি"
@@ -12268,6 +12355,30 @@ msgstr "এই ফোল্ডারে একটিই ছবি আছে"
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Turn right (R)"
 msgstr "ডানে ঘোরান (R)"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Clear parts"
+msgstr "স্বচ্ছ অংশ"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Hidden"
+msgstr "লুকানো"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Histogram"
+msgstr "হিস্টোগ্রাম"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "How often each brightness is in the picture, from dark to light"
+msgstr "ছবিতে কোন উজ্জ্বলতা কতটা আছে, অন্ধকার থেকে আলো"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "Layers"
+msgstr "লেয়ার"
+
+#: crates/obsidra/src/viewer/picture/about.rs
+msgid "On the drive"
+msgstr "ড্রাইভে"
 
 #: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Another colour"
@@ -12473,6 +12584,22 @@ msgstr "ছবিটি এখানে দেখানোর জন্য ব�
 #: crates/obsidra/src/viewer/picture/load.rs
 msgid "Your system can’t read this kind of picture yet. Install the package {package} and open it again. If you have it already, the file is damaged."
 msgstr "আপনার সিস্টেম এখনো এই ধরনের ছবি পড়তে পারে না। {package} প্যাকেজ ইনস্টল করে আবার খুলুন। আগে থেকেই থাকলে ফাইলটি নষ্ট।"
+
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "How much of the left picture shows"
+msgstr "বাঁ পাশের ছবির কতটুকু দেখা যাবে"
+
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "Side by side"
+msgstr "পাশাপাশি"
+
+#: crates/obsidra/src/viewer/picture/pair.rs
+msgid "Slider"
+msgstr "স্লাইডার"
+
+#: crates/obsidra/src/viewer/picture/picker.rs
+msgid "Stop picking colours (Esc)"
+msgstr "রং তোলা বন্ধ করুন (Esc)"
 
 #: crates/obsidra/src/viewer/picture/strip.rs
 msgid "Pictures in this folder"
@@ -13325,6 +13452,10 @@ msgid "Drives, phones, cloud drives and network servers in the sidebar, and shar
 msgstr "সাইডবারে ড্রাইভ, ফোন, ক্লাউড ড্রাইভ আর নেটওয়ার্ক সার্ভার, আর লিংক বা QR কোড দিয়ে শেয়ার"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "For developers: Git, logs, the structure of JSON and YAML, any file as bytes, and a terminal"
+msgstr "ডেভেলপারদের জন্য: Git, লগ, JSON আর YAML-এর গঠন, যেকোনো ফাইল বাইট হিসেবে, আর টার্মিনাল"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Its window for opening and saving files in other apps too, when you switch that on"
 msgstr "চাইলে অন্য অ্যাপেও ফাইল খোলা আর সেভ করার জন্য এর উইন্ডো"
 
@@ -13343,6 +13474,10 @@ msgstr "সব জায়গায় নিজস্ব আইকন, দ্�
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
 msgstr "PDF, Word, Excel, PowerPoint, ই-বুক, ছবি, অডিও, ভিডিও, টেক্সট আর কোড অ্যাপের ভেতরেই খোলে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Photoshop, GIMP, Krita and camera files with previews, and films in a small window with tools to cut and save parts"
+msgstr "Photoshop, GIMP, Krita আর ক্যামেরার ফাইলের প্রিভিউ, আর ছোট উইন্ডোতে ভিডিও, সঙ্গে অংশ কেটে সেভ করার সুবিধা"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined"

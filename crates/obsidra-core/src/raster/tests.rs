@@ -306,3 +306,32 @@ fn a_folder() {
         }
     }
 }
+
+#[test]
+fn what_printers_ask_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let dense = ["-density", "300", "-units", "PixelsPerInch"];
+    for (name, options, deep, want) in [
+        ("a.png", &[][..], 3, "Colours: RGB, 8 bits per channel|Resolution: 300 dpi"),
+        ("b.png", &["-define", "png:bit-depth=16"], 4, "Colours: RGBA, 16 bits per channel|Resolution: 300 dpi"),
+        ("a.jpg", &[], 3, "Colours: RGB, 8 bits per channel|Resolution: 300 dpi"),
+        ("b.jpg", &["-colorspace", "CMYK"], 3, "Colours: CMYK, 8 bits per channel|Resolution: 300 dpi"),
+        ("a.tif", &["-depth", "16"], 3, "Colours: RGB, 16 bits per channel|Resolution: 300 dpi"),
+        ("a.psd", &[], 3, "Colours: RGB, 8 bits per channel|Resolution: 300 dpi"),
+        ("a.webp", &[], 3, "Colours: RGB, 8 bits per channel"),
+    ] {
+        let Some(bytes) = magick(name, &[&dense[..], options].concat(), deep) else { return };
+        let path = dir.path().join(name);
+        let told = |bytes: &[u8]| {
+            std::fs::write(&path, bytes).unwrap();
+            facts(&path).into_iter().map(|(n, v)| format!("{n}: {v}")).collect::<Vec<_>>().join("|")
+        };
+        assert_eq!(told(&bytes), want, "{name}");
+        for cut in (0..bytes.len().min(400)).step_by(3) {
+            told(&bytes[..cut]);
+            let mut hurt = bytes.clone();
+            hurt[cut] ^= 0xff;
+            told(&hurt);
+        }
+    }
+}
