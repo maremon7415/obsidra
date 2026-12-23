@@ -30,6 +30,7 @@ mod searches;
 mod session;
 mod settings;
 mod shelf;
+mod start;
 mod thumbs;
 mod sidebar;
 mod tools;
@@ -71,7 +72,7 @@ fn main() -> glib::ExitCode {
     if alone {
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
-    let app = adw::Application::builder().application_id(APP_ID).resource_base_path(RESOURCES).flags(flags).build();
+    let app = start::app(flags);
     let flag = |name: &str, kind, help: &str, value| app.add_main_option(name, glib::Char::from(0), glib::OptionFlags::NONE, kind, help, value);
     flag("version", glib::OptionArg::None, t!("Print the version"), None);
     flag("new-window", glib::OptionArg::None, t!("Open in a new window"), None);

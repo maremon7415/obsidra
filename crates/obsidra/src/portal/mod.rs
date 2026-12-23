@@ -64,7 +64,7 @@ pub fn run() -> glib::ExitCode {
     crate::lang::begin();
     crate::session::never_save();
     // The same id as the app, so docks show its icon, but not its place on the bus.
-    let app = adw::Application::builder().application_id(crate::APP_ID).resource_base_path(crate::RESOURCES).flags(gio::ApplicationFlags::NON_UNIQUE).build();
+    let app = crate::start::app(gio::ApplicationFlags::NON_UNIQUE);
     app.connect_startup(|app| {
         crate::load_style();
         crate::lang::turn();
