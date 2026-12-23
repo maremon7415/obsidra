@@ -85,20 +85,22 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
     let about = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["soft", "caption"]).margin_top(6).margin_start(4).build();
     let more = More::new(&last, sources.len());
 
-    let result = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
-    let create = gtk::Button::builder().label(t!("Create archive")).css_classes(["suggested-action", "pill"]).build();
-    let foot = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(22).build();
+    let result = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
+    let create = gtk::Button::builder().label(t!("Create archive")).css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).build();
+    // Below the page, so that it stays in sight however many options are open.
+    let foot = gtk::Box::builder().spacing(12).css_classes(["tool-foot"]).build();
     foot.append(&result);
     foot.append(&create);
 
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(24).margin_end(24).margin_top(4).margin_bottom(24).build();
-    for part in [top.upcast_ref::<gtk::Widget>(), heading(t!("Format")).upcast_ref(), cards.upcast_ref(), heading(t!("Compression")).upcast_ref(), levels.upcast_ref(), about.upcast_ref(), locked.upcast_ref(), more.list.upcast_ref(), foot.upcast_ref()] {
+    for part in [top.upcast_ref::<gtk::Widget>(), heading(t!("Format")).upcast_ref(), cards.upcast_ref(), heading(t!("Compression")).upcast_ref(), levels.upcast_ref(), about.upcast_ref(), locked.upcast_ref(), more.list.upcast_ref()] {
         body.append(part);
     }
     let page = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(&body).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build()).build();
     let what = tn!("{n} item", "{n} items", n = sources.len());
     let title = if let [one] = &sources[..] { one.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { what };
     page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Compress"), &title)).build());
+    page.add_bottom_bar(&foot);
     let dialog = adw::Dialog::builder().title(t!("Compress")).content_width(600).child(&page).default_widget(&create).focus_widget(&name).build();
 
     let (format, level) = (Rc::new(Cell::new(FORMATS.iter().position(|f| f.0 == last.pack_format).unwrap_or(0))), Rc::new(Cell::new(last.pack_level as usize)));

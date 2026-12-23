@@ -89,11 +89,13 @@ impl Facts {
         side.append(&words(&about.line, &["soft"]));
         top.append(&side);
         page.append(&top);
-        about.cards.iter().for_each(|c| page.append(&self.card(c)));
+        // The values of all cards stand below each other.
+        let names = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        about.cards.iter().for_each(|c| page.append(&self.card(c, &names)));
         scrolled(&page, 680).upcast()
     }
 
-    fn card(&self, card: &Card) -> gtk::Box {
+    fn card(&self, card: &Card, names: &gtk::SizeGroup) -> gtk::Box {
         let whole = column(6);
         if !card.title.is_empty() {
             whole.append(&words(&card.title, &["heading"]));
@@ -115,8 +117,6 @@ impl Facts {
             let facts = column(0);
             facts.add_css_class("card-plain");
             facts.add_css_class("facts-card");
-            // The values stand below each other.
-            let names = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
             for (name, value) in &card.facts {
                 let line = fact(&self.frame, name, &shown(value));
                 if matches!(value, Value::Code(_) | Value::Address(_)) {
