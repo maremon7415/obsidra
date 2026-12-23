@@ -30,7 +30,9 @@ Measured on a Ryzen laptop with integrated graphics and an NVMe drive:
 
 | | |
 |---|---|
-| Open a folder of 100,000 files | 0.12 s |
+| Start until a folder is on the screen | 0.25 s (Dolphin: 0.33 s) |
+| The same with 100,000 files in it | 0.26 s, 84 MB (Dolphin: 0.34 s, 178 MB) |
+| Open a folder of 100,000 files in a running window | 0.12 s |
 | Work per frame while scrolling it | 2.4 ms typical, 6.7 ms worst |
 | Copy 10,000 small files (btrfs) | 0.36 s (`cp -r`: 0.55 to 0.73 s) |
 
