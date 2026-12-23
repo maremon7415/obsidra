@@ -3962,6 +3962,7 @@ msgid "Install djvulibre (djvulibre-bin on Debian and Ubuntu) to read DjVu files
 msgstr "এখানে DjVu ফাইল পড়তে djvulibre (Debian আর Ubuntu তে djvulibre-bin) ইনস্টল করুন।"
 
 #: crates/obsidra/src/pages/view.rs
+#: crates/obsidra/src/viewer/print.rs
 msgid "Page {page} of {count}"
 msgstr "পৃষ্ঠা {page}, মোট {count}"
 
@@ -9570,16 +9571,6 @@ msgid "Show picture larger"
 msgstr "ছবি বড় করে দেখান"
 
 #: crates/obsidra/src/viewer/office/pages.rs
-#: crates/obsidra/src/viewer/pdf/print.rs
-msgid "The file was not printed. {e}"
-msgstr "ফাইলটি প্রিন্ট হয়নি। {e}"
-
-#: crates/obsidra/src/viewer/office/pages.rs
-#: crates/obsidra/src/viewer/pdf/print.rs
-msgid "The file was not printed. {why}"
-msgstr "ফাইলটি প্রিন্ট হয়নি। {why}"
-
-#: crates/obsidra/src/viewer/office/pages.rs
 msgid "The place this link leads to is not in the document"
 msgstr "লিংকটি যেখানে যায়, সেই জায়গা ডকুমেন্টে নেই"
 
@@ -9697,6 +9688,10 @@ msgstr "ক্লিপবোর্ডের জন্য এটি বেশি
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "The file changed meanwhile."
 msgstr "এর মধ্যে ফাইলটি বদলে গেছে।"
+
+#: crates/obsidra/src/viewer/office/sheet.rs
+msgid "There is nothing on this sheet to print"
+msgstr "এই শিটে প্রিন্ট করার মতো কিছু নেই"
 
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "This table can’t be shown"
@@ -10088,6 +10083,16 @@ msgstr "চিকন"
 msgid "Underline words"
 msgstr "লেখার নিচে দাগ দিন"
 
+#: crates/obsidra/src/viewer/pdf/print.rs
+#: crates/obsidra/src/viewer/print.rs
+msgid "The file was not printed. {e}"
+msgstr "ফাইলটি প্রিন্ট হয়নি। {e}"
+
+#: crates/obsidra/src/viewer/pdf/print.rs
+#: crates/obsidra/src/viewer/print.rs
+msgid "The file was not printed. {why}"
+msgstr "ফাইলটি প্রিন্ট হয়নি। {why}"
+
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "Choose a folder…"
 msgstr "একটি ফোল্ডার বাছুন…"
@@ -10144,7 +10149,7 @@ msgstr "পৃষ্ঠাগুলো সেভ করা যায়নি।
 
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "The pictures could not be saved: {why}"
-msgstr "ছবিগুলো সেভ করা যায়নি। {why}"
+msgstr "ছবিগুলো সেভ করা যায়নি: {why}"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "This file stays as it is. Write pages as “1-3, 7”."

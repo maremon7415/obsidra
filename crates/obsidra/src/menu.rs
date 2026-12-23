@@ -109,7 +109,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     let opening = group(menu, None, &["open", "*open-new-tab", "*show-in-folder"]);
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
         let with = gio::Menu::new();
-        let (mime, _) = gio::content_type_guess(Some(&picked[0].name), None::<&[u8]>);
+        let mime = crate::icons::mime(&picked[0]);
         let apps = gio::Menu::new();
         if crate::viewer::knows(&picked[0].display_name(), &mime) {
             choice(&apps, "Obsidra", "listing.open-app", "");

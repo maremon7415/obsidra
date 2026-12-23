@@ -3960,6 +3960,7 @@ msgid "Install djvulibre (djvulibre-bin on Debian and Ubuntu) to read DjVu files
 msgstr ""
 
 #: crates/obsidra/src/pages/view.rs
+#: crates/obsidra/src/viewer/print.rs
 msgid "Page {page} of {count}"
 msgstr ""
 
@@ -9568,16 +9569,6 @@ msgid "Show picture larger"
 msgstr ""
 
 #: crates/obsidra/src/viewer/office/pages.rs
-#: crates/obsidra/src/viewer/pdf/print.rs
-msgid "The file was not printed. {e}"
-msgstr ""
-
-#: crates/obsidra/src/viewer/office/pages.rs
-#: crates/obsidra/src/viewer/pdf/print.rs
-msgid "The file was not printed. {why}"
-msgstr ""
-
-#: crates/obsidra/src/viewer/office/pages.rs
 msgid "The place this link leads to is not in the document"
 msgstr ""
 
@@ -9694,6 +9685,10 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "The file changed meanwhile."
+msgstr ""
+
+#: crates/obsidra/src/viewer/office/sheet.rs
+msgid "There is nothing on this sheet to print"
 msgstr ""
 
 #: crates/obsidra/src/viewer/office/sheet.rs
@@ -10084,6 +10079,16 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Underline words"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/print.rs
+#: crates/obsidra/src/viewer/print.rs
+msgid "The file was not printed. {e}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/print.rs
+#: crates/obsidra/src/viewer/print.rs
+msgid "The file was not printed. {why}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs

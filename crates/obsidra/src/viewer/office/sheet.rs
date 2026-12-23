@@ -31,6 +31,8 @@ const SPARE_ROWS: u32 = 30;
 const SPARE_COLUMNS: u32 = 4;
 /// Cells that go to the clipboard at once.
 const MOST_COPIED: u64 = 4_000_000;
+/// How small a sheet may become on paper to get its columns on one page.
+const SMALLEST: f64 = 0.6;
 const MOST_FOUND: usize = 50_000;
 
 #[derive(Clone)]
@@ -61,15 +63,34 @@ impl Axis {
 
     /// The one at a place.
     fn at(&self, v: f64) -> u32 {
+        self.beyond(v).min(self.count.saturating_sub(1))
+    }
+
+    /// The same, as if they went on for ever: a picture may stand beside the last one.
+    fn beyond(&self, v: f64) -> u32 {
         let known = self.ends.len();
         let i = self.ends.partition_point(|e| *e <= v);
         let i = if i < known { i } else { known + ((v - self.ends.last().copied().unwrap_or(0.0)) / self.usual.max(1.0)).max(0.0) as usize };
-        (i as u32).min(self.count.saturating_sub(1))
+        i as u32
     }
 
     fn whole(&self) -> f64 {
         self.start(self.count)
     }
+}
+
+/// Which of them go together on a page of this length: first, and one after the last.
+fn split(axis: &Axis, from: u32, to: u32, long: f64) -> Vec<(u32, u32)> {
+    let mut out = vec![(from, from)];
+    for i in from..to {
+        let last = out.last_mut().expect("never empty");
+        if last.1 > last.0 && axis.start(i + 1) - axis.start(last.0) > long {
+            out.push((i, i + 1));
+        } else {
+            last.1 = i + 1;
+        }
+    }
+    out
 }
 
 /// A cell, ready to be drawn.
@@ -155,6 +176,8 @@ pub struct Sheets {
     stop: RefCell<Cancel>,
     places: RefCell<HashMap<usize, ((u32, u32), (f64, f64))>>,
     rest: Cell<bool>,
+    /// What is drawn now is for the printer: black on white, from the first cell on.
+    on_paper: Cell<bool>,
 }
 
 pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
@@ -278,6 +301,7 @@ impl Sheets {
             stop: RefCell::default(),
             places: RefCell::default(),
             rest: Cell::default(),
+            on_paper: Cell::default(),
         });
         let _ = sheets.me.set(Rc::downgrade(&sheets));
         let scene: Weak<dyn Scene> = Rc::downgrade(&sheets) as _;
@@ -593,7 +617,8 @@ impl Sheets {
     /// Left, top, width and height of some cells on the screen.
     fn area(&self, r: Range) -> (f64, f64, f64, f64) {
         let (rows, columns) = (self.rows.borrow(), self.columns.borrow());
-        let (zoom, (sx, sy), (fr, fc)) = (self.zoom.get(), self.plane.at(), self.frozen());
+        let at = if self.on_paper.get() { (0.0, 0.0) } else { self.plane.at() };
+        let (zoom, (sx, sy), (fr, fc)) = (self.zoom.get(), at, self.frozen());
         let place = |axis: &Axis, i: u32, frozen: u32, scroll: f64, head: f64| head + (axis.start(i) * zoom).round() - if i >= frozen { scroll } else { 0.0 };
         let (x, y) = (place(&columns, r.left, fc, sx, self.side()), place(&rows, r.top, fr, sy, self.head()));
         let (w, h) = ((columns.start(r.right + 1) * zoom).round() - (columns.start(r.left) * zoom).round(), (rows.start(r.bottom + 1) * zoom).round() - (rows.start(r.top) * zoom).round());
@@ -659,7 +684,7 @@ impl Sheets {
     }
 
     fn tone(&self) -> Tone {
-        if adw::StyleManager::default().is_dark() { Tone::Dark } else { Tone::Paper }
+        if adw::StyleManager::default().is_dark() && !self.on_paper.get() { Tone::Dark } else { Tone::Paper }
     }
 
     fn layout(&self, text: &str, font: &str, size: f32, bold: bool, italic: bool) -> pango::Layout {
@@ -1055,6 +1080,89 @@ impl Sheets {
             }
             page.draw(canvas, self.tone(), &|_| vec![]);
             canvas.restore();
+        }
+    }
+
+    // ---- paper
+
+    /// The sheet on as many pages as it needs. Rows that stay in view stand on top of every page.
+    fn to_printer(self: &Rc<Self>, frame: &Rc<Frame>) {
+        let (mut rows, mut columns) = self.used();
+        let over = self.sheet().and_then(|s| s.body().over.clone());
+        for d in over.iter().flat_map(|o| &o.all) {
+            let size = self.drawn_size(d);
+            let end = |axis: &Axis, from: u32, off: f32, long: f32| axis.beyond(axis.start(from) + f64::from(off + long) * PIXEL);
+            let last = (end(&self.columns.borrow(), d.from.0, d.from.2, size.0), end(&self.rows.borrow(), d.from.1, d.from.3, size.1));
+            (columns, rows) = (columns.max(last.0 + 1), rows.max(last.1 + 1));
+        }
+        if rows == 0 || columns == 0 {
+            return frame.toast(t!("There is nothing on this sheet to print"));
+        }
+        let wide = self.columns.borrow().start(columns);
+        let op = gtk::PrintOperation::new();
+        op.set_default_page_setup(Some(&crate::viewer::print::paper(wide > 700.0)));
+        type Plan = (f64, Vec<(u32, u32)>, Vec<(u32, u32)>);
+        let plan: Rc<RefCell<Plan>> = Rc::default();
+        op.connect_begin_print(glib::clone!(#[strong(rename_to = sheet)] self, #[strong] plan, move |op, context| {
+            // As wide as the page if that leaves it readable, else on several pages side by side.
+            let fit = (context.width() / wide).clamp(SMALLEST / PIXEL, 1.0 / PIXEL);
+            let (w, h) = (context.width() / fit, context.height() / fit);
+            let still = sheet.head_rows().min(rows);
+            let above = sheet.rows.borrow().start(still);
+            let across = split(&sheet.columns.borrow(), 0, columns, w);
+            let down = if still == rows { vec![(0, 0)] } else { split(&sheet.rows.borrow(), still, rows, h - above) };
+            op.set_n_pages((across.len() * down.len()) as i32);
+            plan.replace((fit, across, down));
+        }));
+        let sheet = self.clone();
+        op.connect_draw_page(move |_, context, n| {
+            let plan = plan.borrow();
+            let (fit, across, down) = &*plan;
+            // First down, then on to the columns that are left.
+            let n = n as usize;
+            let (Some(columns), Some(rows)) = (across.get(n / down.len().max(1)), down.get(n % down.len().max(1))) else { return };
+            let cr = context.cairo_context();
+            cr.scale(*fit, *fit);
+            // What is kept for the screen has its colours and its size.
+            let (zoom, drawn, painted) = (sheet.zoom.replace(1.0), sheet.drawn.take(), sheet.painted.take());
+            sheet.on_paper.set(true);
+            sheet.page(&cr, *rows, *columns);
+            sheet.on_paper.set(false);
+            sheet.painted.replace(painted);
+            sheet.drawn.replace(drawn);
+            sheet.zoom.set(zoom);
+        });
+        crate::viewer::print::run(&op, frame);
+    }
+
+    /// One page: the rows that stay, and below them these; ends are not part of it.
+    fn page(&self, cr: &gtk::cairo::Context, rows: (u32, u32), columns: (u32, u32)) {
+        let still = self.head_rows().min(self.rows.borrow().count);
+        let sheet = self.sheet();
+        let table = self.table.borrow().clone();
+        let body = sheet.as_ref().map(|s| s.body());
+        let grid = match (&table, &body) { (Some(Table::Grid(g)), Some(b)) => Some((&**g, &**b)), _ => None };
+        let over = body.as_ref().and_then(|b| b.over.as_ref());
+        let find = |id| over.and_then(|o| super::gallery::load(&o.doc, id));
+        let canvas = Canvas::Paper(cr, &find);
+        let (ground, faint) = (rgba(Tone::Paper.ground(), 1.0), Tone::Paper.ink().with_alpha(0.25));
+        let mut top = 0.0;
+        for (from, to) in [(0, still), rows] {
+            if from >= to {
+                continue;
+            }
+            let (x, y, w, h) = self.area(Range { top: from, bottom: to - 1, left: columns.0, right: columns.1 - 1 });
+            canvas.save();
+            canvas.shift(-x as f32, (top - y) as f32);
+            let clip = Area::new(x as f32, y as f32, w as f32, h as f32);
+            self.part(&canvas, grid, (from, to - 1), (columns.0, columns.1 - 1), &clip, &faint, &ground, grid.is_none_or(|(_, b)| b.lines));
+            if let Some((_, b)) = grid {
+                canvas.clip(&clip);
+                self.drawings(&canvas, b, (x + w, y + h));
+                canvas.unclip();
+            }
+            canvas.restore();
+            top += h;
         }
     }
 
@@ -2006,7 +2114,13 @@ impl Reader for Sheets {
     fn can(&self) -> Can {
         let here = self.table.borrow().is_some();
         let typing = self.editing.borrow().is_some() || self.says.first_child().is_some_and(|t| t.has_focus()) && self.may_change();
-        Can { find: here, zoom: here, save: self.may_change(), type_in: typing, ..Can::default() }
+        Can { find: here, zoom: here, save: self.may_change(), print: here && self.sheet().is_none_or(|s| s.body().done), type_in: typing }
+    }
+
+    fn print(&self) {
+        if let (Some(me), Some(frame)) = (self.me().upgrade(), self.frame.upgrade()) {
+            me.to_printer(&frame);
+        }
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {
@@ -2254,4 +2368,16 @@ pub fn first_cells(path: &std::path::Path, px: i32) -> Option<gtk::gdk_pixbuf::P
             y += tall;
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_of_a_sheet() {
+        let axis = Axis { ends: vec![10.0, 20.0, 50.0], usual: 10.0, count: 6 };
+        assert_eq!(split(&axis, 0, 6, 25.0), [(0, 2), (2, 3), (3, 5), (5, 6)]);
+        assert_eq!(split(&axis, 1, 2, 1.0), [(1, 2)]);
+    }
 }

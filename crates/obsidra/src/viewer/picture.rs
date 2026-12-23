@@ -527,7 +527,24 @@ impl Reader for Picture {
     }
 
     fn can(&self) -> Can {
-        Can { zoom: self.shown.borrow().is_some(), type_in: self.editor.borrow().is_some(), ..Default::default() }
+        let here = self.shown.borrow().is_some();
+        let editing = self.editor.borrow().is_some();
+        // On paper goes what is in the file, so not while something else is on the screen.
+        Can { zoom: here, print: here && !editing, type_in: editing, ..Default::default() }
+    }
+
+    fn print(&self) {
+        let (Some(frame), Some(shown)) = (self.frame(), self.shown.borrow().clone()) else { return };
+        let (path, cancel) = (self.entry.borrow().path(), self.cancel.borrow().clone());
+        glib::spawn_future_local(async move {
+            let (w, h) = (f64::from(shown.size.0), f64::from(shown.size.1));
+            // 300 dots an inch on A4.
+            let fine = 3508.0 / w.max(h);
+            let fine = if shown.how == How::Drawn { fine } else { fine.min(1.0) };
+            let sharp = gio::spawn_blocking(move || load::part(&path, shown.how, shown.size, Part { x: 0.0, y: 0.0, w, h }, fine, &cancel)).await;
+            let picture = sharp.ok().flatten().map_or(shown.base, |p| p.1);
+            super::print::picture(&frame, &picture, shown.size, shown.how == How::Drawn);
+        });
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {
@@ -617,7 +634,7 @@ impl Reader for Picture {
     }
 
     fn go_on(&self, entry: &Arc<Entry>) -> bool {
-        let mime = gio::content_type_guess(Some(&entry.name), None::<&[u8]>).0;
+        let mime = crate::icons::mime(entry);
         let Some(me) = self.me.upgrade().filter(|_| kind_of(&entry.display_name(), &mime).is_some_and(|k| k.group == Group::Pictures)) else { return false };
         self.stop_editing();
         self.entry.replace(entry.clone());

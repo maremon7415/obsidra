@@ -114,10 +114,27 @@ pub fn add(job: &Rc<Job>) {
             JOBS.with_borrow_mut(|jobs| jobs.retain(|j| j.ended.get().is_none() || j.is_shown()));
             JOBS.with_borrow(|jobs| jobs.iter().for_each(|j| j.look()));
             VIEWS.with_borrow_mut(|views| views.retain(|refresh| refresh()));
+            tell_dock();
             let more = JOBS.with_borrow(|j| !j.is_empty());
             TICKING.set(more);
             if more { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
         });
+    }
+}
+
+/// Docks and task bars show on the icon of the app how far the work is.
+fn tell_dock() {
+    thread_local!(static TOLD: Cell<Option<u32>> = const { Cell::new(None) });
+    let parts: Vec<f64> = JOBS.with_borrow(|jobs| jobs.iter().filter(|j| j.ended.get().is_none() && j.is_shown()).map(|j| j.control.progress().fraction()).collect());
+    let percent = (!parts.is_empty()).then(|| (parts.iter().sum::<f64>() / parts.len() as f64 * 100.0) as u32);
+    if TOLD.replace(percent) == percent {
+        return;
+    }
+    if let Some(bus) = gio::Application::default().and_then(|a| a.dbus_connection()) {
+        let about = glib::VariantDict::new(None);
+        about.insert("progress", f64::from(percent.unwrap_or_default()) / 100.0);
+        about.insert("progress-visible", percent.is_some());
+        let _ = bus.emit_signal(None, "/com/canonical/unity/launcherentry/obsidra", "com.canonical.Unity.LauncherEntry", "Update", Some(&(format!("application://{}.desktop", crate::APP_ID), about).to_variant()));
     }
 }
 
@@ -132,6 +149,8 @@ pub fn stop_all() {
     while threads.iter().any(|t| !t.is_finished()) && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(20));
     }
+    JOBS.with_borrow_mut(Vec::clear);
+    tell_dock();
 }
 
 pub fn end(job: &Job) {
