@@ -249,7 +249,24 @@ impl Board {
         if !picked.is_empty() && !self.cursor().is_some_and(|c| picked.contains(c)) {
             self.imp().cursor.set(Some(picked.minimum()));
             self.imp().anchor.set(Some(picked.minimum()));
+            self.keep_focus();
         }
+    }
+
+    /// When the focused file goes, GTK gives the focus to the first one, and a selection from elsewhere leaves it
+    /// where it was. The arrows go on from the cursor, so the ring has to be there too.
+    fn keep_focus(&self) {
+        let astray = |b: &Self| b.imp().cells.borrow().iter().any(|(at, cell)| cell.is_focus() && Some(*at) != b.cursor());
+        if !astray(self) {
+            return;
+        }
+        // Not now: this may be in the middle of placing the cells.
+        glib::idle_add_local_once(glib::clone!(#[weak(rename_to = board)] self, move || {
+            if astray(&board) {
+                let cell = board.cursor().and_then(|at| board.imp().cells.borrow().get(&at).cloned());
+                cell.inspect(|c| _ = c.grab_focus());
+            }
+        }));
     }
 
     pub fn cursor(&self) -> Option<u32> {
@@ -405,6 +422,7 @@ impl Board {
         }
         self.place_heads(&layout, width, height, dy);
         drop(layout);
+        self.keep_focus();
         if fresh {
             pane.wake_thumbnails();
         }
