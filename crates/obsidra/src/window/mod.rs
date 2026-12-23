@@ -320,10 +320,16 @@ impl Window {
         for tab in self.all_tabs() {
             tab.stack_halves(small);
         }
-        self.imp().side_preview.get().unwrap().show(settings::get().show_preview && !narrow);
+        self.show_side(true);
         if let Some(arrange) = self.imp().arrange.get() {
             arrange(small);
         }
+    }
+
+    /// The home page has no files of its own to show at the side.
+    pub fn show_side(&self, sliding: bool) {
+        let home = self.try_pane().is_some_and(|p| p.location() == Location::Home);
+        self.imp().side_preview.get().unwrap().show(settings::get().show_preview && !self.is_narrow() && !home, sliding);
     }
 
     pub fn is_narrow(&self) -> bool {
@@ -809,6 +815,7 @@ impl Window {
             Some(chooser) => chooser.follow(&pane, &picked, &text),
             None => imp.status.left.set_label(&text),
         }
+        self.show_side(false);
         imp.side_preview.get().unwrap().follow(&picked);
         self.quick().follow(&picked);
         imp.looks.borrow().iter().for_each(|show| show(&pane));

@@ -697,19 +697,21 @@ impl SidePreview {
         side.widget.set_child(Some(&adw::Clamp::builder().maximum_size(300).tightening_threshold(300).child(&slab).build()));
         side.widget.set_hexpand(false);
         side.widget.set_hexpand_set(true);
-        settings::on_change(glib::clone!(#[weak] side, #[upgrade_or] false, move |s| {
+        settings::on_change(glib::clone!(#[weak] side, #[upgrade_or] false, move |_| {
             let Some(window) = side.window.upgrade() else { return false };
-            side.show(s.show_preview && !window.is_narrow());
+            window.show_side(true);
             true
         }));
-        side.show(settings::get().show_preview);
+        side.show(settings::get().show_preview, false);
         side
     }
 
-    pub fn show(self: &Rc<Self>, on: bool) {
+    /// Slides in or out when people ask for it, and is simply there or not when they go to another place.
+    pub fn show(self: &Rc<Self>, on: bool, sliding: bool) {
         if on == self.widget.reveals_child() {
             return;
         }
+        self.widget.set_transition_duration(if sliding { 220 } else { 0 });
         self.widget.set_reveal_child(on);
         match self.window.upgrade().and_then(|w| w.try_pane()).filter(|_| on) {
             Some(pane) => self.follow(&pane.selected()),
