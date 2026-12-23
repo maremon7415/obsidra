@@ -13,7 +13,7 @@ mod psd;
 mod raw;
 mod xcf;
 
-pub use facts::facts;
+pub use facts::{facts, is_fine};
 pub(crate) use inside::plain as unescaped;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};

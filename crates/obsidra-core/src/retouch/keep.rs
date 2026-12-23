@@ -72,6 +72,12 @@ impl Head {
         head
     }
 
+    /// Without what is about somebody.
+    pub fn only_colours(self) -> Self {
+        let chunks = self.chunks.into_iter().filter(|(name, _)| matches!(name, b"gAMA" | b"cHRM" | b"sRGB" | b"iCCP" | b"cICP" | b"mDCV" | b"cLLI" | b"pHYs")).collect();
+        Head { icc: self.icc, jfif: self.jfif, chunks, ..Head::default() }
+    }
+
     /// None when it is no PNG after all.
     pub fn of_png(mut from: impl Read + Seek) -> Option<Self> {
         let mut head = Head { lies: 1, ..Head::default() };

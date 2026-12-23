@@ -14,13 +14,16 @@ struct Facts {
     dpi: Option<f64>,
 }
 
-/// Name and value of each.
-pub fn facts(path: &Path) -> Vec<(&'static str, String)> {
-    let Ok(file) = File::open(path) else { return vec![] };
-    let mut file = BufReader::new(file);
+/// Whether its colours are finer than the 256 steps of a screen.
+pub fn is_fine(path: &Path) -> bool {
+    look(path).and_then(|f| f.colours).is_some_and(|c| c.0 > 8)
+}
+
+fn look(path: &Path) -> Option<Facts> {
+    let mut file = BufReader::new(File::open(path).ok()?);
     let mut start = [0; 12];
     fill(&mut file, &mut start);
-    let found = match &start {
+    match &start {
         _ if go(&mut file, 0).is_none() => None,
         [0x89, b'P', b'N', b'G', ..] => png(&mut file),
         [0xff, 0xd8, 0xff, ..] => jpeg(&mut file),
@@ -28,8 +31,12 @@ pub fn facts(path: &Path) -> Vec<(&'static str, String)> {
         [b'I', b'I', b'*', 0, ..] | [b'M', b'M', 0, b'*', ..] => tiff(&mut file),
         [b'R', b'I', b'F', b'F', .., b'W', b'E', b'B', b'P'] => webp(&mut file),
         _ => None,
-    };
-    let Some(found) = found else { return vec![] };
+    }
+}
+
+/// Name and value of each.
+pub fn facts(path: &Path) -> Vec<(&'static str, String)> {
+    let Some(found) = look(path) else { return vec![] };
     let mut out = vec![];
     if let Some((bits, name)) = found.colours {
         out.push((t!("Colours"), t!("{name}, {bits} bits per channel", name, bits)));
