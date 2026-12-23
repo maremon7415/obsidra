@@ -2004,6 +2004,24 @@ msgstr ""
 msgid "{name} does not answer any more."
 msgstr ""
 
+#: crates/obsidra/src/bundle.rs
+msgid "another Obsidra is installed in {folder}"
+msgstr ""
+
+#: crates/obsidra/src/bundle.rs
+msgid "the name of the AppImage or of its folder has characters that a menu can’t hold"
+msgstr ""
+
+#: crates/obsidra/src/bundle.rs
+#: crates/obsidra/src/portal/config.rs
+msgid "{file} can’t be removed"
+msgstr ""
+
+#: crates/obsidra/src/bundle.rs
+#: crates/obsidra/src/portal/config.rs
+msgid "{file} can’t be written"
+msgstr ""
+
 #: crates/obsidra/src/chooser/mod.rs
 msgid "A file with this name is already in “{folder}”. Saving replaces what is in it."
 msgstr ""
@@ -4876,14 +4894,6 @@ msgstr ""
 msgid "{file} can’t be read"
 msgstr ""
 
-#: crates/obsidra/src/portal/config.rs
-msgid "{file} can’t be removed"
-msgstr ""
-
-#: crates/obsidra/src/portal/config.rs
-msgid "{file} can’t be written"
-msgstr ""
-
 #: crates/obsidra/src/prefs.rs
 msgid "A cd in the terminal goes to that folder in the window too"
 msgstr ""
@@ -4898,6 +4908,10 @@ msgstr ""
 
 #: crates/obsidra/src/prefs.rs
 msgid "All folders as branches that open"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "Also lets you make Obsidra the default file manager. Leave the AppImage where it is, or switch this off and on after moving it."
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
@@ -4970,6 +4984,14 @@ msgstr ""
 
 #: crates/obsidra/src/prefs.rs
 msgid "Desktop's own"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "First switch on “Show in the applications menu” below, then open the preferences again."
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "First switch on “Show in the applications menu” below."
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
@@ -5206,6 +5228,10 @@ msgid "Show again"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
+msgid "Show in the applications menu"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
 msgid "Show what is inside on folders"
 msgstr ""
 
@@ -5321,6 +5347,10 @@ msgstr ""
 
 #: crates/obsidra/src/prefs.rs
 msgid "_Pin"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "try again"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs

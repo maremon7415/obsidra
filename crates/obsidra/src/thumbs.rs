@@ -434,7 +434,7 @@ fn decode(path: &Path, px: i32, desk: &Desk) -> Option<Pixbuf> {
 
 /// This program again, as a worker in the sandbox.
 fn own(kind: &str, path: &Path, px: i32, desk: &Desk) -> Option<Pixbuf> {
-    let me = std::env::current_exe().ok()?;
+    let me = crate::bundle::me()?;
     let args = ["--thumbnail-worker".into(), kind.into(), path.into(), desk.at("own.png").into(), px.to_string().into()];
     tool_made(desk, &me, &args, path, "own.png", px)
 }

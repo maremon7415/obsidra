@@ -1,0 +1,8 @@
+complete -c obsidra -l new-window -d 'Open a new window'
+complete -c obsidra -l new-tab -d 'Open a new tab'
+complete -c obsidra -l home -d 'Open the home folder'
+complete -c obsidra -l trash -d 'Open the trash'
+complete -c obsidra -l select -r -F -d 'Open the folder of a file with it selected'
+complete -c obsidra -l view -d 'Show files in windows of their own'
+complete -c obsidra -l version -d 'Print the version'
+complete -c obsidra -s h -l help -d 'Print the options'

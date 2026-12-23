@@ -2001,6 +2001,24 @@ msgstr "উইন্ডোজ শেয়ারের জন্য gvfs-smb প
 msgid "{name} does not answer any more."
 msgstr "{name} আর উত্তর দিচ্ছে না।"
 
+#: crates/obsidra/src/bundle.rs
+msgid "another Obsidra is installed in {folder}"
+msgstr "{folder} এ আরেকটি Obsidra ইনস্টল করা আছে"
+
+#: crates/obsidra/src/bundle.rs
+msgid "the name of the AppImage or of its folder has characters that a menu can’t hold"
+msgstr "AppImage বা তার ফোল্ডারের নামে এমন অক্ষর আছে যা মেনুতে রাখা যায় না"
+
+#: crates/obsidra/src/bundle.rs
+#: crates/obsidra/src/portal/config.rs
+msgid "{file} can’t be removed"
+msgstr "{file} সরানো যাচ্ছে না"
+
+#: crates/obsidra/src/bundle.rs
+#: crates/obsidra/src/portal/config.rs
+msgid "{file} can’t be written"
+msgstr "{file} লেখা যাচ্ছে না"
+
 #: crates/obsidra/src/chooser/mod.rs
 msgid "A file with this name is already in “{folder}”. Saving replaces what is in it."
 msgstr "“{folder}” এ এই নামে একটি ফাইল আগে থেকেই আছে। সেভ করলে আগেরটির জায়গায় এটি বসবে।"
@@ -4860,14 +4878,6 @@ msgstr "আগের অবস্থায় ফেরার তথ্য স�
 msgid "{file} can’t be read"
 msgstr "{file} পড়া যাচ্ছে না"
 
-#: crates/obsidra/src/portal/config.rs
-msgid "{file} can’t be removed"
-msgstr "{file} সরানো যাচ্ছে না"
-
-#: crates/obsidra/src/portal/config.rs
-msgid "{file} can’t be written"
-msgstr "{file} লেখা যাচ্ছে না"
-
 #: crates/obsidra/src/prefs.rs
 msgid "A cd in the terminal goes to that folder in the window too"
 msgstr "টার্মিনালে cd করলে উইন্ডোতেও সেই ফোল্ডার খোলে"
@@ -4883,6 +4893,10 @@ msgstr "অ্যাকসেন্ট রঙ"
 #: crates/obsidra/src/prefs.rs
 msgid "All folders as branches that open"
 msgstr "সব ফোল্ডার, গাছের ডালের মতো মেলে দেখা যায়"
+
+#: crates/obsidra/src/prefs.rs
+msgid "Also lets you make Obsidra the default file manager. Leave the AppImage where it is, or switch this off and on after moving it."
+msgstr "এতে Obsidra কে ডিফল্ট ফাইল ম্যানেজারও করা যায়। AppImage টি যেখানে আছে সেখানেই রাখুন, আর সরালে এটি একবার বন্ধ করে আবার চালু করুন।"
 
 #: crates/obsidra/src/prefs.rs
 msgid "Appearance"
@@ -4955,6 +4969,14 @@ msgstr "ডিফল্ট ফাইল ম্যানেজার"
 #: crates/obsidra/src/prefs.rs
 msgid "Desktop's own"
 msgstr "ডেস্কটপের নিজের"
+
+#: crates/obsidra/src/prefs.rs
+msgid "First switch on “Show in the applications menu” below, then open the preferences again."
+msgstr "আগে নিচের “অ্যাপের মেনুতে দেখান” চালু করুন, তারপর সেটিংস আবার খুলুন।"
+
+#: crates/obsidra/src/prefs.rs
+msgid "First switch on “Show in the applications menu” below."
+msgstr "আগে নিচের “অ্যাপের মেনুতে দেখান” চালু করুন।"
 
 #: crates/obsidra/src/prefs.rs
 msgid "Folder sizes"
@@ -5190,6 +5212,10 @@ msgid "Show again"
 msgstr "আবার দেখান"
 
 #: crates/obsidra/src/prefs.rs
+msgid "Show in the applications menu"
+msgstr "অ্যাপের মেনুতে দেখান"
+
+#: crates/obsidra/src/prefs.rs
 msgid "Show what is inside on folders"
 msgstr "ফোল্ডারের আইকনে ভেতরের জিনিস দেখান"
 
@@ -5306,6 +5332,10 @@ msgstr "খোলা ট্যাবগুলো ফিরে আসবে"
 #: crates/obsidra/src/prefs.rs
 msgid "_Pin"
 msgstr "পিন করুন (_P)"
+
+#: crates/obsidra/src/prefs.rs
+msgid "try again"
+msgstr "আবার চেষ্টা করুন"
 
 #: crates/obsidra/src/prefs.rs
 msgid "“{name}” uses these keys now. Setting them here takes them away from it."

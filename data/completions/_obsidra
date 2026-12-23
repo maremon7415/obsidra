@@ -1,0 +1,11 @@
+#compdef obsidra
+_arguments \
+    '--new-window[open a new window]' \
+    '--new-tab[open a new tab]' \
+    '--home[open the home folder]' \
+    '--trash[open the trash]' \
+    '--select[open the folder of a file with it selected]:file:_files' \
+    '--view[show files in windows of their own]' \
+    '--version[print the version]' \
+    '(-h --help)'{-h,--help}'[print the options]' \
+    '*:file or folder:_files'

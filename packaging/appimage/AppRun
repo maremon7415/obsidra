@@ -1,0 +1,50 @@
+#!/bin/sh
+# Starts Obsidra with the libraries beside this file. No LD_LIBRARY_PATH: the loader is told directly, so nothing of it
+# reaches the programs that Obsidra starts. What has to be in the environment is taken out again by libown.so.
+case $0 in /*) me=$0 ;; *) me=$(readlink -f "$0") ;; esac
+[ ! -L "$me" ] || me=$(readlink -f "$me")
+here=${me%/*}
+lib=$here/lib
+
+own() {
+    eval "if [ \"\${$1+x}\" ]; then export OBSIDRA_WAS_$1=\"\$$1\"; else export OBSIDRA_NOT_$1=1; fi"
+    export "$1=$2"
+}
+own OBSIDRA_BUNDLE "$here"
+own XDG_DATA_DIRS "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$here/share"
+own GSETTINGS_SCHEMA_DIR "$here/share/glib-2.0/schemas"
+own GIO_MODULE_DIR "$lib/gio"
+own GTK_EXE_PREFIX "$here"
+own GTK_PATH "$lib/gtk-4.0"
+own GDK_PIXBUF_MODULE_FILE "$lib/loaders.cache"
+own LIBHEIF_PLUGIN_PATH "$lib/heif"
+own GST_PLUGIN_SYSTEM_PATH_1_0 "$lib/gst"
+own GST_PLUGIN_PATH_1_0 ""
+own GST_REGISTRY_1_0 "${XDG_CACHE_HOME:-$HOME/.cache}/obsidra/appimage-gst.bin"
+# The program that would look at the plugins can't start without this file either.
+own GST_REGISTRY_FORK no
+[ -e /etc/fonts/fonts.conf ] || own FONTCONFIG_FILE "$here/share/fonts/fonts.conf"
+
+# The C library and the graphics driver have to fit together, and drivers come from the system. So the newer C library
+# of the two is used: a program made for an older one runs with it, never the other way round.
+ld=@SYSTEM_LD@
+version=$($ld --version 2>/dev/null)
+version=${version#*release version 2.}
+version=${version%%[!0-9]*}
+if [ "${version:-0}" -ge @GLIBC@ ]; then
+    path=$lib:/usr/lib/@TRIPLE@:/usr/lib64:/usr/lib:$lib/host
+else
+    ld=$lib/glibc/${ld##*/}
+    path=$lib:$lib/host:$lib/glibc
+    own GCONV_PATH "$lib/gconv"
+    # Without this list the system has another C library (Alpine), and its drivers can't be loaded.
+    if [ ! -e /etc/ld.so.cache ]; then
+        own GSK_RENDERER cairo
+        # Its locales are of another kind as well. The language is still the user's.
+        own LOCPATH "$lib/locale"
+        own LANGUAGE "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
+        own LC_ALL C.UTF-8
+        own GDK_DEBUG "gl-disable,vulkan-disable${GDK_DEBUG:+,$GDK_DEBUG}"
+    fi
+fi
+exec "$ld" --library-path "$path" --preload libown.so --argv0 obsidra "$here/bin/obsidra" "$@"

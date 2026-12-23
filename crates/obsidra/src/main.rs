@@ -1,5 +1,6 @@
 mod actions;
 mod around;
+mod bundle;
 mod chooser;
 mod clipboard;
 mod cloud;
@@ -222,7 +223,7 @@ fn stay_ready(app: &adw::Application) {
         }
     });
     // After an update the new version is the one to open.
-    let Some(monitor) = std::env::current_exe().ok().and_then(|exe| gio::File::for_path(exe).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE).ok()) else { return };
+    let Some(monitor) = bundle::image().or_else(|| std::env::current_exe().ok()).and_then(|exe| gio::File::for_path(exe).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE).ok()) else { return };
     monitor.connect_changed(glib::clone!(#[weak] app, move |_, _, _, _| if app.windows().is_empty() { app.quit() }));
     // It watches for as long as the app runs.
     std::mem::forget(monitor);
