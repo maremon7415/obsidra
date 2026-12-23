@@ -240,7 +240,9 @@ fn symbols(source: &Source, all: &Section, sections: &[Section], wide: bool, big
     table
 }
 
-fn each_note<'a>(all: &'a [u8], of: &impl Fn(&'a [u8]) -> Bytes<'a>, tell: &mut dyn FnMut(&[u8], u64, &'a [u8])) {
+type Note<'a, 't> = dyn FnMut(&[u8], u64, &'a [u8]) + 't;
+
+fn each_note<'a>(all: &'a [u8], of: &impl Fn(&'a [u8]) -> Bytes<'a>, tell: &mut Note<'a, '_>) {
     let mut at = 0;
     while at + 12 <= all.len() {
         let b = of(all);

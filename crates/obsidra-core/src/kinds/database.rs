@@ -414,7 +414,21 @@ impl Database {
         // A view has none, though older libraries say NULL instead of that.
         let free = |id: &&str| !view && !columns.iter().any(|c| c.eq_ignore_ascii_case(id));
         let id = ["rowid", "_rowid_", "oid"].into_iter().find(free).filter(|id| on.prepare(&format!("SELECT {id} FROM {}", name(&table))).is_ok());
-        Ok(Arc::new(Rows { place: self.place.clone(), table, columns, id, plain: if view { "" } else { "NOT INDEXED" }, on: Mutex::new(on), marks: RwLock::default(), kept: RwLock::default(), tall: AtomicU32::new(0), done: AtomicBool::new(false), state: RwLock::new(None), cache: Mutex::default() }))
+        let mut plain = String::from(if view { "" } else { "NOT INDEXED" });
+        if id.is_none() && !view {
+            // Its rows lie in the order of its key, but some versions of SQLite read them in that of an index.
+            let mut key = vec![];
+            on.each(&format!("PRAGMA table_info({})", name(&table)), |row| {
+                key.extend((row.number(5) > 0).then(|| (row.number(5), name(&row.text(1)))));
+                true
+            })?;
+            key.sort();
+            if !key.is_empty() {
+                plain += " ORDER BY ";
+                plain += &key.into_iter().map(|k| k.1).collect::<Vec<_>>().join(", ");
+            }
+        }
+        Ok(Arc::new(Rows { place: self.place.clone(), table, columns, id, plain, on: Mutex::new(on), marks: RwLock::default(), kept: RwLock::default(), tall: AtomicU32::new(0), done: AtomicBool::new(false), state: RwLock::new(None), cache: Mutex::default() }))
     }
 }
 
@@ -447,7 +461,7 @@ pub struct Rows {
     /// What the row number is called, where there is one.
     id: Option<&'static str>,
     /// Keeps to the order of the table, which an index would change. Views have none.
-    plain: &'static str,
+    plain: String,
     on: Mutex<Connection>,
     /// The number of the first row of every page.
     marks: RwLock<Vec<i64>>,
