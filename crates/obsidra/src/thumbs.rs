@@ -60,6 +60,8 @@ pub struct Image {
 struct Queue {
     /// Per pane, best last.
     wanted: HashMap<usize, Vec<Want>>,
+    /// Those that may have a small picture of themselves inside, which come before all others.
+    glances: HashMap<usize, Vec<Want>>,
     working: HashSet<Want>,
 }
 
@@ -71,6 +73,8 @@ static PDFTOPPM: LazyLock<Option<PathBuf>> = LazyLock::new(|| glib::find_program
 #[derive(Default)]
 struct Cache {
     ready: HashMap<Want, (gdk::Texture, usize, u64)>,
+    /// What cameras put into the files, until the real one is there. None: nothing.
+    rough: HashMap<Want, Option<gdk::Texture>>,
     failed: HashSet<Want>,
     bytes: usize,
     clock: u64,
@@ -118,6 +122,11 @@ pub fn cached(want: &Want) -> Option<gdk::Texture> {
     })
 }
 
+/// The same, or a first impression of it.
+pub fn glimpse(want: &Want) -> Option<gdk::Texture> {
+    cached(want).or_else(|| CACHE.with_borrow(|c| c.rough.get(want).cloned().flatten()))
+}
+
 /// Lets go of every picture in memory; they are still on the disk.
 pub fn forget() {
     CACHE.take();
@@ -145,24 +154,42 @@ pub fn request(owner: usize, mut wants: Vec<Want>) {
     let mut queue = queue.lock().unwrap();
     if wants.is_empty() {
         queue.wanted.remove(&owner);
+        queue.glances.remove(&owner);
         return;
     }
+    let photo = |w: &&Want| w.what == What::File && w.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));
+    let glances = CACHE.with_borrow(|c| wants.iter().filter(photo).filter(|w| !c.rough.contains_key(w)).cloned().collect());
+    queue.glances.insert(owner, glances);
     queue.wanted.insert(owner, wants);
     drop(queue);
     bell.notify_all();
     START.call_once(|| {
         let (done, results) = async_channel::unbounded();
-        let workers = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4));
+        let workers = std::thread::available_parallelism().map_or(2, |n| (n.get() - 1).clamp(1, 8));
         for _ in 0..workers {
             let done = done.clone();
             std::thread::Builder::new().name("thumbnails".into()).spawn(move || work(&done)).expect("a thread");
         }
         glib::spawn_future_local(async move {
-            while let Ok((want, image)) = results.recv().await {
-                finished(want, image);
+            while let Ok((want, image, rough)) = results.recv().await {
+                if rough { glimpsed(want, image) } else { finished(want, image) }
             }
         });
     });
+}
+
+fn glimpsed(want: Want, image: Option<Image>) {
+    let texture = image.map(|i| i.texture());
+    CACHE.with_borrow_mut(|c| {
+        // At most 70 KB each, and quickly read again.
+        if c.rough.len() > 500 {
+            c.rough.clear();
+        }
+        c.rough.insert(want.clone(), texture.clone());
+    });
+    if let Some(texture) = texture && cached(&want).is_none() {
+        tell(&want, &texture);
+    }
 }
 
 fn finished(want: Want, image: Option<Image>) {
@@ -172,6 +199,9 @@ fn finished(want: Want, image: Option<Image>) {
     };
     let texture = i.texture();
     CACHE.with_borrow_mut(|c| {
+        if let Some(rough) = c.rough.get_mut(&want) {
+            rough.take();
+        }
         c.clock += 1;
         c.bytes += i.bytes.len();
         c.ready.insert(want.clone(), (texture.clone(), i.bytes.len(), c.clock));
@@ -187,20 +217,35 @@ fn finished(want: Want, image: Option<Image>) {
             }
         }
     });
+    tell(&want, &texture);
+}
+
+fn tell(want: &Want, texture: &gdk::Texture) {
     let mut listeners = LISTENERS.take();
-    listeners.retain(|l| l(&want, &texture));
+    listeners.retain(|l| l(want, texture));
     LISTENERS.with_borrow_mut(|added| {
         listeners.append(added);
         *added = listeners;
     });
 }
 
-fn work(done: &async_channel::Sender<(Want, Option<Image>)>) {
+fn work(done: &async_channel::Sender<(Want, Option<Image>, bool)>) {
+    // There may be as many as processors: whatever the user does comes first. SAFETY: numbers only, for this thread.
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 4) };
     let (queue, bell) = &*QUEUE;
     loop {
         let want = {
             let mut q = queue.lock().unwrap();
             loop {
+                if let Some(w) = q.glances.values_mut().find_map(|w| w.pop()) {
+                    drop(q);
+                    let image = glance(&w);
+                    if done.send_blocking((w, image, true)).is_err() {
+                        return;
+                    }
+                    q = queue.lock().unwrap();
+                    continue;
+                }
                 let next = q.wanted.values_mut().find_map(|w| w.pop());
                 match next {
                     Some(w) if q.working.insert(w.clone()) => break w,
@@ -211,10 +256,26 @@ fn work(done: &async_channel::Sender<(Want, Option<Image>)>) {
         };
         let image = make(&want);
         queue.lock().unwrap().working.remove(&want);
-        if done.send_blocking((want, image)).is_err() {
+        if done.send_blocking((want, image, false)).is_err() {
             return;
         }
     }
+}
+
+/// The small picture inside a photo, unless the real one is there already or as quickly made.
+fn glance(want: &Want) -> Option<Image> {
+    const QUICK: u64 = 700_000;
+    want.path.metadata().ok().filter(|m| m.len() > QUICK)?;
+    let folder = SIZES.iter().find(|s| s.0 == want.px)?.1;
+    if want.path.to_string_lossy().contains("/gvfs/") || glib::user_cache_dir().join("thumbnails").join(folder).join(name(&want.path)?).exists() {
+        return None;
+    }
+    raw(&draw::small_one(raster::preview::of(&want.path, 160)?, Some(want.px))?)
+}
+
+/// What its picture is called in the shared cache.
+fn name(path: &Path) -> Option<String> {
+    Some(format!("{}.png", glib::compute_checksum_for_string(glib::ChecksumType::Md5, gio::File::for_path(path).uri())?))
 }
 
 fn make(want: &Want) -> Option<Image> {
@@ -252,7 +313,7 @@ fn has_picture(name: &std::ffi::OsStr) -> bool {
 
 /// The largest picture of a file that is there already.
 pub fn known(path: &Path, modified: i64) -> Option<Pixbuf> {
-    let name = format!("{}.png", glib::compute_checksum_for_string(glib::ChecksumType::Md5, gio::File::for_path(path).uri())?);
+    let name = name(path)?;
     let stamp = modified.to_string();
     SIZES.iter().rev().find_map(|(_, folder)| Pixbuf::from_file(glib::user_cache_dir().join("thumbnails").join(folder).join(&name)).ok().filter(|p| p.option("tEXt::Thumb::MTime").is_some_and(|m| m == stamp)))
 }
@@ -265,7 +326,7 @@ fn file(path: &Path, modified: i64, px: i32) -> Option<Pixbuf> {
         return Pixbuf::from_file(path).ok();
     }
     let uri = gio::File::for_path(path).uri();
-    let name = format!("{}.png", glib::compute_checksum_for_string(glib::ChecksumType::Md5, &uri)?);
+    let name = name(path)?;
     let stamp = modified.to_string();
     let fresh = |file: &Path| Pixbuf::from_file(file).ok().filter(|p| p.option("tEXt::Thumb::MTime").is_some_and(|m| m == stamp));
     let folder = SIZES.iter().find(|s| s.0 == px)?.1;
@@ -314,7 +375,9 @@ pub fn raw(p: &Pixbuf) -> Option<Image> {
 /// A thumbnail that can't be saved is only slower next time.
 fn save(p: &Pixbuf, file: &Path, keys: &[(&str, &str)]) {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    let Ok(png) = p.save_to_bufferv("png", keys) else { return };
+    // A little larger, and written four times as fast.
+    let keys: Vec<_> = keys.iter().copied().chain([("compression", "1")]).collect();
+    let Ok(png) = p.save_to_bufferv("png", &keys) else { return };
     let dir = file.parent().expect("inside the cache");
     let tmp = file.with_extension(format!("{}-{:?}.tmp", std::process::id(), std::thread::current().id()));
     let write = || -> std::io::Result<()> {

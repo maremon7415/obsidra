@@ -231,7 +231,8 @@ fn the_small_one_in_a_photo() {
     let path = dir.path().join("a.jpg");
     std::fs::write(&path, &photo).unwrap();
     let found = preview::of(&path, 1000).unwrap();
-    assert_eq!((found.bytes, found.lies, found.full, found.size), (small, 3, (1500, 1000), (160, 120)));
+    assert_eq!(found.inside(), (0, 6, 160, 107));
+    assert_eq!((found.bytes, found.lies, found.full, found.size, found.sure), (small, 3, (1500, 1000), (160, 120), false));
     std::fs::write(&path, &large).unwrap();
     assert!(preview::of(&path, 1000).is_none());
     for i in 0..photo.len().min(700) {

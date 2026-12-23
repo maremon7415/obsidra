@@ -274,6 +274,13 @@ impl Shrink {
             self.out[y * self.wide * self.deep..][..n].copy_from_slice(&row[..n]);
             return;
         }
+        // All that is needed most often, in one go.
+        if self.deep == 4 && y < self.full.1 && row.len() >= self.full.0 * 4 {
+            for (square, sum) in row[..self.full.0 * 4].as_chunks::<4>().0.chunks(self.step).zip(self.sums.as_chunks_mut::<4>().0) {
+                square.iter().for_each(|p| (0..4).for_each(|i| sum[i] += u32::from(p[i])));
+            }
+            return (0..4).for_each(|channel| self.channel(y, channel, std::iter::empty()));
+        }
         for channel in 0..self.deep {
             self.channel(y, channel, row.iter().skip(channel).step_by(self.deep).copied());
         }
