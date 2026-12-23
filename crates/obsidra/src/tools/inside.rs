@@ -113,7 +113,7 @@ pub fn take(window: &Window, request: &Request) -> bool {
             }));
         }
         // A batch comes from comparing two folders on disk.
-        Request::Restore(_) | Request::EmptyTrash | Request::Sort(_) | Request::Dates { .. } | Request::Songs { .. } | Request::Batch(_) => return false,
+        Request::Restore(_) | Request::EmptyTrash | Request::Sort(_) | Request::Dates { .. } | Request::Relink { .. } | Request::Songs { .. } | Request::Batch(_) => return false,
     }
     true
 }

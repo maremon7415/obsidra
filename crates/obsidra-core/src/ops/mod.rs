@@ -53,6 +53,8 @@ pub enum Request {
     EmptyTrash,
     /// When they were modified and last opened. None: as it is.
     Dates { #[serde(with = "wire::list")] paths: Vec<PathBuf>, modified: Option<info::When>, opened: Option<info::When> },
+    /// Lets a link lead somewhere else.
+    Relink { #[serde(with = "wire")] path: PathBuf, #[serde(with = "wire")] to: PathBuf },
     /// What music files say about themselves.
     Songs { #[serde(with = "wire::list")] files: Vec<PathBuf>, change: songs::Change },
     /// Several requests as one job with one undo. With an answer, conflicts in that part are settled by it
@@ -325,12 +327,14 @@ pub enum Step {
     Acl { #[serde(with = "wire")] path: PathBuf, list: String },
     /// When something was modified and last opened before, with the nanoseconds.
     Dates { #[serde(with = "wire")] path: PathBuf, modified: (i64, i64), opened: (i64, i64) },
+    /// Where a link led before.
+    Led { #[serde(with = "wire")] path: PathBuf, #[serde(with = "wire")] to: PathBuf },
 }
 
 impl Step {
     pub fn path(&self) -> &Path {
         match self {
-            Step::Moved { to: p, .. } | Step::Made(p) | Step::MadeDir(p) | Step::Trashed { original: p, .. } | Step::RemovedDir { path: p, .. } | Step::Access { path: p, .. } | Step::Acl { path: p, .. } | Step::Dates { path: p, .. } => p,
+            Step::Moved { to: p, .. } | Step::Made(p) | Step::MadeDir(p) | Step::Trashed { original: p, .. } | Step::RemovedDir { path: p, .. } | Step::Access { path: p, .. } | Step::Acl { path: p, .. } | Step::Dates { path: p, .. } | Step::Led { path: p, .. } => p,
         }
     }
 }
@@ -470,6 +474,10 @@ pub fn run(request: &Request, ctl: &Control, ask: &dyn Fn(&Conflict) -> Choice) 
                 Ok(())
             }, |paths| Request::Dates { paths, modified: *modified, opened: *opened });
         }
+        Request::Relink { path, to } => job.single(path, |job| {
+            job.steps.push(info::relink(path, to)?);
+            Ok(())
+        }),
         Request::Songs { files, change } => job.each(files, |job, path| {
             job.steps.extend(songs::write(path, change, job.cx.ctl)?);
             Ok(())
@@ -524,6 +532,7 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
             }
             Step::Access { path, mode, uid, gid } => info::restore(path, *mode, *uid, *gid).map(Some),
             Step::Dates { path, modified, opened } => info::redate(path, *modified, *opened).map(Some),
+            Step::Led { path, to } => info::relink(path, to).map(Some),
             Step::Acl { path, list } => Ok(Some(Step::Acl { path: path.clone(), list: info::set_acl(path, list)? })),
         });
         match done {
@@ -574,6 +583,7 @@ pub fn label(request: &Request) -> String {
         Request::Restore(paths) => t!("Restore {what}", what = what(paths)),
         Request::Delete(paths) => t!("Delete {what}", what = what(paths)),
         Request::Dates { paths, .. } => t!("Change dates of {what}", what = what(paths)),
+        Request::Relink { path, .. } => t!("Change where {what} leads", what = one(path)),
         Request::Songs { files, .. } => t!("Change music details of {what}", what = what(files)),
         Request::EmptyTrash => t!("Empty trash").into(),
         Request::Batch(_) => t!("Synchronise folders").into(),

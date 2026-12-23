@@ -1254,6 +1254,10 @@ msgid "Change music details of {what}"
 msgstr "গানের তথ্য বদল: {what}"
 
 #: crates/obsidra-core/src/ops/mod.rs
+msgid "Change where {what} leads"
+msgstr "{what} কোথায় নিয়ে যায় তা বদলান"
+
+#: crates/obsidra-core/src/ops/mod.rs
 msgid "Copy {what}"
 msgstr "{what} কপি"
 
@@ -8080,6 +8084,10 @@ msgid "Change dates…"
 msgstr "তারিখ বদলান…"
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Change link cancelled"
+msgstr "লিংক বদলানো বাতিল হয়েছে"
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Change music details cancelled"
 msgstr "গানের তথ্য বদলানো বাতিল হয়েছে"
 
@@ -8092,12 +8100,20 @@ msgid "Changed details of {what}"
 msgstr "তথ্য বদলানো হয়েছে: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Changed where {what} leads"
+msgstr "{what} কোথায় নিয়ে যায় তা বদলানো হয়েছে"
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Changing dates of {what}"
 msgstr "তারিখ বদলানো হচ্ছে: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changing details of {what}"
 msgstr "তথ্য বদলানো হচ্ছে: {what}"
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "Changing where {what} leads"
+msgstr "{what} কোথায় নিয়ে যায় তা বদলানো হচ্ছে"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Continue"
@@ -8380,6 +8396,10 @@ msgid "The details of {what} were not changed"
 msgid_plural "The details of {what} were not changed"
 msgstr[0] "তথ্য বদলানো যায়নি: {what}"
 msgstr[1] "তথ্য বদলানো যায়নি: {what}"
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "The link {what} was not changed"
+msgstr "লিংক {what} বদলানো যায়নি"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "The unfinished files are removed"

@@ -2,7 +2,7 @@
 
 use obsidra_core::{t, tn};
 use super::parts::{date, exact_size, label, picture};
-use super::{access, toast, what};
+use super::{Request, access, start, toast, what};
 use crate::viewer;
 use crate::window::Window;
 use adw::prelude::*;
@@ -76,7 +76,7 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
 
     let general = adw::PreferencesPage::new();
     general.add(&hero(&paths, &items));
-    general.add(&sizes(&paths, &items, &control));
+    general.add(&sizes((!window.pane().is_admin()).then_some(window), &paths, &items, &control));
     let change_dates = gtk::Button::builder().label(t!("Change…")).css_classes(["flat"]).valign(gtk::Align::Center).sensitive(!window.pane().is_admin()).build();
     change_dates.update_property(&[gtk::accessible::Property::Label(t!("Change the dates"))]);
     if let Some(one) = single {
@@ -207,7 +207,19 @@ pub fn line(title: &str, value: &str) -> adw::ActionRow {
     row
 }
 
-fn sizes(paths: &[PathBuf], items: &[Details], control: &Control) -> adw::PreferencesGroup {
+/// Where a link leads, to be changed. A path without a leading slash counts from the folder of the link.
+fn leads(window: &Window, path: &Path, target: &Path) -> adw::EntryRow {
+    let row = adw::EntryRow::builder().title(t!("Link target")).text(target.to_string_lossy()).show_apply_button(true).build();
+    let (window, path) = (window.downgrade(), path.to_owned());
+    row.connect_apply(move |row| {
+        if let Some(window) = window.upgrade().filter(|_| !row.text().is_empty()) {
+            start(&window, Request::Relink { path: path.clone(), to: row.text().as_str().into() });
+        }
+    });
+    row
+}
+
+fn sizes(window: Option<&Window>, paths: &[PathBuf], items: &[Details], control: &Control) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
     let dir = items[0].entry.dir.clone();
     if items.iter().all(|i| i.entry.dir == dir) {
@@ -222,7 +234,10 @@ fn sizes(paths: &[PathBuf], items: &[Details], control: &Control) -> adw::Prefer
         group.add(&row);
     }
     if let [Details { target: Some(target), .. }] = items {
-        group.add(&line(t!("Link target"), &target.to_string_lossy()));
+        match (window, paths) {
+            (Some(window), [path]) => group.add(&leads(window, path, target)),
+            _ => group.add(&line(t!("Link target"), &target.to_string_lossy())),
+        }
     }
     if let [one] = items
         && !one.entry.is_dir()

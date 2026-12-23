@@ -1252,6 +1252,10 @@ msgid "Change music details of {what}"
 msgstr ""
 
 #: crates/obsidra-core/src/ops/mod.rs
+msgid "Change where {what} leads"
+msgstr ""
+
+#: crates/obsidra-core/src/ops/mod.rs
 msgid "Copy {what}"
 msgstr ""
 
@@ -8078,6 +8082,10 @@ msgid "Change dates…"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Change link cancelled"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Change music details cancelled"
 msgstr ""
 
@@ -8090,11 +8098,19 @@ msgid "Changed details of {what}"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Changed where {what} leads"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Changing dates of {what}"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changing details of {what}"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "Changing where {what} leads"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
@@ -8378,6 +8394,10 @@ msgid "The details of {what} were not changed"
 msgid_plural "The details of {what} were not changed"
 msgstr[0] ""
 msgstr[1] ""
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "The link {what} was not changed"
+msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "The unfinished files are removed"
