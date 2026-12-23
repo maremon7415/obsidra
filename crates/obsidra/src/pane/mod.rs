@@ -16,7 +16,7 @@ mod state;
 mod view;
 
 pub use columns::{Column, Columns, standard as standard_columns};
-pub use facts::kind;
+pub use facts::{Order, kind, written};
 pub use look::Look;
 pub use open::{GROUPS, app_dialog, column_action, content_type, open_copy, open_files, sort_name, start_app};
 
@@ -59,6 +59,7 @@ pub const ACTIONS: &[Action] = &[
     action("paste", "Paste", "Edit", "edit-paste-symbolic", &["<Ctrl>v"], |w| if let Some(to) = paste_target(w) { clipboard::paste(w, &to) }, Some(|w| paste_target(w).is_some() && clipboard::can_paste())),
     action("paste-into", "Paste into folder", "Edit", "obsidra-paste-into-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| (w.pane().on_disk() || paste_target(w).is_some()) && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
     action("copy-path", "Copy path", "Edit", "obsidra-copy-path-symbolic", &["<Ctrl><Shift>c"], |w| w.pane().copy_path(), None),
+    action("copy-names", "Copy names", "Edit", "obsidra-copy-names-symbolic", &["<Ctrl><Alt>n"], crate::tools::copy_names, Some(some)),
     action("rename", "Rename", "Edit", "obsidra-rename-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(|w| changeable(w) || some(w) && crate::tools::packed_folder(w).is_some())),
     action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| w.pane().imp().list.select_all(), None),
     action("invert-selection", "Invert selection", "Edit", "obsidra-select-invert-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
@@ -1003,6 +1004,10 @@ impl Pane {
     }
 
     /// How many entries are shown, after hiding and filtering.
+    pub fn entries(&self) -> Vec<Arc<Entry>> {
+        self.imp().list.entries().to_vec()
+    }
+
     pub fn entry_count(&self) -> usize {
         self.imp().list.entries().len()
     }

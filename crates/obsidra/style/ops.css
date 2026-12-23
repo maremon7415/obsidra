@@ -25,6 +25,7 @@
 .ops-answer { padding: 8px 6px; }
 
 .ops-bulk { padding: 4px 18px 16px; }
+.song-cover { border-radius: 10px; }
 .ops-dates { padding: 12px 14px; }
 .ops-preview { background: none; padding: 4px; }
 .ops-preview > row { padding: 6px 10px; border-radius: 7px; }

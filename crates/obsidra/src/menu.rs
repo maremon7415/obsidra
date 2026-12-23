@@ -110,7 +110,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*send-to"]);
+    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*copy-names", "*send-to"]);
     let packed = picked.iter().all(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         // One archive already gets a folder when it needs one.
@@ -128,7 +128,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     }
     let more = gio::Menu::new();
     group(&more, None, &["*rotate-left", "*rotate-right", "*resize-picture", "*strip-details"]);
-    group(&more, None, &["*change-dates", "*split-file", "*verify-checksums", "*create-checksums"]);
+    group(&more, None, &["*music-details", "*change-dates", "*split-file", "*verify-checksums", "*create-checksums"]);
     let tools = group(menu, None, &["*mount-image", "*open-terminal-here", "*disk-usage", "*wallpaper"]);
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
         tools.append_submenu(Some("Tools"), &more);
@@ -187,7 +187,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     group(&grouping, None, &["*fold-groups"]);
     places.append_submenu(Some("Group by"), &grouping);
     group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "pin-folder"]);
+    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "save-list", "pin-folder"]);
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }

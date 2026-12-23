@@ -10,6 +10,7 @@ mod panel;
 mod parts;
 mod properties;
 mod queue;
+mod songs;
 
 use crate::actions::{self, Action};
 use crate::settings;
@@ -41,6 +42,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "duplicate", label: "Duplicate", group: "Files", icon: "obsidra-duplicate-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
     Action { name: "bulk-rename", label: "Rename many", group: "Files", icon: "obsidra-rename-many-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(removable) },
     Action { name: "change-dates", label: "Change dates…", group: "Files", icon: "obsidra-dates-symbolic", keys: &["<Ctrl><Alt>j"], run: |w| dates::show(w, w.upcast_ref(), selected(w)), enabled: Some(|w| on_disk(w) && !w.pane().is_admin()) },
+    Action { name: "music-details", label: "Music details…", group: "Files", icon: "obsidra-song-symbolic", keys: &["<Ctrl><Alt>a"], run: |w| songs::show(w, selected(w)), enabled: Some(songs::can_edit) },
     Action { name: "trash", label: "Move to trash", group: "Files", icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
     Action { name: "delete-permanently", label: "Delete permanently", group: "Files", icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
     Action { name: "restore", label: "Restore", group: "Trash", icon: "obsidra-restore-symbolic", keys: &[], run: |w| start(w, Request::Restore(selected(w))), enabled: Some(|w| in_trash(w) && picked(w)) },
