@@ -678,7 +678,7 @@ fn a_full_drive_loses_nothing() {
         let before = tree(small);
         // Refused up front when the size is known.
         let r = go(Request::Copy { sources: vec![from.path().join("d")], to: small.into() }, &never);
-        assert!(r.failed[0].why.contains("not enough space") && tree(small) == before, "{r:?}");
+        assert!(r.failed[0].why.contains("not enough space") && r.failed[0].path.ends_with("d") && tree(small) == before, "{r:?}");
         // And when it fills up half way: nothing half, nothing lost, whatever was to be replaced still there.
         let ctl = Control::default();
         let cx = Cx::new(&ctl);

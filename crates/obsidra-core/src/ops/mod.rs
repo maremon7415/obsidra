@@ -913,7 +913,7 @@ impl Job<'_> {
         let mut done = match done {
             Ok(done) => done,
             Err(e) => {
-                self.fail(&dir, &e);
+                items.iter().for_each(|item| self.fail(&item.from, &e));
                 if !copy::is_cancelled(&e) {
                     self.report.retry.extend(regroup(&pairs, moving));
                 }
