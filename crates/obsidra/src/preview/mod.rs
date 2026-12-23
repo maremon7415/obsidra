@@ -69,6 +69,7 @@ impl Viewer {
             autoplay,
         });
         viewer.widget.append(&viewer.stage);
+        viewer.stage.connect_transition_running_notify(glib::clone!(#[weak] viewer, move |stage| if !stage.is_transition_running() { viewer.clear(1) }));
         viewer.fold.set_child(Some(&viewer.details));
         viewer.widget.append(&viewer.fold);
         viewer.widget.append(&viewer.facts);
@@ -83,13 +84,13 @@ impl Viewer {
         self.stage.add_child(child);
         self.stage.set_visible_child(child);
         // The one before stays until the crossfade is over.
-        let mut old = self.stage.first_child();
-        let mut all = vec![];
-        while let Some(w) = old {
-            old = w.next_sibling();
-            all.push(w);
-        }
-        all.truncate(all.len().saturating_sub(2));
+        self.clear(if self.stage.is_transition_running() { 2 } else { 1 });
+    }
+
+    /// Lets go of all but the last `keep`: a photo takes tens of megabytes.
+    fn clear(&self, keep: usize) {
+        let mut all: Vec<gtk::Widget> = std::iter::successors(self.stage.first_child(), |w| w.next_sibling()).collect();
+        all.truncate(all.len().saturating_sub(keep));
         all.iter().for_each(|w| self.stage.remove(w));
     }
 
@@ -209,7 +210,7 @@ impl Viewer {
                 animate(&canvas, entry, || true);
             }
             Shown::Refused(why) => self.message(Some(icons::of(entry)), &why),
-            Shown::Text(styled) => self.put(&scroll(text::view(&styled).upcast_ref())),
+            Shown::Text(styled) => self.put(&scroll(text::view(styled).upcast_ref())),
             Shown::Pages { book, sizes, whole } => {
                 // At the side a whole page would be too small to read.
                 let (widget, turn, view) = pages::widget(book, sizes, if whole && self.autoplay { Fit::Page } else { Fit::Auto });
@@ -242,10 +243,7 @@ impl Viewer {
                 if total == 0 { self.message(None, t!("Nothing in here")) } else { self.put(&scroll(list.upcast_ref())) }
             }
             Shown::Media { video, cover, said } => self.media(entry, video, cover, said),
-            Shown::Font => match self.widget.pango_context().font_map().and_then(|map| font::family(&entry.path(), &map)) {
-                Some(family) => self.put(&scroll(font::sample(&family).upcast_ref())),
-                None => self.message(Some(icons::of(entry)), t!("This font can't be shown")),
-            },
+            Shown::Font(sample) => self.put(&scroll(sample.widget().upcast_ref())),
             Shown::Nothing(why) => self.message(Some(icons::of(entry)), why),
         }
     }
