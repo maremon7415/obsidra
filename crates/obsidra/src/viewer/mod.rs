@@ -201,6 +201,10 @@ pub trait Reader {
     fn save_to(&self, _: PathBuf, done: Done) -> Option<Done> {
         Some(done)
     }
+    /// The name "Save as" begins with, when that is not the name of the file.
+    fn copy_name(&self) -> Option<std::ffi::OsString> {
+        None
+    }
     fn unsaved(&self) -> bool {
         false
     }
@@ -509,7 +513,7 @@ impl Frame {
         add("zoom-in", "<Ctrl>plus|<Ctrl>equal|<Ctrl>KP_Add", |f| f.zoom(Zoom::In));
         add("zoom-out", "<Ctrl>minus|<Ctrl>KP_Subtract", |f| f.zoom(Zoom::Out));
         add("zoom-reset", "<Ctrl>0|<Ctrl>KP_0", |f| f.zoom(Zoom::Reset));
-        add("save", "<Ctrl>s", |f| if let Some(r) = f.reader().filter(|r| r.can().save) { r.save(Box::new(|_| {})) });
+        add("save", "<Ctrl>s", |f| if let Some(r) = f.reader().filter(|r| r.can().save || r.unsaved()) { r.save(Box::new(|_| {})) });
         add("print", "<Ctrl>p", |f| if let Some(r) = f.reader().filter(|r| r.can().print) { r.print() });
         add("fullscreen", "F11", |f| f.window.set_fullscreened(!f.window.is_fullscreen()));
         add("close", "<Ctrl>w", |f| f.window.close());

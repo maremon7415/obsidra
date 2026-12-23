@@ -62,8 +62,8 @@ impl Desk {
         String::from_utf8_lossy(&said).into_owned()
     }
 
-    /// The program set up to see `input` and this folder at their real paths, and little else.
-    fn command(&self, program: &Path, args: &[OsString], input: &Path) -> Command {
+    /// The program set up to see `inputs` and this folder at their real paths, and little else.
+    fn command(&self, program: &Path, args: &[OsString], inputs: &[&Path]) -> Command {
         let mut command = match &*BWRAP {
             Some(bwrap) => {
                 let mut c = Command::new(bwrap);
@@ -75,7 +75,7 @@ impl Desk {
                 // A file that is there already may be a link, which nothing can be laid over.
                 // Out of an AppImage the program needs the libraries beside it.
                 let program_at = crate::bundle::DIR.as_deref().filter(|b| program.starts_with(b)).unwrap_or(program);
-                for file in [program_at, input].into_iter().filter(|f| !SEEN.iter().any(|d| f.starts_with(d)) && !f.starts_with(&self.dir)) {
+                for file in [program_at].into_iter().chain(inputs.iter().copied()).filter(|f| !SEEN.iter().any(|d| f.starts_with(d)) && !f.starts_with(&self.dir)) {
                     c.arg("--ro-bind").arg(file).arg(file);
                 }
                 c.arg("--chdir").arg(&self.dir).arg("--").arg(program);
@@ -99,20 +99,20 @@ impl Desk {
 
     /// Starts a program that stays and answers through pipes. The thread that calls this has to outlive it.
     pub fn stay(&self, program: &Path, args: &[OsString], input: &Path) -> std::io::Result<Child> {
-        let mut command = self.command(program, args, input);
+        let mut command = self.command(program, args, &[input]);
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
         // The file is mapped, so it counts as memory too.
-        bound(&mut command, MEMORY + input.metadata().map_or(0, |m| m.len()), None, 0);
+        bound(&mut command, MEMORY + input.metadata().map_or(0, |m| m.len()), None, 0, OUTPUT);
         command.spawn()
     }
 
     /// Whether the program ended well. It sees `input` and this folder at their real paths.
     pub fn run(&self, program: &Path, args: &[OsString], input: &Path, give_up: &dyn Fn() -> bool) -> bool {
-        let mut command = self.command(program, args, input);
+        let mut command = self.command(program, args, &[input]);
         let Ok(said) = std::fs::File::create(self.at(SAID)) else { return false };
         command.stdin(Stdio::null()).stdout(said);
         let (time, memory) = if self.patient { (TIME * 6, MEMORY * 2) } else { (TIME, MEMORY) };
-        bound(&mut command, memory, Some(time), 10);
+        bound(&mut command, memory, Some(time), 10, OUTPUT);
         let Ok(mut child) = command.spawn() else { return false };
         let started = Instant::now();
         loop {
@@ -128,6 +128,30 @@ impl Desk {
     }
 }
 
+impl Desk {
+    /// Runs a program that hears `words`, reads `inputs` and pours what it makes into `out`. Gives its code, unless it had to be stopped.
+    pub fn pour(&self, program: &Path, args: &[OsString], inputs: &[&Path], words: &[u8], out: std::fs::File, give_up: &dyn Fn() -> bool) -> Option<i32> {
+        let size: u64 = inputs.iter().filter_map(|i| i.metadata().ok()).map(|m| m.len()).sum();
+        // As slow as a drive in a drawer, and then some.
+        let time = TIME * 4 + Duration::from_secs(size / (4 << 20));
+        let mut command = self.command(program, args, inputs);
+        command.stdin(Stdio::piped()).stdout(out);
+        bound(&mut command, MEMORY + size * 2, Some(time), 5, u64::MAX);
+        let mut child = command.spawn().ok()?;
+        let heard = child.stdin.take().is_some_and(|mut i| std::io::Write::write_all(&mut i, words).is_ok());
+        let started = Instant::now();
+        while heard && started.elapsed() < time && !give_up() {
+            match child.try_wait() {
+                Ok(Some(status)) => return status.code(),
+                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                Err(_) => break,
+            }
+        }
+        end(&mut child);
+        None
+    }
+}
+
 /// Stops a program from here and everything it started.
 pub fn end(child: &mut Child) {
     // SAFETY: the group is the child's own, and the child has not been waited for yet.
@@ -135,7 +159,7 @@ pub fn end(child: &mut Child) {
     let _ = child.wait();
 }
 
-fn bound(command: &mut Command, memory: u64, time: Option<Duration>, nice: i32) {
+fn bound(command: &mut Command, memory: u64, time: Option<Duration>, nice: i32, output: u64) {
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         command.pre_exec(move || {
@@ -145,7 +169,7 @@ fn bound(command: &mut Command, memory: u64, time: Option<Duration>, nice: i32) 
                 Some(time) => _ = limit(libc::RLIMIT_CPU, 2 * time.as_secs()),
                 None => _ = libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL),
             }
-            limit(libc::RLIMIT_FSIZE, OUTPUT);
+            limit(libc::RLIMIT_FSIZE, output);
             limit(libc::RLIMIT_CORE, 0);
             libc::setpriority(libc::PRIO_PROCESS, 0, nice);
             Ok(())

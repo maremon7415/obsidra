@@ -1,5 +1,8 @@
 //! Reads files made of pages: PDF, comics, DjVu, PostScript and XPS.
 
+mod change;
+mod faces;
+mod marks;
 mod print;
 mod save;
 mod seen;
@@ -7,7 +10,7 @@ mod side;
 mod stage;
 
 use obsidra_core::{lang::tr, mark, t};
-use super::{Can, Frame, Group, Kind, Reader, Zoom};
+use super::{Can, Done, Frame, Group, Kind, Reader, Zoom};
 use crate::pages::layout::{FULL, Fit, Look};
 use crate::pages::view::{Sheets, Told};
 use crate::pages::{self, Answer, Ask, Book, More, Opened, Target};
@@ -54,7 +57,21 @@ struct Paged {
     searched: Cell<Option<usize>>,
     /// Something else that takes time, in words.
     busy: RefCell<Option<String>>,
-    locked: Cell<bool>,
+    /// Of the file that is open. It is only kept here.
+    password: RefCell<String>,
+    /// When the file that is open was written, and its size.
+    stamp: Cell<Option<(std::time::SystemTime, u64)>>,
+    change: RefCell<change::Change>,
+    /// What the pages are called now.
+    labels: RefCell<Vec<String>>,
+    /// The next file that opens is what is on the screen already.
+    adopt: Cell<bool>,
+    marks: marks::Marks,
+    /// Pages with what was done to them, and how often that was asked for.
+    preview: RefCell<Option<change::Preview>>,
+    previewing: Cell<u64>,
+    undo: gtk::Button,
+    redo: gtk::Button,
 }
 
 fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
@@ -70,7 +87,12 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
     let foot = gtk::Box::builder().spacing(6).visible(false).valign(gtk::Align::Center).build();
     foot.append(&page);
     foot.append(&count);
+    let marks = marks::Marks::new(&gtk::ScrolledWindow::builder().child(&view).build());
+    marks.button.set_visible(kind == pages::Kind::Pdf);
     let reader = Rc::new(Paged {
+        marks,
+        preview: RefCell::default(),
+        previewing: Cell::default(),
         frame: Rc::downgrade(frame),
         me: OnceCell::new(),
         kind,
@@ -91,7 +113,13 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         opening: Cell::default(),
         searched: Cell::default(),
         busy: RefCell::default(),
-        locked: Cell::default(),
+        password: RefCell::default(),
+        stamp: Cell::default(),
+        change: RefCell::default(),
+        labels: RefCell::default(),
+        adopt: Cell::default(),
+        undo: crate::ui::icon_button("edit-undo-symbolic", t!("Undo (Ctrl+Z)")),
+        redo: crate::ui::icon_button("edit-redo-symbolic", t!("Redo (Ctrl+Shift+Z)")),
     });
     let _ = reader.me.set(Rc::downgrade(&reader));
     reader.build();
@@ -108,7 +136,11 @@ impl Paged {
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 620px").expect("a valid condition"));
         narrow.add_setter(&self.split, "collapsed", Some(&true.to_value()));
         hold.add_breakpoint(narrow);
-        self.split.set_content(Some(&gtk::ScrolledWindow::builder().child(&self.view).build()));
+        let pages = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        pages.append(&self.marks.bar);
+        pages.append(&self.marks.paper);
+        self.split.set_content(Some(&pages));
+        self.build_marks();
         self.split.set_sidebar(Some(&self.side.widget));
         self.split.bind_property("show-sidebar", &self.side_button, "active").bidirectional().build();
         self.split.connect_show_sidebar_notify(glib::clone!(#[weak(rename_to = me)] self, move |s| if s.shows_sidebar() { me.side.follow(me.view.now()) }));
@@ -118,15 +150,39 @@ impl Paged {
         self.view.on_told(glib::clone!(#[weak(rename_to = me)] self, move |told| match told {
             Told::Moved => me.moved(),
             Told::Follow(to) => me.follow(to),
-            Told::Picked(_) => {}
+            Told::Words => me.mark_words(),
+            Told::Point(page, at) => me.clicked(page, at),
+            Told::Stroke(page, line) => me.mark_line(page, line),
+            _ => {}
         }));
         self.side.on_pick(glib::clone!(#[weak(rename_to = me)] self, move |page, y| {
             me.view.go(page, y as f64, true);
             if me.split.is_collapsed() {
                 me.split.set_show_sidebar(false);
+            } else if me.side.small.has_focus() && me.kind == pages::Kind::Pdf {
+                // Its own keys choose, move on and delete.
+                return;
             }
             me.view.grab_focus();
         }));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(#[weak(rename_to = me)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
+            // What the small pages have no use for is for the large ones.
+            if me.view.key(key, mods) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        }));
+        self.side.small.add_controller(keys);
+        self.side.on_told(glib::clone!(#[weak(rename_to = me)] self, move |told| match told {
+            Told::Dropped(gap) => me.move_pages(gap),
+            Told::Files(paths, gap) => _ = glib::spawn_future_local(me.insert(paths, gap)),
+            Told::Menu(x, y) => me.page_menu(x, y),
+            Told::Delete => me.delete_pages(),
+            _ => {}
+        }));
+        if self.kind == pages::Kind::Pdf {
+            self.side.small.set_movable();
+        }
+        self.undo.set_action_name(Some("pages.undo"));
+        self.redo.set_action_name(Some("pages.redo"));
         self.page.connect_activate(glib::clone!(#[weak(rename_to = me)] self, move |e| me.go_to(&e.text())));
         let leave = gtk::EventControllerKey::new();
         leave.connect_key_pressed(glib::clone!(#[weak(rename_to = me)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, _| {
@@ -141,7 +197,7 @@ impl Paged {
         self.add_actions();
         self.menu.set_menu_model(Some(&self.menu_model()));
         // The buttons are in the header, away from the pages.
-        for widget in [self.all.upcast_ref::<gtk::Widget>(), self.menu.upcast_ref()] {
+        for widget in [self.all.upcast_ref::<gtk::Widget>(), self.menu.upcast_ref(), self.undo.upcast_ref(), self.redo.upcast_ref()] {
             widget.insert_action_group("pages", Some(&self.actions));
         }
     }
@@ -169,6 +225,13 @@ impl Paged {
         add("pictures", "", save::pictures);
         add("extract", "", save::extract);
         add("about", "<Alt>Return", |r| r.about());
+        add("undo", "<Ctrl>z", |r| r.step(true));
+        add("redo", "<Ctrl><Shift>z|<Ctrl>y", |r| r.step(false));
+        add("page-left", "", |r| r.turn_pages(3));
+        add("page-right", "", |r| r.turn_pages(1));
+        add("page-delete", "", |r| r.delete_pages());
+        add("page-take", "", Self::take_out);
+        add("page-add", "", Self::ask_for_pages);
         self.all.add_controller(keys);
         for (name, get, set) in [
             ("two", (|l| l.two) as fn(Look) -> bool, (|l, v| l.two = v) as fn(&mut Look, bool)),
@@ -200,7 +263,21 @@ impl Paged {
     fn enable(&self) {
         let set = |name: &str, on: bool| if let Some(a) = self.actions.lookup_action(name).and_downcast::<gio::SimpleAction>() { a.set_enabled(on) };
         set("cover", self.view.look().two);
-        set("extract", self.kind == pages::Kind::Pdf && !self.locked.get());
+        let may = self.may_change();
+        for name in ["extract", "page-left", "page-right", "page-delete", "page-take", "page-add"] {
+            set(name, may);
+        }
+        self.marks.button.set_sensitive(self.may_mark());
+        self.marks.button.set_tooltip_text(Some(if self.book.borrow().is_none() || self.may_mark() || self.more.borrow().fixed.is_none() { t!("Mark and write on the pages (M)") } else { t!("The owner of this document does not allow marks") }));
+        if !self.may_mark() {
+            self.marks.button.set_active(false);
+        }
+        let (undo, redo) = self.change.borrow().can_undo();
+        set("undo", undo);
+        set("redo", redo);
+        self.undo.set_visible(undo || redo);
+        self.redo.set_visible(undo || redo);
+        self.side.set_change(self.kind == pages::Kind::Pdf && self.book.borrow().is_some(), self.more.borrow().fixed.as_deref());
     }
 
     fn is_dark(&self) -> bool {
@@ -235,6 +312,8 @@ impl Paged {
         let round = self.opening.get() + 1;
         self.opening.set(round);
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = me)] self, async move {
+            let looked = path.clone();
+            me.stamp.set(gio::spawn_blocking(move || stamp(&looked)).await.ok().flatten());
             let book = Rc::new(Book::new(&path, me.kind, None));
             // A sign that something happens, only when it takes long enough to wonder.
             let sign = Rc::new(Cell::new(fresh));
@@ -244,7 +323,7 @@ impl Paged {
             let Some(frame) = me.frame.upgrade().filter(|_| me.opening.get() == round) else { return };
             match opened {
                 Opened::Ready(sizes) => {
-                    me.locked.set(!password.is_empty());
+                    me.password.replace(password);
                     me.ready(book, sizes, fresh, &path);
                 }
                 Opened::Locked { wrong } => me.ask_password(wrong),
@@ -275,7 +354,7 @@ impl Paged {
         let line = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build();
         line.append(&field);
         line.append(&go);
-        let text = if wrong { t!("That password does not open this file. Try again.") } else { t!("Its owner has locked this file. The password is not kept.") };
+        let text = if wrong { t!("That password does not open this file. Try again.") } else { t!("Its owner has locked this file. The password is forgotten when the window closes.") };
         let page = adw::StatusPage::builder().icon_name("dialog-password-symbolic").title(t!("This file needs a password")).description(text).child(&line).build();
         let open = glib::clone!(#[weak(rename_to = me)] self, #[weak] field, #[weak] line, move || {
             if !field.text().is_empty() {
@@ -296,13 +375,15 @@ impl Paged {
         self.words.take();
         let count = sizes.len();
         let strip = sizes.first().is_some_and(|s| s[1] > s[0] * 2.5);
-        self.view.show(&book, sizes.clone());
-        self.side.small.show(&book, sizes);
+        for view in [&self.view, &self.side.small] {
+            if self.adopt.get() && view.count() == count { view.adopt(&book, sizes.clone()) } else { view.show(&book, sizes.clone()) }
+        }
+        self.begin(&book, &sizes);
         self.book.replace(Some(book.clone()));
-        match place {
+        match place.filter(|_| !self.adopt.replace(false)) {
             Some(place) => self.go_back(&place),
             // Strips are read by scrolling, not as whole pages.
-            None if self.kind == pages::Kind::Comic && !strip => self.view.set_fit(Fit::Page),
+            None if fresh && self.kind == pages::Kind::Comic && !strip => self.view.set_fit(Fit::Page),
             None => {}
         }
         let focused = self.all.visible_child_name().is_some_and(|n| n != "pages");
@@ -325,10 +406,11 @@ impl Paged {
                 me.view.resize(more.sizes.clone());
                 me.side.small.resize(more.sizes.clone());
             }
-            me.view.set_labels(more.labels.clone());
-            me.side.set(&more);
             me.more.replace(more);
+            me.tell_more();
+            me.enable();
             me.moved();
+            me.read_form().await;
         }));
     }
 
@@ -368,7 +450,7 @@ impl Paged {
     // ---- moving about
 
     fn label(&self, page: usize) -> String {
-        self.more.borrow().labels.get(page).cloned().unwrap_or_else(|| (page + 1).to_string())
+        self.labels.borrow().get(page).cloned().unwrap_or_else(|| (page + 1).to_string())
     }
 
     fn moved(&self) {
@@ -377,7 +459,7 @@ impl Paged {
         if !self.page.has_focus() && !self.page.first_child().is_some_and(|t| t.has_focus()) {
             self.page.set_text(&self.label(now));
         }
-        let plain = self.more.borrow().labels.is_empty();
+        let plain = self.labels.borrow().is_empty();
         self.count.set_label(&if plain { t!("of {all}", all) } else { t!("({now} of {all})", now = now + 1, all) });
         if self.split.shows_sidebar() {
             self.side.follow(now);
@@ -393,7 +475,7 @@ impl Paged {
 
     fn go_to(&self, what: &str) {
         let what = what.trim();
-        let named = self.more.borrow().labels.iter().position(|l| l.eq_ignore_ascii_case(what));
+        let named = self.labels.borrow().iter().position(|l| l.eq_ignore_ascii_case(what));
         match named.or_else(|| what.parse::<usize>().ok().filter(|n| (1..=self.view.count()).contains(n)).map(|n| n - 1)) {
             Some(page) => {
                 self.view.grab_focus();
@@ -450,20 +532,22 @@ impl Paged {
         self.view.clear_marks();
         self.searched.set(None);
         self.refresh();
-        let (Some(me), Some(book)) = (self.me.get().and_then(Weak::upgrade), self.book.borrow().clone()) else { return };
+        let Some(me) = self.me.get().and_then(Weak::upgrade) else { return };
         if words.trim().is_empty() {
             return;
         }
-        let (words, turn, all, now) = (words.to_owned(), self.view.turn(), self.view.count(), self.view.now());
+        let (words, all, now) = (words.to_owned(), self.view.count(), self.view.now());
+        let view = self.view.clone();
         let me = Rc::downgrade(&me);
         glib::spawn_future_local(async move {
             // From the page in front to the end, then what is before it.
-            let mut left: VecDeque<_> = (now..all).step_by(STRETCH).map(|a| (a, (a + STRETCH).min(all))).chain((0..now).step_by(STRETCH).map(|a| (a, (a + STRETCH).min(now)))).collect();
+            let mut left: VecDeque<_> = view.runs(now..all, STRETCH).into_iter().chain(view.runs(0..now, STRETCH)).collect();
+            drop(view);
             let mut asked = VecDeque::new();
             let mut done = 0;
             loop {
-                while asked.len() < 3 && let Some((from, to)) = left.pop_front() {
-                    asked.push_back((from, to, book.ask(40, Ask::Find { from, to, turn, words: words.clone() })));
+                while asked.len() < 3 && let Some((at, count, (book, from, turn))) = left.pop_front() {
+                    asked.push_back((at, at + count, book.ask(40, Ask::Find { from, to: from + count, turn, words: words.clone() })));
                 }
                 let Some((from, to, job)) = asked.pop_front() else { break };
                 let answer = job.answer().await.0;
@@ -517,6 +601,11 @@ impl Paged {
     }
 }
 
+fn stamp(path: &std::path::Path) -> Option<(std::time::SystemTime, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
 /// "A4, 210 × 297 mm".
 fn paper([w, h]: [f32; 2]) -> String {
     const KNOWN: [(&str, f32, f32); 7] = [("A3", 842.0, 1191.0), ("A4", 595.0, 842.0), ("A5", 420.0, 595.0), ("A6", 298.0, 420.0), (mark!("Letter"), 612.0, 792.0), (mark!("Legal"), 612.0, 1008.0), (mark!("Tabloid"), 792.0, 1224.0)];
@@ -536,11 +625,34 @@ impl Reader for Paged {
 
     fn can(&self) -> Can {
         let open = self.book.borrow().is_some();
-        Can { find: open && self.more.borrow().text, zoom: open, print: open, ..Can::default() }
+        Can { find: open && self.more.borrow().text, zoom: open, print: open, save: self.may_change() || self.may_mark() || self.has_fields(), ..Can::default() }
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {
-        vec![self.side_button.clone().upcast(), self.menu.clone().upcast()]
+        vec![self.undo.clone().upcast(), self.redo.clone().upcast(), self.marks.button.clone().upcast(), self.side_button.clone().upcast(), self.menu.clone().upcast()]
+    }
+
+    fn unsaved(&self) -> bool {
+        self.change.borrow().is_unsaved() || self.marks.unsaved() || self.is_typing()
+    }
+
+    fn save(&self, done: Done) {
+        match self.me.get().and_then(Weak::upgrade) {
+            Some(me) => me.save_change(None, done),
+            None => done(false),
+        }
+    }
+
+    fn save_to(&self, to: std::path::PathBuf, done: Done) -> Option<Done> {
+        // Without a change it is copied as it is.
+        let Some(me) = self.me.get().and_then(Weak::upgrade).filter(|_| self.unsaved()) else { return Some(done) };
+        me.save_change(Some(to), done);
+        None
+    }
+
+    fn forget(&self) {
+        let change = &mut *self.change.borrow_mut();
+        change.forget();
     }
 
     fn foot(&self) -> Vec<gtk::Widget> {
@@ -586,11 +698,19 @@ impl Reader for Paged {
         // A file that is written in steps says so many times.
         let round = self.opening.get() + 1;
         self.opening.set(round);
-        let password = self.locked.get();
-        glib::timeout_add_local_once(Duration::from_millis(350), move || if me.opening.get() == round {
-            // The password is gone, so a locked file asks again.
-            me.open(String::new(), password || me.book.borrow().is_none());
-        });
+        glib::timeout_add_local_once(Duration::from_millis(350), move || _ = glib::spawn_future_local(async move {
+            let Some(frame) = me.frame.upgrade().filter(|_| me.opening.get() == round) else { return };
+            let path = frame.path();
+            let now = gio::spawn_blocking(move || stamp(&path)).await.ok().flatten();
+            if me.opening.get() != round || (now.is_some() && now == me.stamp.get()) {
+                return;
+            }
+            let again = glib::clone!(#[weak] me, move || me.open(me.password.borrow().clone(), me.book.borrow().is_none()));
+            if !me.unsaved() {
+                return again();
+            }
+            frame.notice("changed", t!("Another program changed this file. If you save, its version goes to the trash."), vec![(t!("Show the new version"), Box::new(move |_: &Rc<Frame>| again()))]);
+        }));
     }
 
     fn leave(&self) {
@@ -633,8 +753,9 @@ pub async fn drive(what: &str) {
         "extract" if !rest.is_empty() => {
             let (numbers, file) = rest.split_once(' ').expect("NUMBERS FILE");
             let pages = pages::layout::ranges(numbers, view.count()).expect("pages");
-            let source = me.frame.upgrade().expect("open").path();
-            println!("{:?}", save::take_pages(&glib::find_program_in_path("qpdf").expect("qpdf"), &source, &pages, &file.into()));
+            let plan = me.change.borrow().plan(Some(me.change.borrow().leaves(&pages)));
+            let file = file.to_owned();
+            println!("{:?}", gio::spawn_blocking(move || plan.save(Some(file.as_ref()), &Default::default())).await);
         }
         "pictures" if !rest.is_empty() => {
             let (numbers, folder) = rest.split_once(' ').expect("NUMBERS FOLDER");

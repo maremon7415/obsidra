@@ -59,6 +59,9 @@ fn main() -> glib::ExitCode {
     if std::env::args_os().nth(1).is_some_and(|a| a == "--page-worker") {
         return if pages::worker::run() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--page-writer") {
+        return glib::ExitCode::from(pages::write::run() as u8);
+    }
     if std::env::args_os().nth(1).is_some_and(|a| a == "--portal") {
         return portal::run();
     }
@@ -115,6 +118,8 @@ fn main() -> glib::ExitCode {
     });
     app.connect_window_added(|_, window| {
         static ONCE: std::sync::Once = std::sync::Once::new();
+        // GTK's tool for developers opens with two of our own keys, and takes the app down when a mouse is unplugged.
+        window.connect_enable_debugging(|_, _| true);
         if let Some(window) = window.downcast_ref::<window::Window>().filter(|w| w.chooser().is_none()) {
             ONCE.call_once(|| {
                 // After the first folder is on the screen.

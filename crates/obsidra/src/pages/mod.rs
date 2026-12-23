@@ -4,11 +4,13 @@
 
 mod comic;
 pub mod layout;
+pub mod notes;
 mod pdf;
 mod tools;
 pub mod view;
 pub mod words;
 pub mod worker;
+pub mod write;
 
 use crate::thumbs::sandbox::{Desk, end};
 use serde::{Deserialize, Serialize};
@@ -40,6 +42,10 @@ pub enum Ask {
     /// `scale` is pixels for a point.
     Draw { page: usize, turn: u8, scale: f32, put: Put },
     Text { page: usize, turn: u8 },
+    /// The marks on a page.
+    Notes { page: usize },
+    /// The fields of a form.
+    Fields,
     /// In these pages, the second not included.
     Find { from: usize, to: usize, turn: u8, words: String },
 }
@@ -51,6 +57,8 @@ pub enum Answer {
     /// The pixels follow, three bytes each. `poor` when something on the page could not be drawn.
     Picture { w: u32, h: u32, poor: bool },
     Text(Text),
+    Notes(Vec<notes::Seen>),
+    Fields(Vec<notes::Field>),
     /// For each page, for each match, its boxes.
     Found(Vec<Vec<Vec<Rect>>>),
     Failed,
@@ -77,6 +85,14 @@ pub struct More {
     pub sizes: Vec<[f32; 2]>,
     /// Whether there are words to find and copy.
     pub text: bool,
+    /// Why its pages can’t be changed.
+    pub fixed: Option<String>,
+    /// Whether marks can be put on them.
+    pub marks: bool,
+    /// Whether there is a form that can be filled in.
+    pub form: bool,
+    /// Somebody has signed it as it is.
+    pub signed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

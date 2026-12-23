@@ -17,7 +17,7 @@ pub fn run(reader: &Rc<Paged>) {
 
 /// `file` is for the test script, which can't use the dialog.
 pub fn start(reader: &Rc<Paged>, how: gtk::PrintOperationAction, file: Option<&std::path::Path>) {
-    let (Some(frame), Some(book)) = (reader.frame.upgrade(), reader.book.borrow().clone()) else { return };
+    let Some(frame) = reader.frame.upgrade() else { return };
     let print = gtk::PrintOperation::new();
     let name = frame.path().file_name().unwrap_or_default().to_string_lossy().into_owned();
     print.set_job_name(&name);
@@ -29,7 +29,7 @@ pub fn start(reader: &Rc<Paged>, how: gtk::PrintOperationAction, file: Option<&s
     if let Some(file) = file {
         print.set_export_filename(file);
     }
-    let turn = reader.view.turn();
+    let view = reader.view.clone();
     let sizes: Vec<[f32; 2]> = (0..reader.view.count()).filter_map(|n| reader.view.paper(n)).collect();
     print.connect_request_page_setup(glib::clone!(#[strong] sizes, move |_, _, page, setup| {
         if sizes.get(page as usize).is_some_and(|s| s[0] > s[1]) {
@@ -40,7 +40,8 @@ pub fn start(reader: &Rc<Paged>, how: gtk::PrintOperationAction, file: Option<&s
         let Some([w, h]) = sizes.get(page as usize).map(|s| s.map(f64::from)) else { return };
         let scale = (FINE / 72.0).min((PIXELS / (w * h)).sqrt());
         let put = Put { x: 0, y: 0, w: (w * scale).round().max(1.0) as u32, h: (h * scale).round().max(1.0) as u32 };
-        let job = book.ask(5, Ask::Draw { page: page as usize, turn, scale: scale as f32, put });
+        let Some((book, page, turn)) = view.drawn(page as usize) else { return };
+        let job = book.ask(5, Ask::Draw { page, turn, scale: scale as f32, put });
         // The page is finished when it is drawn, and the window goes on meanwhile.
         print.set_defer_drawing();
         let (print, context) = (print.clone(), context.clone());

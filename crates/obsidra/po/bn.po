@@ -162,6 +162,7 @@ msgstr "আর্কাইভ"
 #: crates/obsidra-core/src/localsend/send.rs
 #: crates/obsidra-core/src/localsend/wire.rs
 #: crates/obsidra-core/src/picture.rs
+#: crates/obsidra-core/src/retouch.rs
 #: crates/obsidra-core/src/usage.rs
 #: crates/obsidra-core/src/versions.rs
 #: crates/obsidra/src/cloud.rs
@@ -1488,6 +1489,12 @@ msgstr "শুধু ফাইলের চেকসাম হয়।"
 msgid "There are no checksums in this file."
 msgstr "এই ফাইলে কোনো চেকসাম নেই।"
 
+#: crates/obsidra-core/src/paper.rs
+#: crates/obsidra/src/pages/write/mod.rs
+#: crates/obsidra/src/tools/join.rs
+msgid "Stopped."
+msgstr "থামানো হয়েছে।"
+
 #: crates/obsidra-core/src/picture.rs
 msgid "Install ImageMagick to turn this kind of picture"
 msgstr "এই ধরনের ছবি ঘোরাতে ImageMagick ইনস্টল করুন"
@@ -1519,6 +1526,34 @@ msgstr "অজানা শিল্পী"
 #: crates/obsidra-core/src/rename.rs
 msgid "Unknown camera"
 msgstr "অজানা ক্যামেরা"
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "A JPEG can’t have more than 65,535 pixels on a side. Save it as PNG."
+msgstr "JPEG এর এক পাশে 65,535 পিক্সেলের বেশি হয় না। PNG হিসেবে সেভ করুন।"
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "ImageMagick could not write this kind of picture. Save it as PNG."
+msgstr "ImageMagick এ ধরনের ছবি লিখতে পারেনি। PNG হিসেবে সেভ করুন।"
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "Install ImageMagick to save this kind of picture"
+msgstr "এ ধরনের ছবি সেভ করতে ImageMagick ইনস্টল করুন"
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "Pictures can be saved as PNG and JPEG. Choose a name that ends in .png or .jpg."
+msgstr "ছবি PNG আর JPEG হিসেবে সেভ করা যায়। এমন নাম দিন যার শেষে .png বা .jpg আছে।"
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "The picture could not be written"
+msgstr "ছবিটি লেখা যায়নি"
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "This picture is damaged, so it was left alone"
+msgstr "ছবিটি নষ্ট, তাই এতে হাত দেওয়া হয়নি"
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "This picture is too large to be changed here"
+msgstr "ছবিটি এত বড় যে এখানে বদলানো যায় না"
 
 #: crates/obsidra-core/src/search.rs
 msgid "\"{n}\" is not a size. Try size:>10mb."
@@ -1838,6 +1873,8 @@ msgstr "এই ছবি কভার হতে পারে না। JPEG ব�
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Blue"
 msgstr "নীল"
 
@@ -1859,20 +1896,28 @@ msgstr "ধূসর"
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Green"
 msgstr "সবুজ"
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Orange"
 msgstr "কমলা"
 
 #: crates/obsidra-core/src/tags.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Purple"
 msgstr "বেগুনি"
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Red"
 msgstr "লাল"
 
@@ -1886,6 +1931,8 @@ msgstr "{tag} নামে কোনো ট্যাগ নেই"
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Yellow"
 msgstr "হলুদ"
 
@@ -2139,6 +2186,7 @@ msgstr "“{here}” ফোল্ডারে"
 #: crates/obsidra/src/pane/header.rs
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/tools/join.rs
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/transfers/access.rs
 #: crates/obsidra/src/transfers/mod.rs
@@ -2327,6 +2375,7 @@ msgstr "{names} এ অন্য একটি প্রোগ্রাম কি
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/pdf.rs
 #: crates/obsidra/src/viewer/pdf/save.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Cancel"
 msgstr "বাতিল"
@@ -2476,6 +2525,7 @@ msgid "Sign in with your Microsoft account"
 msgstr "Microsoft অ্যাকাউন্ট দিয়ে সাইন ইন করুন"
 
 #: crates/obsidra/src/cloud.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Something else"
 msgstr "অন্য কিছু"
 
@@ -2825,6 +2875,7 @@ msgstr "শেলে চালান"
 #: crates/obsidra/src/searches.rs
 #: crates/obsidra/src/transfers/songs.rs
 #: crates/obsidra/src/viewer/mod.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 #: crates/obsidra/src/workspaces.rs
 msgid "Save"
 msgstr "সেভ করুন"
@@ -3251,6 +3302,7 @@ msgstr "ফোল্ডারে দেখান"
 
 #: crates/obsidra/src/folder_look.rs
 #: crates/obsidra/src/ui.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Apply"
 msgstr "প্রয়োগ করুন"
 
@@ -3259,6 +3311,7 @@ msgid "Brown"
 msgstr "বাদামি"
 
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Colour"
 msgstr "রঙ"
 
@@ -3301,6 +3354,7 @@ msgid "Picture for this folder"
 msgstr "এই ফোল্ডারের ছবি"
 
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Pink"
 msgstr "গোলাপি"
 
@@ -3893,6 +3947,7 @@ msgid "More"
 msgstr "আরও"
 
 #: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/window/header.rs
 msgid "New"
 msgstr "নতুন"
@@ -3986,6 +4041,30 @@ msgstr "পৃষ্ঠা {page}, মোট {count}"
 #: crates/obsidra/src/pages/view.rs
 msgid "This page can’t be drawn"
 msgstr "পৃষ্ঠাটি আঁকা যাচ্ছে না"
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "It could not be written. Is there still room on the drive?"
+msgstr "লেখা যায়নি। ড্রাইভে কি জায়গা আছে?"
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "It holds a form of a kind that only Adobe Reader understands."
+msgstr "এতে এমন ফর্ম আছে যা শুধু Adobe Reader বোঝে।"
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "It would grow without end, so it is made to do harm."
+msgstr "এটি খুললে বড় হতেই থাকবে, তাই এটি ক্ষতি করার জন্য বানানো।"
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "Its owner does not allow changes."
+msgstr "এর মালিক বদলানোর অনুমতি দেননি।"
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "Some of it can’t be read, and nothing should get lost."
+msgstr "এর কিছু অংশ পড়া যাচ্ছে না, আর কিছু যেন হারিয়ে না যায়।"
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "There is no room to work in"
+msgstr "কাজ করার মতো জায়গা নেই"
 
 #: crates/obsidra/src/palette.rs
 #: crates/obsidra/src/window/mod.rs
@@ -4270,6 +4349,7 @@ msgstr "বিস্তারিত"
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/transfers/mod.rs
 #: crates/obsidra/src/ui.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Edit"
 msgstr "এডিট"
 
@@ -5657,6 +5737,7 @@ msgid "only the beginning is shown"
 msgstr "শুধু শুরুটা দেখানো হচ্ছে"
 
 #: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/tools/join.rs
 msgid "{n} page"
 msgid_plural "{n} pages"
 msgstr[0] "{n} পৃষ্ঠা"
@@ -6778,6 +6859,85 @@ msgstr "{what} আগে থেকেই এই আর্কাইভে আছ�
 msgid "{what} was changed"
 msgstr "{what} বদলানো হয়েছে"
 
+#: crates/obsidra/src/tools/join.rs
+msgid "Alt with the up and down arrows moves it"
+msgstr "Alt ধরে উপর বা নিচের তীর চাপলে এটি সরে"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Can’t be read. It may be damaged."
+msgstr "পড়া যাচ্ছে না। হয়তো নষ্ট।"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Drag the files into the order they should have."
+msgstr "ফাইলগুলো টেনে যেভাবে চান সেভাবে সাজান।"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Join into one PDF"
+msgstr "একটি PDF এ জুড়ুন"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Leave this one out"
+msgstr "এটি বাদ দিন"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Made “{name}”"
+msgstr "“{name}” বানানো হয়েছে"
+
+#: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/tools/mod.rs
+msgid "Make a PDF"
+msgstr "PDF বানান"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Make the PDF"
+msgstr "PDF বানান"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Making “{name}”"
+msgstr "“{name}” বানানো হচ্ছে"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Needs a password, so it can’t be joined"
+msgstr "পাসওয়ার্ড লাগে, তাই জোড়া যাবে না"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "PDFs and pictures"
+msgstr "PDF আর ছবি"
+
+#: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/viewer/office/pages.rs
+msgid "Picture"
+msgstr "ছবি"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Saves to {place}"
+msgstr "{place} এ সেভ হবে"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "The PDF was not made"
+msgstr "PDF বানানো যায়নি"
+
+#: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "There is no room to work in."
+msgstr "কাজ করার মতো জায়গা নেই।"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "{name}, joined"
+msgstr "{name}, জোড়া"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "“{name}” can’t be read"
+msgstr "“{name}” পড়া যাচ্ছে না"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "“{name}” can’t be read. It may be damaged."
+msgstr "“{name}” পড়া যাচ্ছে না। হয়তো নষ্ট।"
+
+#: crates/obsidra/src/tools/join.rs
+msgid "“{name}” needs a password. Leave it out, or save a copy without a password first."
+msgstr "“{name}” খুলতে পাসওয়ার্ড লাগে। এটি বাদ দিন, অথবা আগে পাসওয়ার্ড ছাড়া একটি কপি সেভ করুন।"
+
 #: crates/obsidra/src/tools/link.rs
 msgid "After 10 minutes"
 msgstr "10 মিনিট পর"
@@ -6920,6 +7080,7 @@ msgid "Save “{name}”"
 msgstr "“{name}” সেভ"
 
 #: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/text/mod.rs
 msgid "Saved “{name}”"
 msgstr "“{name}” সেভ হয়েছে"
@@ -6933,6 +7094,7 @@ msgid "Spreadsheet (CSV)"
 msgstr "স্প্রেডশিট (CSV)"
 
 #: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Text"
 msgstr "টেক্সট"
 
@@ -7015,6 +7177,10 @@ msgstr "ধূসর ট্যাগ"
 #: crates/obsidra/src/tools/mod.rs
 msgid "Green tag"
 msgstr "সবুজ ট্যাগ"
+
+#: crates/obsidra/src/tools/mod.rs
+msgid "Join into one PDF…"
+msgstr "একটি PDF এ জুড়ুন…"
 
 #: crates/obsidra/src/tools/mod.rs
 #: crates/obsidra/src/tools/parts.rs
@@ -9179,6 +9345,10 @@ msgid "It has changes that are not saved. They are lost."
 msgstr "এর কিছু বদল সেভ করা হয়নি। সেগুলো হারিয়ে যাবে।"
 
 #: crates/obsidra/src/viewer/commands.rs
+msgid "It is as it was before"
+msgstr "আগের মতো হয়ে গেছে"
+
+#: crates/obsidra/src/viewer/commands.rs
 msgid "Move “{name}” to the trash?"
 msgstr "“{name}” ট্র্যাশে পাঠাবেন?"
 
@@ -9215,6 +9385,10 @@ msgstr "অন্য নামে সেভ করুন…"
 #: crates/obsidra/src/workspaces.rs
 msgid "Saved as “{name}”"
 msgstr "“{name}” নামে সেভ হয়েছে"
+
+#: crates/obsidra/src/viewer/commands.rs
+msgid "Saved “{name}”. The one before is in the trash."
+msgstr "“{name}” সেভ হয়েছে। আগেরটি ট্র্যাশে আছে।"
 
 #: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/picture.rs
@@ -9432,6 +9606,7 @@ msgid "No name"
 msgstr "নাম নেই"
 
 #: crates/obsidra/src/viewer/kinds/contacts.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Note"
 msgstr "নোট"
 
@@ -9853,6 +10028,7 @@ msgid "Replace all"
 msgstr "সব বদলে দিন"
 
 #: crates/obsidra/src/viewer/mod.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Save (Ctrl+S)"
 msgstr "সেভ করুন (Ctrl+S)"
 
@@ -9923,10 +10099,6 @@ msgid "Paper colour"
 msgstr "কাগজের রঙ"
 
 #: crates/obsidra/src/viewer/office/pages.rs
-msgid "Picture"
-msgstr "ছবি"
-
-#: crates/obsidra/src/viewer/office/pages.rs
 msgid "Sepia"
 msgstr "সেপিয়া"
 
@@ -9955,6 +10127,7 @@ msgid "This link leads out of the document: {link}"
 msgstr "লিংকটি ডকুমেন্টের বাইরে যায়: {link}"
 
 #: crates/obsidra/src/viewer/office/pages.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "White"
 msgstr "সাদা"
 
@@ -10167,6 +10340,10 @@ msgid "About this document"
 msgstr "ডকুমেন্টটির তথ্য"
 
 #: crates/obsidra/src/viewer/pdf.rs
+msgid "Another program changed this file. If you save, its version goes to the trash."
+msgstr "অন্য একটি প্রোগ্রাম এই ফাইল বদলেছে। আপনি সেভ করলে তার ভার্সন ট্র্যাশে যাবে।"
+
+#: crates/obsidra/src/viewer/pdf.rs
 msgid "Dark paper"
 msgstr "গাঢ় কাগজ"
 
@@ -10191,8 +10368,8 @@ msgid "It may be damaged or incomplete, or not be what its name says."
 msgstr "ফাইলটি হয়তো নষ্ট বা অসম্পূর্ণ, অথবা নাম দেখে যা মনে হয় তা নয়।"
 
 #: crates/obsidra/src/viewer/pdf.rs
-msgid "Its owner has locked this file. The password is not kept."
-msgstr "এর মালিক ফাইলটি লক করেছেন। পাসওয়ার্ড কোথাও রাখা হয় না।"
+msgid "Its owner has locked this file. The password is forgotten when the window closes."
+msgstr "এর মালিক ফাইলটি লক করেছেন। উইন্ডো বন্ধ হলে পাসওয়ার্ড আর মনে রাখা হয় না।"
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "Legal"
@@ -10201,6 +10378,11 @@ msgstr "Legal"
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "Letter"
 msgstr "Letter"
+
+#: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Mark and write on the pages (M)"
+msgstr "পৃষ্ঠায় দাগ দিন আর লিখুন (M)"
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "Page options"
@@ -10227,6 +10409,11 @@ msgid "Read right to left"
 msgstr "ডান থেকে বাঁয়ে পড়ুন"
 
 #: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Redo (Ctrl+Shift+Z)"
+msgstr "রিডু (Ctrl+Shift+Z)"
+
+#: crates/obsidra/src/viewer/pdf.rs
 msgid "Save pages as pictures…"
 msgstr "পৃষ্ঠাগুলো ছবি হিসেবে সেভ করুন…"
 
@@ -10239,12 +10426,20 @@ msgid "Searching: {done} of {count} pages"
 msgstr "খোঁজা হচ্ছে: {count} পৃষ্ঠার মধ্যে {done}"
 
 #: crates/obsidra/src/viewer/pdf.rs
+msgid "Show the new version"
+msgstr "নতুন ভার্সন দেখান"
+
+#: crates/obsidra/src/viewer/pdf.rs
 msgid "Tabloid"
 msgstr "Tabloid"
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "That password does not open this file. Try again."
 msgstr "এই পাসওয়ার্ডে ফাইলটি খুলছে না। আবার চেষ্টা করুন।"
+
+#: crates/obsidra/src/viewer/pdf.rs
+msgid "The owner of this document does not allow marks"
+msgstr "এই ডকুমেন্টের মালিক দাগ দেওয়ার অনুমতি দেননি"
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "There is no page “{what}”"
@@ -10264,11 +10459,13 @@ msgid "This link leads to something Obsidra does not open"
 msgstr "লিংকটি এমন কিছুতে যায় যা Obsidra খোলে না"
 
 #: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Turn left"
 msgstr "বাঁয়ে ঘোরান"
 
 #: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Turn right"
 msgstr "ডানে ঘোরান"
@@ -10276,6 +10473,11 @@ msgstr "ডানে ঘোরান"
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "Two pages side by side"
 msgstr "পাশাপাশি দুই পৃষ্ঠা"
+
+#: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Undo (Ctrl+Z)"
+msgstr "আনডু (Ctrl+Z)"
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "of {all}"
@@ -10288,6 +10490,135 @@ msgstr "{name}, ঘোরানো, {size}"
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "{width} × {height} mm"
 msgstr "{width} × {height} মিমি"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "A document needs at least one page"
+msgstr "ডকুমেন্টে অন্তত একটি পৃষ্ঠা থাকতে হবে"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Add pages after…"
+msgstr "এর পরে পৃষ্ঠা যোগ করুন…"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Add pages of PDFs, or pictures"
+msgstr "PDF এর পৃষ্ঠা বা ছবি যোগ করুন"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Change “{name}”"
+msgstr "“{name}” বদল"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Delete"
+msgstr "ডিলিট করুন"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "It is no picture that can be read."
+msgstr "এটি পড়ার মতো কোনো ছবি নয়।"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "It may be damaged."
+msgstr "হয়তো নষ্ট।"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "It needs a password."
+msgstr "পাসওয়ার্ড লাগবে।"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Reading the new pages…"
+msgstr "নতুন পৃষ্ঠা পড়া হচ্ছে…"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Save as a new PDF…"
+msgstr "নতুন PDF হিসেবে সেভ করুন…"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Saving…"
+msgstr "সেভ হচ্ছে…"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Somebody has signed this document. The signature is not valid any more once you save a change."
+msgstr "কেউ এই ডকুমেন্টে সই করেছেন। কিছু বদলে সেভ করলে সইটি আর বৈধ থাকবে না।"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Something went wrong on the way."
+msgstr "মাঝপথে কিছু একটা ভুল হয়েছে।"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "The document was not saved. Something went wrong on the way."
+msgstr "ডকুমেন্ট সেভ হয়নি। মাঝপথে কিছু একটা ভুল হয়েছে।"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "The document was not saved. {why}"
+msgstr "ডকুমেন্ট সেভ হয়নি। {why}"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "This can’t be put into this document. {why}"
+msgstr "এটি এই ডকুমেন্টে বসানো যাচ্ছে না। {why}"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "_Add"
+msgstr "_যোগ করুন"
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "“{name}” can’t be added. {why}"
+msgstr "“{name}” যোগ করা যাচ্ছে না। {why}"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Black"
+msgstr "কালো"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Choose what to do, or click a mark to delete it"
+msgstr "কী করবেন বেছে নিন, অথবা কোনো দাগ মুছতে সেটিতে ক্লিক করুন"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Click outside when you are done"
+msgstr "লেখা হয়ে গেলে বাইরে ক্লিক করুন"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Delete the mark (Delete)"
+msgstr "দাগটি মুছুন (Delete)"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Draw with a pen"
+msgstr "কলম দিয়ে আঁকুন"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Field"
+msgstr "ঘর"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Highlight words"
+msgstr "লেখা হাইলাইট করুন"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Medium"
+msgstr "মাঝারি"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Put a note on the page"
+msgstr "পৃষ্ঠায় নোট বসান"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Strike out words"
+msgstr "লেখা কেটে দিন"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Thick"
+msgstr "মোটা"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Thin"
+msgstr "চিকন"
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Underline words"
+msgstr "লেখার নিচে দাগ দিন"
 
 #: crates/obsidra/src/viewer/pdf/print.rs
 #: crates/obsidra/src/viewer/print.rs
@@ -10308,12 +10639,12 @@ msgid "Choose another name: this file is the one the pages come from"
 msgstr "অন্য নাম দিন: পৃষ্ঠাগুলো এই ফাইল থেকেই নেওয়া হচ্ছে"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "Each page becomes a PNG file. Write pages as “1-3, 7”."
-msgstr "প্রতিটি পৃষ্ঠা একটি PNG ফাইল হবে। পৃষ্ঠা লিখুন এভাবে: “1-3, 7”।"
+msgid "Delete them here"
+msgstr "এখান থেকে মুছুন"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "Install qpdf to save some pages as a new PDF"
-msgstr "কিছু পৃষ্ঠা নতুন PDF হিসেবে সেভ করতে qpdf ইনস্টল করুন"
+msgid "Each page becomes a PNG file. Write pages as “1-3, 7”."
+msgstr "প্রতিটি পৃষ্ঠা একটি PNG ফাইল হবে। পৃষ্ঠা লিখুন এভাবে: “1-3, 7”।"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "Save pages as pictures"
@@ -10346,12 +10677,12 @@ msgid "Saving page {number} of {all}"
 msgstr "{all}টির মধ্যে {number} নম্বর পৃষ্ঠা সেভ হচ্ছে"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "The pages could not be saved"
-msgstr "পৃষ্ঠাগুলো সেভ করা যায়নি"
+msgid "The pages could not be saved. Something went wrong on the way."
+msgstr "পৃষ্ঠাগুলো সেভ করা যায়নি। মাঝপথে কিছু একটা ভুল হয়েছে।"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "The pages could not be saved: {why}"
-msgstr "পৃষ্ঠাগুলো সেভ করা যায়নি: {why}"
+msgid "The pages could not be saved. {why}"
+msgstr "পৃষ্ঠাগুলো সেভ করা যায়নি। {why}"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "The pictures could not be saved: {why}"
@@ -10370,16 +10701,8 @@ msgid "_Save here"
 msgstr "এখানে সেভ করুন (_S)"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "qpdf can’t read this file"
-msgstr "qpdf ফাইলটি পড়তে পারছে না"
-
-#: crates/obsidra/src/viewer/pdf/save.rs
-msgid "that is no place for a file"
-msgstr "সেখানে ফাইল রাখা যায় না"
-
-#: crates/obsidra/src/viewer/pdf/save.rs
-msgid "there is no room to work in"
-msgstr "কাজ করার মতো জায়গা নেই"
+msgid "{name}, page {page}.pdf"
+msgstr "{name}, পৃষ্ঠা {page}.pdf"
 
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "{name}, some pages.pdf"
@@ -10388,6 +10711,30 @@ msgstr "{name}, কিছু পৃষ্ঠা.pdf"
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "{saved} of {all} pages were saved. The others can’t be drawn."
 msgstr "{all}টির মধ্যে {saved}টি পৃষ্ঠা সেভ হয়েছে। বাকিগুলো আঁকা যাচ্ছে না।"
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Add pages of other PDFs, or pictures…"
+msgstr "অন্য PDF এর পৃষ্ঠা বা ছবি যোগ করুন…"
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Delete these pages (Delete)"
+msgstr "এই পৃষ্ঠাগুলো মুছুন (Delete)"
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Save these pages as a new PDF…"
+msgstr "এই পৃষ্ঠাগুলো নতুন PDF হিসেবে সেভ করুন…"
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "These pages can’t be changed. {w}"
+msgstr "এই পৃষ্ঠাগুলো বদলানো যাবে না। {w}"
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Turn these pages left"
+msgstr "এই পৃষ্ঠাগুলো বাঁয়ে ঘোরান"
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Turn these pages right"
+msgstr "এই পৃষ্ঠাগুলো ডানে ঘোরান"
 
 #: crates/obsidra/src/viewer/pdf/stage.rs
 msgid "A presentation is on the screen"
@@ -10408,6 +10755,10 @@ msgstr "ছবি কপি হয়েছে"
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Copy picture"
 msgstr "ছবি কপি করুন"
+
+#: crates/obsidra/src/viewer/picture.rs
+msgid "Edit: crop, draw, light (E)"
+msgstr "এডিট: ক্রপ, আঁকা, আলো (E)"
 
 #: crates/obsidra/src/viewer/picture.rs
 msgid "No picture to show"
@@ -10448,6 +10799,7 @@ msgid "Something went wrong while it was read."
 msgstr "পড়ার সময় কিছু একটা সমস্যা হয়েছে।"
 
 #: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "The picture could not be copied"
 msgstr "ছবিটি কপি করা যায়নি"
 
@@ -10460,6 +10812,7 @@ msgid "The picture was not changed"
 msgstr "ছবিটি বদলানো হয়নি"
 
 #: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "The picture was not changed. {e}"
 msgstr "ছবিটি বদলানো হয়নি। {e}"
 
@@ -10468,12 +10821,202 @@ msgid "There is only one picture in this folder"
 msgstr "এই ফোল্ডারে একটিই ছবি আছে"
 
 #: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Turn right (R)"
 msgstr "ডানে ঘোরান (R)"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Another colour"
+msgstr "অন্য রং"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Any shape"
+msgstr "যেকোনো আকার"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Arrow"
+msgstr "তীর"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "As it was"
+msgstr "আগের মতো"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Before"
+msgstr "আগে"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Box"
+msgstr "বাক্স"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Contrast"
+msgstr "কনট্রাস্ট"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Copied the picture as it is now"
+msgstr "ছবিটি এখন যেমন আছে তেমন কপি হয়েছে"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Copy the picture as it is now (Ctrl+C)"
+msgstr "ছবিটি এখন যেমন আছে তেমন কপি করুন (Ctrl+C)"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Crop"
+msgstr "ক্রপ"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Crop it, draw on it or change its light. Save when you like what you see."
+msgstr "ক্রপ করুন, এর উপর আঁকুন বা আলো বদলান। পছন্দ হলে সেভ করুন।"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Crop, turn and straighten"
+msgstr "ক্রপ, ঘোরানো আর সোজা করা"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Delete what is picked (Delete)"
+msgstr "যেটি বাছা আছে সেটি মুছুন (Delete)"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Draw"
+msgstr "আঁকা"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Draw, write and hide"
+msgstr "আঁকা, লেখা আর ঢাকা"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Ellipse"
+msgstr "ডিম্বাকার"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Hide a part behind a solid box"
+msgstr "কোনো অংশ রঙিন বাক্স দিয়ে ঢাকুন"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Hide a part behind squares"
+msgstr "কোনো অংশ চৌকো ঘর দিয়ে ঝাপসা করুন"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Leave the picture as it is (Esc)"
+msgstr "ছবি যেমন আছে তেমন রাখুন (Esc)"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgctxt "a picture"
+msgid "Light"
+msgstr "আলো"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Light and colours"
+msgstr "আলো আর রং"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Line"
+msgstr "রেখা"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Marker"
+msgstr "মার্কার"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Mirror"
+msgstr "আয়নার মতো উল্টান"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Numbers, one after the other"
+msgstr "পরপর নম্বর"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Pen"
+msgstr "কলম"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Pick and move what is drawn"
+msgstr "আঁকা জিনিস বাছুন আর সরান"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Save a copy"
+msgstr "কপি সেভ করুন"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Save a copy…"
+msgstr "কপি সেভ করুন…"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Save a copy… (Ctrl+Shift+S)"
+msgstr "কপি সেভ করুন… (Ctrl+Shift+S)"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Saved the copy"
+msgstr "কপি সেভ হয়েছে"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Set all three back"
+msgstr "তিনটিই আগের মতো করুন"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Shape of the cut"
+msgstr "ক্রপের আকার"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Show the picture as it was"
+msgstr "ছবিটি আগে যেমন ছিল দেখান"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Show the picture cut like this (Enter)"
+msgstr "ছবিটি এভাবে কেটে দেখান (Enter)"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Square"
+msgstr "চৌকো"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Straighten"
+msgstr "সোজা করুন"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "The copy was not saved. Something went wrong on the way."
+msgstr "কপি সেভ হয়নি। মাঝপথে কিছু একটা ভুল হয়েছে।"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "The copy was not saved. {e}"
+msgstr "কপি সেভ হয়নি। {e}"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "The picture could not be copied. {e}"
+msgstr "ছবিটি কপি করা যায়নি। {e}"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "The picture was not changed. Something went wrong while it was saved."
+msgstr "ছবিটি বদলায়নি। সেভ করার সময় কিছু একটা ভুল হয়েছে।"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "This kind of picture can’t be written again. What you change is saved as a new picture, in PNG or JPEG."
+msgstr "এ ধরনের ছবি আবার লেখা যায় না। আপনি যা বদলাবেন তা নতুন ছবি হিসেবে PNG বা JPEG এ সেভ হবে।"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Turn left (Shift+R)"
+msgstr "বাঁয়ে ঘোরান (Shift+R)"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Upright shape"
+msgstr "লম্বালম্বি আকার"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Very thick"
+msgstr "খুব মোটা"
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "{stem}, changed.{end}"
+msgstr "{stem}, বদলানো.{end}"
 
 #: crates/obsidra/src/viewer/picture/load.rs
 msgid "This file can’t be read. It may be gone, or you may not have permission."
 msgstr "ফাইলটি পড়া যাচ্ছে না। হয়তো আর নেই, অথবা আপনার অনুমতি নেই।"
+
+#: crates/obsidra/src/viewer/picture/load.rs
+msgid "This picture can’t be read"
+msgstr "ছবিটি পড়া যাচ্ছে না"
 
 #: crates/obsidra/src/viewer/picture/load.rs
 msgid "This picture can’t be shown. The file may be damaged."
@@ -11088,6 +11631,18 @@ msgid "Browse, make and unpack archives"
 msgstr "আর্কাইভ দেখা, বানানো আর এক্সট্র্যাক্ট করা"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Clean up, sort into folders, dates, music details, workspaces, earlier versions and a speed limit for copies"
+msgstr "পরিষ্কার করা, ফোল্ডারে সাজানো, তারিখ, গানের তথ্য, ওয়ার্কস্পেস, আগের সংস্করণ আর কপির গতির সীমা"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Cloud drives, servers nearby, folder shares, and a link with a QR code for any phone in the network"
+msgstr "ক্লাউড ড্রাইভ, কাছের সার্ভার, ফোল্ডার শেয়ার, আর নেটওয়ার্কের যেকোনো ফোনের জন্য QR কোডসহ লিংক"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Documents, sheets, slides, books, PDFs, pictures, sound, video and code open in Obsidra itself, and can be printed"
+msgstr "ডকুমেন্ট, শিট, স্লাইড, বই, PDF, ছবি, অডিও, ভিডিও আর কোড Obsidra-তেই খোলে, আর প্রিন্ট করা যায়"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Drives, phones, cloud drives and network servers in the sidebar, and sharing by a link or QR code"
 msgstr "সাইডবারে ড্রাইভ, ফোন, ক্লাউড ড্রাইভ আর নেটওয়ার্ক সার্ভার, আর লিংক বা QR কোড দিয়ে শেয়ার"
 
@@ -11096,12 +11651,24 @@ msgid "Its window for opening and saving files in other apps too, when you switc
 msgstr "চাইলে অন্য অ্যাপেও ফাইল খোলা আর সেভ করার জন্য এর উইন্ডো"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Much more in one place, and faster."
+msgstr "এক জায়গায় আরও অনেক কিছু, আর আরও দ্রুত।"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Obsidra is a file manager for every Linux desktop. Large folders open at once, and everything is a key or two away."
 msgstr "Obsidra সব লিনাক্স ডেস্কটপের জন্য একটি ফাইল ম্যানেজার। বড় ফোল্ডার সঙ্গে সঙ্গে খোলে, আর সবকিছু এক-দুই কি চাপলেই পাওয়া যায়।"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Own icons everywhere, Bangla as a second language, and packages for every distro with an AppImage"
+msgstr "সব জায়গায় নিজস্ব আইকন, দ্বিতীয় ভাষা বাংলা, আর AppImage-সহ সব ডিস্ট্রোর প্যাকেজ"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
 msgstr "PDF, Word, Excel, PowerPoint, ই-বুক, ছবি, অডিও, ভিডিও, টেক্সট আর কোড অ্যাপের ভেতরেই খোলে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined"
+msgstr "ছবি ক্রপ, সোজা, আঁকা আর উজ্জ্বল করা যায়; PDF-এর পাতা সরানো, দাগানো, ফর্ম পূরণ আর জোড়া দেওয়া যায়"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Quick look with the space bar"
@@ -11112,12 +11679,28 @@ msgid "Search by name or inside files, with filters for type, size and date"
 msgstr "নাম দিয়ে বা ফাইলের ভেতরে খোঁজা, সাথে ধরন, সাইজ আর তারিখের ফিল্টার"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Search everywhere at once from an index that stays on your computer, also inside documents"
+msgstr "একবারে সব জায়গায় খোঁজা, ডকুমেন্টের ভেতরেও; ইনডেক্স আপনার কম্পিউটারেই থাকে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "So do letters, calendars, contacts, databases, notebooks and 3D models, and packages and torrents say what is in them"
 msgstr "চিঠি, ক্যালেন্ডার, কন্টাক্ট, ডেটাবেস, নোটবুক আর 3D মডেলও ভেতরেই খোলে, আর প্যাকেজ ও টরেন্টে কী আছে তা দেখা যায়"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Stars, comments and colour tags, kept where other file managers find them"
+msgstr "তারা, মন্তব্য আর রঙিন ট্যাগ, যা অন্য ফাইল ম্যানেজারও দেখতে পায়"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Starts sooner and needs less memory, also in folders with a hundred thousand files"
+msgstr "আরও তাড়াতাড়ি চালু হয় আর কম মেমরি লাগে, এক লাখ ফাইলের ফোল্ডারেও"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs"
 msgstr "ট্যাব, পাশাপাশি দুই প্যান, আর কমান্ড, ফোল্ডার ও খোলা ট্যাব খোঁজার প্যালেট"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Two fingers on a touchpad go back and forward, and pinching sizes the icons"
+msgstr "টাচপ্যাডে দুই আঙুলে আগে-পিছে যাওয়া, আর চিমটি দিয়ে আইকন ছোট-বড় করা"
 
 #: data/io.github.maremon7415.Obsidra.policy
 msgid "Obsidra needs an administrator's password to work with these files"

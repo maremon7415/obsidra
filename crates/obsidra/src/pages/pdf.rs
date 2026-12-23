@@ -19,16 +19,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// Trees in a file can be circles.
-const DEPTH: usize = 40;
+pub(super) const DEPTH: usize = 40;
 /// Entries of an outline, links of a page.
-const MOST: usize = 20_000;
+pub(super) const MOST: usize = 20_000;
 /// Letters taken from one page.
 const LETTERS: usize = 100_000;
 /// What the drawing keeps between pages may grow to this.
 const KEEP: usize = 350 << 20;
 
 pub struct Paper {
-    pdf: &'static Pdf,
+    pub(super) pdf: &'static Pdf,
     cache: RenderCache<'static>,
     settings: InterpreterSettings,
     /// Something on the page was left out or guessed.
@@ -68,12 +68,12 @@ impl Paper {
         Ok(Paper { pdf, cache: RenderCache::new(), settings, poor, places: HashMap::new() })
     }
 
-    fn page(&self, n: usize) -> Option<&'static Page<'static>> {
+    pub(super) fn page(&self, n: usize) -> Option<&'static Page<'static>> {
         self.pdf.pages().get(n)
     }
 
     /// From the page's own space to points on the turned page, down from the top left.
-    fn place(page: &Page, turn: u8) -> Affine {
+    pub(super) fn place(page: &Page, turn: u8) -> Affine {
         let (w, h) = page.render_dimensions();
         let (w, h) = (w as f64, h as f64);
         let turned = match turn % 4 {
@@ -167,7 +167,7 @@ impl Paper {
         }
     }
 
-    fn root(&self) -> Option<Dict<'static>> {
+    pub(super) fn root(&self) -> Option<Dict<'static>> {
         self.pdf.xref().get::<Dict>(self.pdf.xref().root_id())
     }
 
@@ -225,7 +225,7 @@ impl Paper {
         notes.iter::<Dict>().take(MOST).any(|note| {
             let kind = note.get::<Name>(b"Subtype".as_slice()).map(|k| k.to_vec()).unwrap_or_default();
             let hidden = note.get::<i32>(b"F".as_slice()).unwrap_or(0) & 0x22 != 0;
-            let drawn = matches!(&kind[..], b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly" | b"Square" | b"Circle" | b"Line" | b"Ink" | b"FreeText") || (kind == b"Widget" && note.contains_key(b"V".as_slice()));
+            let drawn = matches!(&kind[..], b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly" | b"Square" | b"Circle" | b"Line" | b"Ink" | b"FreeText" | b"Text") || (kind == b"Widget" && note.contains_key(b"V".as_slice()));
             drawn && !hidden && !note.contains_key(b"AP".as_slice())
         })
     }
@@ -249,7 +249,8 @@ impl Doc for Paper {
         if let Some(d) = about.creation_date {
             facts.push((t!("Made on").into(), format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)));
         }
-        More { labels: self.labels(), outline: self.outline(), facts, sizes: vec![], text: true }
+        let (allowed, (form, signed)) = (self.allows(), self.form());
+        More { labels: self.labels(), outline: self.outline(), facts, sizes: vec![], text: true, marks: allowed.marks, form: form && allowed.form, signed, fixed: allowed.pages.map(|why| why.why().into()) }
     }
 
     fn draw(&mut self, n: usize, turn: u8, scale: f32, put: Put) -> Option<Picture> {
@@ -281,14 +282,27 @@ impl Doc for Paper {
         let (text, boxes) = super::words::lines(scan.letters);
         Some(Text { text, boxes, links: self.links(n, turn), pictures })
     }
+
+    fn notes(&mut self, n: usize) -> Vec<super::notes::Seen> {
+        self.seen(n)
+    }
+
+    fn fields(&mut self) -> Vec<super::notes::Field> {
+        self.form_fields()
+    }
 }
 
-fn rect(r: kurbo::Rect) -> Rect {
+pub(super) fn rect(r: kurbo::Rect) -> Rect {
     [r.x0 as f32, r.y0 as f32, r.width() as f32, r.height() as f32]
 }
 
 /// Text in a file: UTF-16 or UTF-8 with a mark, else nearly Latin-1.
 fn said(bytes: &[u8]) -> String {
+    decoded(bytes).chars().map(|c| if c.is_control() { ' ' } else { c }).take(1000).collect()
+}
+
+/// The same with its lines.
+pub(super) fn decoded(bytes: &[u8]) -> String {
     let wide = |rest: &[u8], big: bool| {
         let units = rest.as_chunks::<2>().0.iter().map(|c| if big { u16::from_be_bytes(*c) } else { u16::from_le_bytes(*c) });
         char::decode_utf16(units).map(|c| c.unwrap_or('\u{fffd}')).collect()
@@ -302,10 +316,10 @@ fn said(bytes: &[u8]) -> String {
             Err(_) => bytes.iter().map(|&b| b as char).collect(),
         },
     };
-    text.chars().map(|c| if c.is_control() { ' ' } else { c }).take(1000).collect()
+    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-fn named(tree: &Dict<'static>, name: &[u8], depth: usize) -> Option<Object<'static>> {
+pub(super) fn named<'a>(tree: &Dict<'a>, name: &[u8], depth: usize) -> Option<Object<'a>> {
     if depth > DEPTH {
         return None;
     }
@@ -324,7 +338,7 @@ fn named(tree: &Dict<'static>, name: &[u8], depth: usize) -> Option<Object<'stat
     tree.get::<Array>(b"Kids".as_slice())?.iter::<Dict>().take(MOST).filter(inside).find_map(|kid| named(&kid, name, depth + 1))
 }
 
-fn numbers(tree: &Dict<'static>, out: &mut Vec<(usize, Dict<'static>)>, depth: usize) {
+pub(super) fn numbers<'a>(tree: &Dict<'a>, out: &mut Vec<(usize, Dict<'a>)>, depth: usize) {
     if depth > DEPTH || out.len() > MOST {
         return;
     }

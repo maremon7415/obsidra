@@ -59,7 +59,7 @@ Homepage: https://github.com/maremon7415/obsidra
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: $libraries, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), librsvg2-common, libgles2, adwaita-icon-theme, shared-mime-info
 Recommends: glycin-loaders, pkexec, acl, bubblewrap, gvfs, gvfs-backends, gvfs-fuse, udisks2, libvte-2.91-gtk4-0, libgtk-4-media-gstreamer, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, webp-pixbuf-loader, heif-gdk-pixbuf, poppler-utils, ffmpegthumbnailer, libarchive-tools, xdg-utils
-Suggests: git, rclone, fuse3, avahi-daemon, samba, qpdf, djvulibre-bin, ghostscript, mupdf-tools, imagemagick, ffmpeg, libreoffice, libjpeg-turbo-progs, xdg-desktop-portal
+Suggests: git, rclone, fuse3, avahi-daemon, samba, djvulibre-bin, ghostscript, mupdf-tools, imagemagick, ffmpeg, libreoffice, libjpeg-turbo-progs, xdg-desktop-portal
 Description: $summary
  $about
 C
@@ -88,7 +88,7 @@ Requires: (glycin-loaders if (libglycin-2-0 or glycin-libs))
 Recommends: polkit, acl, bubblewrap, gvfs, gvfs-fuse, gvfs-smb, gvfs-mtp, gvfs-backends, udisks2, ffmpegthumbnailer, bsdtar, xdg-utils
 Recommends: libvte-2.91-gtk4.so.0()(64bit), gstreamer1-plugins-good, gstreamer1-plugins-bad-free, gstreamer1-plugin-libav, webp-pixbuf-loader, poppler-utils
 Recommends: gstreamer-plugins-base, gstreamer-plugins-good, gstreamer-plugins-bad, gstreamer-plugins-libav, gdk-pixbuf-loader-libheif, gdk-pixbuf-loader-jxl, poppler-tools
-Suggests: git, rclone, fuse3, avahi, samba, qpdf, djvulibre, ghostscript, mupdf, ImageMagick, ffmpeg, ffmpeg-free, libreoffice, libjpeg-turbo, libjpeg-turbo-utils, xdg-desktop-portal
+Suggests: git, rclone, fuse3, avahi, samba, djvulibre, ghostscript, mupdf, ImageMagick, ffmpeg, ffmpeg-free, libreoffice, libjpeg-turbo, libjpeg-turbo-utils, xdg-desktop-portal
 %description
 $about
 %install

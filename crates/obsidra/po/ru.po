@@ -162,6 +162,7 @@ msgstr ""
 #: crates/obsidra-core/src/localsend/send.rs
 #: crates/obsidra-core/src/localsend/wire.rs
 #: crates/obsidra-core/src/picture.rs
+#: crates/obsidra-core/src/retouch.rs
 #: crates/obsidra-core/src/usage.rs
 #: crates/obsidra-core/src/versions.rs
 #: crates/obsidra/src/cloud.rs
@@ -1490,6 +1491,12 @@ msgstr ""
 msgid "There are no checksums in this file."
 msgstr ""
 
+#: crates/obsidra-core/src/paper.rs
+#: crates/obsidra/src/pages/write/mod.rs
+#: crates/obsidra/src/tools/join.rs
+msgid "Stopped."
+msgstr ""
+
 #: crates/obsidra-core/src/picture.rs
 msgid "Install ImageMagick to turn this kind of picture"
 msgstr ""
@@ -1520,6 +1527,34 @@ msgstr ""
 
 #: crates/obsidra-core/src/rename.rs
 msgid "Unknown camera"
+msgstr ""
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "A JPEG can’t have more than 65,535 pixels on a side. Save it as PNG."
+msgstr ""
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "ImageMagick could not write this kind of picture. Save it as PNG."
+msgstr ""
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "Install ImageMagick to save this kind of picture"
+msgstr ""
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "Pictures can be saved as PNG and JPEG. Choose a name that ends in .png or .jpg."
+msgstr ""
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "The picture could not be written"
+msgstr ""
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "This picture is damaged, so it was left alone"
+msgstr ""
+
+#: crates/obsidra-core/src/retouch.rs
+msgid "This picture is too large to be changed here"
 msgstr ""
 
 #: crates/obsidra-core/src/search.rs
@@ -1840,6 +1875,8 @@ msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Blue"
 msgstr ""
 
@@ -1861,20 +1898,28 @@ msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Green"
 msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Orange"
 msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Purple"
 msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Red"
 msgstr ""
 
@@ -1888,6 +1933,8 @@ msgstr ""
 
 #: crates/obsidra-core/src/tags.rs
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Yellow"
 msgstr ""
 
@@ -2142,6 +2189,7 @@ msgstr ""
 #: crates/obsidra/src/pane/header.rs
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/tools/join.rs
 #: crates/obsidra/src/tools/lists.rs
 #: crates/obsidra/src/transfers/access.rs
 #: crates/obsidra/src/transfers/mod.rs
@@ -2331,6 +2379,7 @@ msgstr ""
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/pdf.rs
 #: crates/obsidra/src/viewer/pdf/save.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Cancel"
 msgstr ""
@@ -2480,6 +2529,7 @@ msgid "Sign in with your Microsoft account"
 msgstr ""
 
 #: crates/obsidra/src/cloud.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Something else"
 msgstr ""
 
@@ -2830,6 +2880,7 @@ msgstr ""
 #: crates/obsidra/src/searches.rs
 #: crates/obsidra/src/transfers/songs.rs
 #: crates/obsidra/src/viewer/mod.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 #: crates/obsidra/src/workspaces.rs
 msgid "Save"
 msgstr ""
@@ -3257,6 +3308,7 @@ msgstr ""
 
 #: crates/obsidra/src/folder_look.rs
 #: crates/obsidra/src/ui.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Apply"
 msgstr ""
 
@@ -3265,6 +3317,7 @@ msgid "Brown"
 msgstr ""
 
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Colour"
 msgstr ""
 
@@ -3307,6 +3360,7 @@ msgid "Picture for this folder"
 msgstr ""
 
 #: crates/obsidra/src/folder_look.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Pink"
 msgstr ""
 
@@ -3905,6 +3959,7 @@ msgid "More"
 msgstr ""
 
 #: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/window/header.rs
 msgid "New"
 msgstr ""
@@ -3997,6 +4052,30 @@ msgstr ""
 
 #: crates/obsidra/src/pages/view.rs
 msgid "This page can’t be drawn"
+msgstr ""
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "It could not be written. Is there still room on the drive?"
+msgstr ""
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "It holds a form of a kind that only Adobe Reader understands."
+msgstr ""
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "It would grow without end, so it is made to do harm."
+msgstr ""
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "Its owner does not allow changes."
+msgstr ""
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "Some of it can’t be read, and nothing should get lost."
+msgstr ""
+
+#: crates/obsidra/src/pages/write/mod.rs
+msgid "There is no room to work in"
 msgstr ""
 
 #: crates/obsidra/src/palette.rs
@@ -4282,6 +4361,7 @@ msgstr ""
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/transfers/mod.rs
 #: crates/obsidra/src/ui.rs
+#: crates/obsidra/src/viewer/picture.rs
 msgid "Edit"
 msgstr ""
 
@@ -5678,6 +5758,7 @@ msgid "only the beginning is shown"
 msgstr ""
 
 #: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/tools/join.rs
 msgid "{n} page"
 msgid_plural "{n} pages"
 msgstr[0] ""
@@ -6822,6 +6903,85 @@ msgstr ""
 msgid "{what} was changed"
 msgstr ""
 
+#: crates/obsidra/src/tools/join.rs
+msgid "Alt with the up and down arrows moves it"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Can’t be read. It may be damaged."
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Drag the files into the order they should have."
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Join into one PDF"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Leave this one out"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Made “{name}”"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/tools/mod.rs
+msgid "Make a PDF"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Make the PDF"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Making “{name}”"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Needs a password, so it can’t be joined"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "PDFs and pictures"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/viewer/office/pages.rs
+msgid "Picture"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "Saves to {place}"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "The PDF was not made"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "There is no room to work in."
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "{name}, joined"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "“{name}” can’t be read"
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "“{name}” can’t be read. It may be damaged."
+msgstr ""
+
+#: crates/obsidra/src/tools/join.rs
+msgid "“{name}” needs a password. Leave it out, or save a copy without a password first."
+msgstr ""
+
 #: crates/obsidra/src/tools/link.rs
 msgid "After 10 minutes"
 msgstr ""
@@ -6964,6 +7124,7 @@ msgid "Save “{name}”"
 msgstr ""
 
 #: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/text/mod.rs
 msgid "Saved “{name}”"
 msgstr ""
@@ -6977,6 +7138,7 @@ msgid "Spreadsheet (CSV)"
 msgstr ""
 
 #: crates/obsidra/src/tools/lists.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Text"
 msgstr ""
 
@@ -7060,6 +7222,10 @@ msgstr ""
 
 #: crates/obsidra/src/tools/mod.rs
 msgid "Green tag"
+msgstr ""
+
+#: crates/obsidra/src/tools/mod.rs
+msgid "Join into one PDF…"
 msgstr ""
 
 #: crates/obsidra/src/tools/mod.rs
@@ -9256,6 +9422,10 @@ msgid "It has changes that are not saved. They are lost."
 msgstr ""
 
 #: crates/obsidra/src/viewer/commands.rs
+msgid "It is as it was before"
+msgstr ""
+
+#: crates/obsidra/src/viewer/commands.rs
 msgid "Move “{name}” to the trash?"
 msgstr ""
 
@@ -9291,6 +9461,10 @@ msgstr ""
 #: crates/obsidra/src/viewer/kinds/mod.rs
 #: crates/obsidra/src/workspaces.rs
 msgid "Saved as “{name}”"
+msgstr ""
+
+#: crates/obsidra/src/viewer/commands.rs
+msgid "Saved “{name}”. The one before is in the trash."
 msgstr ""
 
 #: crates/obsidra/src/viewer/commands.rs
@@ -9517,6 +9691,7 @@ msgid "No name"
 msgstr ""
 
 #: crates/obsidra/src/viewer/kinds/contacts.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
 msgid "Note"
 msgstr ""
 
@@ -9944,6 +10119,7 @@ msgid "Replace all"
 msgstr ""
 
 #: crates/obsidra/src/viewer/mod.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Save (Ctrl+S)"
 msgstr ""
 
@@ -10014,10 +10190,6 @@ msgid "Paper colour"
 msgstr ""
 
 #: crates/obsidra/src/viewer/office/pages.rs
-msgid "Picture"
-msgstr ""
-
-#: crates/obsidra/src/viewer/office/pages.rs
 msgid "Sepia"
 msgstr ""
 
@@ -10046,6 +10218,7 @@ msgid "This link leads out of the document: {link}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/office/pages.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "White"
 msgstr ""
 
@@ -10260,6 +10433,10 @@ msgid "About this document"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
+msgid "Another program changed this file. If you save, its version goes to the trash."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf.rs
 msgid "Dark paper"
 msgstr ""
 
@@ -10284,7 +10461,7 @@ msgid "It may be damaged or incomplete, or not be what its name says."
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
-msgid "Its owner has locked this file. The password is not kept."
+msgid "Its owner has locked this file. The password is forgotten when the window closes."
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
@@ -10293,6 +10470,11 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "Letter"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Mark and write on the pages (M)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
@@ -10320,6 +10502,11 @@ msgid "Read right to left"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Redo (Ctrl+Shift+Z)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf.rs
 msgid "Save pages as pictures…"
 msgstr ""
 
@@ -10332,11 +10519,19 @@ msgid "Searching: {done} of {count} pages"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
+msgid "Show the new version"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf.rs
 msgid "Tabloid"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "That password does not open this file. Try again."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf.rs
+msgid "The owner of this document does not allow marks"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
@@ -10357,17 +10552,24 @@ msgid "This link leads to something Obsidra does not open"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Turn left"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Turn right"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "Two pages side by side"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Undo (Ctrl+Z)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
@@ -10380,6 +10582,135 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "{width} × {height} mm"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "A document needs at least one page"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Add pages after…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Add pages of PDFs, or pictures"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Change “{name}”"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Delete"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "It is no picture that can be read."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "It may be damaged."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "It needs a password."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Reading the new pages…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Save as a new PDF…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Saving…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Somebody has signed this document. The signature is not valid any more once you save a change."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Something went wrong on the way."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "The document was not saved. Something went wrong on the way."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "The document was not saved. {why}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "This can’t be put into this document. {why}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "_Add"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "“{name}” can’t be added. {why}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Black"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Choose what to do, or click a mark to delete it"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Click outside when you are done"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Delete the mark (Delete)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Draw with a pen"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Field"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Highlight words"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Medium"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Put a note on the page"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Strike out words"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Thick"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Thin"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/marks.rs
+msgid "Underline words"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/print.rs
@@ -10401,11 +10732,11 @@ msgid "Choose another name: this file is the one the pages come from"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "Each page becomes a PNG file. Write pages as “1-3, 7”."
+msgid "Delete them here"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "Install qpdf to save some pages as a new PDF"
+msgid "Each page becomes a PNG file. Write pages as “1-3, 7”."
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
@@ -10440,11 +10771,11 @@ msgid "Saving page {number} of {all}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "The pages could not be saved"
+msgid "The pages could not be saved. Something went wrong on the way."
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "The pages could not be saved: {why}"
+msgid "The pages could not be saved. {why}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
@@ -10464,15 +10795,7 @@ msgid "_Save here"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
-msgid "qpdf can’t read this file"
-msgstr ""
-
-#: crates/obsidra/src/viewer/pdf/save.rs
-msgid "that is no place for a file"
-msgstr ""
-
-#: crates/obsidra/src/viewer/pdf/save.rs
-msgid "there is no room to work in"
+msgid "{name}, page {page}.pdf"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
@@ -10481,6 +10804,30 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs
 msgid "{saved} of {all} pages were saved. The others can’t be drawn."
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Add pages of other PDFs, or pictures…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Delete these pages (Delete)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Save these pages as a new PDF…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "These pages can’t be changed. {w}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Turn these pages left"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/side.rs
+msgid "Turn these pages right"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/stage.rs
@@ -10501,6 +10848,10 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Copy picture"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture.rs
+msgid "Edit: crop, draw, light (E)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
@@ -10542,6 +10893,7 @@ msgid "Something went wrong while it was read."
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "The picture could not be copied"
 msgstr ""
 
@@ -10554,6 +10906,7 @@ msgid "The picture was not changed"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "The picture was not changed. {e}"
 msgstr ""
 
@@ -10562,11 +10915,201 @@ msgid "There is only one picture in this folder"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture.rs
+#: crates/obsidra/src/viewer/picture/edit.rs
 msgid "Turn right (R)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Another colour"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Any shape"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Arrow"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "As it was"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Before"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Box"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Contrast"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Copied the picture as it is now"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Copy the picture as it is now (Ctrl+C)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Crop"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Crop it, draw on it or change its light. Save when you like what you see."
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Crop, turn and straighten"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Delete what is picked (Delete)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Draw"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Draw, write and hide"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Ellipse"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Hide a part behind a solid box"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Hide a part behind squares"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Leave the picture as it is (Esc)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgctxt "a picture"
+msgid "Light"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Light and colours"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Line"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Marker"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Mirror"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Numbers, one after the other"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Pen"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Pick and move what is drawn"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Save a copy"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Save a copy…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Save a copy… (Ctrl+Shift+S)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Saved the copy"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Set all three back"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Shape of the cut"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Show the picture as it was"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Show the picture cut like this (Enter)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Square"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Straighten"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "The copy was not saved. Something went wrong on the way."
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "The copy was not saved. {e}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "The picture could not be copied. {e}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "The picture was not changed. Something went wrong while it was saved."
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "This kind of picture can’t be written again. What you change is saved as a new picture, in PNG or JPEG."
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Turn left (Shift+R)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Upright shape"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "Very thick"
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/edit.rs
+msgid "{stem}, changed.{end}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture/load.rs
 msgid "This file can’t be read. It may be gone, or you may not have permission."
+msgstr ""
+
+#: crates/obsidra/src/viewer/picture/load.rs
+msgid "This picture can’t be read"
 msgstr ""
 
 #: crates/obsidra/src/viewer/picture/load.rs
@@ -11186,6 +11729,18 @@ msgid "Browse, make and unpack archives"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Clean up, sort into folders, dates, music details, workspaces, earlier versions and a speed limit for copies"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Cloud drives, servers nearby, folder shares, and a link with a QR code for any phone in the network"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Documents, sheets, slides, books, PDFs, pictures, sound, video and code open in Obsidra itself, and can be printed"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Drives, phones, cloud drives and network servers in the sidebar, and sharing by a link or QR code"
 msgstr ""
 
@@ -11194,11 +11749,23 @@ msgid "Its window for opening and saving files in other apps too, when you switc
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Much more in one place, and faster."
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Obsidra is a file manager for every Linux desktop. Large folders open at once, and everything is a key or two away."
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Own icons everywhere, Bangla as a second language, and packages for every distro with an AppImage"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
@@ -11210,11 +11777,27 @@ msgid "Search by name or inside files, with filters for type, size and date"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Search everywhere at once from an index that stays on your computer, also inside documents"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "So do letters, calendars, contacts, databases, notebooks and 3D models, and packages and torrents say what is in them"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Stars, comments and colour tags, kept where other file managers find them"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Starts sooner and needs less memory, also in folders with a hundred thousand files"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Two fingers on a touchpad go back and forward, and pinching sizes the icons"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.policy

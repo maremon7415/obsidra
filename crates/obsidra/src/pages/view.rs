@@ -4,12 +4,13 @@
 use obsidra_core::t;
 use super::layout::{EDGE, Fit, Layout, Look, RANGE, Spot};
 use super::words;
+use super::write::Leaf;
 use super::{Answer, Ask, Book, Put, Rect, Target, Text};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, pango};
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
@@ -38,6 +39,55 @@ pub enum Told {
     Follow(Target),
     /// A small page was clicked.
     Picked(usize),
+    /// Other small pages are chosen now.
+    Chosen,
+    /// The chosen pages were dropped in front of this one.
+    Dropped(usize),
+    /// Files were dropped in front of this page.
+    Files(Vec<std::path::PathBuf>, usize),
+    /// The menu for the chosen pages, at a point of the widget.
+    Menu(f64, f64),
+    /// The chosen pages are to go.
+    Delete,
+    /// Words were picked, with the tool for it.
+    Words,
+    /// A click at a point of a page, in points as it is turned.
+    Point(usize, [f32; 2]),
+    /// A line was drawn on a page.
+    Stroke(usize, Vec<[f32; 2]>),
+}
+
+/// What the mouse does on the pages.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tool {
+    /// Picks words, follows links, moves the pages.
+    #[default]
+    Read,
+    /// Picks words to be marked.
+    Words,
+    /// Says where it was clicked.
+    Point,
+    Pen,
+}
+
+/// Pages that look different than in their file: where they are drawn, and a number that is another one for every other look.
+pub type Drawn = HashMap<usize, (Rc<Book>, usize, u64)>;
+type Painter = Box<dyn Fn(&gtk::Snapshot, usize, &dyn Fn(&Rect) -> graphene::Rect)>;
+type Hint = Box<dyn Fn(usize, [f32; 2]) -> Option<&'static str>>;
+
+/// A point of a sheet of this size after it was turned to the right by so many quarters.
+fn turned([x, y]: [f32; 2], quarters: u8, [w, h]: [f32; 2]) -> [f32; 2] {
+    match quarters % 4 {
+        0 => [x, y],
+        1 => [h - y, x],
+        2 => [w - x, h - y],
+        _ => [y, w - x],
+    }
+}
+
+fn turned_box([x, y, w, h]: Rect, quarters: u8, sheet: [f32; 2]) -> Rect {
+    let (a, b) = (turned([x, y], quarters, sheet), turned([x + w, y + h], quarters, sheet));
+    [a[0].min(b[0]), a[1].min(b[1]), (a[0] - b[0]).abs(), (a[1] - b[1]).abs()]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -47,6 +97,8 @@ struct Want {
     /// The bits of the scale, in real pixels to a point.
     scale: u32,
     put: Put,
+    /// Which look of the page.
+    look: u64,
 }
 
 impl Want {
@@ -85,7 +137,15 @@ enum Press {
     Words { from: (usize, usize), moved: bool },
     Pan { from: (f64, f64) },
     Link(Target),
+    /// One of the chosen small pages.
+    Small(usize),
+    Draw(usize, Vec<[f32; 2]>),
+    /// It moved, so letting go is no click.
+    Over,
 }
+
+/// Pages from one, so many, and where they are in their file.
+type Run = (usize, usize, (Rc<Book>, usize, u8));
 
 /// A place in the words: the page and the gap between characters.
 type Gap = (usize, usize);
@@ -105,8 +165,17 @@ mod imp {
         #[property(get, set, override_interface = gtk::Scrollable, builder(gtk::ScrollablePolicy::Minimum))]
         pub vscroll_policy: Cell<gtk::ScrollablePolicy>,
 
-        pub(super) book: RefCell<Option<Rc<Book>>>,
-        /// As the file has them, before turning.
+        /// The file, and those that pages were taken from.
+        pub(super) books: RefCell<Vec<Rc<Book>>>,
+        /// Where each page comes from.
+        pub(super) leaves: RefCell<Vec<Leaf>>,
+        pub(super) drawn: RefCell<Drawn>,
+        pub(super) tool: Cell<Tool>,
+        /// Draws on top of a page.
+        pub(super) painter: OnceCell<Painter>,
+        /// The pointer for a place on a page.
+        pub(super) hint: OnceCell<Hint>,
+        /// Before the view is turned.
         pub(super) sizes: RefCell<Vec<[f32; 2]>>,
         pub(super) labels: RefCell<Vec<String>>,
         pub(super) turn: Cell<u8>,
@@ -125,6 +194,13 @@ mod imp {
         pub(super) mark: Cell<Option<(usize, usize)>>,
         pub(super) picked: Cell<Option<(Gap, Gap)>>,
         pub(super) dark: Cell<bool>,
+        /// Small pages can be chosen and moved.
+        pub(super) movable: Cell<bool>,
+        pub(super) chosen: RefCell<BTreeSet<usize>>,
+        /// Where choosing with Shift begins.
+        pub(super) anchor: Cell<usize>,
+        /// What is dragged would come in front of this page.
+        pub(super) gap: Cell<Option<usize>>,
         /// The page a list of small pages points out.
         pub(super) front: Cell<usize>,
         /// Counts up with every other file, so that late answers are known.
@@ -149,7 +225,12 @@ mod imp {
                 vadjustment: RefCell::default(),
                 hscroll_policy: Cell::new(gtk::ScrollablePolicy::Minimum),
                 vscroll_policy: Cell::new(gtk::ScrollablePolicy::Minimum),
-                book: RefCell::default(),
+                books: RefCell::default(),
+                leaves: RefCell::default(),
+                drawn: RefCell::default(),
+                tool: Cell::default(),
+                painter: OnceCell::new(),
+                hint: OnceCell::new(),
                 sizes: RefCell::default(),
                 labels: RefCell::default(),
                 turn: Cell::default(),
@@ -166,6 +247,10 @@ mod imp {
                 mark: Cell::default(),
                 picked: Cell::default(),
                 dark: Cell::default(),
+                movable: Cell::default(),
+                chosen: RefCell::default(),
+                anchor: Cell::default(),
+                gap: Cell::default(),
                 front: Cell::default(),
                 round: Cell::default(),
                 frame: Cell::default(),
@@ -282,7 +367,10 @@ impl Sheets {
         let imp = self.imp();
         self.stop();
         imp.round.set(imp.round.get() + 1);
-        imp.book.replace(Some(book.clone()));
+        imp.books.replace(vec![book.clone()]);
+        imp.leaves.replace((0..sizes.len()).map(|page| Leaf { page, ..Leaf::default() }).collect());
+        imp.chosen.take();
+        imp.drawn.take();
         imp.sizes.replace(sizes);
         imp.labels.take();
         self.forget();
@@ -299,9 +387,9 @@ impl Sheets {
         if let Some(timer) = imp.settle.take() {
             timer.remove();
         }
-        imp.book.take();
+        imp.books.take();
         // It may still be fading out.
-        glib::timeout_add_local_once(Duration::from_millis(400), glib::clone!(#[weak(rename_to = view)] self, move || if view.imp().book.borrow().is_none() {
+        glib::timeout_add_local_once(Duration::from_millis(400), glib::clone!(#[weak(rename_to = view)] self, move || if view.imp().books.borrow().is_empty() {
             view.imp().pieces.take();
         }));
     }
@@ -322,11 +410,189 @@ impl Sheets {
         imp.picked.set(None);
     }
 
+    /// Other pages, or the same ones in another order. What is drawn already stays.
+    pub fn arrange_leaves(&self, books: Vec<Rc<Book>>, leaves: Vec<Leaf>, sizes: Vec<[f32; 2]>) {
+        let imp = self.imp();
+        let held = self.hold(self.width() as f64 / 2.0, 0.0);
+        let mut old: HashMap<(usize, usize), Vec<Piece>> = HashMap::new();
+        let before = imp.leaves.replace(leaves);
+        for piece in imp.pieces.take() {
+            if let Some(leaf) = before.get(piece.what.page) {
+                old.entry((leaf.file, leaf.page)).or_default().push(piece);
+            }
+        }
+        self.forget();
+        imp.round.set(imp.round.get() + 1);
+        imp.books.replace(books);
+        imp.sizes.replace(sizes);
+        let mut pieces = vec![];
+        for (page, leaf) in imp.leaves.borrow().iter().enumerate() {
+            let turn = (imp.turn.get() + leaf.turn) % 4;
+            for mut piece in old.remove(&(leaf.file, leaf.page)).unwrap_or_default().into_iter().filter(|p| p.what.turn == turn) {
+                piece.what.page = page;
+                pieces.push(piece);
+            }
+        }
+        imp.pieces.replace(pieces);
+        let count = self.count();
+        imp.chosen.borrow_mut().retain(|p| *p < count);
+        self.arrange(held);
+    }
+
+    /// The file was written as it is on the screen, and this is it.
+    pub fn adopt(&self, book: &Rc<Book>, sizes: Vec<[f32; 2]>) {
+        let turn = self.turn();
+        let leaves: Vec<Leaf> = (0..sizes.len()).map(|page| Leaf { page, ..Leaf::default() }).collect();
+        let drawn = self.imp().drawn.take();
+        // What it looks like is in the file now.
+        self.imp().pieces.borrow_mut().retain_mut(|p| {
+            let now = p.what.look == drawn.get(&p.what.page).map_or(0, |d| d.2);
+            (p.what.turn, p.what.look) = (turn, 0);
+            now
+        });
+        self.imp().leaves.replace(leaves.clone());
+        self.arrange_leaves(vec![book.clone()], leaves, sizes);
+    }
+
+    /// The same pages as over there.
+    pub fn show_same(&self, as_in: &Sheets) {
+        let (books, leaves) = (as_in.imp().books.borrow().clone(), as_in.imp().leaves.borrow().clone());
+        let Some(first) = books.first() else { return };
+        self.show(first, as_in.sizes());
+        self.imp().leaves.replace(leaves);
+        self.imp().books.replace(books);
+        self.imp().drawn.replace(as_in.imp().drawn.borrow().clone());
+    }
+
+    /// Pages that are drawn from another file than their words come from. What was there stays until they are.
+    pub fn set_drawn(&self, drawn: Drawn) {
+        let imp = self.imp();
+        imp.drawn.replace(drawn);
+        imp.failed.borrow_mut().clear();
+        self.queue_draw();
+        self.wish();
+    }
+
+    /// Where a page is drawn.
+    pub fn drawn(&self, page: usize) -> Option<(Rc<Book>, usize, u8)> {
+        let leaf = self.leaf(page)?;
+        Some(match self.imp().drawn.borrow().get(&page) {
+            Some((book, at, _)) => (book.clone(), *at, leaf.2),
+            None => leaf,
+        })
+    }
+
+    fn look_of(&self, page: usize) -> u64 {
+        self.imp().drawn.borrow().get(&page).map_or(0, |d| d.2)
+    }
+
+    // ---- marks and fields, which others draw
+
+    /// Whether something of the page is drawn with this look.
+    pub fn has_look(&self, page: usize, look: u64) -> bool {
+        self.imp().pieces.borrow().iter().any(|p| (p.what.page, p.what.look) == (page, look))
+    }
+
+    pub fn set_tool(&self, tool: Tool) {
+        self.imp().tool.set(tool);
+        let (x, y) = self.imp().pointer.get();
+        self.point(x, y);
+    }
+
+    pub fn on_paint(&self, painter: impl Fn(&gtk::Snapshot, usize, &dyn Fn(&Rect) -> graphene::Rect) + 'static) {
+        let _ = self.imp().painter.set(Box::new(painter));
+    }
+
+    pub fn on_hint(&self, hint: impl Fn(usize, [f32; 2]) -> Option<&'static str> + 'static) {
+        let _ = self.imp().hint.set(Box::new(hint));
+    }
+
+    /// From the page as it is on the screen to the one in the file, and back.
+    pub fn to_file(&self, page: usize, at: [f32; 2]) -> [f32; 2] {
+        let (Some(paper), Some((_, _, turn))) = (self.paper(page), self.leaf(page)) else { return at };
+        turned(at, 4 - turn, paper)
+    }
+
+    pub fn box_to_file(&self, page: usize, area: Rect) -> Rect {
+        let (Some(paper), Some((_, _, turn))) = (self.paper(page), self.leaf(page)) else { return area };
+        turned_box(area, 4 - turn, paper)
+    }
+
+    pub fn box_on_screen(&self, page: usize, area: Rect) -> Rect {
+        let (Some([w, h]), Some((_, _, turn))) = (self.paper(page), self.leaf(page)) else { return area };
+        turned_box(area, turn, if turn % 2 == 1 { [h, w] } else { [w, h] })
+    }
+
+    /// Where a box of a page is in the widget.
+    pub fn over(&self, page: usize, area: Rect) -> Option<graphene::Rect> {
+        let ((ox, oy), layout) = (self.offset(), self.imp().layout.borrow());
+        let (s, k) = (layout.spots.get(page)?, layout.scale);
+        let on = |at: f64, from: f64, off: f32| (from + f64::from(off) * k - at) as f32;
+        Some(graphene::Rect::new(on(ox, s.x, area[0]), on(oy, s.y, area[1]), area[2] * k as f32, area[3] * k as f32))
+    }
+
+    /// The boxes of the picked words, page by page, as they are on the screen.
+    pub async fn picked_boxes(&self) -> Vec<(usize, Vec<Rect>)> {
+        let Some((a, b)) = self.imp().picked.get().filter(|(a, b)| a != b) else { return vec![] };
+        let mut out = vec![];
+        for page in (a.min(b).0..=a.max(b).0).take(COPIED) {
+            let (Some((from, to)), Some((book, at, turn))) = (self.picked_on(page), self.leaf(page)) else { continue };
+            let known = self.imp().texts.borrow().get(&page).cloned();
+            let text = match known {
+                Some(text) => text,
+                None => Rc::new(book.text(6, at, turn).await),
+            };
+            let boxes = words::spans(&text.boxes, from, to);
+            if !boxes.is_empty() {
+                out.push((page, boxes));
+            }
+        }
+        out
+    }
+
+    pub fn pick_none(&self) {
+        self.imp().picked.set(None);
+        self.queue_draw();
+    }
+
+    /// These pages in pieces that lie together in one file: where they begin, how many, and the first one's leaf.
+    pub fn runs(&self, pages: std::ops::Range<usize>, most: usize) -> Vec<Run> {
+        let leaves = self.imp().leaves.borrow();
+        let mut out: Vec<Run> = vec![];
+        for page in pages {
+            let Some(leaf) = leaves.get(page) else { break };
+            if let Some((from, count, _)) = out.last_mut().filter(|(_, count, _)| *count < most) {
+                let first = leaves[*from];
+                if (first.file, first.page + *count, first.turn) == (leaf.file, leaf.page, leaf.turn) {
+                    *count += 1;
+                    continue;
+                }
+            }
+            if let Some(first) = self.leaf(page) {
+                out.push((page, 1, first));
+            }
+        }
+        out
+    }
+
+    /// The file a page comes from, its place there and how it is turned on the screen.
+    pub fn leaf(&self, page: usize) -> Option<(Rc<Book>, usize, u8)> {
+        let leaf = *self.imp().leaves.borrow().get(page)?;
+        Some((self.imp().books.borrow().get(leaf.file)?.clone(), leaf.page, (leaf.turn + self.turn()) % 4))
+    }
+
+    /// Where a page of a file is now.
+    pub fn find_leaf(&self, file: usize, page: usize) -> Option<usize> {
+        let leaves = self.imp().leaves.borrow();
+        // Most files are as they were.
+        if leaves.get(page).is_some_and(|l| (l.file, l.page) == (file, page)) { Some(page) } else { leaves.iter().position(|l| (l.file, l.page) == (file, page)) }
+    }
+
     pub fn count(&self) -> usize {
         self.imp().sizes.borrow().len()
     }
 
-    /// As the file has them.
+    /// Before the view is turned.
     pub fn sizes(&self) -> Vec<[f32; 2]> {
         self.imp().sizes.borrow().clone()
     }
@@ -581,12 +847,13 @@ impl Sheets {
     /// Asks for what is missing on the screen and near it, and takes back what is not needed any more.
     fn wish(&self) {
         let imp = self.imp();
-        let Some(book) = imp.book.borrow().clone() else { return };
+        if imp.books.borrow().is_empty() {
+            return;
+        }
         if !self.is_mapped() || imp.settle.borrow().is_some() || self.height() == 0 {
             return;
         }
         let density = self.density();
-        let turn = imp.turn.get();
         let (ox, oy) = self.offset();
         let (w, h) = (self.width() as f64, self.height() as f64);
         let layout = imp.layout.borrow();
@@ -612,17 +879,19 @@ impl Sheets {
             if failed.contains(&page) {
                 continue;
             }
+            let Some((_, _, turn)) = self.leaf(page) else { continue };
             let shown = seen.contains(&page);
             let rank = base + place as i32 + if shown { 0 } else { 20 };
             let spot = layout.spots[page];
             let whole = |scale: f64| Put { x: 0, y: 0, w: (spot.w / layout.scale * scale).round().max(1.0) as u32, h: (spot.h / layout.scale * scale).round().max(1.0) as u32 };
             let full = whole(scale as f64);
-            let want = |scale: f32, put| Want { page, turn, scale: scale.to_bits(), put };
+            let look = self.look_of(page);
+            let want = |scale: f32, put| Want { page, turn, scale: scale.to_bits(), put, look };
             let mut ask = |rank: i32, want: Want| {
-                if pieces.iter().any(|p| (p.what.page, p.what.turn, p.what.scale) == (page, turn, want.scale) && p.what.holds(&want.put)) {
+                if pieces.iter().any(|p| (p.what.page, p.what.turn, p.what.scale, p.what.look) == (page, turn, want.scale, look) && p.what.holds(&want.put)) {
                     return;
                 }
-                match jobs.iter().find(|(j, _)| (j.page, j.turn, j.scale) == (page, turn, want.scale) && j.holds(&want.put)) {
+                match jobs.iter().find(|(j, _)| (j.page, j.turn, j.scale, j.look) == (page, turn, want.scale, look) && j.holds(&want.put)) {
                     Some((job, (_, old))) => {
                         old.store(rank, Relaxed);
                         kept.insert(*job);
@@ -635,7 +904,7 @@ impl Sheets {
                 continue;
             }
             let coarse = (COARSE / (spot.w * spot.h) * layout.scale * layout.scale).sqrt() as f32;
-            if !pieces.iter().any(|p| p.whole && p.what.page == page && p.what.turn == turn) {
+            if !pieces.iter().any(|p| p.whole && p.what.page == page && p.what.turn == turn && p.what.look == look) {
                 ask(rank - 30, want(coarse, whole(coarse as f64)));
             }
             // What is on the screen first, then a little more above and below.
@@ -652,7 +921,7 @@ impl Sheets {
                 for y in top / CELL..=(low - 1) / CELL {
                     for x in left / CELL..=(right - 1) / CELL {
                         let cell = Put { x: x * CELL, y: y * CELL, w: CELL.min(full.w - x * CELL), h: CELL.min(full.h - y * CELL) };
-                        let same = |w: &Want| (w.page, w.turn, w.scale) == (page, turn, scale.to_bits()) && w.holds(&cell);
+                        let same = |w: &Want| (w.page, w.turn, w.scale, w.look) == (page, turn, scale.to_bits(), look) && w.holds(&cell);
                         if pieces.iter().any(|p| same(&p.what)) {
                             continue;
                         }
@@ -682,7 +951,8 @@ impl Sheets {
             keep
         });
         for (rank, want) in asked {
-            let job = book.ask(rank, Ask::Draw { page: want.page, turn: want.turn, scale: f32::from_bits(want.scale), put: want.put });
+            let Some((book, page, turn)) = self.drawn(want.page) else { continue };
+            let job = book.ask(rank, Ask::Draw { page, turn, scale: f32::from_bits(want.scale), put: want.put });
             let place = job.rank.clone();
             let round = imp.round.get();
             let whole = want.put.x == 0 && want.put.y == 0 && {
@@ -700,7 +970,7 @@ impl Sheets {
         }
         drop((jobs, pieces, failed, layout));
         if !self.small() {
-            self.read(near.start.max(seen.start.saturating_sub(1))..(seen.end + 1).min(near.end), &book);
+            self.read(near.start.max(seen.start.saturating_sub(1))..(seen.end + 1).min(near.end));
         }
     }
 
@@ -723,6 +993,10 @@ impl Sheets {
         } else if whole {
             pieces.retain(|p| p.what.page != want.page || !p.whole);
         }
+        // The look before stays below until there is nothing left to come.
+        if !imp.jobs.borrow().keys().any(|j| j.page == want.page) {
+            pieces.retain(|p| p.what.page != want.page || p.what.look == want.look);
+        }
         pieces.push(Piece { what: want, whole, texture, used: imp.frame.get() });
         let budget = if self.small() { SMALL_BUDGET } else { BUDGET };
         let mut total: usize = pieces.iter().map(Piece::bytes).sum();
@@ -736,7 +1010,7 @@ impl Sheets {
     }
 
     /// Fetches the words of these pages.
-    fn read(&self, pages: std::ops::Range<usize>, book: &Rc<Book>) {
+    fn read(&self, pages: std::ops::Range<usize>) {
         let imp = self.imp();
         let mut texts = imp.texts.borrow_mut();
         if texts.len() > TEXTS {
@@ -756,9 +1030,10 @@ impl Sheets {
                 continue;
             }
             let (round, turn) = (imp.round.get(), imp.turn.get());
-            let book = Rc::downgrade(book);
+            let Some((book, at, turned)) = self.leaf(page) else { continue };
+            let book = Rc::downgrade(&book);
             let job = glib::spawn_future_local(glib::clone!(#[weak(rename_to = view)] self, async move {
-                let Some(asked) = book.upgrade().map(|b| b.ask(12, Ask::Text { page, turn })) else { return };
+                let Some(asked) = book.upgrade().map(|b| b.ask(12, Ask::Text { page: at, turn: turned })) else { return };
                 let text = if let Answer::Text(t) = asked.answer().await.0 { t } else { Text::default() };
                 let imp = view.imp();
                 if (imp.round.get(), imp.turn.get()) == (round, turn) {
@@ -791,7 +1066,6 @@ impl Sheets {
         });
         let (rx, ry) = from.unwrap_or_default();
         let snap = |v: f64, root: f64| ((v + root) * density).round() / density - root;
-        let mut pieces = imp.pieces.borrow_mut();
         let texts = imp.texts.borrow();
         for page in layout.between(oy, oy + self.height() as f64) {
             let spot = layout.spots[page];
@@ -802,17 +1076,24 @@ impl Sheets {
             let on_page = |r: &Rect| graphene::Rect::new((x + r[0] as f64 * k) as f32, (y + r[1] as f64 * k) as f32, (r[2] as f64 * k) as f32, (r[3] as f64 * k) as f32);
             let edge = gsk::RoundedRect::from_rect(paper, 0.0);
             if !imp.look.get().stage {
+                let ring = gsk::RoundedRect::from_rect(paper.inset_r(-4.0, -4.0), 5.0);
+                if small && imp.chosen.borrow().contains(&page) {
+                    snapshot.push_rounded_clip(&gsk::RoundedRect::from_rect(paper.inset_r(-7.0, -7.0), 7.0));
+                    snapshot.append_color(&accent.with_alpha(0.28), &paper.inset_r(-7.0, -7.0));
+                    snapshot.pop();
+                }
                 if small && page == imp.front.get() {
-                    let ring = gsk::RoundedRect::from_rect(paper.inset_r(-4.0, -4.0), 5.0);
                     snapshot.append_border(&ring, &[2.5; 4], &[accent; 4]);
                 }
                 snapshot.append_outset_shadow(&edge, &gdk::RGBA::new(0.0, 0.0, 0.0, 0.34), 0.0, 1.0, 0.0, 5.0);
             }
-            let turn = imp.turn.get();
+            let turn = self.leaf(page).map_or(0, |l| l.2);
+            let mut pieces = imp.pieces.borrow_mut();
             let mut mine: Vec<&mut Piece> = pieces.iter_mut().filter(|p| p.what.page == page && p.what.turn == turn).collect();
             // The sharpest goes on top, and parts over a whole.
             let exact = ((k * density) as f32).to_bits();
-            mine.sort_by_key(|p| (p.what.scale == exact, !p.whole, p.what.scale));
+            let look = self.look_of(page);
+            mine.sort_by_key(|p| (p.what.look == look, p.what.scale == exact, !p.whole, p.what.scale));
             let mut nodes = vec![];
             for piece in mine {
                 piece.used = imp.frame.get();
@@ -820,6 +1101,7 @@ impl Sheets {
                 let area = if piece.whole { paper } else { graphene::Rect::new((x + put.x as f64 * s) as f32, (y + put.y as f64 * s) as f32, (put.w as f64 * s) as f32, (put.h as f64 * s) as f32) };
                 nodes.push((piece.texture.clone(), area));
             }
+            drop(pieces);
             let draw = || {
                 snapshot.append_color(&gdk::RGBA::WHITE, &paper);
                 nodes.iter().for_each(|(texture, area)| snapshot.append_texture(texture, area));
@@ -850,6 +1132,9 @@ impl Sheets {
                     snapshot.append_color(&accent.with_alpha(0.32), &on_page(&b));
                 }
             }
+            if let Some(painter) = imp.painter.get() {
+                painter(snapshot, page, &on_page);
+            }
             snapshot.pop();
             let line = |text: &str, middle: f64, colour: &gdk::RGBA| {
                 let words = self.create_pango_layout(Some(text));
@@ -871,6 +1156,176 @@ impl Sheets {
                 line(labels.get(page).unwrap_or(&number), y + spot.h + 4.0 + imp.look.get().caption / 2.0, &colour);
             }
         }
+        self.paint_gap(snapshot, &accent);
+    }
+
+    // ---- small pages that are chosen and moved
+
+    pub fn set_movable(&self) {
+        self.imp().movable.set(true);
+    }
+
+    pub fn chosen(&self) -> Vec<usize> {
+        self.imp().chosen.borrow().iter().copied().collect()
+    }
+
+    pub fn choose(&self, pages: impl IntoIterator<Item = usize>) {
+        let count = self.count();
+        self.imp().chosen.replace(pages.into_iter().filter(|p| *p < count).collect());
+        if let Some(first) = self.imp().chosen.borrow().first() {
+            self.imp().anchor.set(*first);
+        }
+        self.queue_draw();
+        self.tell(Told::Chosen);
+    }
+
+    fn choose_by(&self, page: usize, mods: gdk::ModifierType) {
+        let imp = self.imp();
+        if mods.contains(gdk::ModifierType::SHIFT_MASK) {
+            let from = imp.anchor.get();
+            imp.chosen.replace((from.min(page)..=from.max(page)).collect());
+        } else {
+            let mut chosen = imp.chosen.borrow_mut();
+            if !mods.contains(gdk::ModifierType::CONTROL_MASK) {
+                chosen.clear();
+            }
+            if !chosen.remove(&page) {
+                chosen.insert(page);
+            }
+            imp.anchor.set(page);
+        }
+        self.queue_draw();
+        self.tell(Told::Chosen);
+    }
+
+    /// The page that something dropped here would come in front of.
+    fn gap_near(&self, y: f64) -> usize {
+        let y = y + self.offset().1;
+        let layout = self.imp().layout.borrow();
+        layout.spots.partition_point(|s| s.y + s.h / 2.0 < y)
+    }
+
+    fn set_gap(&self, gap: Option<usize>) {
+        if self.imp().gap.replace(gap) != gap {
+            self.queue_draw();
+        }
+    }
+
+    /// Where something dropped would go, as a line between the pages.
+    fn paint_gap(&self, snapshot: &gtk::Snapshot, accent: &gdk::RGBA) {
+        let Some(gap) = self.imp().gap.get() else { return };
+        let layout = self.imp().layout.borrow();
+        let caption = self.look().caption;
+        let y = match (gap.checked_sub(1).and_then(|p| layout.spots.get(p)), layout.spots.get(gap)) {
+            (Some(a), Some(b)) => (a.y + a.h + caption + b.y) / 2.0,
+            (None, Some(b)) => b.y - EDGE / 2.0,
+            (Some(a), None) => a.y + a.h + caption + 5.0,
+            _ => return,
+        } - self.offset().1;
+        let line = graphene::Rect::new(14.0, y as f32 - 1.5, self.width() as f32 - 28.0, 3.0);
+        snapshot.push_rounded_clip(&gsk::RoundedRect::from_rect(line, 1.5));
+        snapshot.append_color(accent, &line);
+        snapshot.pop();
+    }
+
+    fn listen_to_moves(&self) {
+        let drag = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
+        drag.connect_prepare(glib::clone!(#[weak(rename_to = view)] self, #[upgrade_or] None, move |_, x, y| {
+            let (page, _, _, inside) = view.on_page(x, y)?;
+            if !view.imp().movable.get() || !inside {
+                return None;
+            }
+            if !view.imp().chosen.borrow().contains(&page) {
+                view.choose([page]);
+            }
+            // Only this very list knows what these are.
+            Some(gdk::ContentProvider::for_value(&view.to_value()))
+        }));
+        drag.connect_drag_begin(glib::clone!(#[weak(rename_to = view)] self, move |source, _| {
+            view.imp().press.take();
+            let chosen = view.chosen();
+            let picture = chosen.first().and_then(|p| view.imp().pieces.borrow().iter().find(|i| i.what.page == *p && i.whole).map(|i| i.texture.clone()));
+            let icon = gtk::Overlay::new();
+            if let Some(texture) = picture {
+                let by = 96.0 / f64::from(texture.height().max(texture.width()));
+                let sheet = gtk::Picture::builder().paintable(&texture).css_classes(["dragged-page"]).build();
+                sheet.set_size_request((f64::from(texture.width()) * by) as i32, (f64::from(texture.height()) * by) as i32);
+                icon.set_child(Some(&sheet));
+            }
+            if chosen.len() > 1 {
+                icon.add_overlay(&gtk::Label::builder().label(chosen.len().to_string()).css_classes(["dragged-count"]).halign(gtk::Align::End).valign(gtk::Align::Start).build());
+            }
+            if let Some(drag) = source.drag() && let Ok(holder) = gtk::DragIcon::for_drag(&drag).downcast::<gtk::DragIcon>() {
+                holder.set_child(Some(&icon));
+            }
+        }));
+        self.add_controller(drag);
+
+        let target = gtk::DropTarget::builder().actions(gdk::DragAction::MOVE | gdk::DragAction::COPY).build();
+        target.set_types(&[Self::static_type(), gdk::FileList::static_type()]);
+        target.connect_motion(glib::clone!(#[weak(rename_to = view)] self, #[upgrade_or] gdk::DragAction::empty(), move |target, _, y| {
+            if !view.imp().movable.get() {
+                return gdk::DragAction::empty();
+            }
+            view.set_gap(Some(view.gap_near(y)));
+            // Near the ends the list moves on.
+            let h = view.height() as f64;
+            let over = if y < 36.0 { y - 36.0 } else { (y - h + 36.0).max(0.0) };
+            if over != 0.0 {
+                let (ox, oy) = view.offset();
+                view.scroll_to(ox, oy + over * 0.5);
+            }
+            let files = target.formats().is_some_and(|f| f.contains_type(gdk::FileList::static_type()));
+            if files { gdk::DragAction::COPY } else { gdk::DragAction::MOVE }
+        }));
+        target.connect_leave(glib::clone!(#[weak(rename_to = view)] self, move |_| view.set_gap(None)));
+        target.connect_drop(glib::clone!(#[weak(rename_to = view)] self, #[upgrade_or] false, move |_, value, _, y| {
+            let gap = view.gap_near(y);
+            view.set_gap(None);
+            if !view.imp().movable.get() {
+                return false;
+            }
+            if let Ok(files) = value.get::<gdk::FileList>() {
+                view.tell(Told::Files(files.files().iter().filter_map(|f| f.path()).collect(), gap));
+                return true;
+            }
+            let mine = value.get::<Self>().is_ok_and(|v| v == view);
+            if mine {
+                view.tell(Told::Dropped(gap));
+            }
+            mine
+        }));
+        self.add_controller(target);
+
+        let menu = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
+        menu.connect_pressed(glib::clone!(#[weak(rename_to = view)] self, move |_, _, x, y| if view.imp().movable.get() && let Some((page, _, _, true)) = view.on_page(x, y) {
+            if !view.imp().chosen.borrow().contains(&page) {
+                view.choose([page]);
+            }
+            view.tell(Told::Menu(x, y));
+        }));
+        self.add_controller(menu);
+    }
+
+    fn small_key(&self, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+        let now = self.imp().front.get();
+        let to = match key {
+            gdk::Key::Delete | gdk::Key::KP_Delete if self.imp().movable.get() => {
+                self.tell(Told::Delete);
+                return true;
+            }
+            gdk::Key::Down | gdk::Key::Right | gdk::Key::KP_Down => now + 1,
+            gdk::Key::Up | gdk::Key::Left | gdk::Key::KP_Up => now.saturating_sub(1),
+            gdk::Key::Home => 0,
+            gdk::Key::End => usize::MAX,
+            _ => return false,
+        };
+        let to = to.min(self.count().saturating_sub(1));
+        if self.imp().movable.get() {
+            self.choose_by(to, mods & gdk::ModifierType::SHIFT_MASK);
+        }
+        self.tell(Told::Picked(to));
+        true
     }
 
     // ---- words
@@ -894,10 +1349,9 @@ impl Sheets {
     /// Puts the picked words on the clipboard, also those of pages that are not here now.
     pub fn copy(&self, to: &gdk::Clipboard) {
         let imp = self.imp();
-        let (Some((a, b)), Some(book)) = (imp.picked.get().filter(|(a, b)| a != b), imp.book.borrow().clone()) else { return };
+        let Some((a, b)) = imp.picked.get().filter(|(a, b)| a != b) else { return };
         let (first, last) = (a.min(b).0, a.max(b).0);
         let to = to.clone();
-        let turn = imp.turn.get();
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = view)] self, async move {
             let mut out = String::new();
             for page in (first..=last).take(COPIED) {
@@ -905,7 +1359,10 @@ impl Sheets {
                 let known = view.imp().texts.borrow().get(&page).cloned();
                 let text = match known {
                     Some(t) => t,
-                    None => Rc::new(book.text(6, page, turn).await),
+                    None => {
+                        let Some((book, page, turn)) = view.leaf(page) else { return };
+                        Rc::new(book.text(6, page, turn).await)
+                    }
                 };
                 if !out.is_empty() {
                     out.push('\n');
@@ -987,7 +1444,14 @@ impl Sheets {
         let (page, px, py, _) = self.on_page(x, y).filter(|p| p.3)?;
         let texts = self.imp().texts.borrow();
         let link = texts.get(&page)?.links.iter().rev().find(|l| (l.area[0]..=l.area[0] + l.area[2]).contains(&px) && (l.area[1]..=l.area[1] + l.area[3]).contains(&py))?;
-        Some(link.to.clone())
+        let to = link.to.clone();
+        drop(texts);
+        // Pages may have changed places, or be gone.
+        let file = self.imp().leaves.borrow().get(page)?.file;
+        Some(match to {
+            Target::Page { page, y } => Target::Page { page: self.find_leaf(file, page)?, y },
+            web => web,
+        })
     }
 
     /// The gap in the words nearest to a point, and whether there is a letter right there.
@@ -999,11 +1463,14 @@ impl Sheets {
     }
 
     fn point(&self, x: f64, y: f64) {
-        let stage = self.imp().look.get().stage;
+        let (stage, imp_tool) = (self.imp().look.get().stage, self.imp().tool.get());
+        let hint = self.imp().hint.get().and_then(|h| self.on_page(x, y).filter(|p| p.3).and_then(|(page, px, py, _)| h(page, [px, py])));
         let name = match &*self.imp().press.borrow() {
             Press::Pan { .. } => "grabbing",
             Press::Words { .. } => "text",
+            _ if imp_tool == Tool::Pen => "crosshair",
             _ if self.small() => "pointer",
+            _ if let Some(hint) = hint => hint,
             _ => match (self.link_at(x, y), self.gap_at(x, y)) {
                 (Some(_), _) => "pointer",
                 (_, Some((_, true))) if !stage => "text",
@@ -1053,14 +1520,30 @@ impl Sheets {
 
         let click = gtk::GestureClick::new();
         click.connect_pressed(glib::clone!(#[weak(rename_to = view)] self, move |click, times, x, y| view.pressed(click, times, x, y)));
-        click.connect_released(glib::clone!(#[weak(rename_to = view)] self, move |_, _, x, y| {
+        click.connect_released(glib::clone!(#[weak(rename_to = view)] self, move |_, times, x, y| {
             let press = view.imp().press.take();
-            if let Press::Link(to) = press && view.link_at(x, y).as_ref() == Some(&to) {
-                view.tell(Told::Follow(to));
+            if let Press::Draw(page, dot) = press {
+                return view.tell(Told::Stroke(page, dot));
+            }
+            if times > 1 && view.imp().tool.get() == Tool::Words && view.has_picked() {
+                view.tell(Told::Words);
+            }
+            let still = matches!(press, Press::Nothing | Press::Words { moved: false, .. } | Press::Pan { .. });
+            if still && !view.small() && !view.imp().look.get().stage && times == 1 && let Some((page, px, py, true)) = view.on_page(x, y) {
+                view.tell(Told::Point(page, [px, py]));
+            }
+            if let Press::Link(to) = &press && view.link_at(x, y).as_ref() == Some(to) {
+                view.tell(Told::Follow(to.clone()));
+            }
+            if let Press::Small(page) = press {
+                view.choose([page]);
             }
             view.point(x, y);
         }));
         self.add_controller(click);
+        if self.small() {
+            self.listen_to_moves();
+        }
 
         for button in [gdk::BUTTON_PRIMARY, gdk::BUTTON_MIDDLE] {
             let drag = gtk::GestureDrag::builder().button(button).build();
@@ -1069,8 +1552,11 @@ impl Sheets {
             }
             drag.connect_drag_update(glib::clone!(#[weak(rename_to = view)] self, move |drag, dx, dy| view.dragged(drag, dx, dy)));
             drag.connect_drag_end(glib::clone!(#[weak(rename_to = view)] self, move |_, dx, dy| {
-                if dx.hypot(dy) > 3.0 || button == gdk::BUTTON_MIDDLE {
-                    view.imp().press.take();
+                let press = if dx.hypot(dy) > 3.0 || button == gdk::BUTTON_MIDDLE { view.imp().press.replace(Press::Over) } else { Press::Nothing };
+                match press {
+                    Press::Draw(page, line) => view.tell(Told::Stroke(page, line)),
+                    Press::Words { moved: true, .. } if view.imp().tool.get() == Tool::Words && view.has_picked() => view.tell(Told::Words),
+                    _ => {}
                 }
                 if view.has_picked() {
                     view.copy(&view.primary_clipboard());
@@ -1090,10 +1576,19 @@ impl Sheets {
         let imp = self.imp();
         self.grab_focus();
         if self.small() {
-            if let Some((page, ..)) = self.on_page(x, y) {
-                self.tell(Told::Picked(page));
+            let Some((page, _, _, inside)) = self.on_page(x, y) else { return };
+            let mods = click.current_event_state() & (gdk::ModifierType::SHIFT_MASK | gdk::ModifierType::CONTROL_MASK);
+            if !imp.movable.get() || (mods.is_empty() && !inside) {
+                self.choose([]);
+            } else if !mods.is_empty() {
+                return self.choose_by(page, mods);
+            } else if !imp.chosen.borrow().contains(&page) {
+                self.choose([page]);
+            } else {
+                // Several may be about to be dragged; a plain click ends with one, once the button is up.
+                imp.press.replace(Press::Small(page));
             }
-            return;
+            return self.tell(Told::Picked(page));
         }
         if imp.look.get().stage {
             return match self.link_at(x, y) {
@@ -1101,9 +1596,16 @@ impl Sheets {
                 None => self.step(if x < self.width() as f64 * 0.3 { -1 } else { 1 } * if imp.look.get().backwards { -1 } else { 1 }),
             };
         }
+        let tool = imp.tool.get();
+        if tool == Tool::Pen {
+            let on = self.on_page(x, y).filter(|p| p.3);
+            imp.press.replace(on.map_or(Press::Nothing, |(page, px, py, _)| Press::Draw(page, vec![[px, py]])));
+            return;
+        }
         let touch = click.device().is_some_and(|d| d.source() == gdk::InputSource::Touchscreen);
         let press = match (self.link_at(x, y), self.gap_at(x, y)) {
-            (Some(to), _) => Press::Link(to),
+            (Some(to), _) if tool == Tool::Read => Press::Link(to),
+            _ if tool == Tool::Point => Press::Nothing,
             // A finger scrolls.
             _ if touch => Press::Nothing,
             (_, Some((gap, true))) => {
@@ -1130,12 +1632,31 @@ impl Sheets {
         self.point(x, y);
     }
 
+    /// The line that is being drawn.
+    pub fn line(&self) -> Option<(usize, Vec<[f32; 2]>)> {
+        match &*self.imp().press.borrow() {
+            Press::Draw(page, line) => Some((*page, line.clone())),
+            _ => None,
+        }
+    }
+
     fn dragged(&self, drag: &gtk::GestureDrag, dx: f64, dy: f64) {
         let imp = self.imp();
         let Some((x, y)) = drag.start_point() else { return };
         let press = imp.press.borrow().clone();
         match press {
             Press::Pan { from } => self.scroll_to(from.0 - dx, from.1 - dy),
+            Press::Draw(page, mut line) => {
+                let Some(area) = self.over(page, [0.0; 4]) else { return };
+                let (k, [w, h]) = (self.scale() as f32, self.paper(page).unwrap_or([0.0; 2]));
+                // It ends at the edge of the paper.
+                let to = [(((x + dx) as f32 - area.x()) / k).clamp(0.0, w), (((y + dy) as f32 - area.y()) / k).clamp(0.0, h)];
+                if line.last().is_none_or(|l| (l[0] - to[0]).hypot(l[1] - to[1]) * k > 1.5) {
+                    line.push(to);
+                    imp.press.replace(Press::Draw(page, line));
+                    self.queue_draw();
+                }
+            }
             Press::Words { from, moved } if moved || dx.hypot(dy) > 3.0 => {
                 imp.press.replace(Press::Words { from, moved: true });
                 let (x, y) = (x + dx, y + dy);
@@ -1154,13 +1675,22 @@ impl Sheets {
         }
     }
 
-    fn key(&self, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+    pub fn key(&self, key: gdk::Key, mods: gdk::ModifierType) -> bool {
         let mods = mods & gtk::accelerator_get_default_mod_mask();
         let ctrl = mods == gdk::ModifierType::CONTROL_MASK;
         let look = self.imp().look.get();
         if ctrl && matches!(key, gdk::Key::c | gdk::Key::C | gdk::Key::Insert) {
             self.copy(&self.clipboard());
             return self.has_picked();
+        }
+        if ctrl && self.small() && matches!(key, gdk::Key::a | gdk::Key::A) {
+            if self.imp().movable.get() {
+                self.choose(0..self.count());
+            }
+            return true;
+        }
+        if self.small() && (mods.is_empty() || mods == gdk::ModifierType::SHIFT_MASK) {
+            return self.small_key(key, mods);
         }
         if ctrl && matches!(key, gdk::Key::a | gdk::Key::A) {
             self.pick_all();
