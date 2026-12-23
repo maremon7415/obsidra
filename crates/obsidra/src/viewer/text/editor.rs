@@ -688,7 +688,7 @@ impl Editor {
     // ---- menus and buttons
 
     fn connect_actions(self: &Rc<Self>) {
-        let look = settings::get().editor;
+        let look = settings::get().editor.clone();
         for (name, on) in [("wrap", look.wrap), ("numbers", look.numbers)] {
             let action = gio::SimpleAction::new_stateful(name, None, &on.to_variant());
             action.connect_activate(glib::clone!(#[weak(rename_to = editor)] self, move |action, _| {

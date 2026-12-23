@@ -47,7 +47,7 @@ impl Job {
         let mixed = pane.lists_many_folders();
         // The line a search found belongs to the search, not to the file.
         let columns = pane.columns().iter().map(|c| c.0).filter(|c| *c != Column::Line && (mixed || *c != Column::Folder)).collect();
-        Job { entries: Arc::new(if picked.is_empty() { pane.entries() } else { picked }), order, columns, hidden: crate::settings::get().show_hidden }
+        Job { entries: Arc::new(if picked.is_empty() { pane.entries() } else { picked.to_vec() }), order, columns, hidden: crate::settings::get().show_hidden }
     }
 
     /// With `deep` all files in the folders take the place of these.

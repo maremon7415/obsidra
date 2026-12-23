@@ -418,7 +418,7 @@ fn trash_and_back() {
         assert_eq!(read(&file), "twin");
         let info = trash::info(&file).unwrap();
         assert_eq!(info.original, twin.canonicalize().unwrap_or(twin.clone()));
-        assert!(trash::entries().unwrap().iter().any(|e| e.path() == file));
+        assert!(trash::has_some() && trash::entries().unwrap().iter().any(|e| e.path() == file));
         undo_and_redo(r, &[t.path()], &before);
 
         // Restore, although its folder is gone; with something else in its place, ask.

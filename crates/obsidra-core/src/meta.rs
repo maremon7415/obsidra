@@ -72,7 +72,8 @@ pub fn medium(entry: &Entry) -> Option<Medium> {
         return None;
     }
     Some(match entry.extension().as_str() {
-        "jpg" | "jpeg" | "jpe" | "jfif" | "png" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic" | "heif" | "avif" | "jxl" | "dng" | "nef" | "cr2" | "arw" | "orf" | "rw2" | "pef" | "srw" => Medium::Picture,
+        "jpg" | "jpeg" | "jpe" | "jfif" | "png" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic" | "heif" | "avif" | "jxl" => Medium::Picture,
+        end if crate::raster::RAW.contains(&end) => Medium::Picture,
         "mp3" | "flac" | "ogg" | "oga" | "opus" | "m4a" | "m4b" | "aac" | "wav" | "aif" | "aiff" | "ape" | "wv" | "mpc" | "spx" => Medium::Sound,
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "flv" | "mpg" | "mpeg" | "ogv" | "3gp" | "m2ts" | "mts" => Medium::Film,
         _ => return None,
@@ -99,10 +100,14 @@ pub fn forget(dir: &Path) {
 /// Reads what is missing, several files at once. False when `until` came or it was cancelled first.
 pub fn learn(entries: &[Arc<Entry>], need: Need, until: Option<Instant>, cancel: &crate::Cancel) -> bool {
     // Not the shared pool: a folder of films must not hold up listings.
-    static POOL: LazyLock<Option<rayon::ThreadPool>> = LazyLock::new(|| {
+    // Nor must a share that went away hold up the other folders.
+    type Pool = LazyLock<Option<rayon::ThreadPool>>;
+    fn pool() -> Option<rayon::ThreadPool> {
         let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(2, 6);
         rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|_| "metadata".into()).build().ok()
-    });
+    }
+    static NEAR: Pool = LazyLock::new(pool);
+    static FAR: Pool = LazyLock::new(pool);
     let missing: Vec<_> = entries.iter().filter(|e| known(e, need).is_none()).collect();
     if missing.is_empty() {
         return true;
@@ -121,7 +126,7 @@ pub fn learn(entries: &[Arc<Entry>], need: Need, until: Option<Instant>, cancel:
             keep(found);
         })
     };
-    match &*POOL {
+    match if crate::far::is_far(&missing[0].dir) { &*FAR } else { &*NEAR } {
         Some(pool) => pool.install(work),
         None => work(),
     }

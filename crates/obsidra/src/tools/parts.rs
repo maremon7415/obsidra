@@ -1,7 +1,7 @@
 //! Cutting a file into numbered parts and putting them together again.
 
 use obsidra_core::{lang::tr, mark, t};
-use super::{job, picked_files, short};
+use super::{job, picked, picked_files, short};
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::glib;
@@ -58,7 +58,7 @@ impl SizeRows {
 }
 
 pub fn can_split(window: &Window) -> bool {
-    matches!(&window.pane().selected()[..], [one] if !one.is_dir() && one.size > MB) && !picked_files(window).is_empty()
+    matches!(&picked(window)[..], [one] if !one.is_dir() && one.size > MB)
 }
 
 pub fn split(window: &Window) {
@@ -107,7 +107,7 @@ pub fn split(window: &Window) {
 }
 
 pub fn joinable(window: &Window) -> Option<PathBuf> {
-    picked_files(window).into_iter().find(|p| p.file_name().is_some_and(|n| archive::is_part(&n.to_string_lossy())))
+    picked(window).iter().find(|e| archive::is_part(&e.display_name())).map(|e| e.path())
 }
 
 pub fn join(window: &Window) {

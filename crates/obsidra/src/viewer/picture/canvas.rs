@@ -119,6 +119,14 @@ impl Canvas {
         self.fit();
     }
 
+    /// The same picture, only sharper: what is looked at stays where it is.
+    pub fn better(&self, base: gdk::Texture, alpha: bool) {
+        self.imp().alpha.set(alpha);
+        self.imp().base.replace(Some(base));
+        self.queue_draw();
+        self.tell();
+    }
+
     /// The next frame of a picture that moves.
     pub fn set_frame(&self, frame: gdk::Texture) {
         self.imp().sharp.take();

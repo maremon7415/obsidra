@@ -26,7 +26,7 @@ use std::time::Duration;
 pub const KINDS: &[Kind] = &[
     Kind { group: Group::Documents, ends: &["pdf"], mimes: &["application/pdf"], make },
     Kind { group: Group::Documents, ends: &["cbz", "cbr", "cb7", "cbt"], mimes: &["application/vnd.comicbook+zip", "application/vnd.comicbook-rar", "application/x-cbz", "application/x-cbr", "application/x-cb7", "application/x-cbt"], make },
-    Kind { group: Group::Documents, ends: &["djvu", "djv", "ps", "eps", "xps", "oxps"], mimes: &["image/vnd.djvu", "application/postscript", "application/oxps", "application/vnd.ms-xpsdocument"], make },
+    Kind { group: Group::Documents, ends: &["djvu", "djv", "ps", "eps", "ai", "xps", "oxps"], mimes: &["image/vnd.djvu", "application/postscript", "application/oxps", "application/vnd.ms-xpsdocument"], make },
 ];
 
 /// Pages searched at a time.

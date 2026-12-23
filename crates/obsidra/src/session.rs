@@ -1,6 +1,6 @@
 //! The tabs that were open, and the folders visited lately.
 
-use crate::settings;
+use crate::save;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::glib;
@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 const FILE: &str = "session.json";
 const FOLDERS: usize = 40;
 const SEARCHES: usize = 50;
+const LEFT: usize = 100;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tab {
@@ -39,6 +40,8 @@ struct Session {
     windows: Vec<Tabs>,
     folders: Vec<PathBuf>,
     searches: Vec<String>,
+    /// Long films and recordings that were left before their end, and the second; newest first.
+    left: Vec<(PathBuf, u32)>,
 }
 
 thread_local! {
@@ -57,7 +60,7 @@ pub fn folders_on_disk() -> Vec<PathBuf> {
 }
 
 fn read() -> Session {
-    std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    save::read(FILE).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
 /// Folders visited lately, newest first.
@@ -100,6 +103,25 @@ pub fn searched(words: &str) {
     save_soon();
 }
 
+/// Where a film or recording was left, in seconds.
+pub fn left_at(file: &Path) -> Option<u32> {
+    NOW.with_borrow(|s| s.left.iter().find(|l| l.0 == file).map(|l| l.1))
+}
+
+/// None when it was seen to the end.
+pub fn leave_at(file: &Path, second: Option<u32>) {
+    let known = left_at(file);
+    if known == second || file.to_str().is_none() {
+        return;
+    }
+    NOW.with_borrow_mut(|s| {
+        s.left.retain(|l| l.0 != file);
+        s.left.splice(0..0, second.map(|second| (file.to_owned(), second)));
+        s.left.truncate(LEFT);
+    });
+    save_soon();
+}
+
 pub fn forget_searches() {
     NOW.with_borrow_mut(|s| s.searches.clear());
     save();
@@ -127,9 +149,7 @@ pub fn save() {
             window.tabs.retain(|t| serde_json::to_value(t).is_ok());
         }
         match serde_json::to_vec(s) {
-            Ok(json) => if let Err(e) = settings::write_atomic(FILE, &json) {
-                eprintln!("obsidra: open tabs not saved: {e}");
-            },
+            Ok(json) => save::write(FILE, json),
             Err(e) => eprintln!("obsidra: open tabs not saved: {e}"),
         }
     });

@@ -1,7 +1,7 @@
 //! Text with colours (code) or shapes (markdown), as runs a text buffer can take.
 
 use crate::viewer::syntax::{self, State};
-use gtk::{pango, prelude::*};
+use gtk::{glib, pango, prelude::*};
 use obsidra_core::Cancel;
 use obsidra_core::text::secret::{self, Finder, Hide};
 
@@ -9,6 +9,8 @@ use obsidra_core::text::secret::{self, Finder, Hide};
 const COLOURED_LINES: usize = 2000;
 /// A minified file can be one line of a megabyte, which no text layout enjoys.
 const LINE: usize = 2000;
+/// Lines that go into the view at once.
+const LINES: usize = 150;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Look {
@@ -273,43 +275,70 @@ fn inline(out: &mut Styled, at: &mut i32, text: &str) {
     }
 }
 
-/// A read-only view of the text with its runs applied.
-pub fn view(styled: &Styled) -> gtk::TextView {
-    let buffer = gtk::TextBuffer::new(None);
-    buffer.set_text(&styled.text);
-    let table = buffer.tag_table();
-    for (from, to, look) in &styled.runs {
-        let name = format!("{look:?}");
-        let tag = table.lookup(&name).unwrap_or_else(|| {
-            let tag = gtk::TextTag::new(Some(&name));
-            match *look {
-                Look::Colour(r, g, b) => tag.set_foreground(Some(&format!("#{r:02x}{g:02x}{b:02x}"))),
-                Look::Bold => tag.set_weight(700),
-                Look::Italic => tag.set_style(pango::Style::Italic),
-                Look::Code => tag.set_family(Some("monospace")),
-                Look::Heading(n) => {
-                    tag.set_weight(700);
-                    tag.set_scale([1.7, 1.4, 1.2, 1.1, 1.0, 1.0][n as usize - 1]);
-                    tag.set_pixels_above_lines(if n < 3 { 10 } else { 6 });
+/// Text on its way into a buffer.
+struct Rest {
+    styled: Styled,
+    /// How far it is there: bytes, characters and runs.
+    byte: usize,
+    char: i32,
+    run: usize,
+}
+
+impl Rest {
+    /// Adds some lines with their looks, and answers whether more are left.
+    fn add(&mut self, buffer: &gtk::TextBuffer) -> bool {
+        let text = &self.styled.text[self.byte..];
+        let end = text.match_indices('\n').map(|(at, _)| at + 1).nth(LINES - 1).unwrap_or(text.len());
+        buffer.insert(&mut buffer.end_iter(), &text[..end]);
+        self.byte += end;
+        self.char += text[..end].chars().count() as i32;
+        let table = buffer.tag_table();
+        while let Some((from, to, look)) = self.styled.runs.get(self.run).filter(|r| r.1 <= self.char) {
+            self.run += 1;
+            let name = format!("{look:?}");
+            let tag = table.lookup(&name).unwrap_or_else(|| {
+                let tag = gtk::TextTag::new(Some(&name));
+                match *look {
+                    Look::Colour(r, g, b) => tag.set_foreground(Some(&format!("#{r:02x}{g:02x}{b:02x}"))),
+                    Look::Bold => tag.set_weight(700),
+                    Look::Italic => tag.set_style(pango::Style::Italic),
+                    Look::Code => tag.set_family(Some("monospace")),
+                    Look::Heading(n) => {
+                        tag.set_weight(700);
+                        tag.set_scale([1.7, 1.4, 1.2, 1.1, 1.0, 1.0][n as usize - 1]);
+                        tag.set_pixels_above_lines(if n < 3 { 10 } else { 6 });
+                    }
+                    Look::Quote => {
+                        tag.set_left_margin(40);
+                        tag.set_style(pango::Style::Italic);
+                    }
+                    Look::Link => tag.set_underline(pango::Underline::Single),
                 }
-                Look::Quote => {
-                    tag.set_left_margin(40);
-                    tag.set_style(pango::Style::Italic);
-                }
-                Look::Link => tag.set_underline(pango::Underline::Single),
-            }
-            table.add(&tag);
-            tag
-        });
-        buffer.apply_tag(&tag, &buffer.iter_at_offset(*from), &buffer.iter_at_offset(*to));
+                table.add(&tag);
+                tag
+            });
+            buffer.apply_tag(&tag, &buffer.iter_at_offset(*from), &buffer.iter_at_offset(*to));
+        }
+        self.byte < self.styled.text.len()
     }
-    let view = gtk::TextView::builder().buffer(&buffer).editable(false).cursor_visible(false).css_classes(if styled.prose { &["preview-text"][..] } else { &["preview-text", "monospace"] }.to_vec()).build();
-    let (side, top) = if styled.prose { (28, 24) } else { (18, 14) };
+}
+
+/// A read-only view of the text with its runs applied.
+pub fn view(styled: Styled) -> gtk::TextView {
+    let buffer = gtk::TextBuffer::new(None);
+    let prose = styled.prose;
+    let mut rest = Rest { styled, byte: 0, char: 0, run: 0 };
+    if rest.add(&buffer) {
+        // What is below the window comes while nothing else happens.
+        glib::idle_add_local(glib::clone!(#[weak] buffer, #[upgrade_or] glib::ControlFlow::Break, move || if rest.add(&buffer) { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }));
+    }
+    let view = gtk::TextView::builder().buffer(&buffer).editable(false).cursor_visible(false).css_classes(if prose { &["preview-text"][..] } else { &["preview-text", "monospace"] }.to_vec()).build();
+    let (side, top) = if prose { (28, 24) } else { (18, 14) };
     view.set_left_margin(side);
     view.set_right_margin(side);
     view.set_top_margin(top);
     view.set_bottom_margin(top);
-    if styled.prose {
+    if prose {
         view.set_wrap_mode(gtk::WrapMode::WordChar);
         view.set_pixels_inside_wrap(3);
         view.set_pixels_below_lines(3);

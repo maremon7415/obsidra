@@ -30,9 +30,10 @@ fn is_ours(app: &gio::AppInfo) -> bool {
 /// The apps for a type, the usual one first, without ourselves.
 fn apps(mime: &str) -> Vec<gio::AppInfo> {
     let mut all: Vec<gio::AppInfo> = vec![];
-    for app in gio::AppInfo::default_for_type(mime, false).into_iter().chain(gio::AppInfo::recommended_for_type(mime)) {
-        if !is_ours(&app) && !all.iter().any(|a| a.id() == app.id()) {
-            all.push(app);
+    let known = crate::apps::of(mime);
+    for app in known.default.iter().chain(&known.recommended) {
+        if !is_ours(app) && !all.iter().any(|a| a.id() == app.id()) {
+            all.push(app.clone());
         }
     }
     all

@@ -26,13 +26,18 @@ use strip::Strip;
 
 pub const KINDS: &[Kind] = &[Kind {
     group: Group::Pictures,
-    ends: &["jpg", "jpeg", "jpe", "png", "gif", "webp", "apng", "bmp", "tif", "tiff", "ico", "svg", "svgz", "heic", "heif", "hif", "avif", "jxl", "jp2", "tga", "qoi", "ppm", "pgm", "pbm", "pnm", "xpm", "xbm", "psd", "xcf", "exr", "dds", "cr2", "cr3", "crw", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "srw"],
+    ends: &[
+        "jpg", "jpeg", "jpe", "png", "gif", "webp", "apng", "bmp", "tif", "tiff", "ico", "svg", "cur", "svgz", "heic", "heif", "hif", "avif", "jxl", "jp2", "j2k", "xpm", "xbm", "tga", "icb", "vda", "vst", "qoi", "ff", "ppm", "pgm", "pbm", "pnm", "pam", "pfm", "hdr", "exr", "dds", "icns", "psd", "psb", "xcf", "kra", "krz", "ora", "procreate",
+        "sketch", "afphoto", "afdesign", "afpub", "af", "cdr", "xd", "cr2", "cr3", "crw", "nef", "nrw", "arw", "sr2", "srf", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "erf", "iiq", "kdc", "mrw", "rwl", "x3f", "gpr", "dcr",
+    ],
     mimes: &["image/"],
     make,
 }];
 
-/// Small versions that are kept: this one, both neighbours, and the one we came from. Each has at most 26 MB.
-const KEEP: usize = 4;
+/// Small versions that are kept: this one, two on the way, one back, and the one we came from.
+const KEEP: usize = 5;
+/// Decoded pixels a picture may hold on to while another one is looked at.
+const SPARE: usize = 32 << 20;
 /// How long each picture of a slide show stays.
 const SLIDE: u32 = 4;
 
@@ -50,7 +55,13 @@ struct Picture {
     entry: RefCell<Arc<Entry>>,
     /// The one on the canvas; it lags behind `entry` while that is being read.
     shown: RefCell<Option<Loaded>>,
+    /// Only a first impression is on the canvas.
+    rough: Cell<bool>,
     ready: RefCell<VecDeque<(Arc<Entry>, Loaded)>>,
+    /// What is being read, and what stops it.
+    reading: RefCell<Vec<(Arc<Entry>, Cancel)>>,
+    /// Which way the last step went.
+    onward: Cell<bool>,
     /// Counts the pictures that were asked for, for work that comes back late.
     turn: Cell<u64>,
     /// Stops the reading of what is no longer looked at.
@@ -78,7 +89,10 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         strip: Strip::new(frame),
         entry: RefCell::new(entry.clone()),
         shown: RefCell::default(),
+        rough: Cell::default(),
         ready: RefCell::default(),
+        reading: RefCell::default(),
+        onward: Cell::new(true),
         turn: Cell::default(),
         cancel: RefCell::default(),
         loading: Cell::default(),
@@ -108,22 +122,49 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
 
 /// Plays the frames of a picture that moves, for as long as the canvas is there and `on` says so.
 pub fn animate(canvas: &Canvas, entry: &Entry, on: impl Fn() -> bool + 'static) {
-    if !matches!(entry.extension().as_str(), "gif" | "webp" | "apng" | "png" | "avif") || !ui::animations() {
+    if !matches!(entry.extension().as_str(), "gif" | "webp" | "avif") || !ui::animations() {
         return;
     }
     let (out, frames) = async_channel::bounded(2);
     let path = entry.path();
     // Ends when nobody takes its frames any more.
-    let _ = std::thread::Builder::new().name("animation".into()).spawn(move || load::play(&path, &out));
+    let _ = std::thread::Builder::new().name("animation".into()).spawn(move || if file::moves(&path) { load::play(&path, &out) });
     let canvas = canvas.downgrade();
     glib::spawn_future_local(async move {
         while let Ok((frame, stay)) = frames.recv().await {
             let Some(canvas) = canvas.upgrade().filter(|_| on()) else { return };
             canvas.set_frame(frame);
+            in_sight(&canvas).await;
             drop(canvas);
             glib::timeout_future(stay).await;
         }
     });
+}
+
+/// Waits while nobody can see it: in another tab, or in a window that is covered.
+async fn in_sight(canvas: &Canvas) {
+    let window = canvas.root().and_downcast::<gtk::Window>();
+    let hidden = || !canvas.is_mapped() || window.as_ref().is_some_and(|w| w.is_suspended());
+    if !hidden() {
+        return;
+    }
+    let (ring, bell) = async_channel::bounded(1);
+    let rings = |ring: &async_channel::Sender<()>| {
+        let ring = ring.clone();
+        move || _ = ring.try_send(())
+    };
+    let map = canvas.connect_map({ let ring = rings(&ring); move |_| ring() });
+    // Gone for good.
+    let end = canvas.connect_destroy({ let ring = rings(&ring); move |_| ring() });
+    let wake = window.as_ref().map(|w| w.connect_suspended_notify({ let ring = rings(&ring); move |_| ring() }));
+    while hidden() && canvas.root().is_some() {
+        let _ = bell.recv().await;
+    }
+    canvas.disconnect(map);
+    canvas.disconnect(end);
+    if let (Some(w), Some(id)) = (window, wake) {
+        w.disconnect(id);
+    }
 }
 
 impl Picture {
@@ -132,7 +173,12 @@ impl Picture {
     }
 
     fn cached(&self, entry: &Entry) -> Option<Loaded> {
-        self.ready.borrow().iter().find(|(e, _)| **e == *entry).map(|(_, l)| l.clone())
+        let mut ready = self.ready.borrow_mut();
+        let at = ready.iter().position(|(e, _)| **e == *entry)?;
+        // The one that was used last goes last.
+        let one = ready.remove(at)?;
+        ready.push_back(one.clone());
+        Some(one.1)
     }
 
     fn keep(&self, entry: Arc<Entry>, loaded: Loaded) {
@@ -150,31 +196,66 @@ impl Picture {
         self.turn.set(turn);
         self.cancel.replace(Cancel::default()).cancel();
         self.view.set(self.view.get() + 1);
-        let entry = self.entry.borrow().clone();
-        if let Some(ready) = self.cached(&entry) {
-            self.loading.set(false);
-            self.show(ready);
-            return self.ahead(turn);
+        if let Some(before) = &*self.shown.borrow() {
+            before.full.forget(SPARE);
         }
+        let entry = self.entry.borrow().clone();
+        let ready = self.cached(&entry);
+        self.rough.set(false);
+        self.loading.set(ready.is_none());
+        if let Some(ready) = ready {
+            self.show(ready);
+            return self.ahead();
+        }
+        // What is already known of it is there after a few milliseconds.
+        let of = entry.clone();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
+            let rough = gio::spawn_blocking(move || load::rough(&of.path(), of.modified)).await;
+            if let Ok(Some(rough)) = rough && picture.turn.get() == turn && picture.loading.get() {
+                picture.show(rough);
+                picture.rough.set(true);
+            }
+        }));
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
             // Holding the key down only reads where it stops.
             if picture.shown.borrow().is_some() {
                 glib::timeout_future(Duration::from_millis(40)).await;
-                if picture.turn.get() != turn {
-                    return;
-                }
-            }
-            let path = entry.path();
-            let cancel = picture.cancel.borrow().clone();
-            picture.loading.set(true);
-            glib::timeout_add_local_once(Duration::from_millis(350), glib::clone!(#[weak] picture, move || if picture.turn.get() == turn && picture.loading.get() {
-                picture.stage.set_visible_child_name("wait");
-            }));
-            let read = gio::spawn_blocking(move || load::base(&path, &cancel)).await;
-            if let Ok(Ok(loaded)) = &read {
-                picture.keep(entry, loaded.clone());
             }
             if picture.turn.get() != turn {
+                return;
+            }
+            glib::timeout_add_local_once(Duration::from_millis(350), glib::clone!(#[weak] picture, move || if picture.turn.get() == turn && picture.loading.get() && !picture.rough.get() {
+                picture.stage.set_visible_child_name("wait");
+            }));
+            picture.read(entry);
+        }));
+    }
+
+    /// Reads one, unless that is already going on, and shows it if it is still the one to look at.
+    fn read(self: &Rc<Self>, entry: Arc<Entry>) {
+        if self.cached(&entry).is_some() || self.reading.borrow().iter().any(|(e, _)| *e == entry) {
+            return;
+        }
+        let cancel = Cancel::default();
+        self.reading.borrow_mut().push((entry.clone(), cancel.clone()));
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
+            let (path, stop) = (entry.path(), cancel.clone());
+            let read = gio::spawn_blocking(move || if stop.is_cancelled() { Err(String::new()) } else { load::base(&path, &stop) }).await;
+            picture.reading.borrow_mut().retain(|(e, _)| *e != entry);
+            let awaited = picture.loading.get() && *picture.entry.borrow() == entry;
+            if let Ok(Ok(loaded)) = &read {
+                if !awaited {
+                    loaded.full.forget(SPARE);
+                }
+                picture.keep(entry.clone(), loaded.clone());
+            } else if cancel.is_cancelled() {
+                // It was let go and is wanted again.
+                if awaited {
+                    picture.read(entry);
+                }
+                return;
+            }
+            if !awaited {
                 return;
             }
             picture.loading.set(false);
@@ -183,31 +264,19 @@ impl Picture {
                 Ok(Err(why)) => picture.fail(&why),
                 Err(_) => picture.fail(t!("Something went wrong while it was read.")),
             }
-            picture.ahead(turn);
+            picture.ahead();
         }));
     }
 
-    /// The neighbours, so that they are there at once.
-    fn ahead(self: &Rc<Self>, turn: u64) {
+    /// Two on the way and one back, all at once, so that they are there when they are asked for.
+    fn ahead(self: &Rc<Self>) {
         let Some(frame) = self.frame() else { return };
         let (all, at) = frame.neighbours();
-        let next = [Some(at + 1), at.checked_sub(1)].into_iter().flatten().filter_map(|i| all.get(i).cloned()).collect::<Vec<_>>();
-        glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
-            for entry in next {
-                if picture.cached(&entry).is_some() {
-                    continue;
-                }
-                let path = entry.path();
-                let cancel = picture.cancel.borrow().clone();
-                let read = gio::spawn_blocking(move || load::base(&path, &cancel)).await;
-                if picture.turn.get() != turn {
-                    return;
-                }
-                if let Ok(Ok(loaded)) = read {
-                    picture.keep(entry, loaded);
-                }
-            }
-        }));
+        let way = if self.onward.get() { [1, 2, -1] } else { [-1, -2, 1] };
+        let next: Vec<_> = way.into_iter().filter_map(|by| all.get(at.checked_add_signed(by)?).cloned()).collect();
+        let here = self.entry.borrow().clone();
+        self.reading.borrow().iter().filter(|(e, _)| *e != here && !next.contains(e)).for_each(|(_, c)| c.cancel());
+        next.into_iter().for_each(|e| self.read(e));
     }
 
     fn fail(&self, why: &str) {
@@ -226,12 +295,20 @@ impl Picture {
             editor.load(&loaded);
         }
         self.canvas.update_property(&[gtk::accessible::Property::Label(&entry.display_name())]);
-        self.canvas.show(loaded.base.clone(), loaded.size, loaded.alpha, loaded.how == How::Drawn);
+        // The first impression becomes the picture itself, and whoever has begun to zoom stays there.
+        if self.rough.take() && self.shown.borrow().as_ref().is_some_and(|s| s.size == loaded.size) {
+            self.canvas.better(loaded.base.clone(), loaded.alpha);
+        } else {
+            self.canvas.show(loaded.base.clone(), loaded.size, loaded.alpha, loaded.how == How::Drawn);
+        }
         self.stage.set_visible_child_name("picture");
         self.shown.replace(Some(loaded));
         self.told();
         self.tell_details();
         let turn = self.turn.get();
+        if self.loading.get() {
+            return;
+        }
         animate(&self.canvas, &entry, glib::clone!(#[weak(rename_to = picture)] self, #[upgrade_or] false, move || {
             let on = picture.turn.get() == turn;
             if on && let Some(shown) = &mut *picture.shown.borrow_mut() {
@@ -247,7 +324,9 @@ impl Picture {
         self.told();
         let view = self.view.get() + 1;
         self.view.set(view);
-        glib::timeout_add_local_once(Duration::from_millis(90), glib::clone!(#[weak(rename_to = picture)] self, move || if picture.view.get() == view {
+        // With all its pixels in memory a new part only takes a moment.
+        let settled = if self.shown.borrow().as_ref().is_some_and(|s| s.full.at_hand().is_some()) { 25 } else { 90 };
+        glib::timeout_add_local_once(Duration::from_millis(settled), glib::clone!(#[weak(rename_to = picture)] self, move || if picture.view.get() == view {
             picture.sharpen(view);
         }));
     }
@@ -273,7 +352,7 @@ impl Picture {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = picture)] self, async move {
             let turn = picture.turn.get();
             let cancel = picture.cancel.borrow().clone();
-            let part = gio::spawn_blocking(move || load::part(&path, shown.how, shown.size, want, needed, &cancel)).await;
+            let part = gio::spawn_blocking(move || load::part(&path, &shown, want, needed, &cancel)).await;
             // For another view it may still be the better one, but not for another picture.
             if picture.turn.get() != turn {
                 return;
@@ -443,6 +522,7 @@ impl Picture {
         }
         let next = to(at, all.len());
         if next != at {
+            self.onward.set(next > at);
             frame.go_to(Some(next));
         }
     }
@@ -482,10 +562,10 @@ impl Picture {
     fn copy(self: &Rc<Self>) {
         let Some(frame) = self.frame() else { return };
         let (path, clipboard) = (self.entry.borrow().path(), self.canvas.clipboard());
-        let base = self.canvas.base();
+        let (base, full) = (self.canvas.base(), self.shown.borrow().as_ref().map(|s| s.full.clone()).unwrap_or_default());
         glib::spawn_future_local(async move {
             let of = path.clone();
-            let whole = gio::spawn_blocking(move || load::whole(&of)).await.ok().flatten();
+            let whole = gio::spawn_blocking(move || load::copy(&of, &full)).await.ok().flatten();
             let Some(texture) = whole.or(base) else { return };
             // Programs for pictures take the pixels, folders take the file.
             let files = gdk::FileList::from_array(&[gio::File::for_path(&path)]);
@@ -541,7 +621,8 @@ impl Reader for Picture {
             // 300 dots an inch on A4.
             let fine = 3508.0 / w.max(h);
             let fine = if shown.how == How::Drawn { fine } else { fine.min(1.0) };
-            let sharp = gio::spawn_blocking(move || load::part(&path, shown.how, shown.size, Part { x: 0.0, y: 0.0, w, h }, fine, &cancel)).await;
+            let of = shown.clone();
+            let sharp = gio::spawn_blocking(move || load::part(&path, &of, Part { x: 0.0, y: 0.0, w, h }, fine, &cancel)).await;
             let picture = sharp.ok().flatten().map_or(shown.base, |p| p.1);
             super::print::picture(&frame, &picture, shown.size, shown.how == How::Drawn);
         });
@@ -667,6 +748,7 @@ impl Reader for Picture {
     fn leave(&self) {
         self.stop_editing();
         self.cancel.borrow().cancel();
+        self.reading.borrow().iter().for_each(|(_, c)| c.cancel());
         self.turn.set(self.turn.get() + 1);
         self.view.set(self.view.get() + 1);
         self.stop_slides();

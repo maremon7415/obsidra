@@ -1,4 +1,5 @@
 mod actions;
+mod apps;
 mod around;
 mod bundle;
 mod chooser;
@@ -27,6 +28,7 @@ mod prefs;
 mod preview;
 #[cfg(debug_assertions)]
 mod script;
+mod save;
 mod searches;
 mod session;
 mod settings;
@@ -40,6 +42,7 @@ mod tree;
 mod ui;
 mod viewer;
 mod wallpaper;
+mod watch;
 mod window;
 mod workspaces;
 
@@ -99,8 +102,8 @@ fn main() -> glib::ExitCode {
         actions::register(app);
         commands::register(app);
         launcher_actions(app);
-        let keys = std::cell::RefCell::new(settings::get().keys);
-        let own = std::cell::RefCell::new(settings::get().commands);
+        let keys = std::cell::RefCell::new(settings::get().keys.clone());
+        let own = std::cell::RefCell::new(settings::get().commands.clone());
         settings::on_change(glib::clone!(#[weak] app, #[upgrade_or] false, move |s| {
             if keys.replace(s.keys.clone()) != s.keys {
                 actions::register(&app);
@@ -167,8 +170,9 @@ fn main() -> glib::ExitCode {
     });
     let code = app.run();
     drop(app);
+    settings::finish();
     lang::end();
-    code
+    viewer::media::engine::end(code)
 }
 
 /// Where a program or the command line wants to go.
@@ -369,10 +373,15 @@ fn load_style() {
     swatches.load_from_string(&(prefs::swatch_css() + &folder_look::swatch_css()));
     add(&swatches);
     let style = adw::StyleManager::default();
+    let shown = std::cell::Cell::new(None);
     let apply = move |style: &adw::StyleManager| {
-        let dark = style.is_dark();
+        let (dark, accent_now) = (style.is_dark(), settings::get().accent);
+        // Loading a style sheet makes GTK go over every widget again.
+        if shown.replace(Some((dark, accent_now))) == Some((dark, accent_now)) {
+            return;
+        }
         scheme.load_from_resource(&format!("{RESOURCES}/{}.css", if dark { "dark" } else { "light" }));
-        accent.load_from_string(&settings::get().accent.and_then(|i| ACCENTS.get(i)).map_or_else(String::new, |(_, c)| {
+        accent.load_from_string(&accent_now.and_then(|i| ACCENTS.get(i)).map_or_else(String::new, |(_, c)| {
             format!("@define-color accent_bg_color {}; @define-color accent_fg_color #ffffff; @define-color accent_color {};", c[0], c[if dark { 1 } else { 2 }])
         }));
     };

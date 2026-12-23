@@ -6,7 +6,7 @@ mod keep;
 use crate::archive;
 use crate::convert::Tools;
 use crate::ops::Step;
-use crate::{Cancel, picture, t};
+use crate::{Cancel, picture, raster, t};
 use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 use std::cell::RefCell;
@@ -59,9 +59,79 @@ impl Pixels {
         Some(Pixels { bytes, deep, wide, high, start, right, down })
     }
 
+    /// All of a PNG, in the colours of a screen. `lies` is 0 when the file knows it itself.
+    pub fn of_png(mut from: impl std::io::BufRead + std::io::Seek, lies: u16) -> Option<Self> {
+        let lies = if lies == 0 { keep::Head::of_png(&mut from)?.lies } else { lies };
+        from.rewind().ok()?;
+        let (mut bytes, (w, h), deep, profile) = unpacked(from).ok()??;
+        if let Some(change) = profile.as_deref().and_then(raster::icc::Change::to_screen) {
+            change.apply(&mut bytes, w * deep, w * deep, deep);
+        }
+        Pixels::new(bytes, (w, h), w * deep, deep, lies)
+    }
+
     fn at(&self, x: usize, y: usize) -> &[u8] {
         let at = (self.start + x as isize * self.right + y as isize * self.down) as usize;
         &self.bytes[at..at + self.deep]
+    }
+
+    /// A part as graphics cards want it: one pixel for each square of `step`, blue first, multiplied by its alpha.
+    /// Gives the width, the height and four bytes for each pixel.
+    pub fn for_screen(&self, (x, y): (usize, usize), (w, h): (usize, usize), step: usize) -> (usize, usize, Vec<u8>) {
+        // So many rows at once that those of a photo on its side are read along, and not one pixel from each.
+        const ROWS: usize = 16;
+        let (x, y) = (x.min(self.wide), y.min(self.high));
+        let (w, h) = (w.min(self.wide - x), h.min(self.high - y));
+        let (cols, rows) = (w.div_ceil(step), h.div_ceil(step));
+        let mut out = vec![0u8; cols * rows * 4];
+        if out.is_empty() {
+            return (0, 0, out);
+        }
+        let clear = self.deep == 4;
+        out.par_chunks_mut(cols * 4 * ROWS).enumerate().for_each(|(band, out)| {
+            let top = band * ROWS;
+            let rows = out.len() / (cols * 4);
+            let mut one = |col: usize, row: usize| {
+                let o = &mut out[(row * cols + col) * 4..][..4];
+                let (left, up) = (x + col * step, y + (top + row) * step);
+                let c = if step == 1 {
+                    let c = self.at(left, up);
+                    [c[0], c[1], c[2], if clear { c[3] } else { 255 }]
+                } else {
+                    // Colours that can't be seen must not count.
+                    let (mut sum, mut all, mut count) = ([0u32; 3], 0u32, 0u32);
+                    for j in up..(up + step).min(y + h) {
+                        for i in left..(left + step).min(x + w) {
+                            let c = self.at(i, j);
+                            let a = if clear { u32::from(c[3]) } else { 1 };
+                            (0..3).for_each(|k| sum[k] += u32::from(c[k]) * a);
+                            all += a;
+                            count += 1;
+                        }
+                    }
+                    let [r, g, b] = if all == 0 { [0; 3] } else { sum.map(|s| (s / all) as u8) };
+                    [r, g, b, if clear { (all / count) as u8 } else { 255 }]
+                };
+                let by = |v: u8| if c[3] == 255 { v } else { (u32::from(v) * u32::from(c[3]) / 255) as u8 };
+                o.copy_from_slice(&[by(c[2]), by(c[1]), by(c[0]), c[3]]);
+            };
+            if self.right.abs() > self.down.abs() {
+                (0..cols).for_each(|col| (0..rows).for_each(|row| one(col, row)));
+            } else {
+                (0..rows).for_each(|row| (0..cols).for_each(|col| one(col, row)));
+            }
+        });
+        (cols, rows, out)
+    }
+
+    /// Whether anything of it can be seen through.
+    pub fn is_clear(&self) -> bool {
+        self.deep == 4 && self.bytes.par_chunks(1 << 16).any(|c| c.as_chunks::<4>().0.iter().any(|p| p[3] != 255))
+    }
+
+    /// The colour of one pixel.
+    pub fn colour(&self, x: usize, y: usize) -> Option<[u8; 4]> {
+        (x < self.wide && y < self.high).then(|| self.at(x, y)).map(|c| [c[0], c[1], c[2], if self.deep == 4 { c[3] } else { 255 }])
     }
 
     /// The colour around a point, from `count` by `count` places within `reach` on each side.
@@ -84,6 +154,27 @@ impl Pixels {
         }
         [sum[0] / sum[3] / 255.0, sum[1] / sum[3] / 255.0, sum[2] / sum[3] / 255.0, sum[3] / all / 255.0]
     }
+}
+
+type Unpacked = (Vec<u8>, (usize, usize), usize, Option<Vec<u8>>);
+
+/// The pixels of a PNG with 3 or 4 bytes each, its size, how many bytes, and its colour profile. None when it is too large.
+fn unpacked(from: impl std::io::BufRead + std::io::Seek) -> Result<Option<Unpacked>> {
+    let mut decoder = png::Decoder::new_with_limits(from, png::Limits { bytes: 256 << 20 });
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info()?;
+    let (w, h) = (reader.info().width as usize, reader.info().height as usize);
+    if w as u64 * h as u64 > MOST {
+        return Ok(None);
+    }
+    let profile = reader.info().icc_profile.as_ref().map(|p| p.to_vec());
+    let mut bytes = vec![0; reader.output_buffer_size().context("too large")?];
+    let deep = reader.output_color_type().0.samples();
+    reader.next_frame(&mut bytes)?;
+    if deep < 3 {
+        bytes = bytes.chunks_exact(deep).flat_map(|p| [p[0], p[0], p[0], p[deep - 1]].into_iter().take(deep + 2)).collect();
+    }
+    Ok(Some((bytes, (w, h), if deep < 3 { deep + 2 } else { deep }, profile)))
 }
 
 /// What a file looks like inside, as far as writing it again needs to know.
@@ -116,20 +207,7 @@ pub fn read(file: &Path, other: fn(&Path) -> Result<Pixels>) -> Result<Source> {
     }
     if &start == b"\x89PNG\r\n\x1a\n" {
         let head = keep::Head::of_png(BufReader::new(std::fs::File::open(file)?)).context(damaged)?;
-        let mut decoder = png::Decoder::new_with_limits(BufReader::with_capacity(1 << 18, std::fs::File::open(file)?), png::Limits { bytes: 256 << 20 });
-        decoder.set_transformations(png::Transformations::normalize_to_color8());
-        let mut reader = decoder.read_info().ok().context(damaged)?;
-        let (w, h) = (reader.info().width as usize, reader.info().height as usize);
-        if w as u64 * h as u64 > MOST {
-            bail!(large);
-        }
-        let mut bytes = vec![0; reader.output_buffer_size().context(damaged)?];
-        let deep = reader.output_color_type().0.samples();
-        reader.next_frame(&mut bytes).ok().context(damaged)?;
-        if deep < 3 {
-            bytes = bytes.chunks_exact(deep).flat_map(|p| [p[0], p[0], p[0], p[deep - 1]].into_iter().take(deep + 2)).collect();
-        }
-        let deep = if deep < 3 { deep + 2 } else { deep };
+        let Some((bytes, (w, h), deep, _)) = unpacked(BufReader::with_capacity(1 << 18, std::fs::File::open(file)?)).ok().context(damaged)? else { bail!(large) };
         let pixels = Pixels::new(bytes, (w, h), w * deep, deep, head.lies).context(damaged)?;
         return Ok(Source { pixels, head });
     }

@@ -251,7 +251,7 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
     let family = family(file)?;
     if family != Family::Packed {
         // How much comes out is unknown until it does, so progress follows the packed file.
-        job.meter.total = if matches!(family, Family::Tar(Packing::Bsdtar)) { 0 } else { std::fs::metadata(file)?.len() };
+        job.meter.total = if matches!(family, Family::Tar(Packing::Bsdtar) | Family::Outside) { 0 } else { std::fs::metadata(file)?.len() };
     }
     let at = job.meter.done.clone();
     match family {
@@ -273,7 +273,7 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
             let (job, rar) = (&*job, is_rar(file));
             archive.extract_parallel(rarchive::threads(), || Writer { job, rar, out: Out::Nothing }).map_err(explain)?;
         }
-        Family::Tar(packing) => each_tar_member(file, packing, &at, job.meter.cancel, |e| {
+        Family::Tar(packing) => each_tar_member(file, packing, &at, job.meter.cancel, true, |e| {
             let name = e.path_bytes().into_owned();
             let Some(path) = job.target(&name) else { return Ok(()) };
             let kind = e.header().entry_type();
@@ -310,6 +310,36 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
             }
             Ok(())
         })?,
+        Family::Outside => {
+            let wanted: Option<Vec<&Path>> = job.members.as_ref().map(|m| m.iter().copied().collect());
+            let mut total = 0u64;
+            outside::list(file, &mut |m| {
+                if wanted.as_ref().is_none_or(|w| w.iter().any(|w| m.path.starts_with(w))) {
+                    total = total.saturating_add(m.size);
+                }
+                Ok(())
+            })?;
+            if total.saturating_add(KEEP_FREE) > free_space(&job.root)? {
+                bail!(tr(NO_ROOM));
+            }
+            job.meter.total = total;
+            // Members land under their own names, so they are moved up out of their folders.
+            let into = if wanted.is_some() { job.root.with_extension("all") } else { job.root.clone() };
+            let _ = std::fs::create_dir(&into);
+            let (links, left_out) = outside::unpack_to(file, wanted.as_deref(), &into, &job.meter, total)?;
+            let up = |path: &Path| match &wanted {
+                None => Some(path.to_path_buf()),
+                Some(w) => w.iter().find_map(|w| path.starts_with(w).then(|| path.strip_prefix(w.parent()?).ok()).flatten()).map(Path::to_path_buf),
+            };
+            for one in wanted.iter().flatten() {
+                let from = into.join(one);
+                if from.symlink_metadata().is_ok() {
+                    std::fs::rename(from, job.root.join(one.file_name().context(t!("Pick a file"))?))?;
+                }
+            }
+            job.links.lock().unwrap().extend(links.into_iter().filter_map(|(path, to)| Some((up(&path)?, Link::Symbolic(to)))));
+            job.skipped.lock().unwrap().extend(left_out);
+        }
         Family::Single(packing) => {
             let name = stem(file);
             if let Some(path) = job.target(name.as_bytes())
@@ -337,7 +367,7 @@ fn run(file: &Path, members: Option<&[PathBuf]>, scratch: &Scratch, cancel: &Can
         folders: Mutex::default(),
         skipped: Mutex::default(),
     };
-    unpack_into(file, &mut job)?;
+    cores::aside(|| unpack_into(file, &mut job))?;
     if cancel.is_cancelled() {
         bail!(Stopped);
     }
@@ -500,7 +530,7 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
         }
         Family::Tar(packing) => {
             let mut done = false;
-            let end = each_tar_member(file, packing, &Arc::default(), &Cancel::default(), |e| {
+            let end = each_tar_member(file, packing, &Arc::default(), &Cancel::default(), false, |e| {
                 let Some(path) = clean(&e.path_bytes()).filter(|p| e.header().entry_type().is_file() && wanted(p)) else { return Ok(()) };
                 let mut all = vec![];
                 e.take(most as u64 + 1).read_to_end(&mut all).map_err(damaged)?;
@@ -511,6 +541,18 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
                 if done { Err(cancelled().into()) } else { Ok(()) }
             });
             if done { Ok(()) } else { end }
+        }
+        Family::Outside => {
+            let members: Vec<PathBuf> = files(file)?.into_iter().filter(|(p, size)| *size <= most as u64 && wanted(p)).map(|(p, _)| p).collect();
+            for member in members {
+                let dir = to_cache(file, std::slice::from_ref(&member), &Cancel::default(), &|_| {})?;
+                let bytes = std::fs::read(dir.join(member.file_name().unwrap_or_default()));
+                let _ = std::fs::remove_dir_all(dir);
+                if !each(&member, bytes?) {
+                    break;
+                }
+            }
+            Ok(())
         }
         Family::Single(_) => bail!(t!("This is one packed file, not an archive")),
     }
