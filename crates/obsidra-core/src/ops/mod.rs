@@ -263,6 +263,9 @@ pub struct Conflict {
     pub new: Entry,
     pub old: Entry,
     pub moving: bool,
+    /// It comes out of an archive.
+    #[serde(default)]
+    pub packed: bool,
 }
 
 impl Conflict {
@@ -1020,7 +1023,7 @@ impl Job<'_> {
             to = names::free(&to, st.is_dir(), false, |p| self.claimed.contains(p));
         } else if sys::exists(&to) {
             let gone = || io::Error::from(ErrorKind::NotFound);
-            let conflict = Conflict { new: crate::list::entry_for(from).ok_or_else(gone)?, old: crate::list::entry_for(&to).ok_or_else(gone)?, moving };
+            let conflict = Conflict { new: crate::list::entry_for(from).ok_or_else(gone)?, old: crate::list::entry_for(&to).ok_or_else(gone)?, moving, packed: false };
             let folders = conflict.can_merge();
             let answer = match self.answers.get(&folders) {
                 Some(&answer) => answer,

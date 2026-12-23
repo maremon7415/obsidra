@@ -60,7 +60,7 @@ pub fn take(window: &Window, request: &Request) -> bool {
             let moving = matches!(request, Request::Move { .. });
             match (sources.first().and_then(|p| within(p)), split(window, to)) {
                 (None, None) => return false,
-                (Some((file, _)), None) => extract::run(window, Wanted { file, members: Some(inner(sources)) }, to.clone()),
+                (Some((file, _)), None) => extract::members(window, Wanted { file, members: Some(inner(sources)) }, to.clone()),
                 (None, Some((file, into))) => add(window, file, sources.clone(), into, moving),
                 (Some((from, _)), Some((file, into))) if moving && from == file => {
                     let pairs: Vec<_> = inner(sources).into_iter().map(|p| (p.clone(), into.join(p.file_name().unwrap_or_default()))).collect();

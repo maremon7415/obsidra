@@ -82,7 +82,7 @@ pub fn popup(pane: &Pane, x: f64, y: f64) {
             return show(pane, &menu, x, y);
         }
         group(&menu, None, &["*new-folder", "*new-file", "*paste"]);
-        group(&menu, None, &["extract-here", "extract-to", "test-archive"]);
+        group(&menu, None, &["extract-here", "extract-to", "test-archive", "*read-names"]);
         group(&menu, None, &["filter", "select-all"]);
         return show(pane, &menu, x, y);
     }
@@ -128,9 +128,9 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     if packed || !pane.on_disk() {
         // One archive already gets a folder when it needs one.
         let own = if picked.len() > 1 { "*extract-own" } else { "" };
-        group(menu, Some(t!("Archive")), &["extract-here", own, "extract-to", "*test-archive", "*join-parts"]);
+        group(menu, Some(t!("Archive")), &["extract-here", own, "extract-to", "*test-archive", "*read-names", "*join-parts"]);
     } else {
-        group(menu, None, &["compress", "*convert", "*join-pdf", "*make-pdf", "*join-parts"]);
+        group(menu, None, &["*look-inside", "compress", "*convert", "*join-pdf", "*make-pdf", "*join-parts"]);
     }
     if actions::all().any(|a| a.name == "tag-red") {
         let row = gio::Menu::new();

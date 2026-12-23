@@ -204,7 +204,7 @@ fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cance
         }
         Change::Add { sources, into, clash } => {
             is_folder(into)?;
-            items = create::collect(sources, into, cancel)?;
+            items = create::collect(sources, into, &[], cancel)?;
             let tops: Vec<PathBuf> = items.iter().map(|i| i.name.clone()).filter(|n| n.parent() == Some(into) && kind(n).is_some()).collect();
             match clash {
                 Clash::Refuse => {
@@ -244,7 +244,7 @@ fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cance
 // ---- zip
 
 fn edit_zip(file: &Path, out: create::Stoppable, plan: &Plan, items: &[Item], password: Option<&str>, meter: &Meter) -> Result<()> {
-    let known = rarchive::Archive::open_with_password(file, password).map_err(explain)?;
+    let known = open_with(file, password)?;
     if known.is_volume() {
         bail!(t!("This archive is split into parts. Extract it and compress it again to change it."));
     }
@@ -264,12 +264,14 @@ fn edit_zip(file: &Path, out: create::Stoppable, plan: &Plan, items: &[Item], pa
         }
         let member = old.by_index_raw(i)?;
         let size = member.compressed_size();
-        match plan.renamed(&name.name) {
+        // Names in an old alphabet become UTF-8 on the way: half of each would leave both unreadable.
+        let text = known.names.of(name);
+        match plan.renamed(&text) {
             None => {}
-            Some(to) if to == name.name => new.raw_copy_file(member)?,
+            Some(to) if to == text && text == name.name => new.raw_copy_file(member)?,
             Some(to) => new.raw_copy_file_rename(member, to)?,
         }
-        meter.add(size, || shown(&name.name))?;
+        meter.add(size, || shown(&text))?;
     }
     let data = items.iter().any(|i| !i.meta.is_dir());
     let lock = match lock.filter(|_| data) {
@@ -649,8 +651,8 @@ struct Seen {
 /// Every file with its size and checksum. Folders are left out: one that nobody listed goes with its last file.
 fn files(file: &Path, password: Option<&str>) -> Result<HashMap<PathBuf, Seen>> {
     if family(file)? == Family::Packed {
-        let archive = rarchive::Archive::open_with_password(file, password).map_err(explain)?;
-        return Ok(archive.entries().iter().filter(|e| !e.is_dir).filter_map(|e| Some((clean(e.name.as_bytes())?, Seen { size: e.size, crc: e.crc32 }))).collect());
+        let archive = open_with(file, password)?;
+        return Ok(archive.entries().iter().filter(|e| !e.is_dir).filter_map(|e| Some((clean(archive.names.of(e).as_bytes())?, Seen { size: e.size, crc: e.crc32 }))).collect());
     }
     let index = Index::read(file, password)?;
     let rows = index.folders.iter().flat_map(|(dir, rows)| rows.iter().filter(|e| !e.is_dir()).map(move |e| (dir.join(&e.name), Seen { size: e.size, crc: None })));
@@ -791,7 +793,7 @@ fn test_here(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
             }
             meter.total = archive.entries().iter().fold(0, |sum, e| sum.saturating_add(e.size));
             let meter = &meter;
-            archive.extract_parallel(rarchive::threads(), || Reader { only: None, cancel, bytes: &bytes, files: &files, tell: Some(meter) }).map_err(explain)
+            archive.extract_parallel(rarchive::threads(), || Reader { only: None, cancel, bytes: &bytes, files: &files, tell: Some(meter) }).map_err(explain_open)
         }
         Family::Tar(packing) => each_tar_member(file, packing, &meter.done, cancel, true, |e| if e.header().entry_type().is_file() { let size = e.size(); drain(e, Some(size)) } else { Ok(()) }),
         Family::Single(packing) => drain(&mut *unpack(file, packing, &meter.done)?, None),
