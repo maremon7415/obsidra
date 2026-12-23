@@ -847,7 +847,7 @@ impl Work<'_> {
                 held.give(*uid, *gid, (!st.is_link()).then_some(mode))?;
                 self.steps.push(Step::Access { path: place.path, mode: st.mode(), uid: st.0.st_uid, gid: st.0.st_gid });
             }
-            Step::Trashed { .. } | Step::Acl { .. } | Step::Dates { .. } => return Err(other(mark!("This can not be undone as administrator."))),
+            Step::Trashed { .. } | Step::Acl { .. } | Step::Dates { .. } | Step::Led { .. } => return Err(other(mark!("This can not be undone as administrator."))),
         }
         Ok(())
     }

@@ -3,6 +3,7 @@
 //! whole folder in the background, and kept beside the listing.
 
 use crate::entry::{Entry, Kind};
+use crate::notes::{self, Notes};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -27,6 +28,8 @@ impl Need {
     pub const ITEMS: Need = Need(2);
     /// What is written inside pictures, sounds and films.
     pub const MEDIA: Need = Need(4);
+    /// Stars and comment.
+    pub const NOTES: Need = Need(8);
 
     pub fn and(self, other: Need) -> Need {
         Need(self.0 | other.0)
@@ -43,6 +46,7 @@ pub struct Meta {
     pub opened: Option<i64>,
     pub target: Option<Box<str>>,
     pub items: Option<u32>,
+    pub notes: Notes,
     /// Width and height the way it is meant to be seen, turned if the camera was.
     pub pixels: Option<(u32, u32)>,
     pub taken: Option<i64>,
@@ -137,12 +141,15 @@ fn keep(found: Vec<(&Arc<Entry>, Arc<Meta>)>) {
 fn read(entry: &Entry, need: Need, before: Option<&Meta>) -> Meta {
     let mut meta = before.cloned().unwrap_or_default();
     let missing = |part| need.has(part) && !meta.have.has(part);
-    let (stat, items, media) = (missing(Need::STAT), missing(Need::ITEMS), missing(Need::MEDIA));
+    let (stat, items, media, notes) = (missing(Need::STAT), missing(Need::ITEMS), missing(Need::MEDIA), missing(Need::NOTES));
     meta.have = meta.have.and(need);
     let path = entry.path();
     if stat {
         meta.opened = path.metadata().or_else(|_| path.symlink_metadata()).ok().map(|m| m.atime());
         meta.target = if entry.is_link { std::fs::read_link(&path).ok().map(|t| t.to_string_lossy().into()) } else { None };
+    }
+    if notes {
+        meta.notes = notes::of(&path);
     }
     if items && entry.is_dir() {
         meta.items = std::fs::read_dir(&path).ok().map(|d| d.count() as u32);
@@ -161,7 +168,7 @@ fn read(entry: &Entry, need: Need, before: Option<&Meta>) -> Meta {
             found
         });
         if let Ok(f) = read {
-            meta = Meta { have: meta.have, opened: meta.opened, target: meta.target, items: meta.items, ..f };
+            meta = Meta { have: meta.have, opened: meta.opened, target: meta.target, items: meta.items, notes: meta.notes, ..f };
         }
     }
     meta

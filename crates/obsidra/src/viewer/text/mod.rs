@@ -297,6 +297,11 @@ impl Reader for Text {
     fn foot(&self) -> Vec<gtk::Widget> {
         vec![self.foot.clone().upcast()]
     }
+    fn print(&self) {
+        if let Some(inner) = self.inner() {
+            inner.print();
+        }
+    }
     fn facts(&self) -> String {
         self.inner().map(|i| i.facts()).unwrap_or_default()
     }

@@ -85,7 +85,7 @@ fn packages() -> &'static str {
 }
 
 fn is_film(entry: &Entry) -> bool {
-    gio::content_type_guess(Some(&entry.name), None::<&[u8]>).0.starts_with("video/")
+    crate::icons::mime(entry).starts_with("video/")
 }
 
 fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
@@ -764,7 +764,7 @@ impl Reader for Player {
     }
 
     fn go_on(&self, entry: &Arc<Entry>) -> bool {
-        let mime = gio::content_type_guess(Some(&entry.name), None::<&[u8]>).0;
+        let mime = crate::icons::mime(entry);
         let Some(me) = self.me.upgrade().filter(|_| kind_of(&entry.display_name(), &mime).is_some_and(|k| k.group == Group::Media)) else { return false };
         self.entry.replace(entry.clone());
         me.load();

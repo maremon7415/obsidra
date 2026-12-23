@@ -1187,6 +1187,22 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
+#: crates/obsidra-core/src/notes.rs
+msgid "The comment is too long"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "The notes of “{name}” were not changed"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "the drive it is on can’t keep them"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "there is no room for it on this drive"
+msgstr ""
+
 #: crates/obsidra-core/src/ops/copy.rs
 msgid "The copy was read back and is not the same as the original, so it was removed. The drive or its cable may be failing, or the file was being changed."
 msgstr ""
@@ -1243,6 +1259,10 @@ msgstr ""
 
 #: crates/obsidra-core/src/ops/mod.rs
 msgid "Change music details of {what}"
+msgstr ""
+
+#: crates/obsidra-core/src/ops/mod.rs
+msgid "Change where {what} leads"
 msgstr ""
 
 #: crates/obsidra-core/src/ops/mod.rs
@@ -1454,6 +1474,10 @@ msgstr ""
 
 #: crates/obsidra-core/src/search.rs
 msgid "\"{n}\" is not a size. Try size:>10mb."
+msgstr ""
+
+#: crates/obsidra-core/src/search.rs
+msgid "\"{v}\" is not a number of stars. Try stars:4 or stars:<3."
 msgstr ""
 
 #: crates/obsidra-core/src/search.rs
@@ -3931,6 +3955,7 @@ msgid "Install djvulibre (djvulibre-bin on Debian and Ubuntu) to read DjVu files
 msgstr ""
 
 #: crates/obsidra/src/pages/view.rs
+#: crates/obsidra/src/viewer/print.rs
 msgid "Page {page} of {count}"
 msgstr ""
 
@@ -4031,6 +4056,12 @@ msgstr ""
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
 #: crates/obsidra/src/transfers/properties.rs
+msgid "Comment"
+msgstr ""
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
 msgid "Created"
 msgstr ""
 
@@ -4102,6 +4133,12 @@ msgstr ""
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Permissions"
+msgstr ""
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
+msgid "Rating"
 msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
@@ -8276,6 +8313,10 @@ msgid "Change dates…"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Change link cancelled"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Change music details cancelled"
 msgstr ""
 
@@ -8288,11 +8329,19 @@ msgid "Changed details of {what}"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Changed where {what} leads"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Changing dates of {what}"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changing details of {what}"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "Changing where {what} leads"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
@@ -8584,6 +8633,10 @@ msgstr[2] ""
 msgstr[3] ""
 msgstr[4] ""
 msgstr[5] ""
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "The link {what} was not changed"
+msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "The unfinished files are removed"
@@ -9021,6 +9074,16 @@ msgstr ""
 #: crates/obsidra/src/transfers/properties.rs
 msgid "When they were modified and last opened"
 msgstr ""
+
+#: crates/obsidra/src/transfers/properties.rs
+msgid "{n} star"
+msgid_plural "{n} stars"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
 
 #: crates/obsidra/src/transfers/sharing.rs
 msgid "Add, change and delete. When off, they can only read."
@@ -9645,16 +9708,6 @@ msgid "Show picture larger"
 msgstr ""
 
 #: crates/obsidra/src/viewer/office/pages.rs
-#: crates/obsidra/src/viewer/pdf/print.rs
-msgid "The file was not printed. {e}"
-msgstr ""
-
-#: crates/obsidra/src/viewer/office/pages.rs
-#: crates/obsidra/src/viewer/pdf/print.rs
-msgid "The file was not printed. {why}"
-msgstr ""
-
-#: crates/obsidra/src/viewer/office/pages.rs
 msgid "The place this link leads to is not in the document"
 msgstr ""
 
@@ -9774,6 +9827,10 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/office/sheet.rs
 msgid "The file changed meanwhile."
+msgstr ""
+
+#: crates/obsidra/src/viewer/office/sheet.rs
+msgid "There is nothing on this sheet to print"
 msgstr ""
 
 #: crates/obsidra/src/viewer/office/sheet.rs
@@ -10010,6 +10067,16 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
 msgid "{width} × {height} mm"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/print.rs
+#: crates/obsidra/src/viewer/print.rs
+msgid "The file was not printed. {e}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/print.rs
+#: crates/obsidra/src/viewer/print.rs
+msgid "The file was not printed. {why}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/save.rs

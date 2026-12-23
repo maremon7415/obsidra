@@ -168,6 +168,15 @@ pub(super) fn redate(path: &Path, modified: (i64, i64), opened: (i64, i64)) -> i
     Ok(Step::Dates { path: path.into(), modified: (st.mtime(), st.mtime_nsec()), opened: (st.atime(), st.atime_nsec()) })
 }
 
+/// Lets a link lead elsewhere in one step, so it is never missing, and answers the step that turns this around again.
+pub(super) fn relink(path: &Path, to: &Path) -> io::Result<Step> {
+    let old = std::fs::read_link(path)?;
+    let new = super::copy::temp_in(path.parent().unwrap_or(path));
+    std::os::unix::fs::symlink(to, &new)?;
+    std::fs::rename(&new, path).inspect_err(|_| _ = std::fs::remove_file(&new))?;
+    Ok(Step::Led { path: path.into(), to: old })
+}
+
 /// `path` is no link: what was picked means its target.
 pub(super) fn set_dates(path: &Path, modified: Option<When>, opened: Option<When>) -> io::Result<Step> {
     let st = std::fs::symlink_metadata(path)?;

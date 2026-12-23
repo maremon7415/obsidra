@@ -255,7 +255,7 @@ impl Reader for Tables {
     }
 
     fn can(&self) -> Can {
-        Can { save: false, type_in: false, ..self.cells.can() }
+        Can { save: false, type_in: false, print: false, ..self.cells.can() }
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {

@@ -27,6 +27,8 @@ pub enum SortBy {
     Title,
     Artist,
     Album,
+    Rating,
+    Comment,
     /// The folder a file is in; only in listings that mix folders.
     Folder,
     /// As a search over everything found them. Whoever has the rows keeps them in that order.
@@ -37,7 +39,7 @@ impl SortBy {
     /// Newest, largest and longest come first when someone starts to sort by these.
     pub fn starts_high(self) -> bool {
         use SortBy::*;
-        matches!(self, Modified | Size | Created | Opened | Items | Dimensions | Taken | Duration)
+        matches!(self, Modified | Size | Created | Opened | Items | Dimensions | Taken | Duration | Rating)
     }
 }
 

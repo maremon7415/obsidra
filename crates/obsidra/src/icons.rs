@@ -9,8 +9,10 @@ use gtk::{cairo, gdk, gio, glib, gsk};
 use obsidra_core::{Entry, Kind};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Place {
@@ -71,15 +73,24 @@ pub struct FileType {
     pub icon: Icon,
     /// "PNG image", as the desktop calls it.
     pub label: Rc<str>,
+    mime: glib::GString,
 }
 
+/// The start of a file, enough to tell what it is.
+const START: u64 = 4096;
+const NO_IDEA: &str = "application/octet-stream";
+
 type Drawn = (Icon, i32, [u8; 3], bool);
+/// When it was modified and its size at that time, and what it was.
+type Seen = (i64, u64, Rc<FileType>);
 
 thread_local! {
     static DRAWN: RefCell<HashMap<Drawn, gdk::Texture>> = RefCell::default();
     static TYPES: RefCell<HashMap<String, Rc<FileType>>> = RefCell::default();
+    /// Files whose names say nothing, by what they start with.
+    static INSIDE: RefCell<HashMap<PathBuf, Seen>> = RefCell::default();
     static PLACES: HashMap<PathBuf, Place> = places();
-    static FOLDER: Rc<FileType> = Rc::new(FileType { icon: Icon::Folder(None), label: t!("Folder").into() });
+    static FOLDER: Rc<FileType> = Rc::new(FileType { icon: Icon::Folder(None), label: t!("Folder").into(), mime: "inode/directory".into() });
 }
 
 fn places() -> HashMap<PathBuf, Place> {
@@ -110,8 +121,51 @@ pub fn of(entry: &Entry) -> Icon {
     if entry.is_dir() { folder(&entry.path()) } else { file_type(entry).icon }
 }
 
-/// Icon and type name from the file's name alone: nothing is read from the disk.
+/// Icon and type name. Nothing is read from the disk; `look_inside` does that for names that say nothing.
 pub fn file_type(entry: &Entry) -> Rc<FileType> {
+    let by_name = by_name(entry);
+    if by_name.mime != NO_IDEA { by_name } else { inside(entry).unwrap_or(by_name) }
+}
+
+/// What the file holds, as far as it is known by now.
+pub fn mime(entry: &Entry) -> glib::GString {
+    file_type(entry).mime.clone()
+}
+
+fn inside(entry: &Entry) -> Option<Rc<FileType>> {
+    INSIDE.with_borrow(|all| all.get(&entry.path()).filter(|t| (t.0, t.1) == (entry.modified, entry.size)).map(|t| t.2.clone()))
+}
+
+/// Reads the start of those files whose names say nothing, and tells when that changed something.
+pub fn look_inside(entries: &[Arc<Entry>], done: impl FnOnce() + 'static) {
+    let asked: Vec<_> = entries.iter().filter(|e| e.kind == Kind::File && !e.broken && e.size > 0 && inside(e).is_none()).filter_map(|e| Some(by_name(e)).filter(|t| t.mime == NO_IDEA).map(|t| (e.clone(), t))).collect();
+    if asked.is_empty() {
+        return;
+    }
+    let keep = |entry: &Entry, what| INSIDE.with_borrow_mut(|all| all.insert(entry.path(), (entry.modified, entry.size, what)));
+    if INSIDE.with_borrow(|all| all.len() > 8192) {
+        INSIDE.take();
+    }
+    // Known as what the name says until then, so nobody asks twice.
+    let asked: Vec<_> = asked.into_iter().map(|(e, known)| { keep(&e, known); e }).collect();
+    glib::spawn_future_local(async move {
+        let look = move || {
+            let start = |e: &Arc<Entry>| {
+                let mut start = vec![];
+                std::fs::File::open(e.path()).ok()?.take(START).read_to_end(&mut start).ok()?;
+                Some(gio::content_type_guess(None::<&std::path::Path>, Some(&start[..])).0).filter(|m| m != NO_IDEA)
+            };
+            asked.into_iter().filter_map(|e| start(&e).map(|m| (e, m))).collect::<Vec<_>>()
+        };
+        let found = gio::spawn_blocking(look).await.unwrap_or_default();
+        if !found.is_empty() {
+            found.into_iter().for_each(|(e, mime)| _ = keep(&e, { let known = by_mime(&mime); Rc::new(described(mime, known)) }));
+            done();
+        }
+    });
+}
+
+fn by_name(entry: &Entry) -> Rc<FileType> {
     if entry.is_dir() {
         return FOLDER.with(Rc::clone);
     }
@@ -128,9 +182,9 @@ pub fn file_type(entry: &Entry) -> Rc<FileType> {
         return known;
     }
     let made = Rc::new(match key.as_str() {
-        "|special" => FileType { icon: Icon::Unknown, label: t!("Device or pipe").into() },
-        "|broken" => FileType { icon: Icon::Unknown, label: t!("Broken link").into() },
-        "|program" => FileType { icon: Icon::Program, label: t!("Program").into() },
+        "|special" => FileType { icon: Icon::Unknown, label: t!("Device or pipe").into(), mime: "inode/blockdevice".into() },
+        "|broken" => FileType { icon: Icon::Unknown, label: t!("Broken link").into(), mime: "inode/symlink".into() },
+        "|program" => FileType { icon: Icon::Program, label: t!("Program").into(), mime: "application/x-executable".into() },
         _ => guess(&entry.name.to_string_lossy(), &key),
     });
     TYPES.with_borrow_mut(|t| {
@@ -146,10 +200,14 @@ pub fn file_type(entry: &Entry) -> Rc<FileType> {
 fn guess(name: &str, ext: &str) -> FileType {
     let (mime, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
     let known = by_extension(ext);
-    if mime == "application/octet-stream" {
+    if mime == NO_IDEA {
         let label = if name.len() > ext.len() { t!("{ending} file", ending = ext.to_uppercase()) } else { t!("File").into() };
-        return FileType { icon: known.unwrap_or(Icon::Unknown), label: label.into() };
+        return FileType { icon: known.unwrap_or(Icon::Unknown), label: label.into(), mime };
     }
+    described(mime, known)
+}
+
+fn described(mime: glib::GString, known: Option<Icon>) -> FileType {
     // The system takes "ts" for a translation of a Qt program.
     let text = if known == Some(Icon::Code("TS")) { t!("TypeScript source code").into() } else { describe(&mime) };
     let mut letters = text.chars();
@@ -165,7 +223,7 @@ fn guess(name: &str, ext: &str) -> FileType {
         _ if gio::content_type_is_a(&mime, "text/plain") => Icon::Code(""),
         _ => Icon::Unknown,
     });
-    FileType { icon, label: label.into() }
+    FileType { icon, label: label.into(), mime }
 }
 
 /// What the desktop calls a type of file: "PNG image". Its own list knows few languages, so ours helps where it stays English.
@@ -235,6 +293,29 @@ const LANGUAGES: &[Language] = &[
     (&["sql"], "SQL", "SQ", [66, 150, 150]),
     (&["qml"], "QML", "QM", [88, 164, 80]),
 ];
+
+/// Types that are known by the start of a file.
+fn by_mime(mime: &str) -> Option<Icon> {
+    by_extension(match mime {
+        "application/zip" | "application/x-tar" | "application/gzip" | "application/x-xz" | "application/x-bzip2" | "application/zstd" | "application/x-7z-compressed" | "application/vnd.rar" => "zip",
+        "application/vnd.debian.binary-package" | "application/x-rpm" => "deb",
+        "application/pdf" | "application/postscript" => "pdf",
+        "application/vnd.sqlite3" | "application/x-sqlite3" => "db",
+        "application/x-shellscript" | "text/x-shellscript" => "sh",
+        "application/x-executable" | "application/x-sharedlib" | "application/x-pie-executable" => "bin",
+        "application/epub+zip" => "epub",
+        "application/msword" | "application/rtf" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/vnd.oasis.opendocument.text" => "docx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.oasis.opendocument.spreadsheet" => "xlsx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" | "application/vnd.oasis.opendocument.presentation" => "pptx",
+        "application/x-cd-image" | "application/vnd.efi.iso" => "iso",
+        "application/x-bittorrent" => "torrent",
+        "image/svg+xml" => "svg",
+        "text/html" => "html",
+        "text/calendar" => "ics",
+        "text/vcard" => "vcf",
+        _ => return None,
+    })
+}
 
 fn by_extension(ext: &str) -> Option<Icon> {
     if let Some(language) = LANGUAGES.iter().find(|l| l.0.contains(&ext)) {

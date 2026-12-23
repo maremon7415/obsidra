@@ -308,7 +308,7 @@ fn view(window: &Window, files: Vec<(viewer::Group, Arc<Entry>)>) {
             continue;
         }
         let beside = if one {
-            window.try_pane().map(|p| p.shown()).unwrap_or_default().into_iter().filter(|e| !e.is_dir() && viewer::opens(&e.display_name(), &gio::content_type_guess(Some(&e.name), None::<&[u8]>).0) == Some(*group)).collect()
+            window.try_pane().map(|p| p.shown()).unwrap_or_default().into_iter().filter(|e| !e.is_dir() && viewer::opens(&e.display_name(), &crate::icons::mime(e)) == Some(*group)).collect()
         } else if together {
             files.iter().filter(|(g, _)| g == group).map(|(_, e)| e.clone()).collect()
         } else {
