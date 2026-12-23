@@ -17,7 +17,7 @@ mod parts;
 mod send;
 mod sums;
 mod terminal;
-mod treemap;
+pub mod treemap;
 mod usage;
 
 use obsidra_core::mark;

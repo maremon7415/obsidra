@@ -5,6 +5,7 @@ pub mod compare;
 pub mod font;
 mod pages;
 mod read;
+mod sum;
 pub mod text;
 
 use obsidra_core::{t, tn};
@@ -26,6 +27,7 @@ use obsidra_core::{Cancel, Entry, Location, format, subtitles, usage};
 use card::Room;
 pub use card::Sheet;
 use read::Shown;
+use sum::Sum;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
@@ -658,6 +660,9 @@ pub struct SidePreview {
     name: gtk::Label,
     place: gtk::Label,
     foot: gtk::Box,
+    /// The folder or the files that were summed up last, and how often something was asked for.
+    summed: RefCell<Option<(String, bool, Sum)>>,
+    asked: Cell<u64>,
 }
 
 impl SidePreview {
@@ -670,6 +675,8 @@ impl SidePreview {
             name: label("heading"),
             place: label("soft"),
             foot: gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["side-foot"]).build(),
+            summed: RefCell::default(),
+            asked: Cell::default(),
         });
         side.foot.append(&side.name);
         side.foot.append(&side.place);
@@ -689,34 +696,59 @@ impl SidePreview {
         side
     }
 
-    pub fn show(&self, on: bool) {
+    pub fn show(self: &Rc<Self>, on: bool) {
         if on == self.widget.reveals_child() {
             return;
         }
         self.widget.set_reveal_child(on);
         match self.window.upgrade().and_then(|w| w.try_pane()).filter(|_| on) {
             Some(pane) => self.follow(&pane.selected()),
-            None => self.viewer.show(None),
+            None => {
+                self.summed.take();
+                self.viewer.show(None);
+            }
         }
     }
 
-    pub fn follow(&self, picked: &[Arc<Entry>]) {
+    pub fn follow(self: &Rc<Self>, picked: &[Arc<Entry>]) {
         if !self.widget.reveals_child() {
             return;
         }
-        self.foot.set_visible(!picked.is_empty());
+        self.asked.set(self.asked.get() + 1);
+        self.foot.set_visible(picked.len() == 1);
         match picked {
             [one] => {
+                self.summed.take();
                 self.name.set_label(&one.display_name());
                 self.place.set_label(&places::short(&one.dir));
                 self.viewer.show(Some(one.clone()));
             }
             _ => {
                 self.viewer.show(None);
-                self.viewer.message(None, if picked.is_empty() { t!("Select a file to see it here") } else { t!("Select one file to see it here") });
-                self.name.set_label(&if picked.is_empty() { String::new() } else { tn!("{n} item", "{n} items", n = picked.len()) });
-                self.place.set_label("");
+                self.sum_up(picked.to_vec());
             }
         }
+    }
+
+    /// Says what was chosen comes to, or what the folder holds when nothing was.
+    fn sum_up(self: &Rc<Self>, picked: Vec<Arc<Entry>>) {
+        let asked = self.asked.get();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = side)] self, async move {
+            // A rubber band changes the choice with every step of the pointer.
+            glib::timeout_future(Duration::from_millis(90)).await;
+            let Some(pane) = side.window.upgrade().and_then(|w| w.try_pane()).filter(|_| side.asked.get() == asked) else { return };
+            let (name, folder) = (pane.location().title(), picked.is_empty());
+            let all = if folder { pane.shown() } else { picked };
+            let Ok(sum) = gio::spawn_blocking(move || Sum::of(&all)).await else { return };
+            let now = Some((name, folder, sum));
+            if side.asked.get() != asked || *side.summed.borrow() == now {
+                return;
+            }
+            match &now {
+                Some((name, folder, sum)) if sum.items() > 0 => side.viewer.put(&sum::page(sum, name, *folder)),
+                _ => side.viewer.message(None, t!("Select a file to see it here")),
+            }
+            side.summed.replace(now);
+        }));
     }
 }

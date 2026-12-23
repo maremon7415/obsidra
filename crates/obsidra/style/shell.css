@@ -152,6 +152,7 @@ tabview, tabview > widget { background: none; }
 .quick-head button { min-width: 32px; min-height: 32px; padding: 0; }
 .quick-head > label.soft { margin-right: 6px; }
 .facts { padding: 8px 16px; }
+.sum { padding: 24px 20px; }
 .small-song { padding: 16px 20px 10px 20px; }
 .side-preview { margin-left: 8px; }
 .side-foot { padding: 0 16px 14px 16px; }
