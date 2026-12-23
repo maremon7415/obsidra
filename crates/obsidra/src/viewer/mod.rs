@@ -99,9 +99,21 @@ fn kind_of(name: &str, mime: &str) -> Option<&'static Kind> {
 
 /// The group a file opens in here, when the user wants that.
 pub fn opens(name: &str, mime: &str) -> Option<Group> {
-    let here = settings::get().open_here.clone();
+    let settings = settings::get();
+    let here = &settings.open_here;
     let said = |list: &[String]| list.iter().any(|m| m == mime);
     kind_of(name, mime).map(|k| k.group).filter(|g| !said(&here.outside) && (here.has(*g) || said(&here.inside)))
+}
+
+/// The same for many files: those with the same ending are asked about once.
+pub fn opens_each() -> impl FnMut(&Entry) -> Option<Group> {
+    let mut known = std::collections::HashMap::new();
+    move |e| {
+        let (name, mime) = (e.display_name(), crate::icons::mime(e));
+        // What has no ending goes by its whole name, and some packages by two of them.
+        let ending = if obsidra_core::kinds::package::is_arch(&name.to_lowercase()) { "pkg.tar" } else { name.rsplit_once('.').map_or(&*name, |(_, e)| e) };
+        *known.entry((ending.to_lowercase(), mime)).or_insert_with_key(|(_, mime)| opens(&name, mime))
+    }
 }
 
 /// Whether there is a reader for it, whatever the user chose.
@@ -118,6 +130,7 @@ pub fn ours(app: &gio::AppInfo) -> bool {
 pub fn always(mime: &str, app: Option<&gio::AppInfo>) -> Result<(), glib::Error> {
     if let Some(app) = app {
         app.set_as_default_for_type(mime)?;
+        crate::apps::forget();
     }
     settings::update(|s| {
         let here = &mut s.open_here;

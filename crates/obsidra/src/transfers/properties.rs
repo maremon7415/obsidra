@@ -26,12 +26,13 @@ pub struct Details {
     kind: String,
 }
 
-fn read(path: &Path) -> Option<Details> {
+/// `look`: at the contents, for what kind of file it is.
+fn read(path: &Path, look: bool) -> Option<Details> {
     use std::os::unix::fs::MetadataExt;
     let mut entry = list::entry_for(path)?;
     let accessed = std::fs::symlink_metadata(path).map_or(0, |m| m.atime());
-    let sort = gio::File::for_path(path).query_info("standard::content-type", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE);
-    let kind = sort.ok().and_then(|i| i.content_type()).map_or_else(|| "application/octet-stream".into(), |t| t.to_string());
+    let sort = look.then(|| gio::File::for_path(path).query_info("standard::content-type", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE));
+    let kind = sort.and_then(Result::ok).and_then(|i| i.content_type()).map_or_else(|| "application/octet-stream".into(), |t| t.to_string());
     // "/" has no name of its own.
     if entry.name.is_empty() {
         entry.name = path.into();
@@ -47,7 +48,7 @@ pub fn show(window: &Window, paths: Vec<PathBuf>) {
 pub fn show_versions(window: &Window, path: PathBuf, found: Found) {
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let one = path.clone();
-        if let Ok(Some(item)) = gio::spawn_blocking(move || read(&one)).await {
+        if let Ok(Some(item)) = gio::spawn_blocking(move || read(&one, true)).await {
             build(&window, window.upcast_ref(), vec![path], vec![item], Some(found));
         }
     }));
@@ -60,8 +61,8 @@ pub fn show_on(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>) {
     }
     glib::spawn_future_local(glib::clone!(#[weak] window, #[weak] on, async move {
         let all = paths.clone();
-        // One at a time would be slow over a network, and more than a few thousand only matter as a sum.
-        let read = gio::spawn_blocking(move || all.iter().take(5000).filter_map(|p| read(p)).collect::<Vec<_>>()).await;
+        // More than a few thousand only matter as a sum. Of several, no one asks for the kind.
+        let read = gio::spawn_blocking(move || all.iter().take(5000).filter_map(|p| read(p, all.len() == 1)).collect::<Vec<_>>()).await;
         match read {
             Ok(items) if !items.is_empty() => build(&window, &on, paths, items, None),
             _ => toast(&window, &t!("{what} is no longer there", what = what(&paths)), None),

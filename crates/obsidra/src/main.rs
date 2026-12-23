@@ -1,4 +1,5 @@
 mod actions;
+mod apps;
 mod around;
 mod bundle;
 mod chooser;

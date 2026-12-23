@@ -130,6 +130,10 @@ mod imp {
         pub all: RefCell<Arc<Vec<Arc<Entry>>>>,
         pub loading: RefCell<Cancel>,
         pub busy: Cell<bool>,
+        /// The generation that is being sorted now, or 0.
+        pub sorting_out: Cell<u64>,
+        /// Something changed while it was sorted, and whether every file has been looked into.
+        pub sort_again: Cell<Option<bool>>,
         pub generation: Cell<u64>,
         /// Set from leaving a place until the rows of the next one are in.
         pub arriving: Cell<Option<Way>>,
@@ -207,6 +211,7 @@ mod imp {
         pub turn: Cell<bool>,
         pub renaming: RefCell<Option<rename::Renaming>>,
         pub drop: RefCell<dnd::Hover>,
+        pub dragged: RefCell<Rc<dnd::Dragged>>,
         pub choices: RefCell<Option<gio::SimpleActionGroup>>,
         /// How these rows compare with the other pane.
         pub marks: RefCell<HashMap<OsString, crate::compare::Mark>>,
@@ -225,6 +230,8 @@ mod imp {
                 all: RefCell::default(),
                 loading: RefCell::default(),
                 busy: Cell::default(),
+                sorting_out: Cell::default(),
+                sort_again: Cell::default(),
                 generation: Cell::default(),
                 arriving: Cell::default(),
                 announce: Cell::default(),
@@ -283,6 +290,7 @@ mod imp {
                 turn: Cell::default(),
                 renaming: RefCell::default(),
                 drop: RefCell::default(),
+                dragged: RefCell::default(),
                 choices: RefCell::default(),
                 marks: RefCell::default(),
             }
@@ -405,6 +413,9 @@ impl Pane {
         imp.busy.set(false);
         imp.arriving.set(None);
         imp.generation.set(imp.generation.get() + 1);
+        // What is still sorted there is of no use here.
+        imp.sorting_out.take();
+        imp.sort_again.take();
         let removed = imp.list.n_items() as usize;
         self.apply(vec![], &[Edit { at: 0, removed, added: 0 }], vec![]);
         let strip = miller::Strip::new(self);
@@ -834,6 +845,11 @@ impl Pane {
         }
         let turn = imp.generation.get() + 1;
         imp.generation.set(turn);
+        // One at a time: letters that are typed fast would have many sorts of a big folder run beside each other.
+        if imp.sorting_out.get() != 0 {
+            return imp.sort_again.set(Some(known || imp.sort_again.get() == Some(true)));
+        }
+        imp.sorting_out.set(turn);
         let all = imp.all.borrow().clone();
         let old = imp.list.entries().clone();
         let arriving = imp.arriving.get();
@@ -865,6 +881,12 @@ impl Pane {
                     (shown, edits, groups, whole, started.elapsed())
                 })
                 .await;
+                if pane.imp().sorting_out.get() == turn {
+                    pane.imp().sorting_out.set(0);
+                    if let Some(known) = pane.imp().sort_again.take() {
+                        return pane.sort_out(known);
+                    }
+                }
                 // Someone newer is on the way, with everything this one knows.
                 if pane.imp().generation.get() == turn
                     && let Ok((shown, edits, groups, whole, took)) = made
@@ -885,13 +907,29 @@ impl Pane {
         self.board().replaced(edits, groups);
     }
 
+    /// The selected files in rows that these edits take out.
+    fn moved_away(&self, edits: &[Edit]) -> Vec<Arc<Entry>> {
+        let entries = self.imp().list.entries();
+        let mut away = vec![];
+        let picked = self.imp().list.selection();
+        let Some((iter, first)) = gtk::BitsetIter::init_first(&picked) else { return away };
+        for at in std::iter::once(first).chain(iter) {
+            if edits.iter().try_fold(at, |at, e| e.moves(at)).is_none() {
+                away.extend(entries.get(at as usize).cloned());
+            }
+        }
+        away
+    }
+
     fn show(&self, shown: Vec<Arc<Entry>>, edits: &[Edit], groups: Vec<Group>) {
         let imp = self.imp();
         let arriving = imp.arriving.take();
         let focused = self.has_list_focus();
         let lost = arriving.is_none() && edits.iter().any(|e| e.removed > 0);
-        let kept: HashSet<PathBuf> = if lost { self.selected().iter().map(|e| e.path()).collect() } else { HashSet::new() };
-        let cursor = if lost { self.cursor().and_then(|at| imp.list.entries().get(at as usize).map(|e| e.path())) } else { None };
+        // The list keeps what is selected, apart from rows that went and may come again at another place.
+        let kept: Vec<Arc<Entry>> = if lost { self.moved_away(edits) } else { vec![] };
+        let cursor = if lost { self.cursor().and_then(|at| imp.list.entries().get(at as usize).cloned()) } else { None };
+        let same = |a: &Entry, b: &Entry| a.name == b.name && a.dir == b.dir;
         if arriving.is_some() {
             self.take_look();
             self.board().unfold_quietly();
@@ -900,7 +938,10 @@ impl Pane {
         }
         self.apply(shown, edits, groups);
         if !kept.is_empty() {
-            self.select_where(|e| kept.contains(&e.path()));
+            let kept: HashSet<_> = kept.iter().map(|e| (&*e.dir, &*e.name)).collect();
+            let set = imp.list.selection().copy();
+            imp.list.entries().iter().enumerate().filter(|(_, e)| kept.contains(&(&*e.dir, &*e.name))).for_each(|(i, _)| _ = set.add(i as u32));
+            self.select_set(&set);
         }
         if arriving.is_some() {
             let names = imp.left.borrow_mut().remove(&self.location()).unwrap_or_default();
@@ -916,7 +957,7 @@ impl Pane {
         }
         self.meet_expected();
         if focused {
-            let at = cursor.and_then(|p| imp.list.entries().iter().position(|e| e.path() == p));
+            let at = cursor.and_then(|c| imp.list.entries().iter().position(|e| same(e, &c)));
             match at {
                 // It kept its cell and the focus. Going there would take away what is being looked at.
                 Some(at) if self.cursor() == Some(at as u32) => {}

@@ -195,7 +195,7 @@ mod tests {
     use super::*;
 
     fn ask(files: &[&Path], folder: &Path) -> Ask {
-        Ask { files: files.iter().map(|p| p.to_path_buf()).collect(), folder: folder.into(), other: None, own: vec![], foreign: true, geometry: "1x1+0+0".into() }
+        Ask { files: files.iter().map(|p| p.to_path_buf()).collect(), dirs: vec![], look: false, folder: folder.into(), other: None, own: vec![], foreign: true, geometry: "1x1+0+0".into() }
     }
 
     fn target(path: &str, mime: &str) -> Target {

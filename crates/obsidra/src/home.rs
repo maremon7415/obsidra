@@ -10,7 +10,7 @@ use crate::ui::{self, Meter};
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
-use obsidra_core::{Entry, Location, format, list, recent};
+use obsidra_core::{Entry, Location, format, recent};
 use std::path::{Path, PathBuf};
 
 const FILES: usize = 14;
@@ -66,7 +66,7 @@ fn folders() -> gtk::Box {
         places::accept_files(&tile, move || Some(at.clone()));
         grid.append(&gtk::FlowBoxChild::builder().child(&tile).focusable(false).build());
         glib::spawn_future_local(async move {
-            let count = gio::spawn_blocking(move || list::list_dir(&path).map(|l| l.iter().filter(|e| !e.is_hidden()).count())).await;
+            let count = gio::spawn_blocking(move || std::fs::read_dir(&path).map(|d| d.flatten().filter(|e| !e.file_name().as_encoded_bytes().starts_with(b".")).count())).await;
             under.set_label(&match count {
                 Ok(Ok(0)) => t!("Empty").into(),
                 Ok(Ok(n)) => tn!("{n} item", "{n} items", n = n),

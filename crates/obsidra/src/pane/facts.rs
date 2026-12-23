@@ -13,7 +13,7 @@ use obsidra_core::meta::{self, Medium, Need};
 use obsidra_core::ops::info::owner_name;
 use obsidra_core::sort::{self, Sort, SortBy, Value};
 use obsidra_core::{Cancel, Entry, Location, format, tags, usage};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -31,11 +31,16 @@ fn size_of(entry: &Entry) -> Option<u64> {
     if sizes.is_empty() { None } else { sizes.get(&entry.path()).filter(|s| s.0 == entry.modified).map(|s| s.1) }
 }
 
+type Names = HashMap<(u32, bool), Box<str>>;
+static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Default::default);
+
+fn known_owner(id: u32, group: bool) -> Option<Box<str>> {
+    NAMES.lock().unwrap().get(&(id, group)).cloned()
+}
+
 fn owner(id: u32, group: bool) -> Box<str> {
-    type Names = HashMap<(u32, bool), Box<str>>;
-    static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Default::default);
-    if let Some(known) = NAMES.lock().unwrap().get(&(id, group)) {
-        return known.clone();
+    if let Some(known) = known_owner(id, group) {
+        return known;
     }
     // Asked without the lock: on some networks a name takes a while.
     let name: Box<str> = owner_name(id, group).into();
@@ -331,6 +336,9 @@ impl Pane {
             },
             Column::Permissions | Column::Owner | Column::Group if !self.on_disk() => String::new(),
             Column::Tags => named(&self.tags_of(entry)),
+            // `learn_shown` asks for the names.
+            Column::Owner => known_owner(entry.uid, false).map_or_else(|| entry.uid.to_string(), Into::into),
+            Column::Group => known_owner(entry.gid, true).map_or_else(|| entry.gid.to_string(), Into::into),
             _ => told(column, entry, &|t| self.date(t)),
         }
     }
@@ -342,6 +350,15 @@ impl Pane {
             ViewMode::Photos => Need::MEDIA,
             _ => Need::NOTHING,
         };
+        if self.view() == ViewMode::Details && self.on_disk() && self.columns().iter().any(|c| matches!(c.0, Column::Owner | Column::Group)) {
+            let ids: HashSet<_> = near.iter().flat_map(|e| [(e.uid, false), (e.gid, true)]).filter(|(id, group)| known_owner(*id, *group).is_none()).collect();
+            if !ids.is_empty() {
+                glib::spawn_future_local(glib::clone!(#[weak(rename_to = pane)] self, async move {
+                    _ = gio::spawn_blocking(move || ids.into_iter().for_each(|(id, group)| _ = owner(id, group))).await;
+                    pane.cells(|c| c.queue_draw());
+                }));
+            }
+        }
         if need == Need::NOTHING || !self.on_disk() {
             return;
         }
@@ -358,7 +375,7 @@ impl Pane {
                 let whole = gio::spawn_blocking(move || meta::learn(&near, need, None, &cancel)).await;
                 pane.imp().learning.set(false);
                 if pane.view() == ViewMode::Photos {
-                    pane.board().lay_out();
+                    pane.board().learned();
                 }
                 pane.cells(|c| c.queue_draw());
                 if whole.unwrap_or(false) {
