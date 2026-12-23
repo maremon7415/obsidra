@@ -1,5 +1,4 @@
 //! A page that holds only the lines on the screen and some around them, for files of any size, and for bytes.
-// shortcut: lines are not wrapped here, only the editor does that; wrap them when large logs are read a lot.
 
 use obsidra_core::{t, tn};
 use super::pages::{Ask, Got, Kind, Pages, Row, read};
@@ -26,10 +25,32 @@ const MORE: usize = 150;
 /// The clipboard holds what is copied in memory, and so does every program that takes it.
 const COPY: u64 = 64 << 20;
 const GAP: f64 = 14.0;
+/// Bytes in a row from which only the part on the screen is laid out, when every letter is as wide as the next.
+const WIDE: usize = 400;
 
 pub struct Line {
     row: Row,
     layout: OnceCell<pango::Layout>,
+    /// A part of a long row: the byte it begins at, and its letters.
+    part: RefCell<Option<(usize, pango::Layout)>>,
+    /// Letters that are all one cell wide, so that places in it need no layout.
+    even: bool,
+}
+
+impl Line {
+    fn new(row: Row) -> Self {
+        let even = row.text.len() > WIDE && row.text.bytes().all(|b| (0x20..0x7f).contains(&b));
+        Line { row, layout: OnceCell::new(), part: RefCell::default(), even }
+    }
+
+    fn forget(&mut self) {
+        self.layout.take();
+        self.part.take();
+    }
+
+    fn holds(&self, place: u64) -> bool {
+        self.row.at <= place && place < self.row.end.max(self.row.at + 1)
+    }
 }
 
 mod imp {
@@ -60,6 +81,13 @@ mod imp {
         pub show_all: Cell<bool>,
         pub shown: RefCell<HashSet<u64>>,
         pub covers: RefCell<Vec<(u64, graphene::Rect)>>,
+        /// Lines go on below, and the width that they were laid out for, in units of Pango.
+        pub wrap: Cell<bool>,
+        pub fit: Cell<i32>,
+        /// Jumps that were asked for and are not here yet.
+        pub leaps: Cell<u32>,
+        /// The end of the file goes to the bottom of the page.
+        pub to_end: Cell<bool>,
         /// Lines were added while the end was on the screen: stay there.
         pub at_end: Cell<bool>,
         pub drag: Cell<bool>,
@@ -117,6 +145,7 @@ impl Paper {
         let paper: Self = glib::Object::builder().property("css-classes", ["paper", "monospace"].to_value()).property("focusable", true).property("hexpand", true).property("vexpand", true).property("overflow", gtk::Overflow::Hidden).build();
         paper.update_property(&[gtk::accessible::Property::Label(t!("Contents of the file"))]);
         let _ = paper.imp().pages.set(pages);
+        paper.imp().fit.set(-1);
         paper.connect();
         paper
     }
@@ -137,8 +166,34 @@ impl Paper {
             imp.font.replace(now);
             imp.cell.set((0.0, 0.0));
             imp.widest.set(0.0);
-            imp.lines.borrow_mut().iter_mut().for_each(|l| _ = l.layout.take());
+            self.forget_layouts();
         }
+        let fit = if self.wraps() { ((f64::from(self.width()) - self.gutter() - 8.0).max(self.cell().0 * 12.0) * f64::from(pango::SCALE)) as i32 } else { -1 };
+        if imp.fit.replace(fit) != fit {
+            imp.widest.set(0.0);
+            self.forget_layouts();
+        }
+    }
+
+    fn forget_layouts(&self) {
+        self.imp().lines.borrow_mut().iter_mut().for_each(Line::forget);
+    }
+
+    fn wraps(&self) -> bool {
+        self.imp().wrap.get() && matches!(self.kind(), Kind::Text(_))
+    }
+
+    fn set_wrap(&self, on: bool) {
+        // What was at the top stays there.
+        let place = self.place_at(self.gutter() + 1.0, 0.0);
+        let imp = self.imp();
+        imp.wrap.set(on);
+        imp.left.set(0.0);
+        imp.over.set(0.0);
+        self.check_font();
+        let inside = imp.lines.borrow().get(imp.top.get()).and_then(|l| self.spans(l, place, place + 1).first().map(|s| s.1));
+        imp.over.set(inside.unwrap_or_default());
+        self.settle();
     }
 
     fn cell(&self) -> (f64, f64) {
@@ -168,30 +223,88 @@ impl Paper {
     }
 
     fn layout<'a>(&self, line: &'a Line) -> &'a pango::Layout {
-        line.layout.get_or_init(|| {
-            let layout = self.create_pango_layout(None);
-            match self.kind() {
-                Kind::Bytes(wide) => layout.set_text(&hex(&line.row, wide)),
-                Kind::Text(_) => {
-                    // One row stays one row, whatever is in it.
-                    layout.set_text(&line.row.text.replace(['\n', '\r', '\u{2029}', '\u{2028}'], " "));
-                    layout.set_single_paragraph_mode(true);
-                    if line.row.text.len() == layout.text().len() {
-                        let dark = adw::StyleManager::default().is_dark();
-                        let attrs = pango::AttrList::new();
-                        for (from, to, kind) in &line.row.runs {
-                            let (r, g, b) = syntax::colour(*kind, dark);
-                            let mut a = pango::AttrColor::new_foreground(u16::from(r) * 257, u16::from(g) * 257, u16::from(b) * 257);
-                            a.set_start_index(*from);
-                            a.set_end_index(*to);
-                            attrs.insert(a);
-                        }
-                        layout.set_attributes(Some(&attrs));
-                    }
+        line.layout.get_or_init(|| match self.kind() {
+            Kind::Bytes(wide) => self.create_pango_layout(Some(&hex(&line.row, wide))),
+            Kind::Text(_) => {
+                // One row stays one row, whatever is in it.
+                let layout = self.lay_out(&line.row, 0, &line.row.text.replace(['\n', '\r', '\u{2029}', '\u{2028}'], " "));
+                if self.wraps() {
+                    layout.set_width(self.imp().fit.get());
+                    layout.set_wrap(pango::WrapMode::WordChar);
                 }
+                layout
             }
-            layout
         })
+    }
+
+    /// The letters of a row from a byte on, with their colours.
+    fn lay_out(&self, row: &Row, from: usize, text: &str) -> pango::Layout {
+        let layout = self.create_pango_layout(Some(text));
+        layout.set_single_paragraph_mode(true);
+        if from > 0 || row.text.len() >= text.len() {
+            let dark = adw::StyleManager::default().is_dark();
+            let attrs = pango::AttrList::new();
+            for (a, b, kind) in row.runs.iter().filter(|r| r.1 as usize > from && (r.0 as usize) < from + text.len()) {
+                let (r, g, b_) = syntax::colour(*kind, dark);
+                let mut colour = pango::AttrColor::new_foreground(u16::from(r) * 257, u16::from(g) * 257, u16::from(b_) * 257);
+                colour.set_start_index(a.saturating_sub(from as u32));
+                colour.set_end_index(b - from as u32);
+                attrs.insert(colour);
+            }
+            layout.set_attributes(Some(&attrs));
+        }
+        layout
+    }
+
+    /// Whether only a part of the row is ever laid out.
+    fn in_part(&self, line: &Line) -> bool {
+        line.even && !self.wraps() && matches!(self.kind(), Kind::Text(_))
+    }
+
+    /// What is to be drawn of a row, and how far to the right it stands.
+    fn drawn(&self, line: &Line) -> (pango::Layout, f64) {
+        if !self.in_part(line) {
+            return (self.layout(line).clone(), 0.0);
+        }
+        let wide = self.cell().0;
+        let len = line.row.text.len();
+        let first = ((self.imp().left.get() / wide) as usize).min(len);
+        let count = (f64::from(self.width()) / wide) as usize + 1;
+        let mut part = line.part.borrow_mut();
+        if let Some((from, layout)) = part.as_ref().filter(|p| p.0 <= first && (p.0 + p.1.text().len()) >= (first + count).min(len)) {
+            return (layout.clone(), *from as f64 * wide);
+        }
+        let from = first.saturating_sub(100);
+        let layout = self.lay_out(&line.row, from, &line.row.text[from..(first + count + 100).min(len)]);
+        *part = Some((from, layout.clone()));
+        (layout, from as f64 * wide)
+    }
+
+    /// How high a row stands: one that is wrapped has several lines.
+    fn tall(&self, line: &Line) -> f64 {
+        if self.wraps() { f64::from(self.layout(line).pixel_size().1) + 2.0 } else { self.cell().1 }
+    }
+
+    /// Where the bytes of a row's text stand: from the left and from the top of the row, and how wide.
+    fn boxes(&self, line: &Line, from: usize, to: usize) -> Vec<(f64, f64, f64)> {
+        if self.in_part(line) {
+            let wide = self.cell().0;
+            return vec![(from as f64 * wide, 0.0, (to.max(from) - from) as f64 * wide)];
+        }
+        let layout = self.layout(line);
+        let scale = f64::from(pango::SCALE);
+        let count = layout.line_count();
+        let high = f64::from(layout.size().1) / scale / f64::from(count.max(1));
+        let mut out = vec![];
+        for i in 0..count {
+            let Some(one) = layout.line_readonly(i) else { break };
+            let (start, end) = (one.start_index() as usize, (one.start_index() + one.length()) as usize);
+            if from < end && to > start {
+                let ranges = one.x_ranges(from.max(start) as i32, to.min(end) as i32);
+                out.extend(ranges.as_slice().chunks_exact(2).map(|r| (f64::from(r[0]) / scale, f64::from(i) * high, f64::from(r[1] - r[0]) / scale)));
+            }
+        }
+        out
     }
 
     #[allow(deprecated)] // Named colours have no other reader before GTK 4.16's variables.
@@ -199,8 +312,8 @@ impl Paper {
         self.style_context().lookup_color(name).unwrap_or(self.color())
     }
 
-    /// Where the bytes between two places of the file stand in a row.
-    fn spans(&self, line: &Line, from: u64, to: u64) -> Vec<(f64, f64)> {
+    /// Where the bytes between two places of the file stand in a row: from the left, from its top, and how wide.
+    fn spans(&self, line: &Line, from: u64, to: u64) -> Vec<(f64, f64, f64)> {
         let row = &line.row;
         // An empty line in the middle of a selection shows that it is in it.
         if to <= row.at && !(from <= row.at && to > row.at) || from >= row.end.max(row.at + 1) || from >= to {
@@ -215,16 +328,21 @@ impl Paper {
                     return vec![];
                 }
                 let (first, last) = (hex_columns(a, count), hex_columns(b - 1, count));
-                vec![(first.0 as f64 * wide, (last.0 + 2) as f64 * wide), (first.1 as f64 * wide, (last.1 + 1) as f64 * wide)]
+                vec![(first.0 as f64 * wide, 0.0, (last.0 + 2 - first.0) as f64 * wide), (first.1 as f64 * wide, 0.0, (last.1 + 1 - first.1) as f64 * wide)]
             }
             Kind::Text(_) => {
-                let layout = self.layout(line);
-                let x = |place: u64| f64::from(layout.index_to_pos(row.byte(self.kind(), place) as i32).x()) / f64::from(pango::SCALE);
-                let (a, mut b) = (x(from), x(to));
+                let mut out = self.boxes(line, row.byte(self.kind(), from), row.byte(self.kind(), to));
+                // The line end is a little box of its own.
                 if to > row.at + row.raw.len() as u64 {
-                    b += wide;
+                    match out.last_mut() {
+                        Some(last) => last.2 += wide,
+                        None => out.push(match row.text.len().checked_sub(1).and_then(|l| self.boxes(line, l, l + 1).pop()) {
+                            Some((x, y, w)) => (x + w, y, wide),
+                            None => (0.0, 0.0, wide),
+                        }),
+                    }
                 }
-                vec![(a.min(b), a.max(b))]
+                out
             }
         }
     }
@@ -240,6 +358,7 @@ impl Paper {
         let (a, b) = imp.picked.get();
         let (from, to) = (a.min(b), a.max(b));
         let matches = imp.matches.borrow();
+        let picked = self.colour("picked");
         let mut covers = vec![];
         let mut widest = imp.widest.get();
         let boxed = |x: f64, y: f64, w: f64| graphene::Rect::new(x as f32, y as f32, w as f32, high as f32);
@@ -260,30 +379,33 @@ impl Paper {
             last = last.max(line.row.end);
             let x = gutter - imp.left.get();
             snapshot.push_clip(&graphene::Rect::new((gutter - 4.0) as f32, 0.0, (width - gutter + 4.0) as f32, height as f32));
-            for (l, r) in self.spans(line, from, to) {
-                snapshot.append_color(&self.colour("picked"), &boxed(x + l, y, r - l));
+            for (l, t, w) in self.spans(line, from, to) {
+                snapshot.append_color(&picked, &boxed(x + l, y + t, w));
             }
             let first = matches.partition_point(|m| m.0 + u64::from(m.1) <= line.row.at);
             for (i, m) in matches.iter().enumerate().skip(first).take_while(|(_, m)| m.0 < line.row.end).take(500) {
                 let ground = self.colour(if imp.now.get() == Some(i) { "found_now" } else { "found" });
-                for (l, r) in self.spans(line, m.0, m.0 + u64::from(m.1)) {
-                    round(&boxed(x + l, y, r - l), &ground);
+                for (l, t, w) in self.spans(line, m.0, m.0 + u64::from(m.1)) {
+                    round(&boxed(x + l, y + t, w), &ground);
                 }
             }
-            let layout = self.layout(line);
-            widest = widest.max(f64::from(layout.pixel_size().0) + 40.0);
+            let (layout, right) = self.drawn(line);
+            if !self.wraps() {
+                widest = widest.max(if self.in_part(line) { line.row.text.len() as f64 * wide } else { f64::from(layout.pixel_size().0) } + 40.0);
+            }
             snapshot.save();
-            snapshot.translate(&graphene::Point::new(x as f32, (y + 1.0) as f32));
-            snapshot.append_layout(layout, &ink);
+            snapshot.translate(&graphene::Point::new((x + right) as f32, (y + 1.0) as f32));
+            snapshot.append_layout(&layout, &ink);
             snapshot.restore();
             for secret in &line.row.secrets {
-                let at = |byte: usize| f64::from(layout.index_to_pos(byte as i32).x()) / f64::from(pango::SCALE);
-                let covered = boxed(x + at(secret.start), y, (at(secret.end) - at(secret.start)).max(wide));
-                if !imp.show_all.get() && !imp.shown.borrow().contains(&line.row.at) {
-                    snapshot.append_color(&self.colour("view_bg_color"), &covered);
-                    round(&covered, &shade);
+                for (l, t, w) in self.boxes(line, secret.start, secret.end) {
+                    let covered = boxed(x + l, y + t, w.max(wide));
+                    if !imp.show_all.get() && !imp.shown.borrow().contains(&line.row.at) {
+                        snapshot.append_color(&self.colour("view_bg_color"), &covered);
+                        round(&covered, &shade);
+                    }
+                    covers.push((line.row.at, covered));
                 }
-                covers.push((line.row.at, covered));
             }
             snapshot.pop();
             let number = match self.kind() {
@@ -298,7 +420,7 @@ impl Paper {
                 snapshot.append_layout(&layout, &soft);
                 snapshot.restore();
             }
-            y += high;
+            y += self.tall(line);
         }
         imp.at_end.set(last >= self.pages().len() && y <= height + high);
         imp.covers.replace(covers);
@@ -312,37 +434,55 @@ impl Paper {
     /// Brings the place within what there is, and reads on where rows run out.
     fn settle(&self) {
         let imp = self.imp();
+        self.check_font();
         let (_, high) = self.cell();
         let lines = imp.lines.borrow();
         if lines.is_empty() {
             return;
         }
-        let (mut top, mut over) = (imp.top.get() as i64, imp.over.get());
-        let rows = (over / high).floor();
-        top += rows as i64;
-        over -= rows * high;
-        if top < 0 {
-            (top, over) = (0, 0.0);
+        let (mut top, mut over) = (imp.top.get().min(lines.len() - 1), imp.over.get());
+        while over < 0.0 && top > 0 {
+            top -= 1;
+            over += self.tall(&lines[top]);
+        }
+        over = over.max(0.0);
+        while top + 1 < lines.len() {
+            let tall = self.tall(&lines[top]);
+            if over < tall {
+                break;
+            }
+            over -= tall;
+            top += 1;
         }
         // The last row may come up to the middle, so that the end is easy to read.
-        let room = (f64::from(self.height()) / high / 2.0).floor() as i64;
         let ended = lines.back().is_some_and(|l| l.row.end >= self.pages().len());
-        let most = (lines.len() as i64 - if ended { room.max(1) } else { 1 }).max(0);
-        if top >= most {
-            (top, over) = (most, 0.0);
+        let room = if ended && !imp.to_end.get() { (f64::from(self.height()) / 2.0).max(high) } else if ended { f64::from(self.height()) - 8.0 } else { high };
+        let (mut most, mut below) = (lines.len() - 1, self.tall(&lines[lines.len() - 1]));
+        while most > 0 && below < room {
+            most -= 1;
+            below += self.tall(&lines[most]);
         }
-        imp.top.set(top as usize);
+        let most_over = (below - room).max(0.0);
+        if (top, over) > (most, most_over) || imp.to_end.get() && ended {
+            (top, over) = (most, most_over);
+        }
+        imp.top.set(top);
         imp.over.set(over);
+        if imp.leaps.get() > 0 {
+            drop(lines);
+            self.bars();
+            return self.queue_draw();
+        }
         let (below, above) = imp.reading.get();
         let last = lines.back().map_or(0, |l| l.row.end);
-        if !below && !ended && lines.len() - (top as usize) < self.seen() + MORE / 2 {
+        if !below && !ended && lines.len() - top < self.seen() + MORE / 2 {
             imp.reading.set((true, above));
             self.pages().ask(Ask::Below { from: last, count: MORE });
         }
         let (below, _) = imp.reading.get();
         let first = lines.front().map_or(0, |l| l.row.at);
         // A mark at the start of the file belongs to no row.
-        if !above && first > 3 && top < MORE as i64 / 2 {
+        if !above && first > 3 && top < MORE / 2 {
             imp.reading.set((below, true));
             self.pages().ask(Ask::Above { to: first, count: MORE });
         }
@@ -351,17 +491,30 @@ impl Paper {
         self.queue_draw();
     }
 
+    /// The row at the bottom of the page.
+    fn last_seen(&self, lines: &VecDeque<Line>) -> usize {
+        let mut left = f64::from(self.height()) + self.imp().over.get();
+        let mut at = self.imp().top.get();
+        while at + 1 < lines.len() {
+            left -= self.tall(&lines[at]);
+            if left <= 0.0 {
+                break;
+            }
+            at += 1;
+        }
+        at
+    }
+
     fn bars(&self) {
         let imp = self.imp();
         let lines = imp.lines.borrow();
         let len = self.pages().len().max(1) as f64;
         let Some(top) = lines.get(imp.top.get()) else { return };
-        let rows = (f64::from(self.height()) / self.cell().1) as usize;
-        let last = lines.get(imp.top.get() + rows).or(lines.back()).map_or(0, |l| l.row.end);
+        let last = lines.get(self.last_seen(&lines)).map_or(0, |l| l.row.end);
         let page = ((last - top.row.at.min(last)) as f64).max(1.0).min(len);
         imp.quiet.set(true);
         // The bar reaches its end when the last row is on the screen.
-        let value = (top.row.at as f64 + (top.row.end - top.row.at) as f64 * imp.over.get() / self.cell().1).min(len - page);
+        let value = (top.row.at as f64 + (top.row.end - top.row.at) as f64 * imp.over.get() / self.tall(top)).min(len - page);
         imp.up.configure(value, 0.0, len, page / 10.0, page, page);
         let wide = (f64::from(self.width()) - self.gutter()).max(1.0);
         imp.across.configure(imp.left.get(), 0.0, imp.widest.get().max(wide), 40.0, wide, wide);
@@ -372,32 +525,51 @@ impl Paper {
     fn scroll(&self, rows: f64) {
         let imp = self.imp();
         imp.over.set(imp.over.get() + rows * self.cell().1);
+        if rows != 0.0 {
+            imp.to_end.set(false);
+        }
         self.settle();
     }
 
     fn jump(&self, place: u64) {
-        self.pages().ask(Ask::At { place: place.min(self.pages().len()), count: self.seen() + MORE });
+        self.leap(Ask::At { place: place.min(self.pages().len()), count: self.seen() + MORE });
+    }
+
+    /// Asks for rows from elsewhere. Until they are here nothing is read on for the ones that are shown.
+    fn leap(&self, to: Ask) {
+        let imp = self.imp();
+        imp.leaps.set(imp.leaps.get() + 1);
+        imp.to_end.set(matches!(&to, Ask::At { place, .. } if *place >= self.pages().len() && *place > 0));
+        self.pages().ask(to);
     }
 
     /// Shows a place, a third of the way down, unless it is on the screen already.
     fn show_place(&self, place: u64) {
         let imp = self.imp();
-        let seen = (f64::from(self.height()) / self.cell().1) as usize;
-        let at = imp.lines.borrow().iter().position(|l| l.row.at <= place && place < l.row.end.max(l.row.at + 1));
-        match at {
-            Some(i) if i >= imp.top.get() && i + 1 < imp.top.get() + seen => self.queue_draw(),
-            Some(i) => {
-                imp.top.set(i.saturating_sub(seen / 3));
-                imp.over.set(0.0);
-                self.settle();
-            }
-            None => self.jump(place),
+        let height = f64::from(self.height());
+        let at = imp.lines.borrow().iter().position(|l| l.holds(place));
+        let Some(i) = at else { return self.jump(place) };
+        // Where it stands on the page now, in a wrapped row maybe far below the start of the row.
+        let y = {
+            let lines = imp.lines.borrow();
+            let inside = self.spans(&lines[i], place, place + 1).first().map_or(0.0, |s| s.1);
+            let above: f64 = if i >= imp.top.get() && i <= self.last_seen(&lines) { lines.range(imp.top.get()..i).map(|l| self.tall(l)).sum() } else { f64::INFINITY };
+            (above - imp.over.get() + inside, inside)
+        };
+        if y.0 >= 0.0 && y.0 + self.cell().1 <= height {
+            self.queue_draw();
+        } else {
+            imp.to_end.set(false);
+            imp.top.set(i);
+            imp.over.set(y.1 - height / 3.0);
+            self.settle();
         }
         // Far to the right in a long line.
         let lines = imp.lines.borrow();
-        if let Some((l, r)) = at.and_then(|i| self.spans(&lines[i], place, place + 1).first().copied()) {
+        let there = lines.iter().find(|l| l.holds(place)).and_then(|l| self.spans(l, place, place + 1).first().copied());
+        if let Some((l, _, w)) = there.filter(|_| !self.wraps()) {
             let wide = f64::from(self.width()) - self.gutter();
-            if l < imp.left.get() || r > imp.left.get() + wide {
+            if l < imp.left.get() || l + w > imp.left.get() + wide {
                 imp.left.set((l - wide / 3.0).max(0.0));
             }
         }
@@ -407,16 +579,15 @@ impl Paper {
 
     fn got(&self, got: Got) {
         let imp = self.imp();
-        let line = |row| Line { row, layout: OnceCell::new() };
         match got {
             Got::Below(rows) => {
                 let mut lines = imp.lines.borrow_mut();
                 imp.reading.set((false, imp.reading.get().1));
                 // An answer from before a jump.
-                if lines.back().is_none_or(|l| rows.first().is_none_or(|r| r.at != l.row.end)) {
+                if imp.leaps.get() > 0 || lines.back().is_none_or(|l| rows.first().is_none_or(|r| r.at != l.row.end)) {
                     return;
                 }
-                lines.extend(rows.into_iter().map(line));
+                lines.extend(rows.into_iter().map(Line::new));
                 let extra = lines.len().saturating_sub(ROWS).min(imp.top.get().saturating_sub(MORE));
                 lines.drain(..extra);
                 imp.top.set(imp.top.get() - extra);
@@ -424,25 +595,27 @@ impl Paper {
             Got::Above(rows) => {
                 let mut lines = imp.lines.borrow_mut();
                 imp.reading.set((imp.reading.get().0, false));
-                if lines.front().is_none_or(|l| rows.last().is_none_or(|r| r.end != l.row.at)) {
+                if imp.leaps.get() > 0 || lines.front().is_none_or(|l| rows.last().is_none_or(|r| r.end != l.row.at)) {
                     return;
                 }
                 imp.top.set(imp.top.get() + rows.len());
-                rows.into_iter().rev().for_each(|r| lines.push_front(line(r)));
+                rows.into_iter().rev().for_each(|r| lines.push_front(Line::new(r)));
                 let keep = ROWS.max(imp.top.get() + self.seen() + MORE);
                 lines.truncate(keep);
             }
             Got::Fresh(rows, place) => {
-                if rows.is_empty() {
+                imp.leaps.set(imp.leaps.get().saturating_sub(1));
+                // Another jump is on its way: only where that one ends is shown.
+                if rows.is_empty() || imp.leaps.get() > 0 && !imp.lines.borrow().is_empty() {
                     return;
                 }
                 imp.reading.set((false, false));
                 let count = rows.len();
-                imp.lines.replace(rows.into_iter().map(line).collect());
+                imp.lines.replace(rows.into_iter().map(Line::new).collect());
                 imp.top.set(0);
                 imp.over.set(0.0);
                 // The end of the file belongs to the bottom of the page.
-                let seen = (f64::from(self.height()) / self.cell().1) as usize;
+                let seen = self.seen();
                 if place >= self.pages().len() && count < seen {
                     let first = imp.lines.borrow().front().map_or(0, |l| l.row.at);
                     imp.reading.set((false, true));
@@ -452,7 +625,7 @@ impl Paper {
             Got::Coloured => {
                 let from = imp.lines.borrow().front().map(|l| l.row.at);
                 if let Some(from) = from.filter(|_| imp.top.get() == 0) {
-                    self.pages().ask(Ask::At { place: from, count: self.seen() + MORE });
+                    self.leap(Ask::At { place: from, count: self.seen() + MORE });
                 }
                 return;
             }
@@ -484,11 +657,15 @@ impl Paper {
 
     fn place_at(&self, x: f64, y: f64) -> u64 {
         let imp = self.imp();
-        let (wide, high) = self.cell();
+        let wide = self.cell().0;
         let lines = imp.lines.borrow();
         let gap = if imp.top.get() > 0 || imp.over.get() > 0.0 { 0.0 } else { 8.0 };
-        let i = imp.top.get() as f64 + ((y - gap + imp.over.get()) / high).floor();
-        let Some(line) = lines.get((i.max(0.0) as usize).min(lines.len().saturating_sub(1))) else { return 0 };
+        let (mut i, mut down) = (imp.top.get(), y - gap + imp.over.get());
+        while i + 1 < lines.len() && down >= self.tall(&lines[i]) {
+            down -= self.tall(&lines[i]);
+            i += 1;
+        }
+        let Some(line) = lines.get(i) else { return 0 };
         let x = x - self.gutter() + imp.left.get();
         match self.kind() {
             Kind::Bytes(count) => {
@@ -497,8 +674,9 @@ impl Paper {
                 let at = if column >= half { column - half } else { (0..count).take_while(|i| hex_columns(*i, count).0 <= column).count().saturating_sub(1) };
                 line.row.at + (at as u64).min(line.row.raw.len() as u64)
             }
+            Kind::Text(_) if self.in_part(line) => line.row.place(self.kind(), ((x / wide).round().max(0.0) as usize).min(line.row.text.len())),
             Kind::Text(_) => {
-                let (_, index, after) = self.layout(line).xy_to_index((x * f64::from(pango::SCALE)) as i32, 0);
+                let (_, index, after) = self.layout(line).xy_to_index((x * f64::from(pango::SCALE)) as i32, (down * f64::from(pango::SCALE)) as i32);
                 let mut byte = index as usize;
                 for _ in 0..after {
                     byte += line.row.text.get(byte..).and_then(|t| t.chars().next()).map_or(0, char::len_utf8);
@@ -561,7 +739,7 @@ impl Paper {
                 1 => paper.select(place, place),
                 2 => paper.select_word(place),
                 _ => {
-                    let row = paper.imp().lines.borrow().iter().find(|l| l.row.at <= place && place < l.row.end.max(l.row.at + 1)).map(|l| (l.row.at, l.row.end));
+                    let row = paper.imp().lines.borrow().iter().find(|l| l.holds(place)).map(|l| (l.row.at, l.row.end));
                     if let Some((a, b)) = row {
                         paper.select(a, b);
                     }
@@ -616,7 +794,7 @@ impl Paper {
     fn select_word(&self, place: u64) {
         let span = {
             let lines = self.imp().lines.borrow();
-            let Some(line) = lines.iter().find(|l| l.row.at <= place && place < l.row.end.max(l.row.at + 1)) else { return };
+            let Some(line) = lines.iter().find(|l| l.holds(place)) else { return };
             if matches!(self.kind(), Kind::Bytes(_)) {
                 (place, place + 1)
             } else {
@@ -747,6 +925,15 @@ impl Paged {
         let line = gio::SimpleAction::new("line", None);
         line.connect_activate(glib::clone!(#[weak(rename_to = place)] self.place, move |_, _| place.popup()));
         self.actions.add_action(&line);
+        let wrap = gio::SimpleAction::new_stateful("wrap", None, &settings::get().editor.wrap.to_variant());
+        self.paper.imp().wrap.set(settings::get().editor.wrap);
+        wrap.connect_activate(glib::clone!(#[weak(rename_to = paper)] self.paper, move |action, _| {
+            let on = !paper.imp().wrap.get();
+            action.set_state(&on.to_variant());
+            settings::update(|s| s.editor.wrap = on);
+            paper.set_wrap(on);
+        }));
+        self.actions.add_action(&wrap);
         let bytes = matches!(self.paper.kind(), Kind::Bytes(_));
         for (name, wish) in [("bytes", Wish { bytes: true, ..Default::default() }), ("text", Wish { coding: Some(Default::default()), ..Default::default() })] {
             let action = gio::SimpleAction::new(name, None);
@@ -761,7 +948,7 @@ impl Paged {
         self.place.set_label(t!("Go to line"));
         self.place.set_visible(!bytes);
         line_asker(&self.place, glib::clone!(#[weak(rename_to = paper)] self.paper, move |number| {
-            paper.pages().ask(Ask::Line { number, count: paper.seen() + MORE });
+            paper.leap(Ask::Line { number, count: paper.seen() + MORE });
             paper.grab_focus();
         }));
         self.letters.set_menu_model(Some(&coding_menu("read.read-as")));
@@ -784,7 +971,7 @@ impl Paged {
         }));
         self.paper.add_controller(keys);
         let dark = adw::StyleManager::default().connect_dark_notify(glib::clone!(#[strong] me, move |_| if let Some(paged) = me.upgrade() {
-            paged.paper.imp().lines.borrow_mut().iter_mut().for_each(|l| _ = l.layout.take());
+            paged.paper.forget_layouts();
             paged.paper.queue_draw();
         }));
         self.dark.replace(Some(dark));
@@ -859,6 +1046,7 @@ impl Reader for Paged {
         if matches!(self.paper.kind(), Kind::Bytes(_)) {
             menu.append(Some(t!("Show as text")), Some("read.text"));
         } else {
+            menu.append(Some(t!("Wrap long lines")), Some("read.wrap"));
             menu.append(Some(t!("Go to line…")), Some("read.line"));
             menu.append(Some(t!("Show the bytes")), Some("read.bytes"));
         }
