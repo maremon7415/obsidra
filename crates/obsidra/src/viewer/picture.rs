@@ -134,6 +134,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
 }
 
 /// For scripts that drive the app: points at a place, enlarges what is there, and clicks.
+#[cfg(debug_assertions)]
 pub fn point(root: &gtk::Widget, x: f64, y: f64, scale: Option<f64>, click: bool) {
     fn find(from: &gtk::Widget) -> Option<Canvas> {
         from.downcast_ref::<Canvas>().filter(|c| c.is_mapped()).cloned().or_else(|| std::iter::successors(from.first_child(), |w| w.next_sibling()).find_map(|w| find(&w)))
