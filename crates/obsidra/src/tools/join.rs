@@ -170,7 +170,7 @@ fn shift(list: &gtk::ListBox, order: &RefCell<Vec<PathBuf>>, from: i32, to: i32)
 
 fn row(file: &Path, list: &gtk::ListBox, order: &Rc<RefCell<Vec<PathBuf>>>, check: &Rc<impl Fn() + 'static>) -> gtk::ListBoxRow {
     let line = gtk::Box::builder().spacing(12).build();
-    let picture = gtk::Picture::builder().width_request(44).height_request(56).content_fit(gtk::ContentFit::ScaleDown).can_shrink(true).css_classes(["join-page"]).build();
+    let picture = gtk::Image::builder().pixel_size(56).build();
     let words = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
     let shown = name(file);
     words.append(&gtk::Label::builder().label(&shown).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).tooltip_text(&shown).build());

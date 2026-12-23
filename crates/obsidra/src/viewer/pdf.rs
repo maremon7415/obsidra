@@ -141,9 +141,18 @@ impl Paged {
             me.view.go(page, y as f64, true);
             if me.split.is_collapsed() {
                 me.split.set_show_sidebar(false);
+            } else if me.side.small.has_focus() && me.kind == pages::Kind::Pdf {
+                // Its own keys choose, move on and delete.
+                return;
             }
             me.view.grab_focus();
         }));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(#[weak(rename_to = me)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
+            // What the small pages have no use for is for the large ones.
+            if me.view.key(key, mods) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        }));
+        self.side.small.add_controller(keys);
         self.side.on_told(glib::clone!(#[weak(rename_to = me)] self, move |told| match told {
             Told::Dropped(gap) => me.move_pages(gap),
             Told::Files(paths, gap) => _ = glib::spawn_future_local(me.insert(paths, gap)),

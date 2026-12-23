@@ -44,7 +44,6 @@
 /* Files that become one PDF. */
 .join-list > row { padding: 8px 10px; }
 .join-list > row.lifted { opacity: 0.35; }
-.join-page { background-color: alpha(@ink_soft, 0.12); border-radius: 3px; }
 
 /* Changing a picture. */
 .edit-bar { padding: 8px 10px; border-bottom: 1px solid @hairline; }

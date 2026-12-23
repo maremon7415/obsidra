@@ -57,7 +57,7 @@ Any other distro, with Rust and the GTK 4 and libadwaita development files:
 cargo build --release --locked && sudo packaging/install.sh /usr/local
 ```
 
-Optional helpers: `gvfs` (network, phones), `rclone` (cloud drives), `samba` (sharing folders), `avahi` (servers nearby), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `qpdf` (saving some pages of a PDF), `ffmpegthumbnailer` (video thumbnails), GStreamer plugins (sound and video), `git`, `bsdtar` (iso and other rare archives).
+Optional helpers: `gvfs` (network, phones), `rclone` (cloud drives), `samba` (sharing folders), `avahi` (servers nearby), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `ffmpegthumbnailer` (video thumbnails), GStreamer plugins (sound and video), `git`, `bsdtar` (iso and other rare archives).
 
 ## Working on it
 

@@ -129,7 +129,7 @@ impl Paged {
         let shown = {
             let (more, change) = (self.more.borrow(), self.change.borrow());
             let place = |page: usize| change.now.iter().position(|l| (l.file, l.page) == (0, page));
-            let labels = if more.labels.is_empty() { vec![] } else { change.now.iter().map(|l| if l.file == 0 { more.labels.get(l.page).cloned().unwrap_or_default() } else { "New".into() }).collect() };
+            let labels = if more.labels.is_empty() { vec![] } else { change.now.iter().map(|l| if l.file == 0 { more.labels.get(l.page).cloned().unwrap_or_default() } else { t!("New").into() }).collect() };
             let mut outline = more.outline.clone();
             if change.now != change.saved {
                 outline.iter_mut().for_each(|m| m.page = m.page.and_then(place));
@@ -246,7 +246,7 @@ impl Paged {
             return done(true);
         }
         let plan = self.change.borrow().plan(None);
-        self.busy.replace(Some("Saving…".into()));
+        self.busy.replace(Some(t!("Saving…").into()));
         self.all.set_sensitive(false);
         frame.refresh();
         let me = self.clone();
@@ -302,7 +302,7 @@ impl Paged {
         };
         section(&[(t!("Turn left"), "page-left"), (t!("Turn right"), "page-right")]);
         section(&[(t!("Save as a new PDF…"), "page-take"), (t!("Add pages after…"), "page-add")]);
-        section(&[("Delete", "page-delete")]);
+        section(&[(t!("Delete"), "page-delete")]);
         let popover = gtk::PopoverMenu::builder().menu_model(&menu).has_arrow(false).halign(gtk::Align::Start).pointing_to(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)).build();
         popover.set_parent(&self.side.widget);
         let point = self.side.small.compute_point(&self.side.widget, &gtk::graphene::Point::new(x as f32, y as f32));

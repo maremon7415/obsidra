@@ -1467,7 +1467,7 @@ impl Sheets {
         }
     }
 
-    fn key(&self, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+    pub fn key(&self, key: gdk::Key, mods: gdk::ModifierType) -> bool {
         let mods = mods & gtk::accelerator_get_default_mod_mask();
         let ctrl = mods == gdk::ModifierType::CONTROL_MASK;
         let look = self.imp().look.get();

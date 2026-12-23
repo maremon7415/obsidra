@@ -3814,6 +3814,7 @@ msgid "More"
 msgstr ""
 
 #: crates/obsidra/src/menu.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/window/header.rs
 msgid "New"
 msgstr ""
@@ -9788,6 +9789,10 @@ msgid "Change “{name}”"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Delete"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
 msgid "It is no picture that can be read."
 msgstr ""
 
@@ -9805,6 +9810,10 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/change.rs
 msgid "Save as a new PDF…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/pdf/change.rs
+msgid "Saving…"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf/change.rs
