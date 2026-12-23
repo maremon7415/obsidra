@@ -223,6 +223,10 @@ pub trait Reader {
     fn renamed(&self, _old: &Path) {}
     /// Goes on by so many letters, contacts or tables: the arrow keys of the quick look.
     fn turn(&self, _by: i32) {}
+    /// Files were dropped on it. False when they are none of its business, and open in windows of their own.
+    fn takes(&self, _: &[PathBuf]) -> bool {
+        false
+    }
     /// The files around this one changed.
     fn neighbours(&self) {}
     /// The user does not want the changes: no copy of them is kept.
@@ -543,6 +547,9 @@ impl Frame {
         drop.set_propagation_phase(gtk::PropagationPhase::Capture);
         drop.connect_drop(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] false, move |_, value, _, _| {
             let paths: Vec<PathBuf> = value.get::<gdk::FileList>().map(|l| l.files().iter().filter_map(|f| f.path()).collect()).unwrap_or_default();
+            if frame.reader().is_some_and(|r| r.takes(&paths)) {
+                return true;
+            }
             let app = frame.window.application().and_downcast::<adw::Application>();
             app.map(|app| open_paths(&app, paths)).is_some()
         }));

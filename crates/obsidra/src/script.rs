@@ -31,6 +31,7 @@
 //! cursor L C [L C]  put the cursor there in the text, or select          clip   print the clipboard
 //! list FILE      save the list of all files here and below; its ending says in which form
 //! film MS        watch the film that plays for so long: pictures drawn, work for each of them, processor time, the decoder
+//! over PART      put the pointer over the line of that film, 0 to 1
 //! memory         print how much memory the app holds
 //! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
 //! pages WHAT     in the reader opened last: ready (waits for sharp pages), say, print FILE, extract NUMBERS FILE, or one of its actions
@@ -288,6 +289,7 @@ pub fn run(window: &Window) {
                 }
                 "list" => crate::tools::save_list_now(&window, rest.into()),
                 "film" => crate::viewer::media::watch(&here, Duration::from_millis(rest.parse().expect("milliseconds"))).await,
+                "over" => crate::viewer::media::point(rest.parse().expect("0 to 1")),
                 "memory" => println!("memory: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("RssAnon")).collect::<Vec<_>>().join(", ").replace(['\t', ' '], "")),
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),

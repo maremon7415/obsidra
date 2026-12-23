@@ -5,6 +5,7 @@ use obsidra_core::{lang::tr, t, tn};
 use super::text::{self, Styled};
 use crate::pages::{self, Book, Opened};
 use crate::thumbs::{self, sandbox::Desk};
+use crate::viewer::media::engine;
 use crate::viewer::{kinds, office};
 use crate::viewer::picture::load::{self, Loaded, texture};
 use gtk::{gdk, gio, glib, prelude::*};
@@ -115,11 +116,11 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
             let lines = subtitles::read(&String::from_utf8_lossy(&self::head(&file, 4 << 20)));
             (!lines.is_empty()).then_some((label, lines))
         };
-        crate::viewer::media::engine::prepare();
+        engine::prepare();
         send(Shown::Media {
             video,
             cover: if video { None } else { thumbs::cover(path).as_ref().map(texture) },
-            said: if video { subtitles::beside(path).into_iter().take(20).filter_map(said).collect() } else { vec![] },
+            said: if video && !engine::shows_words() { subtitles::beside(path).into_iter().take(20).filter_map(said).collect() } else { vec![] },
         });
         return None;
     }

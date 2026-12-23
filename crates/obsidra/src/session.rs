@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 const FILE: &str = "session.json";
 const FOLDERS: usize = 40;
 const SEARCHES: usize = 50;
+const LEFT: usize = 100;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tab {
@@ -39,6 +40,8 @@ struct Session {
     windows: Vec<Tabs>,
     folders: Vec<PathBuf>,
     searches: Vec<String>,
+    /// Long films and recordings that were left before their end, and the second; newest first.
+    left: Vec<(PathBuf, u32)>,
 }
 
 thread_local! {
@@ -96,6 +99,25 @@ pub fn searched(words: &str) {
         s.searches.retain(|w| w != words);
         s.searches.insert(0, words.into());
         s.searches.truncate(SEARCHES);
+    });
+    save_soon();
+}
+
+/// Where a film or recording was left, in seconds.
+pub fn left_at(file: &Path) -> Option<u32> {
+    NOW.with_borrow(|s| s.left.iter().find(|l| l.0 == file).map(|l| l.1))
+}
+
+/// None when it was seen to the end.
+pub fn leave_at(file: &Path, second: Option<u32>) {
+    let known = left_at(file);
+    if known == second || file.to_str().is_none() {
+        return;
+    }
+    NOW.with_borrow_mut(|s| {
+        s.left.retain(|l| l.0 != file);
+        s.left.splice(0..0, second.map(|second| (file.to_owned(), second)));
+        s.left.truncate(LEFT);
     });
     save_soon();
 }

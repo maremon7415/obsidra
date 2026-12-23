@@ -1,21 +1,26 @@
 //! Sound and films, with controls of our own, and the other files of the folder as what comes next.
 
 pub mod engine;
+mod film;
+mod line;
 mod mpv;
+mod tongues;
 
 use obsidra_core::t;
 use super::{Can, Frame, Group, Kind, Reader, kind_of};
-use crate::{settings, thumbs, ui};
+use crate::{session, settings, thumbs, ui};
 use adw::prelude::*;
 use engine::Engine;
 use gtk::{gdk, gio, glib, pango};
+use line::Line;
+use obsidra_core::film::{Part, Way};
 use obsidra_core::{Cancel, Entry, meta, subtitles};
 use std::cell::{Cell, RefCell};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const KINDS: &[Kind] = &[Kind {
     group: Group::Media,
@@ -24,9 +29,17 @@ pub const KINDS: &[Kind] = &[Kind {
     make,
 }];
 
-const SPEEDS: [f64; 8] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
+const SPEEDS: [f64; 10] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
 /// How long the controls stay over a film when the pointer rests.
 const REST: Duration = Duration::from_millis(2600);
+/// How long a word about what was just done stays.
+const WORD: Duration = Duration::from_millis(1100);
+/// The line stands still for so long before the film goes to exactly that place.
+const SETTLE: Duration = Duration::from_millis(140);
+/// Films and recordings longer than this, in seconds, go on where they were left.
+const LONG: (u32, u32) = (5 * 60, 20 * 60);
+/// Subtitles are moved by so many milliseconds at a time.
+const SHIFT: i64 = 100;
 const SECOND: i64 = 1_000_000;
 
 struct Player {
@@ -43,13 +56,23 @@ struct Player {
     words: gtk::Label,
     bar: gtk::Box,
     play: gtk::Button,
-    line: gtk::Scale,
-    hint: gtk::Label,
+    line: Rc<Line>,
+    /// What was just done: "Speed 1.5 ×".
+    told: gtk::Label,
+    told_at: Cell<Option<Instant>>,
+    /// What the film is made of.
+    panel: gtk::Grid,
+    /// A part of it is being saved.
+    job: gtk::Box,
+    job_bar: gtk::ProgressBar,
+    job_stop: RefCell<Cancel>,
     time: gtk::Label,
     louder: gtk::Scale,
     mute: gtk::Button,
     speed: gtk::MenuButton,
     tracks: gtk::MenuButton,
+    chapters: gtk::MenuButton,
+    tools: gtk::MenuButton,
     again: gtk::ToggleButton,
     list: gtk::ListBox,
     aside: gtk::Revealer,
@@ -62,14 +85,41 @@ struct Player {
     said: RefCell<Vec<(String, Vec<subtitles::Line>)>>,
     /// Which of them is shown.
     saying: Cell<Option<usize>>,
+    /// Subtitles come so many milliseconds later.
+    late: Cell<i64>,
+    /// What the menu of tracks was made from.
+    offered: RefCell<Vec<(String, i32)>>,
     rate: Cell<f64>,
-    /// Where to go once the jump before has arrived.
-    goal: Cell<Option<i64>>,
+    /// Where it is on its way to, and whether another jump has to follow the one that is under way.
+    aim: Cell<Option<i64>>,
+    later: Cell<bool>,
+    /// Goes there exactly once the line stands still.
+    settle: RefCell<Option<glib::SourceId>>,
+    /// The marked beginning and end of a part, and the part that we have to send the player back to the beginning of.
+    part: Cell<(Option<i64>, Option<i64>)>,
+    round: Cell<Option<Part>>,
+    way: Cell<Way>,
+    turned: Cell<i32>,
     /// We move the line, not the user.
     quiet: Cell<bool>,
     turn: Cell<u64>,
-    stirred: Cell<u64>,
+    stirred: Cell<Option<Instant>>,
+    resting: Cell<bool>,
+    /// How the controls are shown: at all, and over a film. None while they are away for good.
+    barred: Cell<Option<(bool, bool)>>,
     actions: gio::SimpleActionGroup,
+}
+
+/// The endings of subtitle files. GStreamer gets those that are read by ourselves.
+const WORDS: [&str; 6] = ["srt", "vtt", "ass", "ssa", "sub", "sup"];
+
+/// A line of a menu with its key at the end.
+fn entry_with_key(label: &str, action: &str, key: &str) -> gio::MenuItem {
+    let item = gio::MenuItem::new(Some(label), Some(action));
+    if !key.is_empty() {
+        item.set_attribute_value("accel", Some(&key.to_variant()));
+    }
+    item
 }
 
 fn clock(time: i64) -> String {
@@ -119,13 +169,20 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         words: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::End).css_classes(["said"]).visible(false).can_target(false).build(),
         bar: gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::End).css_classes(["player-bar"]).build(),
         play: ui::icon_button("media-playback-start-symbolic", t!("Play or pause (Space)")),
-        line: scale(t!("Position")),
-        hint: gtk::Label::builder().css_classes(["osd", "player-hint"]).halign(gtk::Align::Start).valign(gtk::Align::End).visible(false).can_target(false).build(),
+        line: Line::new(),
+        told: gtk::Label::builder().css_classes(["osd", "player-told"]).halign(gtk::Align::Center).valign(gtk::Align::Start).ellipsize(pango::EllipsizeMode::End).visible(false).can_target(false).build(),
+        told_at: Cell::default(),
+        panel: gtk::Grid::builder().css_classes(["osd", "player-facts"]).halign(gtk::Align::Start).valign(gtk::Align::Start).row_spacing(4).column_spacing(14).visible(false).can_target(false).build(),
+        job: gtk::Box::builder().spacing(10).css_classes(["osd", "player-job"]).halign(gtk::Align::End).valign(gtk::Align::Start).visible(false).build(),
+        job_bar: gtk::ProgressBar::builder().valign(gtk::Align::Center).width_request(140).build(),
+        job_stop: RefCell::default(),
         time: label(&["player-time", "caption"]),
         louder: scale(t!("Volume")),
         mute: ui::icon_button("audio-volume-high-symbolic", t!("Sound off or on (M)")),
         speed: menu("power-profile-performance-symbolic", t!("Speed")),
         tracks: menu("media-view-subtitles-symbolic", t!("Subtitles and sound")),
+        chapters: menu("user-bookmarks-symbolic", t!("Chapters (N, B)")),
+        tools: menu("edit-cut-symbolic", t!("Pictures and parts of it")),
         again,
         list: gtk::ListBox::builder().css_classes(["player-list"]).build(),
         aside: gtk::Revealer::builder().hexpand(false).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
@@ -136,11 +193,21 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         handlers: RefCell::default(),
         said: RefCell::default(),
         saying: Cell::default(),
+        late: Cell::default(),
+        offered: RefCell::default(),
         rate: Cell::new(1.0),
-        goal: Cell::default(),
+        aim: Cell::default(),
+        later: Cell::default(),
+        settle: RefCell::default(),
+        part: Cell::default(),
+        round: Cell::default(),
+        way: Cell::new(Way::Copy),
+        turned: Cell::default(),
         quiet: Cell::default(),
         turn: Cell::default(),
         stirred: Cell::default(),
+        resting: Cell::default(),
+        barred: Cell::default(),
         actions: gio::SimpleActionGroup::new(),
     });
     #[cfg(debug_assertions)]
@@ -153,7 +220,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
 }
 
 impl Player {
-    fn build(&self) {
+    fn build(self: &Rc<Self>) {
         let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::Center).halign(gtk::Align::Center).css_classes(["song"]).build();
         page.append(&self.cover);
         page.append(&self.note);
@@ -187,17 +254,18 @@ impl Player {
         row.append(&gtk::Box::builder().hexpand(true).build());
         row.append(&louder);
         row.append(&self.speed);
+        row.append(&self.chapters);
         row.append(&self.tracks);
+        row.append(&self.tools);
         row.append(&self.again);
         row.append(&button("view-list-symbolic", t!("Other files of this folder (P)"), "read.list"));
         row.append(&button("view-fullscreen-symbolic", t!("Full screen (F)"), "view.fullscreen"));
-        self.line.set_range(0.0, 1.0);
-        self.line.add_css_class("player-line");
-        self.bar.append(&self.line);
+        self.bar.append(&self.line.widget);
         self.bar.append(&row);
 
         self.over.set_child(Some(&self.stage));
-        for one in [self.words.upcast_ref::<gtk::Widget>(), self.bar.upcast_ref(), self.hint.upcast_ref()] {
+        self.build_job();
+        for one in [self.words.upcast_ref::<gtk::Widget>(), self.panel.upcast_ref(), self.job.upcast_ref(), self.told.upcast_ref(), self.bar.upcast_ref(), self.line.hint.upcast_ref()] {
             self.over.add_overlay(one);
         }
         self.aside.set_child(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).width_request(260).child(&self.list).build()));
@@ -216,7 +284,11 @@ impl Player {
 
     fn stop(&self) {
         self.turn.set(self.turn.get() + 1);
+        self.keep_place();
         self.engine.take();
+        if let Some(settle) = self.settle.take() {
+            settle.remove();
+        }
         if let Some(media) = self.media.take() {
             self.handlers.take().into_iter().for_each(|h| media.disconnect(h));
             self.film.set_paintable(None::<&gdk::Paintable>);
@@ -227,6 +299,16 @@ impl Player {
         }
     }
 
+    /// Remembers where a long one is left before its end.
+    fn keep_place(&self) {
+        let Some(media) = self.media().filter(|m| m.is_prepared()) else { return };
+        let (now, all) = ((self.now() / SECOND) as u32, (media.duration() / SECOND) as u32);
+        if all >= if media.has_video() { LONG.0 } else { LONG.1 } {
+            let on_the_way = now > 30 && now + (all / 30).max(30) < all && !media.is_ended();
+            session::leave_at(&self.entry.borrow().path(), on_the_way.then_some(now));
+        }
+    }
+
     fn load(self: &Rc<Self>) {
         self.stop();
         let turn = self.turn.get();
@@ -234,29 +316,37 @@ impl Player {
         let film = is_film(&entry);
         self.said.take();
         self.saying.set(None);
-        self.goal.set(None);
+        self.late.set(0);
+        self.aim.set(None);
+        self.later.set(false);
+        self.round.set(None);
+        self.part.set((None, None));
+        self.turned.set(0);
+        self.line.clear();
         self.words.set_visible(false);
         self.title.set_label(&entry.display_name());
         self.artist.set_label("");
         self.cover.set_visible(false);
         self.note.set_visible(true);
+        self.chapters.set_visible(false);
         self.stage.set_visible_child_name(if film { "film" } else { "song" });
         self.set_kind(film);
         if engine::ready() {
             self.start(&entry, film);
-        } else {
-            glib::spawn_future_local(glib::clone!(#[weak(rename_to = player)] self, #[strong] entry, async move {
-                _ = gio::spawn_blocking(engine::prepare).await;
-                if player.turn.get() == turn {
-                    player.start(&entry, film);
-                }
-            }));
         }
-
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = player)] self, async move {
+            if !engine::ready() {
+                _ = gio::spawn_blocking(engine::prepare).await;
+                if player.turn.get() != turn {
+                    return;
+                }
+                player.start(&entry, film);
+            }
+            // mpv shows them itself.
+            let words = film && player.engine.borrow().as_ref().is_none_or(|e| e.mpv().is_none());
             let read = gio::spawn_blocking(move || {
                 let path = entry.path();
-                let said: Vec<_> = if film { subtitles::beside(&path).into_iter().take(20).filter_map(|(label, file)| {
+                let said: Vec<_> = if words { subtitles::beside(&path).into_iter().take(20).filter_map(|(label, file)| {
                     let lines = subtitles::read(&words_of(&file));
                     (!lines.is_empty()).then_some((label, lines))
                 }).collect() } else { vec![] };
@@ -271,9 +361,15 @@ impl Player {
             if player.turn.get() != turn {
                 return;
             }
-            player.saying.set((!said.is_empty()).then_some(0));
-            player.said.replace(said);
-            player.fill_tracks();
+            if !said.is_empty() {
+                player.saying.set(Some(0));
+                player.said.replace(said);
+                player.fill_tracks();
+                // Those beside the film were put there on purpose; both at once can't be read.
+                if let Some(engine) = &*player.engine.borrow() {
+                    engine.set_words(None);
+                }
+            }
             if let Some(cover) = cover {
                 player.cover.set_paintable(Some(&cover));
                 player.cover.set_visible(true);
@@ -294,7 +390,9 @@ impl Player {
             WidgetExt::realize(&frame.window);
             self.surface.replace(frame.window.surface());
         }
-        let media = engine::open(&entry.path(), self.surface.borrow().as_ref());
+        let path = entry.path();
+        let from = session::left_at(&path).map_or(0, |s| i64::from(s) * SECOND);
+        let media = engine::open(&path, self.surface.borrow().as_ref(), from);
         media.set_volume(cubic(self.louder.value()));
         media.set_loop(self.again.is_active());
         if film {
@@ -306,6 +404,12 @@ impl Player {
             if self.rate.get() != 1.0 {
                 engine.set_speed(self.rate.get());
             }
+            if let Some(mpv) = engine.mpv() {
+                mpv.on_news(glib::clone!(#[weak(rename_to = player)] self, move || {
+                    player.fill_tracks();
+                    player.fill_chapters();
+                }));
+            }
         }
         self.speed.set_visible(engine.is_some());
         self.engine.replace(engine);
@@ -313,11 +417,11 @@ impl Player {
             media.connect_timestamp_notify(glib::clone!(#[weak(rename_to = player)] self, move |_| player.moved())),
             media.connect_duration_notify(glib::clone!(#[weak(rename_to = player)] self, move |_| player.moved())),
             media.connect_playing_notify(glib::clone!(#[weak(rename_to = player)] self, move |_| player.playing())),
-            media.connect_seeking_notify(glib::clone!(#[weak(rename_to = player)] self, move |m| if !m.is_seeking() && let Some(goal) = player.goal.take() {
-                m.seek(goal);
+            media.connect_seeking_notify(glib::clone!(#[weak(rename_to = player)] self, move |m| if !m.is_seeking() {
+                player.arrived(m);
             })),
             media.connect_prepared_notify(glib::clone!(#[weak(rename_to = player)] self, move |m| if m.is_prepared() {
-                player.prepared(m);
+                player.prepared(m, from);
             })),
             media.connect_ended_notify(glib::clone!(#[weak(rename_to = player)] self, move |m| if m.is_ended() {
                 player.ended();
@@ -325,6 +429,7 @@ impl Player {
             media.connect_error_notify(glib::clone!(#[weak(rename_to = player)] self, move |m| if let Some(e) = m.error() {
                 player.fail(e.message());
             })),
+            media.connect_invalidate_size(glib::clone!(#[weak(rename_to = player)] self, move |_| player.sized())),
         ];
         self.handlers.replace(hooks);
         self.media.replace(Some(media.clone()));
@@ -337,15 +442,30 @@ impl Player {
         self.moved();
     }
 
+    /// The size of the picture is known, or has changed.
+    fn sized(&self) {
+        let Some(media) = self.media() else { return };
+        let size = (media.intrinsic_width(), media.intrinsic_height());
+        if self.has_film() && size.0 > 0 && obsidra_core::film::can() {
+            // The small pictures come from the file, which knows nothing of a turn made here.
+            let size = if self.turned.get() % 180 == 90 { (size.1, size.0) } else { size };
+            self.line.set_film(self.entry.borrow().path(), size);
+        }
+        if let Some(frame) = self.frame() {
+            frame.refresh();
+        }
+    }
+
     /// Over a film the controls float and go away; below a song they stay.
     fn set_kind(&self, film: bool) {
         for widget in [self.body.upcast_ref::<gtk::Widget>(), self.bar.upcast_ref()] {
             if film { widget.add_css_class("dark-stage") } else { widget.remove_css_class("dark-stage") }
         }
         self.show_bar(true);
+        self.tools.set_menu_model(Some(&self.film_menu(!film)));
     }
 
-    fn prepared(self: &Rc<Self>, media: &gtk::MediaStream) {
+    fn prepared(self: &Rc<Self>, media: &gtk::MediaStream, from: i64) {
         let film = is_film(&self.entry.borrow());
         if !media.has_video() && !media.has_audio() {
             return self.fail(t!("There is neither sound nor a picture in it that can be read."));
@@ -361,21 +481,31 @@ impl Player {
             self.set_kind(true);
         }
         self.fill_tracks();
+        self.fill_chapters();
         self.moved();
-        if let Some(frame) = self.frame() {
-            frame.refresh();
+        self.sized();
+        if from > 0 {
+            if self.engine.borrow().as_ref().is_none_or(|e| e.mpv().is_none()) {
+                self.seek(from);
+            }
+            self.tell(&t!("Goes on at {time}. Home plays it from the beginning.", time = clock(from)));
         }
     }
 
     fn fail(&self, error: &str) {
         if let Some(page) = self.stage.child_by_name("why").and_downcast::<adw::StatusPage>() {
             page.set_title(if is_film(&self.entry.borrow()) { t!("This film can’t be played") } else { t!("This sound can’t be played") });
-            let why = t!("A part that reads this format may be missing. Install {packages} and open it again. If you have them, the file is damaged.\n\n{error}", packages = packages(), error);
+            let why = if self.engine.borrow().as_ref().is_some_and(|e| e.mpv().is_some()) {
+                t!("The file is damaged, or of a kind that nobody here can read.\n\n{error}", error)
+            } else {
+                t!("A part that reads this format may be missing. Install {packages} and open it again. If you have them, the file is damaged.\n\n{error}", packages = packages(), error)
+            };
             page.set_description(Some(&glib::markup_escape_text(&why)));
         }
         self.stage.set_visible_child_name("why");
         self.set_kind(false);
         self.bar.set_visible(false);
+        self.barred.set(None);
         self.words.set_visible(false);
         if let Some(frame) = self.frame() {
             frame.stay_awake(false);
@@ -396,22 +526,27 @@ impl Player {
 
     fn moved(&self) {
         let Some(media) = self.media() else { return };
-        let (now, all) = (self.goal.get().unwrap_or(media.timestamp()), media.duration());
-        self.quiet.set(true);
-        self.line.set_sensitive(all > 0);
-        self.line.set_range(0.0, (all.max(1)) as f64);
-        self.line.set_value(now as f64);
-        self.quiet.set(false);
-        let text = if all > 0 { format!("{} / {}", clock(now), clock(all)) } else { clock(now) };
-        if self.time.label() != text {
-            self.time.set_label(&text);
+        let (now, all) = (self.aim.get().unwrap_or(media.timestamp()), media.duration());
+        if let Some(part) = self.round.get().filter(|p| now >= p.to && media.is_playing() && self.aim.get().is_none()) {
+            return self.seek(part.from);
+        }
+        // Nobody sees them move while they are away.
+        if self.barred.get().is_none_or(|b| b.0) {
+            self.quiet.set(true);
+            self.line.set_long(all);
+            self.line.scale.set_value(now as f64);
+            self.quiet.set(false);
+            let text = if all > 0 { format!("{} / {}", clock(now), clock(all)) } else { clock(now) };
+            if self.time.label() != text {
+                self.time.set_label(&text);
+            }
         }
         let said = self.said.borrow();
-        let words = self.saying.get().and_then(|i| subtitles::at(&said.get(i)?.1, now / 1000)).unwrap_or_default();
+        let words = self.saying.get().and_then(|i| subtitles::at(&said.get(i)?.1, now / 1000 - self.late.get())).unwrap_or_default();
         if self.words.label() != words {
             self.words.set_label(words);
         }
-        self.words.set_visible(!words.is_empty() && self.stage.visible_child_name().is_some_and(|n| n == "film"));
+        self.words.set_visible(!words.is_empty() && self.has_film());
     }
 
     fn ended(self: &Rc<Self>) {
@@ -429,41 +564,123 @@ impl Player {
     fn seek(&self, to: i64) {
         let Some(media) = self.media() else { return };
         let to = to.clamp(0, (media.duration() - SECOND / 10).max(0));
+        self.aim.set(Some(to));
         // One jump at a time, and then to where the pointer is by then.
-        if media.is_seeking() { self.goal.set(Some(to)) } else { media.seek(to) }
+        if media.is_seeking() { self.later.set(true) } else { media.seek(to) }
         self.moved();
     }
 
-    fn seek_by(&self, seconds: i64) {
-        if let Some(media) = self.media() {
-            self.seek(self.goal.get().unwrap_or(media.timestamp()) + seconds * SECOND);
+    /// A jump is over.
+    fn arrived(&self, media: &gtk::MediaStream) {
+        if let Some(to) = self.aim.get().filter(|_| self.later.take()) {
+            media.seek(to);
+        } else if self.settle.borrow().is_none() {
+            self.aim.set(None);
+        }
+    }
+
+    /// The line is dragged: shows roughly that place at once, and exactly that one as soon as it stands still.
+    fn drag(self: &Rc<Self>, to: i64) {
+        let Some(media) = self.media() else { return };
+        let to = to.clamp(0, (media.duration() - SECOND / 10).max(0));
+        if !self.engine.borrow().as_ref().is_some_and(|e| e.glance(to)) {
+            return self.seek(to);
+        }
+        self.aim.set(Some(to));
+        if let Some(before) = self.settle.take() {
+            before.remove();
+        }
+        self.settle.replace(Some(glib::timeout_add_local_once(SETTLE, glib::clone!(#[weak(rename_to = player)] self, move || {
+            player.settle.take();
+            if let Some(to) = player.aim.get() {
+                player.seek(to);
+            }
+        }))));
+        self.moved();
+    }
+
+    fn seek_by(self: &Rc<Self>, seconds: i64) {
+        if self.media().is_some() {
+            self.seek(self.now() + seconds * SECOND);
             self.stir();
         }
     }
 
     // ---- controls that come and go
 
+    /// Says for a moment what a key has done.
+    fn tell(self: &Rc<Self>, text: &str) {
+        self.told.set_label(text);
+        self.told.set_visible(true);
+        if self.told_at.replace(Some(Instant::now())).is_none() {
+            self.untell(WORD);
+        }
+    }
+
+    fn untell(self: &Rc<Self>, wait: Duration) {
+        // Longer words take longer to read.
+        let stays = WORD + Duration::from_millis(30) * self.told.label().chars().count() as u32;
+        glib::timeout_add_local_once(wait, glib::clone!(#[weak(rename_to = player)] self, move || {
+            let left = player.told_at.get().map_or(Duration::ZERO, |t| stays.saturating_sub(t.elapsed()));
+            if left.is_zero() {
+                player.told_at.set(None);
+                player.told.set_visible(false);
+            } else {
+                player.untell(left);
+            }
+        }));
+    }
+
     fn show_bar(&self, on: bool) {
+        let low = on && self.body.has_css_class("dark-stage");
+        if self.barred.replace(Some((on, low))) == Some((on, low)) {
+            return;
+        }
         self.bar.set_visible(true);
         if on { self.bar.remove_css_class("away") } else { self.bar.add_css_class("away") }
         self.bar.set_can_target(on);
-        let low = on && self.body.has_css_class("dark-stage");
         if low { self.words.add_css_class("raised") } else { self.words.remove_css_class("raised") }
         self.over.set_cursor_from_name((!on).then_some("none"));
+        if let Some(mpv) = self.engine.borrow().as_ref().and_then(|e| e.mpv()) {
+            // The part of the picture that the controls lie over, in percent.
+            let (w, h) = (f64::from(self.stage.width()), f64::from(self.stage.height()));
+            let shown = if mpv.intrinsic_aspect_ratio() > 0.0 { (w / mpv.intrinsic_aspect_ratio()).min(h) } else { h };
+            let under = (f64::from(self.bar.height()) - (h - shown) / 2.0).max(0.0);
+            mpv.set("sub-pos", &format!("{:.0}", if low && shown > 0.0 { (100.0 - under / shown * 100.0).max(40.0) } else { 100.0 }));
+        }
+        if on {
+            self.moved();
+        } else {
+            self.line.leave();
+        }
     }
 
     /// The pointer moved, or a key was pressed.
-    fn stir(&self) {
-        let stirred = self.stirred.get() + 1;
-        self.stirred.set(stirred);
+    fn stir(self: &Rc<Self>) {
+        self.stirred.set(Some(Instant::now()));
         if self.stage.visible_child_name().is_some_and(|n| n == "why") {
             return;
         }
         self.show_bar(true);
-        glib::timeout_add_local_once(REST, glib::clone!(#[weak(rename_to = player)] self.me.upgrade().expect("alive"), move || {
-            let busy = player.speed.is_active() || player.tracks.is_active() || player.bar.state_flags().contains(gtk::StateFlags::PRELIGHT);
-            let playing = player.media().is_some_and(|m| m.is_playing());
-            if player.stirred.get() == stirred && playing && !busy && player.body.has_css_class("dark-stage") {
+        if !self.resting.replace(true) {
+            self.rest(REST);
+        }
+    }
+
+    /// One look at the clock every now and then, however often the pointer moves.
+    fn rest(self: &Rc<Self>, wait: Duration) {
+        glib::timeout_add_local_once(wait, glib::clone!(#[weak(rename_to = player)] self, move || {
+            let left = player.stirred.get().map_or(Duration::ZERO, |t| REST.saturating_sub(t.elapsed()));
+            if !left.is_zero() {
+                return player.rest(left);
+            }
+            let busy = [&player.speed, &player.tracks, &player.chapters, &player.tools].iter().any(|b| b.is_active()) || player.bar.state_flags().contains(gtk::StateFlags::PRELIGHT);
+            let playing = player.media().is_some_and(|m| m.is_playing()) && player.body.has_css_class("dark-stage");
+            if playing && busy {
+                return player.rest(REST);
+            }
+            player.resting.set(false);
+            if playing {
                 player.show_bar(false);
             }
         }));
@@ -473,7 +690,40 @@ impl Player {
 
     fn fill_tracks(&self) {
         let (sounds, inside) = self.engine.borrow().as_ref().map(|e| e.tracks()).unwrap_or_default();
-        let said = self.said.borrow();
+        let own = self.engine.borrow().as_ref().is_some_and(|e| e.mpv().is_some());
+        let film = self.has_film();
+        let name = |t: &engine::Track, i: usize| {
+            let language = t.language.as_deref().filter(|l| !l.is_empty() && *l != "und").map(tongues::name);
+            match (t.title.clone(), language) {
+                (Some(title), Some(language)) if !title.to_lowercase().contains(&language.to_lowercase()) => format!("{language}: {title}"),
+                (Some(one), _) | (None, Some(one)) => one,
+                (None, None) => t!("Track {number}", number = i + 1),
+            }
+        };
+        let mut words: Vec<(String, i32)> = vec![];
+        if film || !self.said.borrow().is_empty() {
+            // Told apart by the number: with GStreamer those inside the film count from 1000.
+            words.extend(self.said.borrow().iter().enumerate().map(|(i, (label, _))| (if label.is_empty() { t!("File beside the film").to_owned() } else { tongues::name(label) }, i as i32)));
+            words.extend(inside.iter().enumerate().map(|(i, t)| if own { (name(t, i), t.index) } else { (t!("{name} (in the film)", name = name(t, i)), 1000 + t.index) }));
+        }
+        let heard: Vec<(String, i32)> = if sounds.len() > 1 { sounds.iter().enumerate().map(|(i, t)| (name(t, i), t.index)).collect() } else { vec![] };
+        let state = |name: &str, value: i32| if let Some(a) = self.actions.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+            a.set_state(&value.to_variant());
+        };
+        if own {
+            state("words", inside.iter().find(|t| t.chosen).map_or(-1, |t| t.index));
+        } else if let Some(saying) = self.saying.get() {
+            state("words", saying as i32);
+        }
+        if let Some(sound) = sounds.iter().find(|s| s.chosen) {
+            state("sound", sound.index);
+        }
+        self.tracks.set_visible(film || !words.is_empty() || !heard.is_empty());
+        let offer: Vec<_> = words.iter().chain([&(String::new(), i32::from(film))]).chain(&heard).cloned().collect();
+        // The menu may be open.
+        if self.offered.replace(offer.clone()) == offer && self.tracks.menu_model().is_some() {
+            return;
+        }
         let menu = gio::Menu::new();
         let part = |title: &str, action: &str, items: Vec<(String, i32)>| {
             let part = gio::Menu::new();
@@ -483,45 +733,132 @@ impl Player {
                 part.append_item(&item);
             }
             menu.append_section(Some(title), &part);
+            part
         };
-        let name = |language: &Option<String>, i: usize| match language {
-            Some(l) if !l.is_empty() => l.clone(),
-            _ => t!("Track {number}", number = i + 1),
-        };
-        if !said.is_empty() || !inside.is_empty() {
-            let mut items = vec![(t!("None").to_owned(), -1)];
-            items.extend(said.iter().enumerate().map(|(i, (label, _))| (if label.is_empty() { t!("File beside the film").to_owned() } else { label.clone() }, i as i32)));
-            // Told apart by the number: those inside the film count from 1000.
-            items.extend(inside.iter().enumerate().map(|(i, t)| (t!("{name} (in the film)", name = name(&t.language, i)), 1000 + t.index)));
-            part(t!("Subtitles"), "read.words", items);
+        if film {
+            let any = !words.is_empty();
+            if any {
+                words.insert(0, (t!("None").to_owned(), -1));
+            }
+            let part = part(t!("Subtitles"), "read.words", words);
+            part.append_item(&entry_with_key(t!("Add a file…"), "read.add-words", ""));
+            if any {
+                part.append_item(&entry_with_key(t!("Show them earlier"), "read.words-earlier", "g"));
+                part.append_item(&entry_with_key(t!("Show them later"), "read.words-later", "h"));
+            }
         }
-        if sounds.len() > 1 {
-            part(t!("Sound"), "read.sound", sounds.iter().enumerate().map(|(i, t)| (name(&t.language, i), t.index)).collect());
+        if !heard.is_empty() {
+            part(t!("Sound"), "read.sound", heard);
         }
-        self.tracks.set_visible(menu.n_items() > 0);
+        if own && film {
+            let part = gio::Menu::new();
+            part.append(Some(t!("Quiet parts louder")), Some("read.even"));
+            menu.append_section(None, &part);
+        }
         self.tracks.set_menu_model(Some(&menu));
-        let state = |name: &str, value: i32| if let Some(a) = self.actions.lookup_action(name).and_downcast::<gio::SimpleAction>() {
-            a.set_state(&value.to_variant());
-        };
-        state("words", self.saying.get().map_or(-1, |i| i as i32));
-        state("sound", sounds.first().map_or(0, |s| s.index));
-        // Those beside the film were put there on purpose; both at once can't be read.
-        if let Some(engine) = &*self.engine.borrow()
-            && !inside.is_empty()
-        {
-            engine.set_words(None);
-        }
     }
 
     fn set_words(&self, which: i32) {
-        self.saying.set(usize::try_from(which).ok().filter(|w| *w < 1000));
+        let own = self.engine.borrow().as_ref().is_some_and(|e| e.mpv().is_some());
+        self.saying.set(usize::try_from(which).ok().filter(|w| !own && *w < 1000));
         if let Some(engine) = &*self.engine.borrow() {
-            engine.set_words((which >= 1000).then_some(which - 1000));
+            let inside = if own { (which >= 0).then_some(which) } else { (which >= 1000).then_some(which - 1000) };
+            engine.set_words(inside);
+        }
+        if let Some(a) = self.actions.lookup_action("words").and_downcast::<gio::SimpleAction>() {
+            a.set_state(&which.to_variant());
         }
         self.moved();
     }
 
-    fn set_speed(&self, speed: f64) {
+    /// Off, or the first ones there are.
+    fn toggle_words(self: &Rc<Self>) {
+        let on = self.actions.action_state("words").and_then(|s| s.get::<i32>()).is_some_and(|w| w >= 0);
+        let first = self.offered.borrow().iter().take_while(|o| !o.0.is_empty()).map(|o| o.1).next();
+        match first {
+            _ if on => {
+                self.set_words(-1);
+                self.tell(t!("No subtitles"));
+            }
+            Some(first) => {
+                self.set_words(first);
+                self.tell(t!("Subtitles"));
+            }
+            None => self.tell(t!("There are no subtitles")),
+        }
+    }
+
+    fn move_words(self: &Rc<Self>, by: i64) {
+        self.late.set(self.late.get() + by);
+        let late = self.late.get() as f64 / 1000.0;
+        if let Some(mpv) = self.engine.borrow().as_ref().and_then(|e| e.mpv()) {
+            mpv.set("sub-delay", &late.to_string());
+        }
+        self.moved();
+        self.tell(&match self.late.get() {
+            0 => t!("Subtitles as they are").to_owned(),
+            l if l > 0 => t!("Subtitles {seconds} s later", seconds = late),
+            _ => t!("Subtitles {seconds} s earlier", seconds = -late),
+        });
+    }
+
+    fn add_words(self: &Rc<Self>, file: PathBuf) {
+        if let Some(mpv) = self.engine.borrow().as_ref().and_then(|e| e.mpv()) {
+            return match file.to_str() {
+                Some(file) => mpv.command(0, &["sub-add", file, "select"]),
+                None => self.tell(t!("This file could not be read")),
+            };
+        }
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = player)] self, async move {
+            let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let lines = gio::spawn_blocking(move || subtitles::read(&words_of(&file))).await.unwrap_or_default();
+            if lines.is_empty() {
+                return player.tell(t!("There are no subtitles in this file"));
+            }
+            player.said.borrow_mut().push((name, lines));
+            player.fill_tracks();
+            player.set_words(player.said.borrow().len() as i32 - 1);
+        }));
+    }
+
+    fn choose_words(self: &Rc<Self>) {
+        let Some(frame) = self.frame() else { return };
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(t!("Subtitles")));
+        WORDS.iter().for_each(|ending| filter.add_suffix(ending));
+        let filters = gio::ListStore::from_iter([filter]);
+        let folder = self.entry.borrow().path().parent().map(gio::File::for_path);
+        let dialog = gtk::FileDialog::builder().title(t!("Subtitles")).filters(&filters).modal(true).build();
+        dialog.set_initial_folder(folder.as_ref());
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = player)] self, async move {
+            if let Some(file) = dialog.open_future(Some(&frame.window)).await.ok().and_then(|f| f.path()) {
+                player.add_words(file);
+            }
+        }));
+    }
+
+    /// What the button with the scissors and a right click offer.
+    fn film_menu(&self, song: bool) -> gio::Menu {
+        let menu = gio::Menu::new();
+        let part = |items: &[(&str, &str, &str)]| {
+            let part = gio::Menu::new();
+            items.iter().for_each(|(label, action, key)| part.append_item(&entry_with_key(label, action, key)));
+            menu.append_section(None, &part);
+        };
+        if !song {
+            part(&[(t!("Save this picture"), "read.still", "s"), (t!("Copy this picture"), "read.copy", "<Ctrl>c"), (t!("One picture back"), "read.step-back", "comma"), (t!("One picture on"), "read.step-on", "period")]);
+        }
+        part(&[(t!("Begin a part here"), "read.part-from", "i"), (t!("End the part here"), "read.part-to", "o"), (t!("Save the part…"), "read.part-save", "e"), (t!("Forget the part"), "read.part-none", "x")]);
+        if !song {
+            part(&[(t!("Save the sound alone"), "read.sound-save", "")]);
+            let turns = self.engine.borrow().as_ref().is_some_and(|e| e.mpv().is_some());
+            part(&[(t!("Fill the window"), "read.fill", "z"), (t!("Turn right"), "read.turn", "t")][..if turns { 2 } else { 1 }]);
+        }
+        part(&[(t!("About this file"), "read.facts", "d")]);
+        menu
+    }
+
+    fn set_speed(self: &Rc<Self>, speed: f64) {
         self.rate.set(speed);
         if let Some(engine) = &*self.engine.borrow() {
             engine.set_speed(speed);
@@ -530,6 +867,7 @@ impl Player {
             action.set_state(&speed.to_variant());
         }
         if speed == 1.0 { self.speed.remove_css_class("accent") } else { self.speed.add_css_class("accent") }
+        self.tell(&if speed == 1.0 { t!("Usual speed").to_owned() } else { format!("{speed} ×") });
         if let Some(frame) = self.frame() {
             frame.refresh();
         }
@@ -565,8 +903,35 @@ impl Player {
         add("back", |p| p.seek_by(-10));
         add("on", |p| p.seek_by(10));
         add("list", |p| p.aside.set_reveal_child(!p.aside.reveals_child()));
+        add("still", Self::save_picture);
+        add("copy", Self::copy_picture);
+        add("step-back", |p| p.step_picture(false));
+        add("step-on", |p| p.step_picture(true));
+        add("part-from", |p| p.mark(false));
+        add("part-to", |p| p.mark(true));
+        add("part-save", Self::ask_part);
+        add("part-none", |p| p.set_part((None, None)));
+        add("sound-save", Self::take_sound);
+        add("turn", |p| p.turn());
+        add("add-words", Self::choose_words);
+        add("words-earlier", |p| p.move_words(-SHIFT));
+        add("words-later", |p| p.move_words(SHIFT));
+        let switch = |name: &str, run: fn(&Rc<Self>, bool)| {
+            let action = gio::SimpleAction::new_stateful(name, None, &false.to_variant());
+            action.connect_activate(glib::clone!(#[weak(rename_to = player)] self, move |action, _| {
+                let on = !action.state().and_then(|s| s.get()).unwrap_or(false);
+                action.set_state(&on.to_variant());
+                run(&player, on);
+            }));
+            self.actions.add_action(&action);
+        };
+        switch("fill", |p, on| p.fill_window(on));
+        switch("facts", Self::show_facts);
+        switch("even", |p, on| if let Some(mpv) = p.engine.borrow().as_ref().and_then(|e| e.mpv()) {
+            mpv.set("af", if on { "lavfi=[dynaudnorm=f=250:g=11:p=0.9:m=8]" } else { "" });
+        });
         self.play.set_action_name(Some("read.play"));
-        let choose = |name: &str, first: glib::Variant, run: fn(&Self, &glib::Variant)| {
+        let choose = |name: &str, first: glib::Variant, run: fn(&Rc<Self>, &glib::Variant)| {
             let action = gio::SimpleAction::new_stateful(name, Some(first.type_()), &first);
             action.connect_activate(glib::clone!(#[weak(rename_to = player)] self, move |action, value| if let Some(value) = value {
                 action.set_state(value);
@@ -579,6 +944,7 @@ impl Player {
         choose("sound", 0.to_variant(), |p, v| if let (Some(engine), Some(i)) = (&*p.engine.borrow(), v.get()) {
             engine.set_sound(i);
         });
+        choose("chapter", (-1).to_variant(), |p, v| p.go_to_chapter(v.get().unwrap_or(-1)));
         let speeds = gio::Menu::new();
         for speed in SPEEDS {
             let item = gio::MenuItem::new(Some(&if speed == 1.0 { t!("Usual speed").to_owned() } else { format!("{speed} ×") }), None);
@@ -588,10 +954,11 @@ impl Player {
         self.speed.set_menu_model(Some(&speeds));
         self.again.connect_toggled(glib::clone!(#[weak(rename_to = player)] self, move |b| if let Some(media) = player.media() {
             media.set_loop(b.is_active());
+            player.repeat_part();
         }));
-        self.line.connect_change_value(glib::clone!(#[weak(rename_to = player)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, _, to| {
+        self.line.scale.connect_change_value(glib::clone!(#[weak(rename_to = player)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, _, to| {
             if !player.quiet.get() {
-                player.seek(to as i64);
+                player.drag(to as i64);
             }
             glib::Propagation::Stop
         }));
@@ -601,20 +968,21 @@ impl Player {
 
         // The time under the pointer.
         let over = gtk::EventControllerMotion::new();
-        over.connect_motion(glib::clone!(#[weak(rename_to = player)] self, move |_, x, _| {
-            let Some(all) = player.media().map(|m| m.duration()).filter(|d| *d > 0) else { return };
-            let range = player.line.range_rect();
-            let part = ((x - f64::from(range.x())) / f64::from(range.width().max(1))).clamp(0.0, 1.0);
-            player.hint.set_label(&clock((part * all as f64) as i64));
-            player.hint.set_visible(true);
-            if let Some(at) = player.line.compute_point(&player.over, &gtk::graphene::Point::new(x as f32, 0.0)) {
-                let half = player.hint.width() / 2;
-                player.hint.set_margin_start((at.x() as i32 - half).clamp(4, (player.over.width() - 2 * half - 4).max(4)));
-                player.hint.set_margin_bottom((player.over.height() - at.y() as i32 + 4).max(0));
+        over.connect_motion(glib::clone!(#[weak(rename_to = player)] self, move |_, x, _| player.line.point(x, &player.over)));
+        over.connect_leave(glib::clone!(#[weak(rename_to = player)] self, move |_| player.line.leave()));
+        self.line.scale.add_controller(over);
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        wheel.connect_scroll(glib::clone!(#[weak(rename_to = player)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, dx, dy| {
+            if dx.abs() > dy.abs() {
+                player.seek(player.now() + (dx * 2.0 * SECOND as f64) as i64);
+            } else {
+                player.make_louder(-dy * 0.05);
             }
+            player.stir();
+            glib::Propagation::Stop
         }));
-        over.connect_leave(glib::clone!(#[weak(rename_to = player)] self, move |_| player.hint.set_visible(false)));
-        self.line.add_controller(over);
+        self.stage.add_controller(wheel);
+        ui::on_context(&self.stage, glib::clone!(#[weak(rename_to = player)] self, move |at| player.context(at)));
 
         let motion = gtk::EventControllerMotion::new();
         let last = Cell::new((0.0, 0.0));
@@ -649,12 +1017,15 @@ impl Player {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(glib::clone!(#[weak(rename_to = player)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
+            if mods.contains(gdk::ModifierType::CONTROL_MASK) && !mods.contains(gdk::ModifierType::SHIFT_MASK) && key == gdk::Key::c && player.has_film() {
+                player.copy_picture();
+                return glib::Propagation::Stop;
+            }
             if mods.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK) {
                 return glib::Propagation::Proceed;
             }
-            let louder = |by: f64| player.louder.set_value((player.louder.value() + by).clamp(0.0, 1.0));
             let faster = |by: isize| {
-                let at = SPEEDS.iter().position(|s| *s == player.rate.get()).unwrap_or(2);
+                let at = SPEEDS.iter().position(|s| *s == player.rate.get()).unwrap_or(3);
                 if player.speed.is_visible() {
                     player.set_speed(SPEEDS[at.saturating_add_signed(by).min(SPEEDS.len() - 1)]);
                 }
@@ -666,21 +1037,30 @@ impl Player {
                 gdk::Key::Right => player.seek_by(5),
                 gdk::Key::j => player.seek_by(-10),
                 gdk::Key::l => player.seek_by(10),
-                gdk::Key::Up => louder(0.05),
-                gdk::Key::Down => louder(-0.05),
+                gdk::Key::Up => player.make_louder(0.05),
+                gdk::Key::Down => player.make_louder(-0.05),
                 gdk::Key::m => player.toggle_sound(),
                 gdk::Key::f => player.fullscreen(),
                 gdk::Key::r => player.again.set_active(!player.again.is_active()),
                 gdk::Key::p => player.aside.set_reveal_child(!player.aside.reveals_child()),
                 gdk::Key::less | gdk::Key::bracketleft => faster(-1),
                 gdk::Key::greater | gdk::Key::bracketright => faster(1),
-                gdk::Key::c => {
-                    let next = if player.saying.get().is_some() || player.said.borrow().is_empty() { -1 } else { 0 };
-                    player.set_words(next);
-                    if let Some(a) = player.actions.lookup_action("words").and_downcast::<gio::SimpleAction>() {
-                        a.set_state(&next.to_variant());
-                    }
-                }
+                gdk::Key::BackSpace => player.set_speed(1.0),
+                gdk::Key::c => player.toggle_words(),
+                gdk::Key::g => player.move_words(-SHIFT),
+                gdk::Key::h => player.move_words(SHIFT),
+                gdk::Key::comma => player.step_picture(false),
+                gdk::Key::period => player.step_picture(true),
+                gdk::Key::s => player.save_picture(),
+                gdk::Key::i => player.mark(false),
+                gdk::Key::o => player.mark(true),
+                gdk::Key::e => player.ask_part(),
+                gdk::Key::x => player.set_part((None, None)),
+                gdk::Key::n => player.turn_chapter(true),
+                gdk::Key::b => player.turn_chapter(false),
+                gdk::Key::t => player.turn(),
+                gdk::Key::z => player.actions.activate_action("fill", None),
+                gdk::Key::d => player.actions.activate_action("facts", None),
                 gdk::Key::Page_Down | gdk::Key::AudioNext => player.step(1),
                 gdk::Key::Page_Up | gdk::Key::AudioPrev => player.step(-1),
                 gdk::Key::Home => player.seek(0),
@@ -702,6 +1082,30 @@ impl Player {
             media.seek(0);
         }
         if media.is_playing() { media.pause() } else { media.play() }
+    }
+
+    fn make_louder(self: &Rc<Self>, by: f64) {
+        self.louder.set_value((self.louder.value() + by).clamp(0.0, 1.0));
+        self.tell(&t!("Volume {percent} %", percent = (self.louder.value() * 100.0).round()));
+    }
+
+    fn context(&self, at: Option<(f64, f64)>) {
+        if self.stage.visible_child_name().is_none_or(|n| n == "why") {
+            return;
+        }
+        let popover = gtk::PopoverMenu::from_model(Some(&self.film_menu(!self.has_film())));
+        popover.set_parent(&self.over);
+        popover.set_has_arrow(false);
+        popover.set_halign(gtk::Align::Start);
+        if let Some((x, y)) = at {
+            popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        }
+        // The chosen action runs after "closed", so the popover has to outlive it.
+        popover.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        popover.popup();
     }
 
     fn fullscreen(&self) {
@@ -745,6 +1149,14 @@ impl Player {
 #[cfg(debug_assertions)]
 thread_local! {
     static LAST: RefCell<Weak<Player>> = const { RefCell::new(Weak::new()) };
+}
+
+/// As if the pointer were over the line.
+#[cfg(debug_assertions)]
+pub fn point(part: f64) {
+    if let Some(player) = LAST.with_borrow(Weak::upgrade) {
+        player.line.point(part * f64::from(player.line.scale.width()), &player.over);
+    }
 }
 
 /// Measures how smoothly the film opened last plays. For the test script.
@@ -827,6 +1239,16 @@ impl Reader for Player {
         self.entry.replace(entry.clone());
         me.load();
         true
+    }
+
+    fn takes(&self, files: &[PathBuf]) -> bool {
+        let Some(me) = self.me.upgrade().filter(|m| m.has_film()) else { return false };
+        let words = |f: &PathBuf| f.extension().is_some_and(|e| WORDS.iter().any(|w| e.eq_ignore_ascii_case(w)));
+        let all = !files.is_empty() && files.iter().all(words);
+        if all {
+            files.iter().for_each(|f| me.add_words(f.clone()));
+        }
+        all
     }
 
     fn neighbours(&self) {

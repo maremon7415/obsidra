@@ -90,7 +90,16 @@ board:focus-visible { outline: none; }
 .player-line highlight { background-image: linear-gradient(90deg, @sheen_a, @sheen_b 45%, @sheen_c); border-radius: 3px; }
 .player-bar.dark-stage scale trough { background-color: rgba(255, 255, 255, 0.24); }
 .player-time { margin-left: 8px; }
-.player-hint { padding: 3px 8px; border-radius: 7px; font-size: 0.86em; }
+.player-hint { padding: 4px; border-radius: 9px; font-size: 0.86em; }
+.player-hint .player-time { margin: 0; padding: 0 6px; }
+.glimpse { border-radius: 6px; background-color: #000000; }
+.glimpse-title { font-weight: 600; padding: 0 6px; }
+.player-marks { color: @view_fg_color; }
+.dark-stage .player-marks { color: #ffffff; }
+.player-told { margin-top: 18px; padding: 7px 16px; border-radius: 12px; font-weight: 600; }
+.player-facts { margin: 14px; padding: 12px 16px; border-radius: 12px; font-size: 0.9em; background-color: rgba(12, 14, 18, 0.82); color: #ffffff; }
+.player-facts .what { opacity: 0.66; }
+.player-job { margin: 14px; padding: 6px 8px 6px 14px; border-radius: 12px; }
 .player-list { background: none; padding: 8px; }
 .player-list > row { border-radius: 7px; padding: 7px 8px; }
 .said { margin: 0 32px 24px 32px; padding: 4px 12px; border-radius: 7px; font-size: 1.5em; font-weight: 500; color: #ffffff; background-color: rgba(0, 0, 0, 0.55); transition: margin 180ms ease-out; }

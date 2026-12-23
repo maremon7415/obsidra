@@ -13,6 +13,7 @@ use crate::pages::view::Sheets;
 use crate::places;
 use crate::settings;
 use crate::ui;
+use crate::viewer::media::engine;
 use crate::viewer::{kinds, office};
 use crate::viewer::picture::{Canvas, animate, load};
 use crate::window::{PaneExt, Window};
@@ -47,7 +48,7 @@ pub struct Viewer {
     pages: RefCell<Option<Sheets>>,
     now: RefCell<Option<Arc<Entry>>>,
     work: RefCell<Cancel>,
-    playing: RefCell<Option<gtk::MediaFile>>,
+    playing: RefCell<Option<gtk::MediaStream>>,
     /// Only the big one starts playing by itself.
     autoplay: bool,
 }
@@ -111,8 +112,7 @@ impl Viewer {
         }
         self.tell(&[]);
         if let Some(media) = self.playing.take() {
-            media.pause();
-            media.clear();
+            engine::close(&media, None);
         }
     }
 
@@ -251,7 +251,8 @@ impl Viewer {
     }
 
     fn media(&self, entry: &Entry, video: bool, cover: Option<gdk::Texture>, said: Vec<(String, Vec<subtitles::Line>)>) {
-        let media = gtk::MediaFile::for_filename(entry.path());
+        // A film's widget tells it itself where it is seen.
+        let media = engine::open(&entry.path(), None, 0);
         let show = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).build();
         if video {
             let film = gtk::Video::builder().media_stream(&media).autoplay(self.autoplay).hexpand(true).vexpand(true).build();
@@ -271,7 +272,7 @@ impl Viewer {
             }
         }
         self.put(&show);
-        let failed = glib::clone!(#[weak] show, move |m: &gtk::MediaFile| if m.error().is_some() {
+        let failed = glib::clone!(#[weak] show, move |m: &gtk::MediaStream| if m.error().is_some() {
             while let Some(child) = show.first_child() {
                 show.remove(&child);
             }
@@ -287,7 +288,7 @@ impl Viewer {
 }
 
 /// Lays the lines from subtitle files over the film, and a way to choose between them.
-fn with_subtitles(film: &gtk::Video, media: &gtk::MediaFile, said: Vec<(String, Vec<subtitles::Line>)>) -> gtk::Widget {
+fn with_subtitles(film: &gtk::Video, media: &gtk::MediaStream, said: Vec<(String, Vec<subtitles::Line>)>) -> gtk::Widget {
     let line = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::End).can_target(false).visible(false).css_classes(["film-line"]).build();
     let names: Vec<String> = std::iter::once(t!("No subtitles").to_owned()).chain(said.iter().map(|(n, _)| if n.is_empty() { t!("Subtitles").into() } else { n.clone() })).collect();
     let choice = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
