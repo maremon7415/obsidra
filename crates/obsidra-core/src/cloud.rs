@@ -98,13 +98,16 @@ fn reason(said: &str) -> String {
     plain(line)
 }
 
+/// What `mount` says when the key of a drive has run out.
+pub const EXPIRED: &str = "The sign-in is no longer valid.";
+
 fn plain(why: &str) -> String {
     let low = why.to_lowercase();
     if low.contains("unable to decrypt configuration") || low.contains("password") && low.contains("config") {
         return "The settings of rclone are locked with a password. Name a command that gives it in RCLONE_PASSWORD_COMMAND.".into();
     }
-    if ["invalid_grant", "token expired", "empty token", "couldn't fetch token", "unauthorized", "invalid_access_token", "401"].iter().any(|w| low.contains(w)) {
-        return "The sign-in is no longer valid. Sign in again.".into();
+    if ["invalid_grant", "token expired", "empty token", "couldn't fetch token", "unauthorized", "invalid_access_token", " 401"].iter().any(|w| low.contains(w)) {
+        return EXPIRED.into();
     }
     if ["no such host", "network is unreachable", "i/o timeout", "connection refused", "deadline exceeded"].iter().any(|w| low.contains(w)) {
         return "It can't be reached. Check the connection.".into();
@@ -344,9 +347,18 @@ pub fn create(name: &str, kind: &str, cancel: &Cancel, link: impl FnMut(&str)) -
     let done = sign_in(&args, cancel, link);
     if done.is_err() {
         // It writes the entry first and signs in then.
-        _ = ask(&["config", "delete", name]);
+        _ = remove(name);
     }
     done
+}
+
+/// rclone forgets the drive and its key. What is stored there stays.
+pub fn remove(name: &str) -> anyhow::Result<()> {
+    let said = ask(&["config", "delete", "--", name])?;
+    if !said.ok {
+        bail!("{}", reason(&said.err));
+    }
+    Ok(())
 }
 
 /// Signs in once more to a drive whose key has run out.
@@ -410,7 +422,7 @@ mod tests {
         assert!(good_name("Google Drive 2") && good_name("me@home"));
         assert!(["", "..", "-x", "a/b", "a:b", "x ", "a\nb"].iter().all(|n| !good_name(n)));
         assert_eq!(reason("2026/12/23 05:52:08 CRITICAL: Failed to create file system: no idea\n\n"), "rclone says: Failed to create file system: no idea");
-        assert!(plain("oauth2: \"invalid_grant\" \"Token has been expired or revoked.\"").contains("Sign in again"));
+        assert!(plain("oauth2: \"invalid_grant\" \"Token has been expired or revoked.\"") == EXPIRED);
         assert!(answer(b"HTTP/1.0 500 Error\r\nA: b\r\n\r\n{\"error\":\"dial tcp: lookup x: no such host\"}").unwrap_err().to_string().contains("can't be reached"));
         assert_eq!(answer(b"HTTP/1.0 200 OK\r\n\r\n{\"a\":1}").unwrap()["a"], 1);
     }

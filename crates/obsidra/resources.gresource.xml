@@ -165,6 +165,8 @@
     <file alias="icons/scalable/actions/obsidra-book-symbolic.svg">obsidra-book-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-checksum-new-symbolic.svg">obsidra-checksum-new-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-checksum-symbolic.svg">obsidra-checksum-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-cloud-add-symbolic.svg">obsidra-cloud-add-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-cloud-symbolic.svg">obsidra-cloud-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-columns-symbolic.svg">obsidra-columns-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-compact-symbolic.svg">obsidra-compact-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-compare-files-symbolic.svg">obsidra-compare-files-symbolic.svg</file>

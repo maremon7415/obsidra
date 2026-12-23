@@ -17,6 +17,7 @@ mod usage;
 
 pub use disc::{detach as unmount_image, mounted as mounted_images};
 pub use extract::{ask_password, open_member};
+pub use job::start_with as start_job;
 pub use nearby::{begin as begin_receiving, own_name};
 pub use inside::{copy as copy_packed, dragged as dragged_packed, folder as packed_folder, folder_at as packed_folder_at, take};
 

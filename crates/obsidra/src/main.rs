@@ -1,5 +1,7 @@
 mod actions;
+mod around;
 mod clipboard;
+mod cloud;
 mod icons;
 mod menu;
 mod commands;
