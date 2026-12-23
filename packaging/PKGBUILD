@@ -44,7 +44,7 @@ options=(!lto !debug)
 
 build() {
   cd "$startdir/.."
-  cargo build --release --locked -p obsidra -p obsidra-admin
+  CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 cargo build --release --locked -p obsidra -p obsidra-admin
 }
 
 package() {

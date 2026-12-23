@@ -34,7 +34,9 @@ Measured on a Ryzen laptop with integrated graphics and an NVMe drive:
 
 ## Install
 
-Needs GTK 4.14 and libadwaita 1.5: Ubuntu 24.04, Debian 13, current Fedora, Arch and newer. Works on Wayland and X11.
+The AppImage runs on any distro of the last six years or so, Alpine included: make it executable and start it. It brings its own libraries; Preferences, General puts it into the applications menu. Working as administrator needs one of the packages.
+
+The packages need GTK 4.14 and libadwaita 1.5: Ubuntu 24.04, Debian 13, current Fedora, openSUSE Tumbleweed, Arch and newer. Works on Wayland and X11.
 
 Arch, from a checkout:
 
@@ -54,7 +56,9 @@ Any other distro, with Rust and the GTK 4 and libadwaita development files:
 cargo build --release --locked && sudo packaging/install.sh /usr/local
 ```
 
-Optional helpers: `gvfs` (network, phones), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `qpdf` (saving some pages of a PDF), `ffmpegthumbnailer` (video thumbnails), GStreamer plugins (sound and video), `git`, `bsdtar` (iso and other rare archives).
+Optional helpers, which the packages recommend or suggest under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), GStreamer plugins (sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `qpdf` (saving some pages of a PDF), `git`, `bsdtar` (iso and other rare archives), ImageMagick, ffmpeg and LibreOffice (converting).
+
+"Share by link" answers on TCP port 8490, receiving from nearby devices on port 53317 (TCP and UDP). Obsidra never changes a firewall; `man obsidra` says how to let them through.
 
 ## Working on it
 

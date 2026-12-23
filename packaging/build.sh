@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds dist/*.deb, *.rpm, *.tar.gz and *.AppImage in one go, inside the oldest system Obsidra supports. Needs docker.
 #   packaging/build.sh
+# DOCKER_ARGS adds to the call of docker, for example "--cpuset-cpus 0-3".
 # The two images are made the first time; "docker rmi obsidra-appimage obsidra-build" makes them new the next time.
 set -eu
 cd "$(dirname "$0")/.."
@@ -24,7 +25,7 @@ if [ "${1:-}" != --inside ]; then
     # What cargo has fetched already need not come over the network again.
     crates=${CARGO_HOME:-$HOME/.cargo}/registry
     mkdir -p "$crates"
-    exec docker run --rm --cpus 4 --memory 6g -u "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_BUILD_JOBS=4 \
+    exec docker run --rm --cpus 4 --memory 6g ${DOCKER_ARGS:-} -u "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_BUILD_JOBS=4 \
         -v "$crates:/opt/cargo/registry" -v "$PWD:/src" obsidra-appimage nice -n 19 packaging/build.sh --inside
 fi
 
@@ -32,6 +33,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 arch=$(uname -m)
 case $arch in x86_64) deb=amd64 ;; aarch64) deb=arm64 ;; *) deb=$arch ;; esac
 export CARGO_TARGET_DIR=target/dist
+# A tenth smaller, for twice the time: worth it only for what is given away.
+export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 cargo build --release --locked -p obsidra -p obsidra-admin
 export OBSIDRA_BIN=$CARGO_TARGET_DIR/release/obsidra
 rm -rf dist && mkdir -p dist
@@ -54,8 +57,8 @@ Section: utils
 Priority: optional
 Homepage: https://github.com/maremon7415/obsidra
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: $libraries, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), librsvg2-common, adwaita-icon-theme, shared-mime-info
-Recommends: pkexec, acl, bubblewrap, gvfs, gvfs-backends, gvfs-fuse, udisks2, libvte-2.91-gtk4-0, libgtk-4-media-gstreamer, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, webp-pixbuf-loader, heif-gdk-pixbuf, poppler-utils, ffmpegthumbnailer, libarchive-tools, xdg-utils
+Depends: $libraries, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), librsvg2-common, libgles2, adwaita-icon-theme, shared-mime-info
+Recommends: glycin-loaders, pkexec, acl, bubblewrap, gvfs, gvfs-backends, gvfs-fuse, udisks2, libvte-2.91-gtk4-0, libgtk-4-media-gstreamer, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, webp-pixbuf-loader, heif-gdk-pixbuf, poppler-utils, ffmpegthumbnailer, libarchive-tools, xdg-utils
 Suggests: git, rclone, fuse3, avahi-daemon, samba, qpdf, djvulibre-bin, ghostscript, mupdf-tools, imagemagick, ffmpeg, libreoffice, libjpeg-turbo-progs, xdg-desktop-portal
 Description: $summary
  $about
@@ -78,6 +81,10 @@ License: MIT
 URL: https://github.com/maremon7415/obsidra
 AutoProv: no
 Requires: (gtk4 >= 4.14 or libgtk-4-1 >= 4.14), (libadwaita >= 1.5 or libadwaita-1-0 >= 1.5), (librsvg2 or gdk-pixbuf-loader-rsvg), adwaita-icon-theme, shared-mime-info
+# Newer systems read every picture through this, and their library does not ask for it.
+# GTK ends the program when this one is missing, and does not ask for it either.
+Requires: libGLESv2.so.2()(64bit)
+Requires: (glycin-loaders if (libglycin-2-0 or glycin-libs))
 Recommends: polkit, acl, bubblewrap, gvfs, gvfs-fuse, gvfs-smb, gvfs-mtp, gvfs-backends, udisks2, ffmpegthumbnailer, bsdtar, xdg-utils
 Recommends: libvte-2.91-gtk4.so.0()(64bit), gstreamer1-plugins-good, gstreamer1-plugins-bad-free, gstreamer1-plugin-libav, webp-pixbuf-loader, poppler-utils
 Recommends: gstreamer-plugins-base, gstreamer-plugins-good, gstreamer-plugins-bad, gstreamer-plugins-libav, gdk-pixbuf-loader-libheif, gdk-pixbuf-loader-jxl, poppler-tools

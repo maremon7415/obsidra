@@ -22,6 +22,7 @@ mod imp {
 
     impl ApplicationImpl for App {
         fn startup(&self) {
+            draw_everything();
             skip_the_theme();
             load_the_driver();
             self.parent_startup();
@@ -38,6 +39,15 @@ glib::wrapper! {
 
 pub fn app(flags: gio::ApplicationFlags) -> adw::Application {
     glib::Object::builder::<App>().property("application-id", APP_ID).property("resource-base-path", RESOURCES).property("flags", flags).build().upcast()
+}
+
+/// GTK 4.18 (Debian 13) leaves out what an opaque picture covers, and sometimes the picture too: it was black.
+fn draw_everything() {
+    const NAME: &str = "GSK_GPU_DISABLE";
+    if gtk::minor_version() == 18 && std::env::var_os(NAME).is_none() {
+        // SAFETY: as in `skip_the_theme`. It stays, as GTK reads it with the first window; other programs only draw a little more.
+        unsafe { std::env::set_var(NAME, "occlusion") };
+    }
 }
 
 /// GTK reads the whole theme of the desktop when its settings are first used, and libadwaita throws it away a moment

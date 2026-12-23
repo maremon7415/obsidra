@@ -46,3 +46,9 @@ OBSIDRA_NEW_INSTANCE=1 OBSIDRA_CONFIG_DIR=/tmp/cfg GDK_BACKEND=broadway BROADWAY
 Set `OBSIDRA_TRASH_DIR` to a scratch folder as well: it is then the only trash the app knows, so nothing real is touched.
 
 A debug build lists no files for "Search everywhere" until `OBSIDRA_INDEX_HOME` names a folder that plays your home folder; more folders after a colon play local drives. `OBSIDRA_POWER_SAVER=1` pretends that the battery saver is on.
+
+## Packages
+
+`packaging/build.sh` makes all of them in Docker. What gets installed is said once, in `packaging/install.sh`; `packaging/check.sh` fails when a package, the man page or
+the completions leave something out. `packaging/smoke.sh` installs a package in a clean container, uses the app and takes pictures: look at them. How the AppImage works is
+told in `packaging/appimage/AppRun` and `make.sh`. A program is started from it with the system's environment (`own.c`), and `bundle::me()` is how Obsidra starts itself.

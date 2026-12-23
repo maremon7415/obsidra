@@ -60,6 +60,8 @@ find "$dir" -name '*.so*' -o -name obsidra | LD_LIBRARY_PATH=$stubs xargs ldd | 
 done
 rm -r "$stubs"
 cp -L "$system_ld" "$lib/glibc"
+# Asked for by name while the program runs, and GTK ends it when one is missing.
+cp -L "$sys"/libEGL.so.1 "$sys"/libGL.so.1 "$sys"/libGLX.so.0 "$sys"/libGLESv2.so.2 "$sys"/libOpenGL.so.0 "$lib/host"
 # All of it: the system's drivers ask for parts that Obsidra does not, and halves of two C libraries don't mix.
 for name in libc.so.6 libm.so.6 libmvec.so.1 libpthread.so.0 libdl.so.2 librt.so.1 libutil.so.1 libanl.so.1 libresolv.so.2 libnsl.so.1; do
     [ ! -e "$sys/$name" ] || cp -L "$sys/$name" "$lib/glibc"

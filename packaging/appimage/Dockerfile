@@ -6,5 +6,5 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     gstreamer1.0-pulseaudio gstreamer1.0-alsa gstreamer1.0-pipewire \
     libvte-2.91-gtk4-0 librsvg2-common webp-pixbuf-loader heif-gdk-pixbuf libheif-plugin-libde265 libavif-gdk-pixbuf \
     ibus-gtk4 fcitx5-frontend-gtk4 python3-minimal \
-    gvfs dconf-gsettings-backend gsettings-desktop-schemas shared-mime-info fonts-dejavu-core \
+    libgles2 libopengl0 gvfs dconf-gsettings-backend gsettings-desktop-schemas shared-mime-info fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
