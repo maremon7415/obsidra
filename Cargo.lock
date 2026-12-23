@@ -1563,7 +1563,7 @@ dependencies = [
 
 [[package]]
 name = "obsidra"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1588,7 +1588,7 @@ dependencies = [
 
 [[package]]
 name = "obsidra-admin"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "libc",
  "obsidra-core",
@@ -1598,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "obsidra-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "blake3",

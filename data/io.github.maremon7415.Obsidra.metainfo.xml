@@ -45,6 +45,21 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-12-23">
+      <description>
+        <p>Much more in one place, and faster.</p>
+        <ul>
+          <li>Documents, sheets, slides, books, PDFs, pictures, sound, video and code open in Obsidra itself, and can be printed</li>
+          <li>Search everywhere at once from an index that stays on your computer, also inside documents</li>
+          <li>Cloud drives, servers nearby, folder shares, and a link with a QR code for any phone in the network</li>
+          <li>Stars, comments and colour tags, kept where other file managers find them</li>
+          <li>Clean up, sort into folders, dates, music details, workspaces, earlier versions and a speed limit for copies</li>
+          <li>Two fingers on a touchpad go back and forward, and pinching sizes the icons</li>
+          <li>Own icons everywhere, Bangla as a second language, and packages for every distro with an AppImage</li>
+          <li>Starts sooner and needs less memory, also in folders with a hundred thousand files</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-22">
       <description><p>Opening the app no longer freezes while a phone or camera is plugged in.</p></description>
     </release>
