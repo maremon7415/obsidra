@@ -42,12 +42,22 @@ struct Session {
 }
 
 thread_local! {
-    static NOW: RefCell<Session> = RefCell::new(std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+    static NOW: RefCell<Session> = RefCell::new(read());
     static WAITING: Cell<bool> = const { Cell::new(false) };
+    static NEVER: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn windows() -> Vec<Tabs> {
     NOW.with_borrow(|s| s.windows.iter().filter(|w| !w.tabs.is_empty()).cloned().collect())
+}
+
+/// The same from the disk, for a process that has no windows.
+pub fn folders_on_disk() -> Vec<PathBuf> {
+    read().folders
+}
+
+fn read() -> Session {
+    std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
 /// Folders visited lately, newest first.
@@ -65,6 +75,11 @@ pub fn visited(folder: &Path) {
         s.folders.insert(0, folder.into());
         s.folders.truncate(FOLDERS);
     });
+}
+
+/// For a process whose windows are not the ones to come back.
+pub fn never_save() {
+    NEVER.set(true);
 }
 
 /// What was searched for lately, newest first.
@@ -99,7 +114,10 @@ pub fn save_soon() {
 
 pub fn save() {
     WAITING.set(false);
-    let windows: Vec<Tabs> = gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<Window>().ok()).filter(|w| w.is_visible()).map(|w| w.tabs()).collect();
+    if NEVER.get() {
+        return;
+    }
+    let windows: Vec<Tabs> = gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<Window>().ok()).filter(|w| w.is_visible() && w.chooser().is_none()).map(|w| w.tabs()).collect();
     NOW.with_borrow_mut(|s| {
         // The last window closing is how an app ends; what it held is what comes back.
         if !windows.is_empty() {

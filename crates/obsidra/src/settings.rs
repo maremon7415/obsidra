@@ -228,18 +228,36 @@ pub fn get() -> Settings {
 }
 
 /// Changes, saves and announces. Nothing happens when the values end up the same.
+/// The file window of other apps is a process of its own, so the change goes on top of what is on the disk now.
 pub fn update(change: impl FnOnce(&mut Settings)) {
-    let mut new = get();
+    let disk = on_disk();
+    let mut new = disk.clone().unwrap_or_else(get);
     change(&mut new);
-    if NOW.with_borrow(|now| *now == new) {
+    if new != disk.unwrap_or_else(get) && let Err(e) = write_atomic("settings.json", &serde_json::to_vec_pretty(&new).expect("settings are plain data")) {
+        eprintln!("obsidra: settings not saved: {e}");
+    }
+    take_in(&new);
+}
+
+fn on_disk() -> Option<Settings> {
+    serde_json::from_slice(&std::fs::read(config_dir().join("settings.json")).ok()?).ok()
+}
+
+/// Another process may have changed the settings.
+pub fn refresh() {
+    if let Some(new) = on_disk() {
+        take_in(&new);
+    }
+}
+
+/// Makes these the settings in use.
+fn take_in(new: &Settings) {
+    if NOW.with_borrow(|now| now == new) {
         return;
     }
     NOW.set(new.clone());
-    if let Err(e) = write_atomic("settings.json", &serde_json::to_vec_pretty(&new).expect("settings are plain data")) {
-        eprintln!("obsidra: settings not saved: {e}");
-    }
     let mut listeners = LISTENERS.take();
-    listeners.retain(|l| l(&new));
+    listeners.retain(|l| l(new));
     LISTENERS.with_borrow_mut(|added| {
         listeners.append(added);
         *added = listeners;

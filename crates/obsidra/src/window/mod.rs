@@ -8,6 +8,7 @@ pub use pane_ext::PaneExt;
 pub use tab::Tab;
 
 use crate::actions::{self, Action};
+use crate::chooser::Chooser;
 use crate::pane::Pane;
 use crate::pathbar::PathBar;
 use crate::places;
@@ -102,6 +103,8 @@ mod imp {
         pub arrange: OnceCell<Box<dyn Fn(bool)>>,
         /// Header controls that show how the active pane looks.
         pub looks: RefCell<Vec<Follow>>,
+        /// Set when this window only lets someone choose files.
+        pub chooser: OnceCell<Rc<Chooser>>,
         /// The user agreed to end the programs in the terminals.
         pub ending: Cell<bool>,
     }
@@ -118,7 +121,11 @@ mod imp {
     impl WindowImpl for Window {
         fn close_request(&self) -> glib::Propagation {
             let window = self.obj();
-            if transfers::is_busy() && window.application().is_some_and(|a| a.windows().iter().filter(|w| w.is::<super::Window>()).count() == 1) {
+            if let Some(chooser) = window.chooser() {
+                chooser.finish(&window, None);
+                return self.parent_close_request();
+            }
+            if transfers::is_busy() && window.application().is_some_and(|a| all(&a).len() == 1) {
                 window.quit();
                 return glib::Propagation::Stop;
             }
@@ -154,7 +161,15 @@ glib::wrapper! {
 
 impl Window {
     pub fn new(app: &adw::Application) -> Self {
-        let s = settings::get();
+        Self::make(app, None)
+    }
+
+    /// `chooser` turns it into a window for choosing files.
+    pub fn make(app: &adw::Application, chooser: Option<Rc<Chooser>>) -> Self {
+        let mut s = settings::get();
+        if let Some(chooser) = &chooser {
+            (s.window_size, s.maximized) = (chooser.size(), false);
+        }
         let window: Self = glib::Object::builder()
             .property("application", app)
             .property("default-width", s.window_size.0)
@@ -165,10 +180,21 @@ impl Window {
             .property("title", "Obsidra")
             .property("icon-name", crate::APP_ID)
             .build();
+        let choosing = chooser.is_some();
+        if let Some(chooser) = chooser {
+            window.set_title(Some(chooser.title()));
+            let _ = window.imp().chooser.set(chooser);
+        }
         actions::install(&window);
-        crate::commands::install(&window);
+        if !choosing {
+            crate::commands::install(&window);
+        }
         window.build();
         window
+    }
+
+    pub fn chooser(&self) -> Option<&Rc<Chooser>> {
+        self.imp().chooser.get()
     }
 
     fn build(&self) {
@@ -194,7 +220,9 @@ impl Window {
         content.append(&bar);
         content.append(&self.pathbar().filters);
         content.append(&listing);
-        content.append(&self.build_status());
+        if self.chooser().is_none() {
+            content.append(&self.build_status());
+        }
 
         let split = &imp.split;
         split.set_content(Some(&content));
@@ -206,8 +234,16 @@ impl Window {
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let (header, arrange) = header::build(self);
         let _ = imp.arrange.set(Box::new(arrange));
+        // SAFETY: a plain getter.
+        if self.chooser().is_none() && unsafe { libc::geteuid() } == 0 {
+            page.append(&root_warning());
+        }
         page.append(&header);
         page.append(split);
+        if let Some(chooser) = self.chooser() {
+            let status = &imp.status;
+            page.append(&chooser.build(self, &status.left, &status.right));
+        }
         imp.toasts.set_child(Some(&page));
         imp.over.set_child(Some(&imp.toasts));
         imp.over.add_overlay(&imp.quick.get().unwrap().widget);
@@ -374,6 +410,10 @@ impl Window {
 
     fn open_saved(&self, saved: &session::Tab, select: bool) {
         let tabs = &self.imp().tabs;
+        // Choosing happens in one place.
+        if self.chooser().is_some() && tabs.n_pages() > 0 {
+            return saved.panes.first().into_iter().for_each(|at| self.go(at));
+        }
         let tab = Tab::new(saved);
         tab.stack_halves(self.has_css_class("small"));
         let page = if saved.pinned { tabs.append_pinned(&tab) } else { tabs.append(&tab) };
@@ -445,7 +485,7 @@ impl Window {
 
     fn quit(&self) {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
-            let programs: Vec<String> = window.application().iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast::<Window>().ok()).flat_map(|w| w.programs()).collect();
+            let programs: Vec<String> = window.application().iter().flat_map(all).flat_map(|w| w.programs()).collect();
             if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, "Quit Obsidra?", "Quit").await) && crate::viewer::may_quit().await {
                 session::save();
                 if let Some(app) = window.application() {
@@ -660,7 +700,9 @@ impl Window {
             Location::Path(p) => glib::markup_escape_text(&places::short(p)),
             _ => at.title().into(),
         });
-        self.set_title(Some(&format!("{} - Obsidra", at.title())));
+        if self.chooser().is_none() {
+            self.set_title(Some(&format!("{} - Obsidra", at.title())));
+        }
         self.pathbar().follow();
         self.sidebar().follow();
         if let Some(compare) = self.try_tab().and_then(|t| t.compare().cloned()) {
@@ -669,7 +711,7 @@ impl Window {
         if let Some(console) = self.try_tab().and_then(|t| t.console().cloned()) {
             console.pane_moved();
         }
-        if let Location::Path(p) = &at {
+        if let (Location::Path(p), None) = (&at, self.chooser()) {
             session::visited(p);
         }
         self.show_space(&at);
@@ -714,7 +756,10 @@ impl Window {
             };
             if size > 0 { format!("{what}, {}", format::size(size)) } else { what }
         };
-        imp.status.left.set_label(&text);
+        match self.chooser() {
+            Some(chooser) => chooser.follow(&pane, &picked, &text),
+            None => imp.status.left.set_label(&text),
+        }
         imp.side_preview.get().unwrap().follow(&picked);
         self.quick().follow(&picked);
         imp.looks.borrow().iter().for_each(|show| show(&pane));
@@ -743,6 +788,17 @@ impl Window {
             }
         }));
     }
+}
+
+/// The windows people work in, not those that only let them choose files.
+pub fn all(app: &impl IsA<gtk::Application>) -> Vec<Window> {
+    app.windows().into_iter().filter_map(|w| w.downcast::<Window>().ok()).filter(|w| w.chooser().is_none()).collect()
+}
+
+fn root_warning() -> adw::Banner {
+    let banner = adw::Banner::builder().title("You are working as root: every file of this system can be changed or deleted here.").button_label("Close").revealed(true).build();
+    banner.connect_button_clicked(|b| b.set_revealed(false));
+    banner
 }
 
 /// The folder to show for a path, and the file to select in it.
