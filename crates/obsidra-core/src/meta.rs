@@ -51,6 +51,8 @@ pub struct Meta {
     pub title: Option<Box<str>>,
     pub artist: Option<Box<str>>,
     pub album: Option<Box<str>>,
+    pub track: Option<u32>,
+    pub year: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -237,6 +239,8 @@ fn sound(path: &Path, meta: &mut Meta) {
         meta.title = tag.title().and_then(|t| text(&t));
         meta.artist = tag.artist().and_then(|t| text(&t));
         meta.album = tag.album().and_then(|t| text(&t));
+        meta.track = tag.track();
+        meta.year = tag.date().map(|d| d.year);
     }
 }
 

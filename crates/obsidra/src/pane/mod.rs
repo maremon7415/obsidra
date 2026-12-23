@@ -16,6 +16,8 @@ mod state;
 mod view;
 
 pub use columns::{Column, Columns, standard as standard_columns};
+pub use facts::{Order, kind, written};
+pub use look::Look;
 pub use open::{GROUPS, app_dialog, column_action, content_type, open_copy, open_files, sort_name, start_app};
 
 use crate::actions::Action;
@@ -30,7 +32,7 @@ use obsidra_core::git::{self, Status};
 use obsidra_core::group::{Group, GroupBy};
 use obsidra_core::meta::{self, Need};
 use obsidra_core::sort::{Sort, SortBy};
-use obsidra_core::{Cancel, Entry, Location, load, ops, tags, trash};
+use obsidra_core::{Cancel, Entry, Location, below, load, ops, tags, trash};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -57,6 +59,7 @@ pub const ACTIONS: &[Action] = &[
     action("paste", "Paste", "Edit", "edit-paste-symbolic", &["<Ctrl>v"], |w| if let Some(to) = paste_target(w) { clipboard::paste(w, &to) }, Some(|w| paste_target(w).is_some() && clipboard::can_paste())),
     action("paste-into", "Paste into folder", "Edit", "obsidra-paste-into-symbolic", &[], |w| if let Some(e) = w.pane().one_selected() { clipboard::paste(w, &e.path()) }, Some(|w| (w.pane().on_disk() || paste_target(w).is_some()) && w.pane().one_selected().is_some_and(|e| e.is_dir()) && clipboard::can_paste())),
     action("copy-path", "Copy path", "Edit", "obsidra-copy-path-symbolic", &["<Ctrl><Shift>c"], |w| w.pane().copy_path(), None),
+    action("copy-names", "Copy names", "Edit", "obsidra-copy-names-symbolic", &["<Ctrl><Alt>n"], crate::tools::copy_names, Some(some)),
     action("rename", "Rename", "Edit", "obsidra-rename-symbolic", &["F2"], |w| w.pane().rename_selected(), Some(|w| changeable(w) || some(w) && crate::tools::packed_folder(w).is_some())),
     action("select-all", "Select all", "Edit", "edit-select-all-symbolic", &["<Ctrl>a"], |w| w.pane().imp().list.select_all(), None),
     action("invert-selection", "Invert selection", "Edit", "obsidra-select-invert-symbolic", &["<Ctrl><Shift>i"], |w| w.pane().invert_selection(), None),
@@ -78,6 +81,7 @@ pub const ACTIONS: &[Action] = &[
     action("sort-match", "Sort by best match", "View", "obsidra-sort-match-symbolic", &[], |w| w.pane().sort_by(SortBy::Match), Some(|w| w.pane().is_everywhere())),
     action("sort-reverse", "Reverse the order", "View", "obsidra-sort-reverse-symbolic", &[], |w| w.pane().change_sort(|s| s.descending ^= true), None),
     action("fold-groups", "Fold or unfold all groups", "View", "obsidra-fold-symbolic", &[], |w| w.pane().board().fold_all(!w.pane().board().is_folded()), Some(|w| w.pane().board().groups() > 0)),
+    action("everything-below", "Everything below", "View", "obsidra-below-symbolic", &["<Ctrl><Shift>b"], |w| w.pane().toggle_below(), Some(|w| w.pane().location().folder().is_some() && !w.pane().is_admin())),
     action("folder-sizes", "Measure folder sizes", "View", "obsidra-folder-sizes-symbolic", &[], |w| w.pane().toggle_folder_sizes(), Some(|w| w.pane().location().folder().is_some())),
     action("show-in-folder", "Show in its folder", "Files", "obsidra-show-in-folder-symbolic", &["<Ctrl><Alt>Return"], |w| if let Some(e) = w.pane().one_selected() { w.show_in_folder(&e.path()) }, Some(|w| w.pane().lists_many_folders() && w.pane().location() != Location::Trash && w.pane().one_selected().is_some())),
     action("filter", "Filter this folder", "Edit", "obsidra-filter-symbolic", &["<Ctrl>i"], |w| w.pane().open_filter(), None),
@@ -130,7 +134,7 @@ mod imp {
         /// What the user may not do or read here goes through the helper that runs as root.
         pub admin: Cell<bool>,
         pub admin_bar: gtk::Revealer,
-        pub monitor: RefCell<Option<gio::FileMonitor>>,
+        pub monitors: RefCell<HashMap<PathBuf, gio::FileMonitor>>,
         pub live: RefCell<Option<glib::SourceId>>,
         pub last_load: Cell<Duration>,
         /// Names to select as soon as they appear.
@@ -210,7 +214,7 @@ mod imp {
                 failure: RefCell::default(),
                 admin: Cell::default(),
                 admin_bar: gtk::Revealer::new(),
-                monitor: RefCell::default(),
+                monitors: RefCell::default(),
                 live: RefCell::default(),
                 last_load: Cell::default(),
                 expected: RefCell::default(),
@@ -356,7 +360,7 @@ impl Pane {
         }
         // Nothing of the plain listing runs on behind the columns.
         imp.loading.borrow().cancel();
-        imp.monitor.take();
+        imp.monitors.take();
         imp.all.take();
         imp.failure.take();
         imp.busy.set(false);
@@ -452,10 +456,11 @@ impl Pane {
     }
 
     /// Every column would ask for the password on its own, so an administrator gets a list.
+    /// Everything below has no folders to open columns for.
     fn allowed(&self, view: ViewMode) -> ViewMode {
         let no_photos = || self.window().is_some_and(|w| w.chooser().is_some_and(|c| c.for_folders()));
         match view {
-            ViewMode::Columns if self.is_admin() => ViewMode::Details,
+            ViewMode::Columns if self.is_admin() || self.is_flat() => ViewMode::Details,
             ViewMode::Photos if no_photos() => ViewMode::Grid,
             view => view,
         }
@@ -521,7 +526,7 @@ impl Pane {
         let from = self.acting();
         from.stop_renaming();
         if from.imp().arriving.get().is_none() {
-            let names: Vec<_> = from.selected().iter().take(500).map(|e| e.name.clone()).collect();
+            let names = from.names_picked();
             imp.left.borrow_mut().insert(self.location(), names);
         }
     }
@@ -536,7 +541,7 @@ impl Pane {
         let view = self.remembered(look.view);
         let strip = imp.strip.borrow().clone();
         if let Some(strip) = strip {
-            if to != Location::Home && !self.is_admin() && (view == ViewMode::Columns || strip.holds(&to)) {
+            if to != Location::Home && !self.is_admin() && !self.is_flat() && (view == ViewMode::Columns || strip.holds(&to)) {
                 let picked = imp.left.borrow_mut().remove(&to).unwrap_or_default();
                 strip.go(&to, picked);
                 return self.emit_by_name::<()>("location-changed", &[]);
@@ -559,7 +564,7 @@ impl Pane {
         // The old rows stay until the new ones are in, but nothing may act on them any more.
         imp.list.unselect_all();
         self.stop_measuring();
-        imp.monitor.take();
+        imp.monitors.take();
         imp.expected.take();
         imp.git.take();
         imp.tags.take();
@@ -628,6 +633,8 @@ impl Pane {
                 let origins = Arc::new(Mutex::new(HashMap::new()));
                 let lines = Lines::default();
                 let asked = as_asked(&at);
+                let hidden = settings::get().show_hidden;
+                let folders = Arc::new(Mutex::new(vec![]));
                 let mut task = gio::spawn_blocking(glib::clone!(
                     #[strong]
                     found,
@@ -638,10 +645,12 @@ impl Pane {
                     #[strong]
                     origins,
                     #[strong]
+                    folders,
+                    #[strong]
                     lines,
                     move || {
                         let stamp = at.folder().and_then(changed_at);
-                        let done = load::load(&asked, &cancel, &|mut batch, found_lines| {
+                        let take = |mut batch: Vec<Entry>, found_lines| {
                             lines.lock().unwrap().extend(found_lines);
                             // Unfinished copies are nobody's business, shown hidden files or not.
                             batch.retain(|e| !e.name.as_encoded_bytes().starts_with(ops::TEMP.as_bytes()));
@@ -656,7 +665,8 @@ impl Pane {
                                 }
                             }
                             found.lock().unwrap().extend(batch.into_iter().map(Arc::new));
-                        });
+                        };
+                        let done = if let Location::Below(root) = &at { below::run(root, hidden, &cancel, &|batch| take(batch, Default::default())).map(|w| *folders.lock().unwrap() = w.folders) } else { load::load(&asked, &cancel, &take) };
                         match done {
                             // Only where it is needed, so that a change in an open folder does not ask for a password.
                             Err(e) if admin && state::is_denied(&e) => match crate::transfers::rows_as_admin(at.folder().unwrap_or(Path::new("/")), &cancel) {
@@ -672,19 +682,23 @@ impl Pane {
                         }
                     }
                 ));
+                let mut shown = Instant::now();
                 // The first finds are there in a blink; later ones come in a calmer rhythm.
                 let mut pause = Duration::from_millis(30);
                 let read = loop {
-                    if !matches!(at, Location::Search { .. }) {
+                    if !matches!(at, Location::Search { .. } | Location::Below(_)) {
                         break task.await;
                     }
-                    // A search shows what it has so far.
+                    // These show what they have so far.
                     match glib::future_with_timeout(std::mem::replace(&mut pause, Duration::from_millis(120)), &mut task).await {
                         Ok(read) => break read,
                         Err(_) if cancel.is_cancelled() => return,
                         Err(_) => {
-                            let so_far = found.lock().unwrap().clone();
-                            if so_far.len() != pane.imp().all.borrow().len() {
+                            // Read again, a list never shrinks on the way. And a long one is not sorted anew for a few more rows.
+                            let (now, before) = (found.lock().unwrap().len(), pane.imp().all.borrow().len());
+                            if now > before + before / 3 || now > before && shown.elapsed() > Duration::from_secs(1) {
+                                shown = Instant::now();
+                                let so_far = found.lock().unwrap().clone();
                                 pane.imp().lines.replace(lines.clone());
                                 pane.imp().all.replace(Arc::new(so_far));
                                 pane.publish();
@@ -713,7 +727,8 @@ impl Pane {
                 imp.lines.replace(lines);
                 imp.announce.set(true);
                 pane.publish();
-                pane.watch(&at, stamp);
+                let folders = std::mem::take(&mut *folders.lock().unwrap());
+                pane.watch(&at, stamp, folders);
                 imp.tags_read.take();
                 pane.read_git();
                 if locked {
@@ -852,27 +867,41 @@ impl Pane {
     }
 
     /// Watches the folder, and looks once more in case it changed while it was being read.
-    fn watch(&self, at: &Location, stamp: Option<std::time::SystemTime>) {
+    fn watch(&self, at: &Location, stamp: Option<std::time::SystemTime>, mut below: Vec<PathBuf>) {
         let imp = self.imp();
         let dir = match at {
             Location::Path(p) => p.clone(),
             Location::Trash => glib::user_data_dir().join("Trash/files"),
+            Location::Below(p) => p.clone(),
             _ => return,
         };
-        if imp.monitor.borrow().is_some() || imp.failure.borrow().is_some() {
+        if imp.failure.borrow().is_some() {
             return;
         }
-        let Ok(monitor) = gio::File::for_path(&dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, None::<&gio::Cancellable>) else { return };
-        monitor.connect_changed(glib::clone!(
-            #[weak(rename_to = pane)]
-            self,
-            move |_, _, _, event| {
-                if event != gio::FileMonitorEvent::ChangesDoneHint {
-                    pane.changed_on_disk();
-                }
+        // shortcut: only the first folders of a big tree report changes, F5 finds the rest; one watch for a whole tree needs root.
+        below.truncate(500);
+        if below.is_empty() {
+            below.push(dir.clone());
+        }
+        let mut watched = imp.monitors.take();
+        for dir in below {
+            let monitor = watched.remove(&dir).or_else(|| {
+                let monitor = gio::File::for_path(&dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, None::<&gio::Cancellable>).ok()?;
+                monitor.connect_changed(glib::clone!(
+                    #[weak(rename_to = pane)]
+                    self,
+                    move |_, _, _, event| {
+                        if event != gio::FileMonitorEvent::ChangesDoneHint {
+                            pane.changed_on_disk();
+                        }
+                    }
+                ));
+                Some(monitor)
+            });
+            if let Some(monitor) = monitor {
+                imp.monitors.borrow_mut().insert(dir, monitor);
             }
-        ));
-        imp.monitor.replace(Some(monitor));
+        }
         if stamp.is_none() {
             return;
         }
@@ -938,7 +967,8 @@ impl Pane {
 
     /// One git at a time: in a busy folder the next load asks again.
     fn read_git(&self) {
-        let Some(dir) = self.location().folder().map(Path::to_owned) else { return };
+        // Its marks go by name, so they need one folder.
+        let Location::Path(dir) = self.location() else { return };
         if self.imp().git_busy.replace(true) {
             return;
         }
@@ -950,7 +980,7 @@ impl Pane {
                 let found = gio::spawn_blocking(move || git::status(&asked)).await.ok().flatten().unwrap_or_default().files;
                 let imp = pane.imp();
                 imp.git_busy.set(false);
-                if pane.location().folder() != Some(&dir) {
+                if pane.location() != Location::Path(dir) {
                     return pane.read_git(); // Someone moved on in the meantime.
                 }
                 if *imp.git.borrow() != found {
@@ -1017,6 +1047,10 @@ impl Pane {
     }
 
     /// How many entries are shown, after hiding and filtering.
+    pub fn entries(&self) -> Vec<Arc<Entry>> {
+        self.imp().list.entries().to_vec()
+    }
+
     pub fn entry_count(&self) -> usize {
         self.imp().list.entries().len()
     }
@@ -1065,8 +1099,15 @@ impl Pane {
         (set.size() > 0).then(|| set.minimum())
     }
 
+    /// What to pick again when these rows come back.
+    fn names_picked(&self) -> Vec<OsString> {
+        let mixed = self.lists_many_folders();
+        self.selected().iter().take(500).map(|e| name_in(e, mixed)).collect()
+    }
+
     fn pick_names(&self, names: &HashSet<OsString>) -> Option<u32> {
-        if names.is_empty() { None } else { self.select_where(|e| names.contains(&e.name)) }
+        let mixed = self.lists_many_folders();
+        if names.is_empty() { None } else { self.select_where(|e| names.contains(&name_in(e, mixed))) }
     }
 
     /// Selects these files and brings them into view, now or as soon as they appear on the disk.
@@ -1080,6 +1121,13 @@ impl Pane {
     /// After a job: selects what it made, when this is the folder it was made in.
     pub fn select_made(&self, made: &[PathBuf]) {
         let at = self.location();
+        if let Location::Below(root) = &at {
+            let made: Vec<OsString> = made.iter().filter(|p| p.starts_with(root)).map(|p| p.clone().into()).collect();
+            if !made.is_empty() && self.imp().renaming.borrow().is_none() {
+                self.select_names(&made);
+            }
+            return;
+        }
         let packed = if let Location::Archive { file, inner } = &at { Some(file.join(inner)) } else { None };
         let here = at.folder().or(packed.as_deref());
         let names: Vec<_> = made.iter().filter(|p| p.parent() == here).filter_map(|p| p.file_name().map(Into::into)).collect();
@@ -1091,12 +1139,13 @@ impl Pane {
 
     fn meet_expected(&self) {
         let imp = self.imp();
+        let mixed = self.lists_many_folders();
         let here: HashSet<OsString> = {
             let expected = imp.expected.borrow();
             if expected.is_empty() {
                 return;
             }
-            imp.list.entries().iter().filter(|e| expected.contains(&e.name)).map(|e| e.name.clone()).collect()
+            imp.list.entries().iter().map(|e| name_in(e, mixed)).filter(|n| expected.contains(n)).collect()
         };
         if let Some(first) = self.pick_names(&here) {
             imp.expected.borrow_mut().retain(|n| !here.contains(n));
@@ -1105,7 +1154,7 @@ impl Pane {
             glib::idle_add_local_once(glib::clone!(
                 #[weak(rename_to = pane)]
                 self,
-                move || pane.cells(|c| if c.entry().is_some_and(|e| here.contains(&e.name)) {
+                move || pane.cells(|c| if c.entry().is_some_and(|e| here.contains(&name_in(&e, mixed))) {
                     c.flash()
                 })
             ));
@@ -1172,7 +1221,7 @@ impl Pane {
         look::update(&self.location(), |l| l.view = Some(view));
         // Rows are read again on the way out of the columns, and photos leave out most files.
         let from = self.acting();
-        let picked: Vec<OsString> = from.selected().iter().take(500).map(|e| e.name.clone()).collect();
+        let picked = from.names_picked();
         let focused = self.has_list_focus();
         self.close_strip();
         self.use_view(view);
@@ -1242,6 +1291,13 @@ impl Pane {
     }
 
     /// The view and order this folder was last seen in.
+    /// How it looks now, whether that was chosen here or is what every folder looks like.
+    pub fn look(&self) -> Look {
+        let pane = self.root_pane();
+        let imp = pane.imp();
+        Look { view: Some(pane.view()), sort: Some(pane.sort()), group: Some(imp.group.get()), columns: Some(imp.columns.borrow().clone()) }
+    }
+
     fn take_look(&self) {
         let (look, prefs) = (look::get(&self.location()), settings::get());
         self.imp().group.set(look.group.unwrap_or(prefs.group));
@@ -1281,7 +1337,7 @@ impl Pane {
         self.columns_changed();
         self.cells(|c| c.restyle());
         // A search only looks into hidden folders when told to.
-        if imp.shows_hidden.replace(now.show_hidden) != now.show_hidden && matches!(self.location(), Location::Search { .. }) {
+        if imp.shows_hidden.replace(now.show_hidden) != now.show_hidden && matches!(self.location(), Location::Search { .. } | Location::Below(_)) {
             self.load();
         }
         self.publish();
@@ -1413,18 +1469,43 @@ impl Pane {
 
     fn folder_label(&self, entry: &Entry) -> String {
         let origins = self.imp().origins.borrow();
-        let dir = origins.get(&entry.path()).and_then(|p| p.parent()).unwrap_or(&entry.dir);
-        if let Location::Search { root, how, .. } = &*self.imp().at.borrow()
-            && !how.everywhere
-            && let Ok(rest) = entry.dir.strip_prefix(root)
-        {
-            return if rest.as_os_str().is_empty() { "Here".into() } else { rest.to_string_lossy().into_owned() };
+        let dir = if origins.is_empty() { None } else { origins.get(&entry.path()).and_then(|p| p.parent()) };
+        let at = self.imp().at.borrow();
+        let root = if let Location::Search { root, .. } | Location::Below(root) = &*at && !self.is_everywhere() { Some(root.as_path()) } else { None };
+        folder_name(dir.unwrap_or(&entry.dir), root)
+    }
+
+    /// One list of all files of a folder and the folders in it.
+    pub fn is_flat(&self) -> bool {
+        matches!(*self.imp().at.borrow(), Location::Below(_))
+    }
+
+    fn toggle_below(&self) {
+        match self.location() {
+            Location::Below(root) => {
+                let to = Location::Path(root);
+                if self.root_pane().imp().back.borrow().last() == Some(&to) { self.back() } else { self.navigate(&to) }
+            }
+            Location::Path(folder) => self.navigate(&Location::Below(folder)),
+            _ => {}
         }
-        match dir.strip_prefix(glib::home_dir()) {
-            Ok(rest) if rest.as_os_str().is_empty() => "Home".into(),
-            Ok(rest) => rest.to_string_lossy().into_owned(),
-            Err(_) => dir.to_string_lossy().into_owned(),
-        }
+    }
+}
+
+/// How a row is told from the others: by name, or by the whole path where many folders are mixed.
+fn name_in(entry: &Entry, mixed: bool) -> OsString {
+    if mixed { entry.path().into() } else { entry.name.clone() }
+}
+
+/// A folder as people say it: from `root` on when it is in there, else from home on.
+fn folder_name(dir: &Path, root: Option<&Path>) -> String {
+    if let Some(rest) = root.and_then(|r| dir.strip_prefix(r).ok()) {
+        return if rest.as_os_str().is_empty() { "Here".into() } else { rest.to_string_lossy().into_owned() };
+    }
+    match dir.strip_prefix(glib::home_dir()) {
+        Ok(rest) if rest.as_os_str().is_empty() => "Home".into(),
+        Ok(rest) => rest.to_string_lossy().into_owned(),
+        Err(_) => dir.to_string_lossy().into_owned(),
     }
 }
 

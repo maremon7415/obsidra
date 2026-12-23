@@ -3,6 +3,8 @@
 
 pub mod admin;
 pub mod archive;
+pub mod below;
+pub mod cleanup;
 pub mod compare;
 pub mod convert;
 pub mod covers;
@@ -15,6 +17,7 @@ pub mod git;
 pub mod group;
 pub mod index;
 pub mod list;
+pub mod listing;
 pub mod load;
 pub mod localsend;
 pub mod location;
@@ -25,6 +28,7 @@ pub mod recent;
 pub mod rename;
 pub mod search;
 pub mod shot;
+pub mod songs;
 pub mod sort;
 pub mod subtitles;
 pub mod tags;

@@ -4,11 +4,13 @@ mod access;
 mod admin;
 mod bulk;
 mod conflict;
+mod dates;
 mod history;
 mod panel;
 mod parts;
 mod properties;
 mod queue;
+mod songs;
 
 use crate::actions::{self, Action};
 use crate::settings;
@@ -35,10 +37,12 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "paste-relative-link", label: "Relative symbolic link", group: "Edit", icon: "obsidra-link-relative-symbolic", keys: &["<Ctrl><Shift><Alt>v"], run: |w| paste_links(w, |sources, to| Request::RelativeLink { sources, to }), enabled: Some(can_link) },
     Action { name: "paste-hard-link", label: "Hard link", group: "Edit", icon: "obsidra-link-hard-symbolic", keys: &["<Ctrl><Alt>v"], run: |w| paste_links(w, |sources, to| Request::HardLink { sources, to }), enabled: Some(can_link) },
     Action { name: "open-as-admin", label: "Open as administrator", group: "Files", icon: "obsidra-admin-symbolic", keys: &[], run: admin::open, enabled: Some(admin::can_open) },
-    Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(|w| new_in(w).is_some()) },
+    Action { name: "new-folder", label: "New folder", group: "Files", icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(|w| new_in(w).is_some() && !w.pane().is_flat()) },
     Action { name: "new-file", label: "New file", group: "Files", icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(|w| new_in(w).is_some()) },
     Action { name: "duplicate", label: "Duplicate", group: "Files", icon: "obsidra-duplicate-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
     Action { name: "bulk-rename", label: "Rename many", group: "Files", icon: "obsidra-rename-many-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(removable) },
+    Action { name: "change-dates", label: "Change dates…", group: "Files", icon: "obsidra-dates-symbolic", keys: &["<Ctrl><Alt>j"], run: |w| dates::show(w, w.upcast_ref(), selected(w)), enabled: Some(|w| on_disk(w) && !w.pane().is_admin()) },
+    Action { name: "music-details", label: "Music details…", group: "Files", icon: "obsidra-song-symbolic", keys: &["<Ctrl><Alt>a"], run: |w| songs::show(w, selected(w)), enabled: Some(songs::can_edit) },
     Action { name: "trash", label: "Move to trash", group: "Files", icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
     Action { name: "delete-permanently", label: "Delete permanently", group: "Files", icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
     Action { name: "restore", label: "Restore", group: "Trash", icon: "obsidra-restore-symbolic", keys: &[], run: |w| start(w, Request::Restore(selected(w))), enabled: Some(|w| in_trash(w) && picked(w)) },
@@ -80,7 +84,7 @@ fn picked(w: &Window) -> bool {
 
 /// The selection is real files in their usual places.
 fn on_disk(w: &Window) -> bool {
-    matches!(w.pane().location(), Location::Path(_) | Location::Search { .. } | Location::Tag(_) | Location::Recent) && picked(w)
+    matches!(w.pane().location(), Location::Path(_) | Location::Below(_) | Location::Search { .. } | Location::Tag(_) | Location::Recent) && picked(w)
 }
 
 fn selected(w: &Window) -> Vec<PathBuf> {
@@ -128,7 +132,8 @@ pub fn start(window: &Window, request: Request) {
     let empty = match &request {
         Request::Copy { sources, .. } | Request::Move { sources, .. } | Request::Link { sources, .. } | Request::RelativeLink { sources, .. } | Request::HardLink { sources, .. } => sources.is_empty(),
         Request::Duplicate(p) | Request::Trash(p) | Request::Restore(p) | Request::Delete(p) => p.is_empty(),
-        Request::Rename(p) => p.is_empty(),
+        Request::Dates { paths: p, .. } | Request::Songs { files: p, .. } => p.is_empty(),
+        Request::Rename(p) | Request::Sort(p) => p.is_empty(),
         Request::Batch(parts) => parts.is_empty(),
         _ => false,
     };
@@ -168,7 +173,10 @@ fn go(window: &Window, requests: Vec<Request>, admin: bool) {
     let work = {
         let requests = requests.clone();
         move |id: u64, control: &Control, ask: &Ask| {
-            control.verify(prefs.verify_copies);
+            // The helper that runs as root can not check.
+            if !admin {
+                control.verify(prefs.verify_copies);
+            }
             let mut all = Report::default();
             for request in &requests {
                 if !all.cancelled {
@@ -205,6 +213,9 @@ fn go(window: &Window, requests: Vec<Request>, admin: bool) {
     });
 }
 
+/// Speeds to choose from, for the preferences and the transfers panel.
+pub const SPEEDS: [(u64, &str); 7] = [(0, "No limit"), (1 << 20, "1 MB/s"), (5 << 20, "5 MB/s"), (10 << 20, "10 MB/s"), (25 << 20, "25 MB/s"), (50 << 20, "50 MB/s"), (100 << 20, "100 MB/s")];
+
 /// How to talk about a request.
 struct Words {
     noun: &'static str,
@@ -232,10 +243,16 @@ impl Words {
                 let olds: Vec<_> = p.iter().map(|p| p.0.clone()).collect();
                 ("Rename", "Renaming", "Renamed", what(&olds), String::new(), parent(&olds))
             }
+            Request::Sort(p) => {
+                let olds: Vec<_> = p.iter().map(|p| p.0.clone()).collect();
+                ("Sort", "Sorting", "Sorted", what(&olds), " into folders".into(), parent(&olds))
+            }
             Request::NewFolder(p) | Request::NewFile { path: p, .. } => ("Create", "Creating", "Created", what(std::slice::from_ref(p)), String::new(), parent(std::slice::from_ref(p))),
             Request::Trash(p) => ("Move to trash", "Trashing", "Moved", what(p), " to the trash".into(), way(p, "Trash")),
             Request::Restore(p) => ("Restore", "Restoring", "Restored", what(p), String::new(), "From the trash".into()),
             Request::Delete(p) => ("Delete", "Deleting", "Deleted", what(p), String::new(), parent(p)),
+            Request::Dates { paths: p, .. } => ("Change dates", "Changing dates of", "Changed dates of", what(p), String::new(), parent(p)),
+            Request::Songs { files: p, .. } => ("Change music details", "Changing details of", "Changed details of", what(p), String::new(), parent(p)),
             Request::EmptyTrash => ("Empty trash", "Emptying", "Emptied", "the trash".into(), String::new(), String::new()),
             Request::Batch(_) => ("Synchronise", "Synchronising", "Synchronised", "the folders".into(), String::new(), String::new()),
         };
@@ -336,6 +353,9 @@ fn run_numbered(
             app.uninhibit(cookie);
         }
         panel::end(&job);
+        if let (Some(app), Some(report)) = (&app, &report) {
+            panel::tell_if_away(app, &job, report);
+        }
         let report = report.unwrap_or_else(|| Report {
             failed: vec![Failure { path: PathBuf::new(), why: "Obsidra ran into an unexpected problem. Check the files before you try again.".into(), denied: false, no_trash: false }],
             ..Report::default()

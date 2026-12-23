@@ -6,7 +6,8 @@ use adw::prelude::*;
 use gtk::{gio, glib, pango};
 use obsidra_core::ops::Request;
 use obsidra_core::rename::{Case, Line, Rule, plan};
-use obsidra_core::{Entry, format};
+use obsidra_core::meta::{self, Need};
+use obsidra_core::{Cancel, Entry, format};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -109,7 +110,7 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
     build.append(&fields);
     let tokens = row(6);
     tokens.append(&label("Insert", &["soft"]));
-    for (text, token) in [("Current name", "{name}"), ("Number", "{n}"), ("001", "{nnn}"), ("Date changed", "{date}"), ("Extension", "{ext}")] {
+    let token = |text: &str, token: &'static str| {
         let button = gtk::Button::builder().label(text).css_classes(["ops-token"]).build();
         button.connect_clicked(glib::clone!(#[weak(rename_to = entry)] form.template, move |_| {
             entry.delete_selection();
@@ -118,8 +119,12 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
             entry.grab_focus_without_selecting();
             entry.set_position(at);
         }));
-        tokens.append(&button);
+        button
+    };
+    for (text, word) in [("Current name", "{name}"), ("Number", "{n}"), ("001", "{nnn}"), ("Date changed", "{date}"), ("Extension", "{ext}")] {
+        tokens.append(&token(text, word));
     }
+    tokens.append(&more(token));
     build.append(&tokens);
     form.mode.add_titled(&build, Some("template"), "Build a name");
 
@@ -154,6 +159,8 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
     let dialog = adw::Dialog::builder().title(format!("Rename {count}")).content_width(720).content_height(620).child(&page).default_widget(&apply).focus_widget(&form.find).build();
     cancel.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
 
+    let closed = Cancel::default();
+    dialog.connect_closed(glib::clone!(#[strong] closed, move |_| closed.cancel()));
     // Only the newest preview counts; older ones may still be on their way.
     let turn = Rc::new(Cell::new(0u32));
     let lines: Rc<RefCell<Vec<Line>>> = Rc::default();
@@ -162,14 +169,23 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
         let (mine, rule, entries) = (turn.get(), form.rule(), entries.clone());
         // What is on the screen no longer matches the form, so it can't be applied.
         apply.set_sensitive(false);
-        glib::spawn_future_local(glib::clone!(#[strong] turn, #[strong] lines, #[weak] form, async move {
+        glib::spawn_future_local(glib::clone!(#[strong] turn, #[strong] lines, #[strong] closed, #[weak] form, async move {
             if entries.len() > 500 {
                 glib::timeout_future(Duration::from_millis(80)).await;
             }
             if turn.get() != mine {
                 return;
             }
-            let Ok(planned) = gio::spawn_blocking(move || plan(&entries, &rule)).await else { return };
+            if rule.reads_files() {
+                show_status(&status, "Reading what the files say about themselves", false);
+            }
+            let Ok(planned) = gio::spawn_blocking(move || {
+                if rule.reads_files() {
+                    // Read once and remembered, so typing on costs nothing.
+                    meta::learn(&entries, Need::MEDIA, None, &closed);
+                }
+                plan(&entries, &rule)
+            }).await else { return };
             if turn.get() != mine {
                 return;
             }
@@ -182,7 +198,9 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
                 Ok(planned) => {
                     let changed = planned.iter().filter(|l| l.changes()).count();
                     let bad = planned.iter().filter(|l| l.problem.is_some()).count();
+                    let general = planned.iter().filter(|l| l.stand_in).count();
                     match (bad, changed) {
+                        (0, 1..) if general > 0 => show_status(&status, &format!("{} not say everything the name asks for, so something general stands there", format::count(general, "file does", "files do")), false),
                         (0, 0) => show_status(&status, "Nothing changes yet", false),
                         (0, n) if n == planned.len() => show_status(&status, "All of them get a new name", false),
                         (0, n) => show_status(&status, &format!("{n} of {} get a new name", planned.len()), false),
@@ -205,6 +223,30 @@ pub fn show(window: &Window, entries: Vec<Arc<Entry>>) {
         super::start(&window, Request::Rename(pairs));
     }));
     dialog.present(Some(window));
+}
+
+/// The words that not everybody needs, behind one button.
+fn more(token: impl Fn(&str, &'static str) -> gtk::Button) -> gtk::MenuButton {
+    let all = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).css_classes(["ops-words"]).build();
+    let popover = gtk::Popover::builder().child(&all).build();
+    let groups: [(&str, &[(&str, &'static str)]); 3] = [
+        ("Any file", &[("Folder", "{folder}"), ("Size", "{size}")]),
+        ("Photos", &[("Date taken", "{taken}"), ("Camera", "{camera}"), ("Width", "{width}"), ("Height", "{height}")]),
+        ("Music", &[("Artist", "{artist}"), ("Album", "{album}"), ("Title", "{title}"), ("Track", "{track}"), ("Year", "{year}")]),
+    ];
+    for (name, words) in groups {
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        for (text, word) in words {
+            let button = token(text, word);
+            button.connect_clicked(glib::clone!(#[weak] popover, move |_| popover.popdown()));
+            line.append(&button);
+        }
+        let part = gtk::Box::new(gtk::Orientation::Vertical, 5);
+        part.append(&label(name, &["soft", "caption-heading"]));
+        part.append(&line);
+        all.append(&part);
+    }
+    gtk::MenuButton::builder().label("More").popover(&popover).css_classes(["ops-more"]).build()
 }
 
 fn show_status(status: &gtk::Label, text: &str, bad: bool) {

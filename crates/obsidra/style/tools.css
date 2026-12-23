@@ -63,6 +63,21 @@ progressbar.share > trough > progress { min-height: 3px; border-radius: 3px; bac
 .twin.goes .badge { background: @hover; color: @ink_soft; }
 .tool-foot { padding: 14px 18px; border-top: 1px solid @hairline; }
 
+/* Clean up */
+.cleanup-head { padding: 6px 18px 8px; }
+.cleanup-list { background: none; padding: 0 12px 12px; }
+.cleanup-list > row { padding: 5px 6px 5px 10px; border-radius: 7px; transition: background 120ms ease-out; }
+.cleanup-list > row:hover { background: @hover; }
+
+/* Sort into folders */
+.arrange-list { background: none; padding: 0 12px 12px; }
+.arrange-list > row { padding: 8px 10px; border-radius: 7px; }
+.arrange-files { margin: 4px 0 0 11px; padding-left: 22px; border-left: 1px solid @hairline; border-spacing: 5px; color: @ink_soft; }
+.list-preview { padding: 12px 14px; }
+.list-slab { margin: 6px 18px 14px; }
+.list-name { font-weight: 500; }
+.arrange-more { padding: 2px 0; }
+
 /* Checksums */
 .sum-face.good, .sum-row .good { color: @success_color; }
 .sum-face.bad, .sum-row .bad { color: @error_color; }

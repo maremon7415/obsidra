@@ -426,6 +426,32 @@ impl Window {
         session::save_soon();
     }
 
+    /// These instead of the ones that are open. A tab with a running program stays.
+    pub fn replace_tabs(&self, new: &session::Tabs) {
+        let tabs = &self.imp().tabs;
+        let pages = || (0..tabs.n_pages()).map(|i| tabs.nth_page(i)).collect::<Vec<_>>();
+        let old = pages();
+        let mut opened: Vec<adw::TabPage> = vec![];
+        for tab in &new.tabs {
+            self.open_saved(tab, false);
+            // Pinned ones stand before the others, so the new one is not always the last.
+            opened.extend(pages().into_iter().find(|p| !old.contains(p) && !opened.contains(p)));
+        }
+        let Some(front) = opened.get(new.selected).or(opened.first()) else { return };
+        tabs.set_selected_page(front);
+        for page in old.iter().filter(|p| p.child().downcast_ref::<Tab>().is_none_or(|t| t.console().and_then(|c| c.program()).is_none())) {
+            tabs.set_page_pinned(page, false);
+            tabs.close_page(page);
+        }
+        if let Some(tab) = front.child().downcast_ref::<Tab>() {
+            tab.focus_content();
+        }
+    }
+
+    pub fn all_panes(&self) -> Vec<Pane> {
+        self.all_tabs().iter().flat_map(|t| t.panes()).collect()
+    }
+
     pub fn tabs(&self) -> session::Tabs {
         let tabs = &self.imp().tabs;
         let all = (0..tabs.n_pages()).map(|i| tabs.nth_page(i)).filter_map(|p| Some(p.child().downcast_ref::<Tab>()?.save(p.is_pinned()))).collect();

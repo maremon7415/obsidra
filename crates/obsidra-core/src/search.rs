@@ -393,7 +393,7 @@ struct Run<'a> {
 }
 
 /// Folders of the system that are not files at all.
-fn is_virtual(path: &Path) -> bool {
+pub(crate) fn is_virtual(path: &Path) -> bool {
     ["/proc", "/sys", "/dev", "/run"].iter().any(|v| path == Path::new(v))
 }
 

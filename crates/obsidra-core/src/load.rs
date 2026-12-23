@@ -12,6 +12,7 @@ pub fn load(at: &Location, cancel: &Cancel, all: &(dyn Fn(Vec<Entry>, Lines) + S
     match at {
         Location::Home => {}
         Location::Path(p) => batch(crate::list::list_dir(p)?),
+        Location::Below(p) => _ = crate::below::run(p, false, cancel, &batch)?,
         Location::Archive { file, inner } => batch(crate::archive::entries(file, inner)?),
         Location::Search { root, query, contents, how } => crate::search::run(root, query, *contents, *how, cancel, &|found| {
             let lines = found.iter().filter_map(|f| Some((f.entry.path(), f.line.clone()?))).collect();

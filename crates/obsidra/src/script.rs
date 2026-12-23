@@ -28,6 +28,7 @@
 //! on the file window, press KEY goes to the key handlers from the focus outwards, and typed WORDS into its text
 //! viewtime PATH  the same, and print how long until the window and then the file are drawn
 //! cursor L C [L C]  put the cursor there in the text, or select          clip   print the clipboard
+//! list FILE      save the list of all files here and below; its ending says in which form
 //! memory         print how much memory the app holds
 //! on view        act, shot, click, text, enter, pop, down now mean the file window opened last;   on main   back again
 //! pages WHAT     in the reader opened last: ready (waits for sharp pages), say, print FILE, extract NUMBERS FILE, or one of its actions
@@ -280,6 +281,7 @@ pub fn run(window: &Window) {
                     }
                     println!("{rest}: window {shown:?}, file read {read:?}, drawn {:?}", start.elapsed());
                 }
+                "list" => crate::tools::save_list_now(&window, rest.into()),
                 "memory" => println!("memory: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("RssAnon")).collect::<Vec<_>>().join(", ").replace(['\t', ' '], "")),
                 "on" => here = match crate::viewer::last().filter(|_| rest == "view") {
                     Some(frame) => frame.window.clone().upcast(),
@@ -312,6 +314,7 @@ fn place(name: &str) -> Location {
         ("home", _) => Location::Home,
         ("trash", _) => Location::Trash,
         ("zip", file) => Location::Archive { file: file.into(), inner: "".into() },
+        ("below", folder) => Location::Below(if folder.is_empty() { here } else { folder.into() }),
         ("find", words) => Location::Search { root: here, query: words.into(), contents: false, how: Default::default() },
         ("everywhere", words) => Location::Search { root: here, query: words.into(), contents: false, how: obsidra_core::search::How { everywhere: true, ..Default::default() } },
         _ => Location::Path(name.into()),

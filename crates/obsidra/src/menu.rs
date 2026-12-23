@@ -8,6 +8,7 @@ use crate::settings::ViewMode;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use obsidra_core::group::GroupBy;
 use obsidra_core::sort::SortBy;
 use obsidra_core::{Location, archive, tags};
 
@@ -121,7 +122,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*send-to"]);
+    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*copy-names", "*send-to"]);
     let packed = picked.iter().all(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         // One archive already gets a folder when it needs one.
@@ -139,7 +140,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     }
     let more = gio::Menu::new();
     group(&more, None, &["*rotate-left", "*rotate-right", "*resize-picture", "*strip-details"]);
-    group(&more, None, &["*split-file", "*verify-checksums", "*create-checksums"]);
+    group(&more, None, &["*music-details", "*change-dates", "*split-file", "*verify-checksums", "*create-checksums"]);
     let tools = group(menu, None, &["*mount-image", "*open-terminal-here", "*disk-usage", "*wallpaper"]);
     if pane.on_disk() && picked.iter().all(|e| !e.is_dir()) {
         tools.append_submenu(Some("Tools"), &more);
@@ -170,8 +171,8 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
         places.append_submenu(Some("Paste as link"), &links);
     }
     order(pane, &places);
-    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "pin-folder"]);
+    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
+    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "save-list", "pin-folder"]);
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }
@@ -184,10 +185,11 @@ fn order(pane: &Pane, menu: &gio::Menu) {
     let sorting = gio::Menu::new();
     let by = gio::Menu::new();
     let rest = gio::Menu::new();
+    let mixed = pane.lists_many_folders();
     if pane.is_everywhere() {
         group(&sorting, None, &["sort-match"]);
     }
-    for name in std::iter::once("Name").chain(Column::all().filter_map(Column::sort).map(sort_name)) {
+    for name in std::iter::once("Name").chain(Column::all().filter(|c| mixed || *c != Column::Folder).filter_map(Column::sort).map(sort_name)) {
         let usual = [SortBy::Name, SortBy::Modified, SortBy::Type, SortBy::Size].iter().any(|b| sort_name(*b) == name);
         choice(if usual { &by } else { &rest }, name, "listing.sort", name);
     }
@@ -204,7 +206,7 @@ fn order(pane: &Pane, menu: &gio::Menu) {
     }
     menu.append_submenu(Some("Sort by"), &sorting);
     let grouping = gio::Menu::new();
-    GROUPS.iter().for_each(|(_, name)| choice(&grouping, name, "listing.group", name));
+    GROUPS.iter().filter(|g| mixed || g.0 != GroupBy::Folder).for_each(|(_, name)| choice(&grouping, name, "listing.group", name));
     group(&grouping, None, &["*fold-groups"]);
     menu.append_submenu(Some("Group by"), &grouping);
 }
