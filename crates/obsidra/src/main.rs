@@ -182,7 +182,7 @@ fn launcher_actions(app: &adw::Application) {
     let search = gio::SimpleAction::new("search", Some(glib::VariantTy::STRING));
     search.connect_activate(glib::clone!(#[weak] app, move |_, words| {
         let query = words.and_then(|w| w.get::<String>()).unwrap_or_default();
-        show_places(&app, vec![Place::Known(Location::Search { root: glib::home_dir(), query, contents: false, how: Default::default() })], false);
+        show_places(&app, vec![Place::Known(Location::Search { root: glib::home_dir(), query, contents: false, how: obsidra_core::search::How { everywhere: true, ..Default::default() } })], false);
     }));
     app.add_action(&search);
     let reveal = gio::SimpleAction::new("reveal", Some(glib::VariantTy::STRING));

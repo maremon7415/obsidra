@@ -5,7 +5,7 @@
 use crate::{connect, places, session, settings};
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use obsidra_core::{list, recent};
+use obsidra_core::{Cancel, index, list, recent, search};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -61,9 +61,6 @@ fn fits(name: &str, words: &[String]) -> Option<f64> {
 }
 
 /// Everything the desktop's search can find. Runs on a worker.
-///
-/// shortcut: knows recent files, pinned and visited folders and servers only. The search index belongs here: add its
-/// hits for `words` to `found`, best first, and nothing else has to change.
 fn find(query: &str, pins: Vec<PathBuf>, visited: Vec<PathBuf>, servers: Vec<settings::Server>) -> Vec<Hit> {
     let words: Vec<String> = query.to_lowercase().split_whitespace().map(Into::into).collect();
     let mut found: Vec<Hit> = vec![];
@@ -82,7 +79,12 @@ fn find(query: &str, pins: Vec<PathBuf>, visited: Vec<PathBuf>, servers: Vec<set
             }
         }
     }
-    recent::files(RECENT).iter().for_each(|(e, _)| add(&e.path(), false, 0.0));
+    let used: Vec<PathBuf> = recent::files(RECENT).iter().map(|(e, _)| e.path()).collect();
+    used.iter().for_each(|path| add(path, false, 0.0));
+    // What was used lately comes before the rest of the user's files.
+    for entry in search::best(query, &index::home(), &used, HITS, &Cancel::default()).unwrap_or_default() {
+        add(&entry.path(), entry.is_dir(), -0.02);
+    }
     for server in servers {
         if let Some(fits) = fits(&server.name, &words) {
             found.push(Hit { uri: server.uri.clone(), name: server.name, about: server.uri, folder: true, fits });
@@ -187,7 +189,7 @@ impl Service {
                 let found: Vec<glib::Variant> = self.search(&text(0)).await.iter().map(|hit| {
                     let more = glib::VariantDict::new(None);
                     more.insert("subtext", hit.about.as_str());
-                    more.insert("category", if hit.folder { "Folders" } else { "Recent files" });
+                    more.insert("category", if hit.folder { "Folders" } else { "Files" });
                     more.insert("urls", vec![hit.uri.as_str()]);
                     let actions: &[&str] = if hit.folder { &[] } else { &["reveal"] };
                     more.insert("actions", actions);
