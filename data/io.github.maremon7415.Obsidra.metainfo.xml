@@ -9,10 +9,11 @@
     <p>Obsidra is a file manager for every Linux desktop. Large folders open at once, and everything is a key or two away.</p>
     <ul>
       <li>Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs</li>
-      <li>Quick look for pictures, PDF, video, code, fonts and archives</li>
+      <li>PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app</li>
+      <li>Quick look with the space bar</li>
       <li>Browse, make and unpack archives</li>
       <li>Search by name or inside files, with filters for type, size and date</li>
-      <li>Drives, phones and network servers in the sidebar</li>
+      <li>Drives, phones, cloud drives and network servers in the sidebar, and sharing by a link or QR code</li>
       <li>Its window for opening and saving files in other apps too, when you switch that on</li>
     </ul>
   </description>
