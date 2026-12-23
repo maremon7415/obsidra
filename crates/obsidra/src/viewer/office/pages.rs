@@ -202,9 +202,9 @@ impl Pages {
         pages
     }
 
-    /// Markdown and web pages, which are written as text.
+    /// Markdown, web pages and notebooks, which are written as text.
     fn source(&self) -> bool {
-        self.file.borrow().extension().is_some_and(|e| ["md", "markdown", "mkd", "html", "htm", "xhtml"].iter().any(|k| e.eq_ignore_ascii_case(k)))
+        self.file.borrow().extension().is_some_and(|e| ["md", "markdown", "mkd", "html", "htm", "xhtml", "ipynb"].iter().any(|k| e.eq_ignore_ascii_case(k)))
     }
 
     fn me(&self) -> Weak<Self> {

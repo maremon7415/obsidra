@@ -130,23 +130,27 @@ pub fn markdown(path: &Path) -> Read<Doc> {
         let rows: String = front.iter().map(|(k, v)| format!("<tr><th>{}</th><td>{}</td></tr>", escape(k), escape(v))).collect();
         writer.page(&tree(format!("<table class='front'>{rows}</table>").as_bytes(), false), "");
     }
+    writer.page(&tree(flowing(body).as_bytes(), false), "");
+    Ok(writer.doc.finish(path))
+}
+
+/// Markdown as a page.
+pub fn flowing(body: &str) -> String {
     use pulldown_cmark::Options as O;
     let how = O::ENABLE_TABLES | O::ENABLE_FOOTNOTES | O::ENABLE_STRIKETHROUGH | O::ENABLE_TASKLISTS | O::ENABLE_GFM | O::ENABLE_HEADING_ATTRIBUTES;
     let mut html = String::with_capacity(body.len() * 3 / 2);
     pulldown_cmark::html::push_html(&mut html, pulldown_cmark::Parser::new_ext(body, how));
     // The number of a footnote stands in the line of its text.
-    let html = html.replace("</sup>\n<p>", "</sup> ");
-    writer.page(&tree(html.as_bytes(), false), "");
-    Ok(writer.doc.finish(path))
+    html.replace("</sup>\n<p>", "</sup> ")
 }
 
-const MARKDOWN: &str = "
+pub const MARKDOWN: &str = "
     h1, h2 { border-bottom: 1px solid #d8dcde } table, th, td { border: 1px solid #d0d5d8; padding: 5px 11px } th { background: #f1f4f4 }
     .front th { text-align: left; background: #f1f4f4 } .front { font-size: 90% }
     .markdown-alert-note { border-left: 3px solid #2f76ba } .markdown-alert-tip { border-left: 3px solid #3f8a38 } .markdown-alert-important { border-left: 3px solid #7a4aa3 }
     .markdown-alert-warning { border-left: 3px solid #a0720f } .markdown-alert-caution { border-left: 3px solid #b23b2a }";
 
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;")
 }
 

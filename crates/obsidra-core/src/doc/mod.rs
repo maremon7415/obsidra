@@ -13,6 +13,7 @@ pub(crate) mod html;
 mod markup;
 mod msdoc;
 mod msppt;
+mod notebook;
 pub mod number;
 mod odf;
 mod odp;
@@ -684,7 +685,7 @@ impl std::error::Error for Trouble {}
 pub type Read<T> = Result<T, Trouble>;
 
 /// Endings that `read` takes. ".dot" is not one of them: more often it is a graph, and the content type says which.
-pub const DOCUMENTS: &[&str] = &["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "doc", "epub", "html", "htm", "xhtml", "md", "markdown", "mkd"];
+pub const DOCUMENTS: &[&str] = &["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "doc", "epub", "html", "htm", "xhtml", "md", "markdown", "mkd", "ipynb"];
 pub const DECKS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "odp", "otp", "fodp", "ppt", "pps"];
 pub const SHEETS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "ods", "ots", "fods", "csv", "tsv", "tab"];
 
@@ -710,6 +711,7 @@ pub fn read(path: &Path) -> Read<Doc> {
     let doc = match ending(path).as_str() {
         "md" | "markdown" | "mkd" => html::markdown(path)?,
         "html" | "htm" | "xhtml" => html::page(path)?,
+        "ipynb" => notebook::read(path)?,
         _ if head.starts_with(b"{\\rt") => rtf::read(path)?,
         _ if head == ole::MAGIC => msdoc::read(path)?,
         "epub" => epub::read(path)?,
