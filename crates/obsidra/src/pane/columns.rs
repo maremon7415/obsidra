@@ -25,6 +25,8 @@ pub enum Column {
     Group,
     Extension,
     Tags,
+    Rating,
+    Comment,
     Items,
     Target,
     Dimensions,
@@ -34,8 +36,6 @@ pub enum Column {
     Title,
     Artist,
     Album,
-    Rating,
-    Comment,
     /// Where a search inside files found the words. It comes and goes with such a search.
     Line,
 }
@@ -55,6 +55,8 @@ const FACTS: [Facts; 23] = [
     (Column::Group, mark!("Group"), Some(SortBy::Group), 92, false, Need::NOTHING),
     (Column::Extension, mark!("Extension"), Some(SortBy::Extension), 84, false, Need::NOTHING),
     (Column::Tags, mark!("Tags"), Some(SortBy::Tags), 120, false, Need::NOTHING),
+    (Column::Rating, mark!("Rating"), Some(SortBy::Rating), 96, false, Need::NOTES),
+    (Column::Comment, mark!("Comment"), Some(SortBy::Comment), 220, false, Need::NOTES),
     (Column::Items, mark!("Items"), Some(SortBy::Items), 72, true, Need::ITEMS),
     (Column::Target, mark!("Link target"), Some(SortBy::Target), 200, false, Need::STAT),
     (Column::Dimensions, mark!("Dimensions"), Some(SortBy::Dimensions), 108, true, Need::MEDIA),
@@ -64,8 +66,6 @@ const FACTS: [Facts; 23] = [
     (Column::Title, mark!("Title"), Some(SortBy::Title), 180, false, Need::MEDIA),
     (Column::Artist, mark!("Artist"), Some(SortBy::Artist), 150, false, Need::MEDIA),
     (Column::Album, mark!("Album"), Some(SortBy::Album), 150, false, Need::MEDIA),
-    (Column::Rating, mark!("Rating"), Some(SortBy::Rating), 96, false, Need::NOTES),
-    (Column::Comment, mark!("Comment"), Some(SortBy::Comment), 220, false, Need::NOTES),
     (Column::Line, mark!("Found line"), None, 300, false, Need::NOTHING),
 ];
 
