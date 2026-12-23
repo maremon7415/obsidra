@@ -599,7 +599,8 @@ impl Rows {
         while let Some((_, first)) = rows.peek().copied() {
             let Some(mark) = self.marks.read().unwrap_or_else(|e| e.into_inner()).get((first / PAGE) as usize).copied() else { return };
             let Ok(s) = on.prepare(&sql) else { return };
-            (s.bind(1, mark), s.bind(2, (first % PAGE) as i64));
+            s.bind(1, mark);
+            s.bind(2, (first % PAGE) as i64);
             let mut next = first;
             while let Some((at, _)) = rows.next_if(|r| r.1 == next) {
                 if stop.is_cancelled() || s.step() != Step::Row {

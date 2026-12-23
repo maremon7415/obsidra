@@ -106,7 +106,7 @@ fn words(text: &str, classes: &[&str]) -> gtk::Label {
     // A hyphen in an address would be taken for a part of it.
     let plain = pango::AttrList::new();
     plain.insert(pango::AttrInt::new_insert_hyphens(false));
-    gtk::Label::builder().label(text).attributes(&plain).xalign(0.0).yalign(0.0).wrap(true).wrap_mode(pango::WrapMode::WordChar).css_classes(classes.iter().copied().collect::<Vec<_>>()).build()
+    gtk::Label::builder().label(text).attributes(&plain).xalign(0.0).yalign(0.0).wrap(true).wrap_mode(pango::WrapMode::WordChar).css_classes(classes.to_vec()).build()
 }
 
 /// A page that scrolls, as wide as is good to read.
@@ -146,7 +146,8 @@ fn fact(frame: &Weak<Frame>, name: &str, value: &str) -> gtk::Button {
     let line = gtk::Box::builder().spacing(12).build();
     line.append(&gtk::Label::builder().label(name).xalign(0.0).yalign(0.0).valign(gtk::Align::Start).width_chars(12).max_width_chars(16).wrap(true).css_classes(["soft"]).build());
     let label = words(value, &[]);
-    (label.set_hexpand(true), label.set_valign(gtk::Align::Start));
+    label.set_hexpand(true);
+    label.set_valign(gtk::Align::Start);
     line.append(&label);
     let mark = gtk::Image::builder().icon_name("edit-copy-symbolic").css_classes(["copy-mark"]).valign(gtk::Align::Start).build();
     line.append(&mark);
@@ -297,7 +298,7 @@ impl Side {
             let both = column(1);
             both.set_valign(gtk::Align::Center);
             both.set_hexpand(true);
-            let label = |text: &str, classes: &[&str]| gtk::Label::builder().label(text).xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(classes.iter().copied().collect::<Vec<_>>()).build();
+            let label = |text: &str, classes: &[&str]| gtk::Label::builder().label(text).xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(classes.to_vec()).build();
             both.append(&label(&title, &["side-title"]));
             if !under.is_empty() {
                 both.append(&label(&under, &["soft", "caption"]));

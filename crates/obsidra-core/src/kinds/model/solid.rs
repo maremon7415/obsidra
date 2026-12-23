@@ -112,7 +112,7 @@ pub fn draw(model: &Model, view: &View, w: usize, h: usize, colour: [u8; 3]) -> 
                 }
             }
         }
-        for (n, (pixel, (_, i))) in out.chunks_exact_mut(4).zip(&seen).enumerate() {
+        for (n, (pixel, (_, i))) in out.as_chunks_mut::<4>().0.iter_mut().zip(&seen).enumerate() {
             if *i == NOTHING {
                 continue;
             }

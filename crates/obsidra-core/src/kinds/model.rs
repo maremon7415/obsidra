@@ -620,7 +620,7 @@ pub mod tests {
         let mut data: Vec<u8> = points.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
         data.extend(faces.iter().flatten().flat_map(|i| (*i as u16).to_le_bytes()));
         let mut json = r#"{"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"children":[1],"scale":[2,1,1]},{"mesh":0,"translation":[1,1,1]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":8},{"bufferView":1,"componentType":5123,"count":36}],"bufferViews":[{"buffer":0,"byteLength":96},{"buffer":0,"byteOffset":96}],"buffers":[{"byteLength":168}]}"#.to_owned();
-        while json.len() % 4 != 0 {
+        while !json.len().is_multiple_of(4) {
             json.push(' ');
         }
         let glb = [&b"glTF\x02\0\0\0"[..], &0u32.to_le_bytes(), &(json.len() as u32).to_le_bytes(), b"JSON", json.as_bytes(), &(data.len() as u32).to_le_bytes(), b"BIN\0", &data].concat();

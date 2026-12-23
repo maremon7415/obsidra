@@ -161,7 +161,8 @@ fn people(text: &str) -> Vec<Person> {
         if !one.shown().is_empty() {
             out.push(if one.name == one.address { Person { name: String::new(), ..one } } else { one });
         }
-        (name.clear(), note.clear());
+        name.clear();
+        note.clear();
     };
     while let Some(c) = chars.next() {
         match c {

@@ -95,12 +95,14 @@ impl Parcel {
             let row = gtk::Box::builder().spacing(8).build();
             let name = self.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             let open = gtk::Button::builder().css_classes(["suggested-action"]).build();
-            (open.set_label(t!("Open with…")), open.set_action_name(Some("view.other-app")));
+            open.set_label(t!("Open with…"));
+            open.set_action_name(Some("view.other-app"));
             // Which app installs it on this system.
             glib::spawn_future_local(glib::clone!(#[weak] open, #[strong(rename_to = path)] self.path, async move {
                 let mime = crate::pane::content_type(path).await;
                 if let Some(app) = gio::AppInfo::default_for_type(&mime, false).filter(|a| !crate::viewer::ours(a)) {
-                    (open.set_label(&t!("Open in {app}", app = app.display_name())), open.set_action_name(Some("view.outside")));
+                    open.set_label(&t!("Open in {app}", app = app.display_name()));
+                    open.set_action_name(Some("view.outside"));
                 }
             }));
             row.append(&open);

@@ -33,14 +33,15 @@ impl Tree {
     pub fn new(head: &impl IsA<gtk::Widget>) -> Rc<Self> {
         let rows = gtk::StringList::new(&["head"]);
         let pick = gtk::SingleSelection::builder().model(&rows).autoselect(false).can_unselect(true).build();
-        let tree = Rc::new_cyclic(|me| {
+        Rc::new_cyclic(|me| {
             let factory = gtk::SignalListItemFactory::new();
             let of: Weak<Tree> = me.clone();
             factory.connect_bind(move |_, item| {
                 let (item, Some(tree)) = (item.downcast_ref::<gtk::ListItem>().expect("list items"), of.upgrade()) else { return };
                 let node = number(item);
                 let row = node.map_or_else(|| tree.head.clone(), |i| tree.row(i));
-                (item.set_selectable(node.is_some()), item.set_activatable(node.is_some()));
+                item.set_selectable(node.is_some());
+                item.set_activatable(node.is_some());
                 item.set_focusable(node.is_some());
                 item.set_child(Some(&adw::Clamp::builder().maximum_size(680).tightening_threshold(680).child(&row).build()));
             });
@@ -68,8 +69,7 @@ impl Tree {
                 shown: RefCell::default(),
                 found: RefCell::default(),
             }
-        });
-        tree
+        })
     }
 
     /// Sorts the files into their folders, away from the interface when there are many.

@@ -447,7 +447,8 @@ mod tests {
         let mut tar = tar::Builder::new(vec![]);
         for (name, bytes) in files {
             let mut head = tar::Header::new_gnu();
-            (head.set_size(bytes.len() as u64), head.set_mode(0o644));
+            head.set_size(bytes.len() as u64);
+            head.set_mode(0o644);
             tar.append_data(&mut head, name, *bytes).unwrap();
         }
         tar.into_inner().unwrap()

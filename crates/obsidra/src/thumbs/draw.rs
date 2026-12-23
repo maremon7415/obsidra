@@ -37,7 +37,7 @@ fn model(path: &Path, px: i32) -> Option<Pixbuf> {
     let made = obsidra_core::kinds::model::read(path).ok()?;
     let mut bytes = obsidra_core::kinds::model::solid::fine(&made, &Default::default(), px as usize, px as usize, [118, 128, 212]);
     // The colours of a pixbuf don't have the alpha in them.
-    bytes.chunks_exact_mut(4).filter(|p| !matches!(p[3], 0 | 255)).for_each(|p| (0..3).for_each(|k| p[k] = (u32::from(p[k]) * 255 / u32::from(p[3])).min(255) as u8));
+    bytes.as_chunks_mut::<4>().0.iter_mut().filter(|p| !matches!(p[3], 0 | 255)).for_each(|p| (0..3).for_each(|k| p[k] = (u32::from(p[k]) * 255 / u32::from(p[3])).min(255) as u8));
     Some(Pixbuf::from_bytes(&glib::Bytes::from_owned(bytes), gdk_pixbuf::Colorspace::Rgb, true, 8, px, px, px * 4))
 }
 

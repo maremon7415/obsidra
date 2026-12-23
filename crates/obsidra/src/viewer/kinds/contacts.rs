@@ -103,7 +103,8 @@ impl People {
         top.append(&face);
         let label = |text: &str, classes: &[&str]| {
             let label = words(text, classes);
-            (label.set_xalign(0.5), label.set_justify(gtk::Justification::Center));
+            label.set_xalign(0.5);
+            label.set_justify(gtk::Justification::Center);
             label
         };
         top.append(&label(if one.name.is_empty() { t!("No name") } else { &one.name }, &["title-2"]));

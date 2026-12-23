@@ -42,7 +42,8 @@ impl Offer {
         icon.set_valign(gtk::Align::Start);
         top.append(&icon);
         let side = column(3);
-        (side.set_valign(gtk::Align::Center), side.set_hexpand(true));
+        side.set_valign(gtk::Align::Center);
+        side.set_hexpand(true);
         side.append(&words(&torrent.name, &["title-2"]));
         side.append(&words(&says, &["soft"]));
         if torrent.private {
