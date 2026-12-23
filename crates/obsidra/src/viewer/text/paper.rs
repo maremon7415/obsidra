@@ -2,10 +2,12 @@
 
 use obsidra_core::{t, tn};
 use super::pages::{Ask, Got, Kind, Pages, Row, read};
-use super::{Text, Wish, coding_at, coding_menu, foot_button, line_asker, number_action};
+use super::bytes::{self, Form, Values};
+use super::{Text, Wish, asker, coding_at, coding_menu, foot_button, line_asker, number_action};
 use crate::settings;
 use crate::ui;
-use crate::viewer::{Can, Frame, How, Reader, Zoom, syntax};
+use crate::viewer::{Can, Frame, How, Reader, Way, Zoom, syntax};
+use crate::chooser::{self, Ask as Question, What};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
@@ -100,7 +102,13 @@ mod imp {
         type ParentType = gtk::Widget;
     }
 
-    impl ObjectImpl for Paper {}
+    impl ObjectImpl for Paper {
+        fn signals() -> &'static [glib::subclass::Signal] {
+            static SIGNALS: std::sync::OnceLock<Vec<glib::subclass::Signal>> = std::sync::OnceLock::new();
+            // Something else is selected.
+            SIGNALS.get_or_init(|| vec![glib::subclass::Signal::builder("picked").build()])
+        }
+    }
     impl WidgetImpl for Paper {
         fn size_allocate(&self, w: i32, h: i32, base: i32) {
             self.parent_size_allocate(w, h, base);
@@ -113,31 +121,22 @@ mod imp {
     }
 }
 
+/// The colours of the letters from a byte on.
+fn coloured(runs: &[(u32, u32, u8)], from: usize, len: usize) -> pango::AttrList {
+    let dark = adw::StyleManager::default().is_dark();
+    let attrs = pango::AttrList::new();
+    for (a, b, kind) in runs.iter().filter(|r| r.1 as usize > from && (r.0 as usize) < from + len) {
+        let (red, green, blue) = syntax::colour(*kind, dark);
+        let mut colour = pango::AttrColor::new_foreground(u16::from(red) * 257, u16::from(green) * 257, u16::from(blue) * 257);
+        colour.set_start_index(a.saturating_sub(from as u32));
+        colour.set_end_index(b - from as u32);
+        attrs.insert(colour);
+    }
+    attrs
+}
+
 glib::wrapper! {
     pub struct Paper(ObjectSubclass<imp::Paper>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
-/// Sixteen bytes as people read them.
-fn hex(row: &Row, wide: usize) -> String {
-    use std::fmt::Write;
-    let mut out = String::with_capacity(wide * 4 + 4);
-    for i in 0..wide {
-        if i > 0 && i % 8 == 0 {
-            out.push(' ');
-        }
-        match row.raw.get(i) {
-            Some(b) => _ = write!(out, "{b:02x} "),
-            None => out.push_str("   "),
-        }
-    }
-    out.push(' ');
-    out.extend(row.raw.iter().map(|b| if (0x20..0x7f).contains(b) { *b as char } else { '·' }));
-    out
-}
-
-/// The column of a byte in the first half and in the second.
-fn hex_columns(i: usize, wide: usize) -> (usize, usize) {
-    (i * 3 + i / 8, wide * 3 + (wide - 1) / 8 + 1 + i)
 }
 
 impl Paper {
@@ -224,7 +223,12 @@ impl Paper {
 
     fn layout<'a>(&self, line: &'a Line) -> &'a pango::Layout {
         line.layout.get_or_init(|| match self.kind() {
-            Kind::Bytes(wide) => self.create_pango_layout(Some(&hex(&line.row, wide))),
+            Kind::Bytes(wide) => {
+                let (text, runs) = bytes::hex(&line.row.raw, wide);
+                let layout = self.create_pango_layout(Some(&text));
+                layout.set_attributes(Some(&coloured(&runs, 0, text.len())));
+                layout
+            }
             Kind::Text(_) => {
                 // One row stays one row, whatever is in it.
                 let layout = self.lay_out(&line.row, 0, &line.row.text.replace(['\n', '\r', '\u{2029}', '\u{2028}'], " "));
@@ -242,16 +246,7 @@ impl Paper {
         let layout = self.create_pango_layout(Some(text));
         layout.set_single_paragraph_mode(true);
         if from > 0 || row.text.len() >= text.len() {
-            let dark = adw::StyleManager::default().is_dark();
-            let attrs = pango::AttrList::new();
-            for (a, b, kind) in row.runs.iter().filter(|r| r.1 as usize > from && (r.0 as usize) < from + text.len()) {
-                let (r, g, b_) = syntax::colour(*kind, dark);
-                let mut colour = pango::AttrColor::new_foreground(u16::from(r) * 257, u16::from(g) * 257, u16::from(b_) * 257);
-                colour.set_start_index(a.saturating_sub(from as u32));
-                colour.set_end_index(b - from as u32);
-                attrs.insert(colour);
-            }
-            layout.set_attributes(Some(&attrs));
+            layout.set_attributes(Some(&coloured(&row.runs, from, text.len())));
         }
         layout
     }
@@ -327,7 +322,7 @@ impl Paper {
                 if b <= a {
                     return vec![];
                 }
-                let (first, last) = (hex_columns(a, count), hex_columns(b - 1, count));
+                let (first, last) = (bytes::columns(a, count), bytes::columns(b - 1, count));
                 vec![(first.0 as f64 * wide, 0.0, (last.0 + 2 - first.0) as f64 * wide), (first.1 as f64 * wide, 0.0, (last.1 + 1 - first.1) as f64 * wide)]
             }
             Kind::Text(_) => {
@@ -381,6 +376,13 @@ impl Paper {
             snapshot.push_clip(&graphene::Rect::new((gutter - 4.0) as f32, 0.0, (width - gutter + 4.0) as f32, height as f32));
             for (l, t, w) in self.spans(line, from, to) {
                 snapshot.append_color(&picked, &boxed(x + l, y + t, w));
+            }
+            // The byte of the cursor has a frame, in both halves.
+            if from == to && line.holds(from) && matches!(self.kind(), Kind::Bytes(_)) {
+                for (l, t, w) in self.spans(line, from, from + 1) {
+                    let frame = gsk::RoundedRect::from_rect(boxed(x + l - 1.0, y + t, w + 2.0), 3.0);
+                    snapshot.append_border(&frame, &[1.5; 4], &[self.colour("accent_color"); 4]);
+                }
             }
             let first = matches.partition_point(|m| m.0 + u64::from(m.1) <= line.row.at);
             for (i, m) in matches.iter().enumerate().skip(first).take_while(|(_, m)| m.0 < line.row.end).take(500) {
@@ -670,8 +672,8 @@ impl Paper {
         match self.kind() {
             Kind::Bytes(count) => {
                 let column = (x / wide).max(0.0) as usize;
-                let half = hex_columns(0, count).1;
-                let at = if column >= half { column - half } else { (0..count).take_while(|i| hex_columns(*i, count).0 <= column).count().saturating_sub(1) };
+                let half = bytes::columns(0, count).1;
+                let at = if column >= half { column - half } else { (0..count).take_while(|i| bytes::columns(*i, count).0 <= column).count().saturating_sub(1) };
                 line.row.at + (at as u64).min(line.row.raw.len() as u64)
             }
             Kind::Text(_) if self.in_part(line) => line.row.place(self.kind(), ((x / wide).round().max(0.0) as usize).min(line.row.text.len())),
@@ -689,6 +691,23 @@ impl Paper {
     fn select(&self, from: u64, to: u64) {
         self.imp().picked.set((from, to));
         self.queue_draw();
+        self.emit_by_name::<()>("picked", &[]);
+    }
+
+    /// The bytes from a place on, as far as they are on the page.
+    fn bytes_at(&self, place: u64, most: usize) -> Vec<u8> {
+        let lines = self.imp().lines.borrow();
+        let Some(first) = lines.iter().position(|l| l.holds(place)) else { return vec![] };
+        let skip = (place - lines[first].row.at) as usize;
+        lines.range(first..).take(3).flat_map(|l| l.row.raw.iter().copied()).skip(skip).take(most).collect()
+    }
+
+    /// The cursor of a page of bytes goes so far, and takes the selection along.
+    fn walk(&self, by: i64, select: bool) {
+        let (from, to) = self.imp().picked.get();
+        let next = to.saturating_add_signed(by).min(self.pages().len().saturating_sub(1));
+        self.select(if select { from } else { next }, next);
+        self.show_place(next);
     }
 
     fn picked(&self) -> (u64, u64) {
@@ -764,6 +783,27 @@ impl Paper {
             }
             let page = (f64::from(paper.height()) / paper.cell().1 - 2.0).max(1.0);
             let across = &paper.imp().across;
+            if let Kind::Bytes(wide) = paper.kind() {
+                let (wide, all) = (wide as i64, paper.pages().len() as i64);
+                let here = paper.imp().picked.get().1 as i64 % wide;
+                let by = match key {
+                    gdk::Key::Left => -1,
+                    gdk::Key::Right => 1,
+                    gdk::Key::Up => -wide,
+                    gdk::Key::Down => wide,
+                    gdk::Key::Page_Up => -(page as i64) * wide,
+                    gdk::Key::Page_Down => page as i64 * wide,
+                    gdk::Key::Home if ctrl => -all,
+                    gdk::Key::End if ctrl => all,
+                    gdk::Key::Home => -here,
+                    gdk::Key::End => wide - 1 - here,
+                    _ => 0,
+                };
+                if by != 0 || matches!(key, gdk::Key::Home | gdk::Key::End) {
+                    paper.walk(by, mods.contains(gdk::ModifierType::SHIFT_MASK));
+                    return glib::Propagation::Stop;
+                }
+            }
             match key {
                 gdk::Key::Up => paper.scroll(-1.0),
                 gdk::Key::Down => paper.scroll(1.0),
@@ -783,11 +823,17 @@ impl Paper {
         }));
         self.add_controller(keys);
         ui::on_context(self, glib::clone!(#[weak(rename_to = paper)] self, move |at| {
-            let (copy, all) = (paper.clone(), paper.clone());
-            ui::popup(&paper, at, vec![
-                (t!("Copy"), Box::new(move || copy.activate_action("read.copy", None).unwrap_or_default())),
-                (t!("Select all"), Box::new(move || all.select(0, all.pages().len()))),
-            ]);
+            let (on, all) = (paper.clone(), paper.clone());
+            let act = |label: &'static str, name: &'static str| -> ui::MenuItem {
+                let paper = on.clone();
+                (label, Box::new(move || paper.activate_action(name, None).unwrap_or_default()))
+            };
+            let mut items = vec![act(t!("Copy"), "read.copy")];
+            if matches!(paper.kind(), Kind::Bytes(_)) {
+                items.extend([act(t!("Copy as text"), "read.copy-text"), act(t!("Copy as C array"), "read.copy-c"), act(t!("Copy as Base64"), "read.copy-base64"), ui::gap(), act(t!("Save the selection…"), "read.save-part"), ui::gap()]);
+            }
+            items.push((t!("Select all"), Box::new(move || all.select(0, all.pages().len()))));
+            ui::popup(&paper, at, items);
         }));
     }
 
@@ -820,6 +866,8 @@ pub struct Paged {
     place: gtk::MenuButton,
     letters: gtk::MenuButton,
     values: gtk::ToggleButton,
+    /// What the bytes at the cursor mean, and the button that shows it.
+    meaning: Option<(Rc<Values>, gtk::ToggleButton)>,
     actions: gio::SimpleActionGroup,
     how: RefCell<How>,
     finding: Cell<u64>,
@@ -842,6 +890,18 @@ impl Paged {
         grid.attach(&across, 0, 1, 1, 1);
         let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text(t!("Show the hidden values")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(hide != Hide::Nothing && matches!(kind, Kind::Text(_))).build();
         values.update_property(&[gtk::accessible::Property::Label(t!("Show the hidden values"))]);
+        let meaning = matches!(kind, Kind::Bytes(_)).then(|| {
+            let weak = Rc::downgrade(frame);
+            let values = Values::new(move |text| if let Some(frame) = weak.upgrade() { frame.toast(&t!("Copied “{text}”", text)) });
+            let toggle = gtk::ToggleButton::builder().icon_name("obsidra-byte-values-symbolic").tooltip_text(t!("What the bytes at the cursor mean")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
+            toggle.update_property(&[gtk::accessible::Property::Label(t!("What the bytes at the cursor mean"))]);
+            let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&values.widget).hexpand(false).hexpand_set(true).css_classes(["byte-side"]).build();
+            grid.attach(&scroll, 2, 0, 1, 2);
+            toggle.bind_property("active", &scroll, "visible").sync_create().build();
+            toggle.set_active(settings::get().editor.byte_values);
+            toggle.connect_toggled(|b| settings::update(|s| s.editor.byte_values = b.is_active()));
+            (values, toggle)
+        });
         let paged = Rc::new_cyclic(|me| Paged {
             me: me.clone(),
             text: Rc::downgrade(text),
@@ -849,7 +909,8 @@ impl Paged {
             grid,
             paper,
             path,
-            place: foot_button(t!("Go to line (Ctrl+G)")),
+            meaning,
+            place: foot_button(if matches!(kind, Kind::Bytes(_)) { t!("Go to offset (Ctrl+G)") } else { t!("Go to line (Ctrl+G)") }),
             letters: foot_button(t!("Encoding")),
             values,
             actions: gio::SimpleActionGroup::new(),
@@ -889,39 +950,27 @@ impl Paged {
                 self.paper.got(got);
                 frame.refresh();
             }
-            got => self.paper.got(got),
+            got => {
+                self.paper.got(got);
+                self.tell_values();
+            }
         }
     }
 
     fn connect(&self) {
         let me = &self.me;
-        let copy = gio::SimpleAction::new("copy", None);
-        copy.connect_activate(glib::clone!(#[weak(rename_to = paper)] self.paper, #[strong(rename_to = frame)] self.frame, move |_, _| {
-            let (from, to) = paper.picked();
-            if from == to {
-                return;
-            }
-            if to - from > COPY {
-                if let Some(frame) = frame.upgrade() {
-                    frame.toast(&t!("Up to {size} can be copied at once", size = format::size(COPY)));
-                }
-                return;
-            }
-            let (file, kind) = (paper.pages().file(), paper.kind());
-            glib::spawn_future_local(async move {
-                let text = gio::spawn_blocking(move || {
-                    let bytes = read(&file, from, (to - from) as usize);
-                    match kind {
-                        Kind::Text(coding) => decode(&bytes, coding).0.replace('\0', "\u{2400}"),
-                        Kind::Bytes(_) => bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "),
-                    }
-                }).await;
-                if let Ok(text) = text {
-                    paper.clipboard().set_text(&text);
-                }
-            });
+        for (name, form) in [("copy", None), ("copy-text", Some(Form::Text)), ("copy-c", Some(Form::C)), ("copy-base64", Some(Form::Base64))] {
+            let copy = gio::SimpleAction::new(name, None);
+            copy.connect_activate(glib::clone!(#[strong] me, move |_, _| if let Some(paged) = me.upgrade() { paged.copy(form) }));
+            self.actions.add_action(&copy);
+        }
+        let part = gio::SimpleAction::new("save-part", None);
+        part.connect_activate(glib::clone!(#[strong] me, move |_, _| if let Some(paged) = me.upgrade() { paged.save_part() }));
+        self.actions.add_action(&part);
+        self.paper.connect_local("picked", false, glib::clone!(#[strong] me, move |_| {
+            me.upgrade()?.tell_values();
+            None
         }));
-        self.actions.add_action(&copy);
         let line = gio::SimpleAction::new("line", None);
         line.connect_activate(glib::clone!(#[weak(rename_to = place)] self.place, move |_, _| place.popup()));
         self.actions.add_action(&line);
@@ -935,22 +984,26 @@ impl Paged {
         }));
         self.actions.add_action(&wrap);
         let bytes = matches!(self.paper.kind(), Kind::Bytes(_));
-        for (name, wish) in [("bytes", Wish { bytes: true, ..Default::default() }), ("text", Wish { coding: Some(Default::default()), ..Default::default() })] {
-            let action = gio::SimpleAction::new(name, None);
-            action.connect_activate(glib::clone!(#[strong(rename_to = text)] self.text, move |_, _| if let Some(text) = text.upgrade() {
-                text.again(wish);
-            }));
-            self.actions.add_action(&action);
-        }
         number_action(&self.actions, "read-as", glib::clone!(#[strong(rename_to = text)] self.text, move |i| if let Some(text) = text.upgrade() {
             text.again(Wish { coding: Some(coding_at(i)), ..Default::default() });
         }));
-        self.place.set_label(t!("Go to line"));
-        self.place.set_visible(!bytes);
-        line_asker(&self.place, glib::clone!(#[weak(rename_to = paper)] self.paper, move |number| {
-            paper.leap(Ask::Line { number, count: paper.seen() + MORE });
-            paper.grab_focus();
-        }));
+        self.place.set_label(if bytes { t!("Go to offset") } else { t!("Go to line") });
+        if bytes {
+            asker(&self.place, t!("Such as 0x1f40, 8000 or +16"), false, glib::clone!(#[weak(rename_to = paper)] self.paper, #[upgrade_or] false, move |text| {
+                let to = bytes::offset(text, paper.imp().picked.get().1, paper.pages().len());
+                if let Some(to) = to {
+                    paper.select(to, to);
+                    paper.show_place(to);
+                    paper.grab_focus();
+                }
+                to.is_some()
+            }));
+        } else {
+            line_asker(&self.place, glib::clone!(#[weak(rename_to = paper)] self.paper, move |number| {
+                paper.leap(Ask::Line { number, count: paper.seen() + MORE });
+                paper.grab_focus();
+            }));
+        }
         self.letters.set_menu_model(Some(&coding_menu("read.read-as")));
         self.letters.set_label(match self.paper.kind() {
             Kind::Text(coding) => coding.name(),
@@ -977,6 +1030,64 @@ impl Paged {
         self.dark.replace(Some(dark));
     }
 
+    /// Puts what is selected on the clipboard, as text or in one of the forms of bytes.
+    fn copy(&self, form: Option<Form>) {
+        let (paper, frame) = (self.paper.clone(), self.frame.clone());
+        let (from, mut to) = paper.picked();
+        if from == to {
+            // The byte of the cursor.
+            if form.is_none() && matches!(paper.kind(), Kind::Text(_)) || to >= paper.pages().len() {
+                return;
+            }
+            to += 1;
+        }
+        if to - from > COPY {
+            if let Some(frame) = frame.upgrade() {
+                frame.toast(&t!("Up to {size} can be copied at once", size = format::size(COPY)));
+            }
+            return;
+        }
+        let (file, kind) = (paper.pages().file(), paper.kind());
+        glib::spawn_future_local(async move {
+            let text = gio::spawn_blocking(move || {
+                let bytes = read(&file, from, (to - from) as usize);
+                match (kind, form) {
+                    (Kind::Text(coding), None) => decode(&bytes, coding).0.replace('\0', "\u{2400}"),
+                    (_, form) => bytes::written(&bytes, form.unwrap_or(Form::Hex)),
+                }
+            }).await;
+            if let Ok(text) = text {
+                paper.clipboard().set_text(&text);
+            }
+        });
+    }
+
+    /// The selected bytes as a file of their own.
+    fn save_part(&self) {
+        let (Some(frame), (from, to), file) = (self.frame.upgrade(), self.paper.picked(), self.paper.pages().file()) else { return };
+        if from == to {
+            return frame.toast(t!("Select the bytes to save first"));
+        }
+        glib::spawn_future_local(async move {
+            let name = format!("{}.{from:x}-{to:x}.bin", frame.path().file_name().unwrap_or_default().to_string_lossy());
+            let ask = Question { what: What::Save, title: t!("Save as").into(), name: Some(name.into()), app: "obsidra:view".into(), ..Default::default() };
+            let Some(path) = chooser::ask(&frame.window, ask).await.and_then(|a| a.path()) else { return };
+            let shown = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            match gio::spawn_blocking(move || super::pages::save_part(&file, from, to, &path)).await {
+                Ok(Ok(())) => frame.toast(&t!("Saved as “{name}”", name = shown)),
+                Ok(Err(e)) => frame.toast(&t!("The copy was not saved. {why}", why = obsidra_core::ops::explain(&e))),
+                Err(_) => frame.toast(t!("Something went wrong.")),
+            }
+        });
+    }
+
+    fn tell_values(&self) {
+        if let Some((values, _)) = &self.meaning {
+            let (from, to) = self.paper.picked();
+            values.show(from, self.paper.bytes_at(from, 8), to - from);
+        }
+    }
+
     fn step(&self, frame: &Frame, step: i32) {
         let imp = self.paper.imp();
         let next = {
@@ -996,7 +1107,10 @@ impl Paged {
             }
         };
         imp.now.set(next.map(|n| n.0));
-        if let Some((_, (at, _))) = next {
+        if let Some((_, (at, len))) = next {
+            if self.meaning.is_some() {
+                self.paper.select(at, at + u64::from(len));
+            }
             self.paper.show_place(at);
         }
         self.count(frame);
@@ -1021,11 +1135,15 @@ impl Reader for Paged {
     }
 
     fn tools(&self) -> Vec<gtk::Widget> {
-        vec![self.values.clone().upcast()]
+        std::iter::once(self.values.clone().upcast()).chain(self.meaning.iter().map(|m| m.1.clone().upcast())).collect()
     }
 
     fn foot(&self) -> Vec<gtk::Widget> {
         vec![self.place.clone().upcast(), self.letters.clone().upcast()]
+    }
+
+    fn way(&self) -> Way {
+        if matches!(self.paper.kind(), Kind::Bytes(_)) { Way::Bytes } else { Way::Text }
     }
 
     fn facts(&self) -> String {
@@ -1044,11 +1162,14 @@ impl Reader for Paged {
     fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
         let menu = gio::Menu::new();
         if matches!(self.paper.kind(), Kind::Bytes(_)) {
-            menu.append(Some(t!("Show as text")), Some("read.text"));
+            menu.append(Some(t!("Go to offset…")), Some("read.line"));
+            menu.append(Some(t!("Copy as text")), Some("read.copy-text"));
+            menu.append(Some(t!("Copy as C array")), Some("read.copy-c"));
+            menu.append(Some(t!("Copy as Base64")), Some("read.copy-base64"));
+            menu.append(Some(t!("Save the selection…")), Some("read.save-part"));
         } else {
             menu.append(Some(t!("Wrap long lines")), Some("read.wrap"));
             menu.append(Some(t!("Go to line…")), Some("read.line"));
-            menu.append(Some(t!("Show the bytes")), Some("read.bytes"));
         }
         Some((menu, self.actions.clone()))
     }

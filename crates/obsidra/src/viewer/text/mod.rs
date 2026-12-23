@@ -1,5 +1,6 @@
 //! Text of every kind: an editor, and for what is too big or no text at all a page that reads only what is on the screen.
 
+pub mod bytes;
 mod editor;
 mod find;
 mod lines;
@@ -9,7 +10,7 @@ mod paper;
 mod sheet;
 
 use obsidra_core::t;
-use super::{Can, Done, Frame, Group, How, Kind, Reader, Zoom};
+use super::{Can, Done, Frame, Group, How, Kind, Reader, Way, Zoom};
 use crate::chooser::{self, Ask, What};
 use crate::settings;
 use adw::prelude::*;
@@ -51,11 +52,14 @@ pub struct Look {
     pub numbers: bool,
     /// Steps up or down from the usual size.
     pub zoom: i32,
+    /// How numbers are read on a page of bytes, and whether they are shown at its side.
+    pub big_endian: bool,
+    pub byte_values: bool,
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Look { wrap: true, numbers: true, zoom: 0 }
+        Look { wrap: true, numbers: true, zoom: 0, big_endian: false, byte_values: true }
     }
 }
 
@@ -93,6 +97,8 @@ fn zoom(how: Zoom) {
 struct Wish {
     coding: Option<Coding>,
     bytes: bool,
+    /// As text, even when it looks like none.
+    text: bool,
     /// JSON with every value on a line of its own.
     format: bool,
 }
@@ -129,7 +135,7 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
     }
     let head = pages::read(&std::fs::File::open(path)?, 0, 64 << 10);
     let whole = head.len() as u64 >= meta.len();
-    let Some(coding) = wish.coding.or_else(|| text::detect(&head, whole)).filter(|_| !wish.bytes) else { return Ok(Loaded::Bytes) };
+    let Some(coding) = wish.coding.or_else(|| text::detect(&head, whole)).or(wish.text.then(Coding::default)).filter(|_| !wish.bytes) else { return Ok(Loaded::Bytes) };
     let large = || t!("This file is too large to edit here ({size}). You can read all of it and look for words.", size = format::size(meta.len()));
     if meta.len() > EDIT {
         return Ok(Loaded::Pages(coding, large()));
@@ -189,7 +195,7 @@ struct Text {
     turn: Cell<u64>,
 }
 
-pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
+fn make_as(frame: &Rc<Frame>, wish: Wish) -> Rc<dyn Reader> {
     apply_zoom();
     let text = Rc::new_cyclic(|me| Text {
         me: me.clone(),
@@ -200,8 +206,22 @@ pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
         inner: RefCell::default(),
         turn: Cell::default(),
     });
-    text.load(Wish::default());
+    text.load(wish);
     text
+}
+
+pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
+    make_as(frame, Wish::default())
+}
+
+/// Any file as text, whatever it looks like.
+pub fn make_text(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
+    make_as(frame, Wish { text: true, ..Default::default() })
+}
+
+/// Any file as the bytes it is made of.
+pub fn make_bytes(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
+    make_as(frame, Wish { bytes: true, ..Default::default() })
 }
 
 impl Text {
@@ -305,6 +325,9 @@ impl Reader for Text {
     fn facts(&self) -> String {
         self.inner().map(|i| i.facts()).unwrap_or_default()
     }
+    fn way(&self) -> Way {
+        self.inner().map_or(Way::Text, |i| i.way())
+    }
     fn zoom(&self, how: Zoom) {
         zoom(how);
         if let Some(i) = self.inner() {
@@ -391,14 +414,17 @@ fn foot_button(tip: &str) -> gtk::MenuButton {
 
 /// Asks for the number of a line.
 fn line_asker(button: &gtk::MenuButton, go: impl Fn(u64) + 'static) {
-    let entry = gtk::Entry::builder().placeholder_text(t!("Line number")).input_purpose(gtk::InputPurpose::Digits).width_chars(14).build();
-    entry.update_property(&[gtk::accessible::Property::Label(t!("Line number"))]);
+    asker(button, t!("Line number"), true, move |text| text.parse::<u64>().map(|line| go(line.max(1))).is_ok());
+}
+
+/// Asks for a place. `go` says whether it could be understood.
+fn asker(button: &gtk::MenuButton, what: &str, digits: bool, go: impl Fn(&str) -> bool + 'static) {
+    let entry = gtk::Entry::builder().placeholder_text(what).input_purpose(if digits { gtk::InputPurpose::Digits } else { gtk::InputPurpose::FreeForm }).width_chars(what.chars().count().max(14) as i32).build();
+    entry.update_property(&[gtk::accessible::Property::Label(what)]);
+    entry.connect_changed(|e| e.remove_css_class("error"));
     let popover = gtk::Popover::builder().child(&entry).position(gtk::PositionType::Top).build();
     entry.connect_activate(glib::clone!(#[weak] popover, move |entry| {
-        if let Ok(line) = entry.text().trim().parse::<u64>() {
-            popover.popdown();
-            go(line.max(1));
-        }
+        if go(entry.text().trim()) { popover.popdown() } else { entry.add_css_class("error") }
     }));
     popover.connect_show(glib::clone!(#[weak] entry, move |_| {
         entry.set_text("");

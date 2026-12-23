@@ -29,6 +29,25 @@ pub struct Styled {
     pub prose: bool,
 }
 
+/// Bytes in rows that fit the panel at the side.
+pub fn bytes(bytes: &[u8], dark: bool) -> Styled {
+    let mut out = Styled { text: String::new(), runs: vec![], prose: false };
+    let mut at = 0;
+    for row in bytes.chunks(8) {
+        let (line, runs) = crate::viewer::text::bytes::hex(row, 8);
+        // Every sign is one character, though not one byte.
+        let count = |byte: u32| at + line[..byte as usize].chars().count() as i32;
+        out.runs.extend(runs.into_iter().map(|(from, to, kind)| {
+            let (r, g, b) = syntax::colour(kind, dark);
+            (count(from), count(to), Look::Colour(r, g, b))
+        }));
+        at += line.chars().count() as i32 + 1;
+        out.text.push_str(&line);
+        out.text.push('\n');
+    }
+    out
+}
+
 /// The text with dots in place of values nobody should read over the user's shoulder.
 pub fn masked(text: &str, name: &str) -> String {
     let hide = secret::hides(name);

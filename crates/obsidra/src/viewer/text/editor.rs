@@ -6,7 +6,7 @@ use super::sheet::{Numbers, Sheet};
 use super::{Doc, LONG, Look, Text, Wish, coding_at, coding_menu, find, foot_button, is_json, line_asker, lines, number_action, number_item, unsaved_dir};
 use crate::settings;
 use crate::ui;
-use crate::viewer::{Can, Done, Frame, Group, How, Reader, Zoom, kinds, syntax};
+use crate::viewer::{Can, Done, Frame, Group, How, Reader, Way, Zoom, kinds, syntax};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use obsidra_core::text::secret::{Hide, hides};
@@ -654,7 +654,6 @@ impl Editor {
         add("comment", |e| if e.sheet.is_editable() { e.comment() });
         add("duplicate", |e| if e.sheet.is_editable() { e.duplicate() });
         add("format", Self::format);
-        add("bytes", |e| if let Some(text) = e.text.upgrade() { text.again(Wish { bytes: true, ..Default::default() }) });
 
         number_action(&self.actions, "read-as", glib::clone!(#[weak(rename_to = editor)] self, move |i| if let Some(text) = editor.text.upgrade() {
             // The mark at the start stays what it is when the letters are the same.
@@ -1056,6 +1055,10 @@ impl Reader for Editor {
         vec![self.kind.clone().upcast(), self.place.clone().upcast(), self.margin.clone().upcast(), self.letters.clone().upcast(), self.lines.clone().upcast()]
     }
 
+    fn way(&self) -> Way {
+        Way::Text
+    }
+
     fn facts(&self) -> String {
         if !self.ready.get() {
             return t!("Loading…").into();
@@ -1075,7 +1078,6 @@ impl Reader for Editor {
         menu.append(Some(t!("Wrap long lines")), Some("read.wrap"));
         menu.append(Some(t!("Line numbers")), Some("read.numbers"));
         menu.append(Some(t!("Go to line…")), Some("read.line"));
-        menu.append(Some(t!("Show the bytes")), Some("read.bytes"));
         let lines = gio::Menu::new();
         lines.append(Some(t!("Comment lines on or off")), Some("read.comment"));
         lines.append(Some(t!("Duplicate lines")), Some("read.duplicate"));

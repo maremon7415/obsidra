@@ -156,6 +156,16 @@ pub struct How {
     pub regex: bool,
 }
 
+/// In which form a file is on the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Way {
+    /// As what it is.
+    #[default]
+    Usual,
+    Text,
+    Bytes,
+}
+
 pub type Done = Box<dyn FnOnce(bool)>;
 
 /// Shows one file. It is made on the interface thread, returns at once and loads in the background;
@@ -168,6 +178,9 @@ pub trait Reader {
     /// Its own buttons in the header.
     fn tools(&self) -> Vec<gtk::Widget> {
         vec![]
+    }
+    fn way(&self) -> Way {
+        Way::Usual
     }
     /// The line at the bottom: "Page 3 of 12".
     fn facts(&self) -> String {
@@ -658,11 +671,29 @@ impl Frame {
                 return;
             }
             frame.mime.replace(mime.clone());
-            let name = entry.display_name();
-            // Whatever has neither a reader nor a preview is text, or bytes.
-            let other = if crate::preview::knows(&name, &mime) { glance::make as fn(&Rc<Frame>, &Arc<Entry>) -> _ } else { text::make };
-            frame.show_as(kind_of(&name, &mime).map_or(other, |k| k.make));
+            frame.show_as(frame.usual());
         }));
+    }
+
+    /// The reader for this kind of file.
+    fn usual(&self) -> fn(&Rc<Frame>, &Arc<Entry>) -> Rc<dyn Reader> {
+        let (name, mime) = (self.entry.borrow().display_name().into_owned(), self.mime.borrow());
+        // Whatever has neither a reader nor a preview is text, or bytes.
+        let other = if crate::preview::knows(&name, &mime) { glance::make as fn(&Rc<Frame>, &Arc<Entry>) -> _ } else { text::make };
+        kind_of(&name, &mime).map_or(other, |k| k.make)
+    }
+
+    /// Shows the file as text, as bytes, or as what it is, once nothing is lost by it.
+    fn show_way(self: &Rc<Self>, way: Way) {
+        let make = match way {
+            Way::Usual => self.usual(),
+            Way::Text => text::make_text,
+            Way::Bytes => text::make_bytes,
+        };
+        if self.reader().is_some_and(|r| r.unsaved()) {
+            return self.ask_to_leave(move |f| f.show_as(make));
+        }
+        self.show_as(make);
     }
 
     /// Shows the file with this reader: "Edit the source" and back.
@@ -943,7 +974,11 @@ impl Frame {
     pub fn fail(&self, title: &str, why: &str) {
         let page = adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(glib::markup_escape_text(title)).description(glib::markup_escape_text(why)).build();
         let other = gtk::Button::builder().label(t!("Open in another app")).action_name("view.outside").halign(gtk::Align::Center).css_classes(["pill"]).build();
-        page.set_child(Some(&other));
+        let raw = gtk::Button::builder().label(t!("Show the bytes")).action_name("view.as-bytes").halign(gtk::Align::Center).css_classes(["pill"]).build();
+        let ways = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
+        ways.append(&other);
+        ways.append(&raw);
+        page.set_child(Some(&ways));
         self.put_page(&page);
     }
 

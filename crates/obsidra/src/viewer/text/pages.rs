@@ -152,6 +152,27 @@ pub fn read(file: &File, at: u64, most: usize) -> Vec<u8> {
     out
 }
 
+/// A part of a file as a file of its own. Written beside and renamed.
+pub fn save_part(file: &File, from: u64, to: u64, path: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    let part = obsidra_core::ops::temp_in(path.parent().ok_or(std::io::ErrorKind::NotFound)?);
+    let work = || {
+        let mut new = File::create_new(&part)?;
+        let mut at = from;
+        while at < to {
+            let piece = read(file, at, PIECE.min((to - at) as usize));
+            if piece.is_empty() {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            new.write_all(&piece)?;
+            at += piece.len() as u64;
+        }
+        new.sync_all()?;
+        std::fs::rename(&part, path)
+    };
+    work().inspect_err(|_| _ = std::fs::remove_file(&part))
+}
+
 impl Pages {
     /// Blocks for as long as opening takes.
     pub fn open(path: &Path, kind: Kind, name: String, hide: Hide) -> std::io::Result<(Self, async_channel::Receiver<Got>)> {
