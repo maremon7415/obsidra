@@ -831,6 +831,16 @@ impl Scene for Pages {
         (self.content_width(), PAD * 2.0 + tall as f64 * self.scale_in(view.0) + self.gap() * (count as f64 - 1.0).max(0.0))
     }
 
+    /// Pages that fit the width grow and shrink with the window: the same lines stay at the top.
+    fn resized(&self, old: (f64, f64), new: (f64, f64), (_, y): (f64, f64)) -> Option<(f64, f64)> {
+        if self.zoom.get().is_some() || self.column.get() {
+            return None;
+        }
+        let k = self.scale_in(new.0) / self.scale_in(old.0);
+        let gaps = PAD + self.gap() * self.book.borrow().as_ref().and_then(|b| self.sheet_at(b, y * k)).unwrap_or(0) as f64;
+        Some(((self.content_width() - new.0).max(0.0) / 2.0, if y > gaps { (y - gaps) * k + gaps } else { y }))
+    }
+
     fn draw(&self, snapshot: &gtk::Snapshot, at: (f64, f64), view: (f64, f64)) {
         let Some(book) = self.book.borrow().clone() else { return };
         let Some(gallery) = self.gallery.borrow().clone() else { return };
