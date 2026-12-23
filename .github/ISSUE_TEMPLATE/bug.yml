@@ -1,0 +1,49 @@
+name: Something does not work
+description: A crash, a wrong result, or something that looks broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: |
+        1. Open a folder with …
+        2. Press …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Obsidra
+      description: The output of `obsidra --version`
+      placeholder: obsidra 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: Installed from
+      options: [AppImage, .deb, .rpm, Arch package, tar.gz, Built from source]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distro and desktop
+      placeholder: Fedora 45, KDE Plasma, Wayland
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output in the terminal
+      description: Close Obsidra, start `obsidra` in a terminal and make it happen again. Remove private names and paths first.
+      render: text

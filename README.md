@@ -2,12 +2,50 @@
 
 A fast, good-looking file manager for every Linux distro. Written in Rust with GTK 4.
 
+[![Release](https://img.shields.io/github/v/release/maremon7415/obsidra?color=2f9e85)](https://github.com/maremon7415/obsidra/releases/latest)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-2f9e85)](LICENSE)
+
+[Install](#install) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/maremon7415/obsidra/issues/new/choose)
+
 ![Obsidra showing a folder as a grid](docs/grid-dark.png)
 
-| | |
-|---|---|
-| ![Details with the preview pane, light](docs/details-light.png) | ![Marks in a PDF](docs/pdf-dark.png) |
-| ![A picture being cropped](docs/picture-light.png) | ![All icons are its own](docs/icons.png) |
+| | | |
+|---|---|---|
+| ![Details with the preview pane, light](docs/details-light.png) | ![Marks in a PDF](docs/pdf-dark.png) | ![A picture being cropped](docs/picture-light.png) |
+
+## Install
+
+All files are on the [release page](https://github.com/maremon7415/obsidra/releases/latest), for 64-bit Intel and AMD computers. Obsidra works on Wayland and X11.
+
+| System | File | Install with |
+|---|---|---|
+| Any distro | [AppImage](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/Obsidra-0.2.0-x86_64.AppImage) | `chmod +x Obsidra-0.2.0-x86_64.AppImage`, then start it |
+| Debian 13, Ubuntu 24.04 and newer | [.deb](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra_0.2.0_amd64.deb) | `sudo apt install ./obsidra_0.2.0_amd64.deb` |
+| Fedora | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra-0.2.0.x86_64.rpm) | `sudo dnf install ./obsidra-0.2.0.x86_64.rpm` |
+| openSUSE Tumbleweed | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra-0.2.0.x86_64.rpm) | `sudo zypper install --allow-unsigned-rpm ./obsidra-0.2.0.x86_64.rpm` |
+| Arch | [.pkg.tar.zst](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra-0.2.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U obsidra-0.2.0-1-x86_64.pkg.tar.zst` |
+| Others with GTK 4.14 and libadwaita 1.5 | [.tar.gz](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra-0.2.0-x86_64.tar.gz) | `sudo tar -xzf obsidra-0.2.0-x86_64.tar.gz --strip-components=1 -C /usr/local` |
+
+The AppImage brings its own libraries and runs on distros of the last six years or so, Alpine included. Preferences, General puts it into the applications menu. Working as administrator needs one of the packages.
+
+To check a download, put [SHA256SUMS](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/SHA256SUMS) next to it and run `sha256sum -c --ignore-missing SHA256SUMS`.
+
+### From source
+
+With Rust and the development files of GTK 4 and libadwaita:
+
+```bash
+git clone https://github.com/maremon7415/obsidra
+cd obsidra
+cargo build --release --locked
+sudo packaging/install.sh /usr/local
+```
+
+On Arch, `cd packaging && makepkg -si` makes a package. `packaging/build.sh` builds all the others in Docker, into `dist/`.
+
+### Optional helpers
+
+Obsidra works without them. The packages recommend or suggest them, under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), GStreamer plugins (sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `sqlite` (looking into databases), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `git`, `bsdtar` (iso and other rare archives), ImageMagick, ffmpeg and LibreOffice (converting).
 
 ## What it does
 
@@ -37,34 +75,16 @@ Measured on a Ryzen laptop with integrated graphics and an NVMe drive:
 | Work per frame while scrolling it | 2.4 ms typical, 6.7 ms worst |
 | Copy 10,000 small files (btrfs) | 0.36 s (`cp -r`: 0.55 to 0.73 s) |
 
-## Install
+## Privacy
 
-The AppImage runs on any distro of the last six years or so, Alpine included: make it executable and start it. It brings its own libraries; Preferences, General puts it into the applications menu. Working as administrator needs one of the packages.
+No account, no telemetry, no advertising. Obsidra goes online only for what you ask it to: servers, cloud drives and sharing. The search index, tags and settings stay on your computer. See [SECURITY.md](SECURITY.md) for how it handles administrator rights and foreign files.
 
-The packages need GTK 4.14 and libadwaita 1.5: Ubuntu 24.04, Debian 13, current Fedora, openSUSE Tumbleweed, Arch and newer. Works on Wayland and X11.
+## Help and contributing
 
-Arch, from a checkout:
+- [User guide](docs/guide.md): every shortcut, search filters, sharing, and what to do when something does not work
+- [Report a problem or suggest a feature](https://github.com/maremon7415/obsidra/issues/new/choose)
+- [CONTRIBUTING.md](CONTRIBUTING.md): how the code is laid out, its rules, and how to translate Obsidra
 
-```bash
-cd packaging && makepkg -si
-```
+## Licence
 
-Packages for Debian, Ubuntu, Fedora and openSUSE, a `tar.gz` and an AppImage, built in Docker into `dist/`:
-
-```bash
-packaging/build.sh
-```
-
-Any other distro, with Rust and the GTK 4 and libadwaita development files:
-
-```bash
-cargo build --release --locked && sudo packaging/install.sh /usr/local
-```
-
-Optional helpers, which the packages recommend or suggest under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), GStreamer plugins (sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `sqlite` (looking into databases), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `git`, `bsdtar` (iso and other rare archives), ImageMagick, ffmpeg and LibreOffice (converting).
-
-"Share by link" answers on TCP port 8490, receiving from nearby devices on port 53317 (TCP and UDP). Obsidra never changes a firewall; `man obsidra` says how to let them through.
-
-## Working on it
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed. The feature set was inspired by [rustyfiles](https://github.com/gelenmedya/rustyfiles); the code is its own.
+[MIT](LICENSE). The licences of the libraries it is built with are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). The feature set was inspired by [rustyfiles](https://github.com/gelenmedya/rustyfiles); the code is its own.

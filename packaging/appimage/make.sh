@@ -88,6 +88,20 @@ cp "data/icons/hicolor/scalable/apps/$id.svg" "$dir"
 ln -s "$id.svg" "$dir/.DirIcon"
 mkdir -p "$dir/share/metainfo" && cp "data/$id.metainfo.xml" "$dir/share/metainfo/$id.appdata.xml"
 
+# The licences of everything taken from Ubuntu, and where its source is.
+legal=$dir/share/licenses/bundled
+mkdir -p "$legal"
+packages=$({ find "$lib" -name '*.so*' ! -name libown.so -printf '*/%f\n' | sort -u | xargs dpkg -S 2>/dev/null | grep -v '^diversion' | cut -d: -f1 | tr -d ' ' | tr , '\n'
+    printf 'fonts-dejavu-core\nshared-mime-info\ngsettings-desktop-schemas\n'; } | sort -u)
+for name in $packages; do
+    [ ! -e "/usr/share/doc/$name/copyright" ] || cp -L "/usr/share/doc/$name/copyright" "$legal/$name.txt"
+done
+[ -s "$legal/libgtk-4-1.txt" ] && [ -s "$legal/libavcodec60.txt" ] || { echo "licences are missing" >&2; exit 1; }
+{ echo "This AppImage carries unchanged libraries of Ubuntu 24.04. Their licences are in this folder. Their source, by name and version:"
+    echo "https://launchpad.net/ubuntu/+source/NAME/VERSION"
+    echo
+    dpkg-query -W -f '${source:Package} ${source:Version}\n' $packages | sort -u; } > "$legal/SOURCES.txt"
+
 # What Obsidra starts has to see the system's environment, and Obsidra itself the bundle's.
 sh $from/own-test.sh "$lib/libown.so"
 

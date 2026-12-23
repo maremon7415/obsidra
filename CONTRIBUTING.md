@@ -63,6 +63,15 @@ Set `OBSIDRA_TRASH_DIR` to a scratch folder as well: it is then the only trash t
 
 A debug build lists no files for "Search everywhere" until `OBSIDRA_INDEX_HOME` names a folder that plays your home folder; more folders after a colon play local drives. `OBSIDRA_POWER_SAVER=1` pretends that the battery saver is on.
 
+## Before you send a change
+
+1. For anything larger than a fix, open an issue first, so that nobody works for nothing.
+2. Run `cargo clippy --locked --all-targets`, `cargo test --locked` and `packaging/check.sh`.
+3. After changing `Cargo.lock` run `scripts/licenses.py`, which writes `THIRD-PARTY-LICENSES.txt`.
+4. Say in the pull request what changes for the people who use Obsidra, with a picture when it can be seen.
+
+Your contribution is published under the [MIT licence](LICENSE).
+
 ## Packages
 
 `packaging/build.sh` makes all of them in Docker. What gets installed is said once, in `packaging/install.sh`; `packaging/check.sh` fails when a package, the man page or

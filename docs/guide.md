@@ -1,0 +1,224 @@
+# User guide
+
+- [First steps](#first-steps)
+- [Search](#search)
+- [Sharing with other devices](#sharing-with-other-devices)
+- [Working as administrator](#working-as-administrator)
+- [In the terminal](#in-the-terminal)
+- [Where Obsidra keeps its files](#where-obsidra-keeps-its-files)
+- [When something does not work](#when-something-does-not-work)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+
+## First steps
+
+- <kbd>Ctrl</kbd> + <kbd>K</kbd> opens the command palette. Type a few letters of any command, folder or open tab to get there, so there is no need to learn the menus.
+- <kbd>Space</kbd> shows the selected file at once, <kbd>Enter</kbd> opens it in a window of its own.
+- <kbd>F3</kbd> puts two folders side by side, <kbd>F4</kbd> opens a terminal that follows the folder.
+- <kbd>Ctrl</kbd> + <kbd>Z</kbd> takes back copying, moving, renaming and moving to the trash. Deleting permanently can not be taken back.
+- Preferences (<kbd>Ctrl</kbd> + <kbd>,</kbd>) change the look, the panels, the search, your own menu commands and every shortcut.
+
+## Search
+
+<kbd>Ctrl</kbd> + <kbd>F</kbd> searches the folder you are in and everything below it. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> searches everywhere at once. All words must be in the name, in any order. These filters can be mixed with words:
+
+| Filter | Finds |
+|---|---|
+| `*.rs` | names that match the whole pattern |
+| `ext:pdf` | files with this extension |
+| `type:image` | a kind: `image`, `video`, `audio`, `document`, `archive`, `code`, `folder` or `file` |
+| `size:>10mb` | larger files, or smaller ones with `<` |
+| `modified:<7d` | changed in the last seven days. `modified:today` and `modified:yesterday` work too |
+| `content:word` | files with this word inside |
+| `stars:4` | files with this rating |
+| `comment:word` | files with this word in their comment |
+| `hidden:yes` | hidden files too |
+
+For example, `holiday type:image size:>5mb` finds large pictures with "holiday" in their name. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> keeps a search in the sidebar.
+
+## Sharing with other devices
+
+"Share by link" (<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd>) shows a link and a QR code. Any phone or computer in the same network can open it in its browser, and nothing has to be installed there. The connection is not encrypted, so use it in networks you trust.
+
+Obsidra listens on the network only while you share or receive something, and never changes your firewall. If other devices get no answer, let these ports through:
+
+| For | Port |
+|---|---|
+| Share by link | 8490, TCP |
+| Receiving from nearby devices (LocalSend) | 53317, TCP and UDP |
+
+With `firewalld`, until the next restart:
+
+```bash
+sudo firewall-cmd --add-port=8490/tcp
+```
+
+With `ufw`:
+
+```bash
+sudo ufw allow 8490/tcp
+```
+
+## Working as administrator
+
+"Open as administrator" in the menu of a folder asks for a password and opens that folder in the same window. It needs `polkit` and one of the packages: the AppImage can not do it.
+
+## In the terminal
+
+| Command | Does |
+|---|---|
+| `obsidra ~/Downloads /etc` | opens two tabs |
+| `obsidra --select ~/notes.txt` | shows where a file is |
+| `obsidra --view report.pdf` | opens a file in its own window |
+| `obsidra sftp://user@server/` | opens a place on the network |
+
+`man obsidra` lists all options.
+
+## Where Obsidra keeps its files
+
+| Folder | Holds |
+|---|---|
+| `~/.config/obsidra` | settings, the tabs of the last time, and text that was not saved yet |
+| `~/.cache/obsidra` | the search index. It is made again when it is deleted |
+| `~/.cache/thumbnails` | small pictures of files, shared with other programs |
+| `~/.local/share/Trash` | the trash, shared with other programs |
+
+Removing Obsidra leaves these folders alone.
+
+## When something does not work
+
+- **After an update the old version is still there:** Obsidra keeps running while a window is open. Quit it with <kbd>Ctrl</kbd> + <kbd>Q</kbd> and start it again.
+- **A feature is greyed out or missing:** it may need one of the [optional helpers](../README.md#optional-helpers).
+- **The AppImage does not start:** make it executable with `chmod +x`. If it says that FUSE is missing, start it with `APPIMAGE_EXTRACT_AND_RUN=1` in front.
+- **To try it with fresh settings:** `OBSIDRA_CONFIG_DIR=$(mktemp -d) obsidra`, after quitting the one that is open.
+- **Anything else:** start `obsidra` in a terminal, make it happen again, and [report it](https://github.com/maremon7415/obsidra/issues/new/choose) with what the terminal says.
+
+## Keyboard shortcuts
+
+Every one can be changed in Preferences, Shortcuts. <kbd>Ctrl</kbd> + <kbd>?</kbd> shows them in the app.
+
+### Go
+
+| | |
+|---|---|
+| Back | <kbd>Alt</kbd> + <kbd>←</kbd> |
+| Forward | <kbd>Alt</kbd> + <kbd>→</kbd> |
+| Parent folder | <kbd>Alt</kbd> + <kbd>↑</kbd> or <kbd>Backspace</kbd> |
+| Reload | <kbd>F5</kbd> or <kbd>Ctrl</kbd> + <kbd>R</kbd> |
+| Save this search | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> |
+| Home | <kbd>Alt</kbd> + <kbd>Home</kbd> |
+| Type a path | <kbd>Ctrl</kbd> + <kbd>L</kbd> |
+| Search | <kbd>Ctrl</kbd> + <kbd>F</kbd> |
+| Search everywhere | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> |
+| Find a command or place | <kbd>Ctrl</kbd> + <kbd>K</kbd> or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> |
+
+### Files
+
+| | |
+|---|---|
+| Open | <kbd>Alt</kbd> + <kbd>↓</kbd> |
+| Open in new tab | <kbd>Ctrl</kbd> + <kbd>Enter</kbd> |
+| Open with other app | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd> |
+| Show in its folder | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Enter</kbd> |
+| New folder | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> |
+| Duplicate | <kbd>Ctrl</kbd> + <kbd>D</kbd> |
+| Rename many | <kbd>Ctrl</kbd> + <kbd>F2</kbd> |
+| Change dates | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>J</kbd> |
+| Music details | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>A</kbd> |
+| Move to trash | <kbd>Delete</kbd> |
+| Delete permanently | <kbd>Shift</kbd> + <kbd>Delete</kbd> |
+| Properties | <kbd>Alt</kbd> + <kbd>Enter</kbd> |
+| Put on the shelf | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> |
+
+### Edit
+
+| | |
+|---|---|
+| Cut | <kbd>Ctrl</kbd> + <kbd>X</kbd> |
+| Copy | <kbd>Ctrl</kbd> + <kbd>C</kbd> |
+| Paste | <kbd>Ctrl</kbd> + <kbd>V</kbd> |
+| Copy path | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> |
+| Copy names | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd> |
+| Rename | <kbd>F2</kbd> |
+| Select all | <kbd>Ctrl</kbd> + <kbd>A</kbd> |
+| Invert selection | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> |
+| Select by name | <kbd>Ctrl</kbd> + <kbd>S</kbd> |
+| Select all of this type | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd> |
+| Filter this folder | <kbd>Ctrl</kbd> + <kbd>I</kbd> |
+| Undo | <kbd>Ctrl</kbd> + <kbd>Z</kbd> |
+| Redo | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> or <kbd>Ctrl</kbd> + <kbd>Y</kbd> |
+| History | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Z</kbd> |
+| Symbolic link | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> |
+| Relative symbolic link | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>V</kbd> |
+| Hard link | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>V</kbd> |
+
+### View
+
+| | |
+|---|---|
+| Details | <kbd>Ctrl</kbd> + <kbd>1</kbd> |
+| Grid | <kbd>Ctrl</kbd> + <kbd>2</kbd> |
+| Compact | <kbd>Ctrl</kbd> + <kbd>3</kbd> |
+| Columns | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>4</kbd> |
+| Photos | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>5</kbd> |
+| Larger icons | <kbd>Ctrl</kbd> + <kbd>+</kbd> or <kbd>Ctrl</kbd> + <kbd>equal</kbd> or <kbd>Ctrl</kbd> + <kbd>KP_Add</kbd> |
+| Smaller icons | <kbd>Ctrl</kbd> + <kbd>-</kbd> or <kbd>Ctrl</kbd> + <kbd>KP_Subtract</kbd> |
+| Normal icon size | <kbd>Ctrl</kbd> + <kbd>0</kbd> |
+| Show or hide hidden files | <kbd>Ctrl</kbd> + <kbd>H</kbd> |
+| Everything below | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> |
+| Quick look | <kbd>Space</kbd> |
+| Compare the two files | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>B</kbd> |
+| Preview pane | <kbd>Alt</kbd> + <kbd>P</kbd> |
+| Sidebar | <kbd>F9</kbd> |
+| Terminal panel | <kbd>F4</kbd> |
+| Switch between files and terminal | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F4</kbd> |
+| Folder tree | <kbd>F7</kbd> |
+| Full screen | <kbd>F11</kbd> |
+
+### Tabs and windows
+
+| | |
+|---|---|
+| New window | <kbd>Ctrl</kbd> + <kbd>N</kbd> |
+| New tab | <kbd>Ctrl</kbd> + <kbd>T</kbd> |
+| Close tab | <kbd>Ctrl</kbd> + <kbd>W</kbd> |
+| Reopen closed tab | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> |
+| Save tabs as workspace | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>W</kbd> |
+| Workspaces | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> |
+
+### Two panes
+
+| | |
+|---|---|
+| Split view | <kbd>F3</kbd> |
+| Switch to the other pane | <kbd>F6</kbd> |
+| Copy to the other pane | <kbd>Shift</kbd> + <kbd>F5</kbd> |
+| Move to the other pane | <kbd>Shift</kbd> + <kbd>F6</kbd> or <kbd>F8</kbd> |
+| Compare panes | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> |
+
+### Folders
+
+| | |
+|---|---|
+| Pin this folder to the sidebar | <kbd>Ctrl</kbd> + <kbd>B</kbd> |
+
+### Archives
+
+| | |
+|---|---|
+| Compress | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd> |
+| Extract here | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>X</kbd> |
+| Extract to | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>E</kbd> |
+
+### Tools
+
+| | |
+|---|---|
+| Convert to | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd> |
+| Send to | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> |
+| Share by link | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd> |
+| Disk usage | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>U</kbd> |
+| Find duplicates | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>D</kbd> |
+| Clean up | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>K</kbd> |
+| Sort into folders | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>O</kbd> |
+| Save list of files | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd> |
+| Open terminal here | <kbd>Shift</kbd> + <kbd>F4</kbd> or <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |

@@ -23,6 +23,7 @@ case $real in
 *) echo "Installed without the administrator helper: that needs /usr or /usr/local." >&2 ;;
 esac
 install -Dm644 LICENSE "$prefix/share/licenses/obsidra/LICENSE"
+install -Dm644 THIRD-PARTY-LICENSES.txt "$prefix/share/licenses/obsidra/THIRD-PARTY-LICENSES.txt"
 install -Dm644 data/man/obsidra.1 "$prefix/share/man/man1/obsidra.1"
 install -Dm644 data/completions/obsidra.bash "$prefix/share/bash-completion/completions/obsidra"
 install -Dm644 data/completions/_obsidra "$prefix/share/zsh/site-functions/_obsidra"
