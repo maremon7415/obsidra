@@ -104,6 +104,10 @@ struct Target {
 struct Ask {
     /// Empty for the space between files.
     files: Vec<PathBuf>,
+    /// Which of them are folders.
+    dirs: Vec<bool>,
+    /// Looking inside files is for a few of them that are near; names have to do for thousands.
+    look: bool,
     folder: PathBuf,
     other: Option<(PathBuf, Vec<PathBuf>)>,
     own: Vec<Own>,
@@ -143,8 +147,7 @@ thread_local! {
     static KEYS: Cell<usize> = const { Cell::new(0) };
 }
 
-fn target(path: &Path, look: bool) -> Target {
-    let is_dir = path.is_dir();
+fn target(path: &Path, is_dir: bool, look: bool) -> Target {
     let mime = if is_dir {
         "inode/directory".into()
     } else {
@@ -160,22 +163,25 @@ fn ask(window: &Window) -> Option<Ask> {
         return None;
     }
     let selected = |p: &crate::pane::Pane| -> Vec<PathBuf> { p.selected().iter().map(|e| e.path()).collect() };
-    let files = selected(&pane);
+    let picked = pane.selected();
+    let files: Vec<_> = picked.iter().map(|e| e.path()).collect();
     let folder = pane.location().folder().map(Path::to_owned).or_else(|| files.first()?.parent().map(Path::to_owned))?;
     let other = window.tab().other().and_then(|p| Some((p.location().folder()?.to_owned(), selected(&p))));
     let s = settings::get();
-    Some(Ask { files, folder, other, own: s.commands, foreign: s.foreign_commands, geometry: format!("{}x{}+0+0", window.width(), window.height()) })
+    let look = picked.len() <= 50 && !pane.is_far();
+    Some(Ask { dirs: picked.iter().map(|e| e.is_dir()).collect(), look, files, folder, other, own: s.commands.clone(), foreign: s.foreign_commands, geometry: format!("{}x{}+0+0", window.width(), window.height()) })
 }
 
 /// Reads the disk.
 fn collect(ask: &Ask) -> Vec<Offer> {
     let on_space = ask.files.is_empty();
+    let menus = if ask.foreign { service::menu_files().0 } else { vec![] };
+    let wanted = !ask.own.is_empty() || !menus.is_empty();
     let files = if on_space { std::slice::from_ref(&ask.folder) } else { &ask.files[..] };
-    // Looking inside files is for a few of them; names have to do for thousands.
-    let targets: Vec<Target> = files.iter().map(|p| target(p, files.len() <= 50)).collect();
+    let targets: Vec<Target> = files.iter().enumerate().take_while(|_| wanted).map(|(i, p)| target(p, ask.dirs.get(i).is_none_or(|d| *d), ask.look)).collect();
     let mut all: Vec<Offer> = ask.own.iter().filter(|o| o.fits(&targets, on_space)).filter_map(|o| Some(offer(o, &ask.folder, o.lines(files.to_vec()).ok()?))).collect();
+    all.extend(menus.iter().flat_map(|f| service::from_menu(f, &targets, ask)));
     if ask.foreign {
-        all.extend(service::menu_files().0.iter().flat_map(|f| service::from_menu(f, &targets, ask)));
         all.extend(service::scripts(&service::scripts_folder(), ask));
     }
     all
@@ -242,7 +248,7 @@ pub fn install(window: &Window) {
 
 /// The keys of the user's own commands.
 pub fn register(app: &adw::Application) {
-    let own = settings::get().commands;
+    let own = settings::get().commands.clone();
     for i in 0..KEYS.replace(own.len()).max(own.len()) {
         let key = own.get(i).map_or("", |o| &o.key);
         let keys = [key];

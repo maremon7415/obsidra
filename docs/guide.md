@@ -185,6 +185,30 @@ Every one can be changed in Preferences, Shortcuts. <kbd>Ctrl</kbd> + <kbd>?</kb
 | Save tabs as workspace | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>W</kbd> |
 | Workspaces | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> |
 
+### Films and songs
+
+They open in small windows: a film fills its own, and its controls come when the pointer moves; a song has a compact player with the other files of its folder below it. Hold a film anywhere to move its window.
+
+| | |
+|---|---|
+| Play or pause | <kbd>Space</kbd> or <kbd>K</kbd> |
+| 5 or 10 seconds back and on | <kbd>←</kbd> <kbd>→</kbd> or <kbd>J</kbd> <kbd>L</kbd> |
+| To a tenth of it | <kbd>0</kbd> to <kbd>9</kbd> |
+| One picture back or on | <kbd>,</kbd> <kbd>.</kbd> |
+| Chapter before or after | <kbd>B</kbd> <kbd>N</kbd> |
+| Slower, faster, usual speed | <kbd>[</kbd> <kbd>]</kbd> <kbd>Backspace</kbd> |
+| Volume, sound off | <kbd>↑</kbd> <kbd>↓</kbd> or the wheel, <kbd>M</kbd> |
+| Save or copy the picture | <kbd>S</kbd>, <kbd>Ctrl</kbd> + <kbd>C</kbd> |
+| Begin and end a part, save it, forget it | <kbd>I</kbd> <kbd>O</kbd>, <kbd>E</kbd>, <kbd>X</kbd> |
+| Subtitles on or off, earlier, later | <kbd>C</kbd>, <kbd>G</kbd>, <kbd>H</kbd> |
+| Again and again (the part, or all of it) | <kbd>R</kbd> |
+| Other files of the folder | <kbd>P</kbd> |
+| Turn right, fill the window | <kbd>T</kbd>, <kbd>Z</kbd> |
+| Very small window, full screen | <kbd>W</kbd>, <kbd>F</kbd> |
+| What the file is made of | <kbd>D</kbd> |
+
+A part is saved without loss and at once, exactly to the picture, as its sound alone, or as a GIF. Drop a subtitle file on a film to show it.
+
 ### Two panes
 
 | | |

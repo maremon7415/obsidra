@@ -35,6 +35,23 @@ pub fn wanted(window: &Window) -> Vec<Wanted> {
     }
 }
 
+/// Whether `wanted` finds something.
+pub fn possible(window: &Window) -> bool {
+    matches!(window.pane().location(), Location::Archive { .. }) || possible_whole(window)
+}
+
+/// Whether it finds whole archives.
+pub fn possible_own(window: &Window) -> bool {
+    match window.pane().location() {
+        Location::Archive { inner, .. } => inner.as_os_str().is_empty() && window.pane().selected().is_empty(),
+        _ => possible_whole(window),
+    }
+}
+
+fn possible_whole(window: &Window) -> bool {
+    super::all_are(window, is_archive)
+}
+
 /// The folder of the archive. For one inside another, whose own copy is private, that of the outer one.
 fn beside(file: &Path) -> PathBuf {
     match archive::origin(file) {

@@ -68,6 +68,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1619,6 +1625,7 @@ dependencies = [
  "anyhow",
  "bcdec_rs",
  "blake3",
+ "brotli-decompressor",
  "bzip2",
  "encoding_rs",
  "flate2",
@@ -1638,6 +1645,7 @@ dependencies = [
  "rcgen",
  "regex",
  "rustls",
+ "saphyr-parser",
  "serde",
  "serde_json",
  "sevenz-rust2",
@@ -1645,6 +1653,7 @@ dependencies = [
  "sha2 0.11.3",
  "tar",
  "tempfile",
+ "toml",
  "zip",
  "zstd",
  "zune-jpeg",
@@ -2160,6 +2169,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "saphyr-parser"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8af5472a0fd13242ab1e30a2ae6290d5b875a095dd17b21c26d01d556cf766bd"
+dependencies = [
+ "arraydeque",
+ "thiserror",
 ]
 
 [[package]]

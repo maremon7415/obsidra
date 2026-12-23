@@ -141,20 +141,48 @@ fn known(on: &gtk::Widget, folder: &Path, changed: i64) -> Option<Rc<Look>> {
     }
     // Until the new look is read the old one stays, so nothing flickers.
     let old = KNOWN.with_borrow_mut(|all| all.insert(folder.into(), Known { changed, look: None, seen: vec![on.downgrade()] })).and_then(|k| k.look.flatten());
-    let folder = folder.to_owned();
-    glib::spawn_future_local(async move {
-        let at = folder.clone();
-        let look = gio::spawn_blocking(move || read(&at)).await.ok().flatten().map(Rc::new);
-        KNOWN.with_borrow_mut(|all| {
-            if let Some(known) = all.get_mut(&folder).filter(|k| k.changed == changed) {
-                if look.is_some() {
-                    redraw(&known.seen);
-                }
-                known.look = Some(look);
-            }
-        });
-    });
+    ask(on, folder, changed);
     old
+}
+
+thread_local! {
+    /// What is to be read, the newest last, and the widget that asked.
+    static ASKED: RefCell<Vec<(usize, PathBuf, i64)>> = const { RefCell::new(vec![]) };
+    static READING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A few folders at a time. A widget that draws another folder by now has scrolled away from the one before.
+fn ask(on: &gtk::Widget, folder: &Path, changed: i64) {
+    let on = on.as_ptr() as usize;
+    ASKED.with_borrow_mut(|asked| {
+        for (_, gone, _) in asked.extract_if(.., |a| a.0 == on) {
+            KNOWN.with_borrow_mut(|all| all.remove(&gone));
+        }
+        asked.push((on, folder.into(), changed));
+    });
+    if READING.replace(true) {
+        return;
+    }
+    glib::spawn_future_local(async {
+        loop {
+            glib::timeout_future(std::time::Duration::from_millis(20)).await;
+            let some = ASKED.with_borrow_mut(|asked| asked.split_off(asked.len().saturating_sub(12)));
+            if some.is_empty() {
+                return READING.set(false);
+            }
+            let looks = gio::spawn_blocking(move || some.into_iter().map(|(_, folder, changed)| (read(&folder), folder, changed)).collect::<Vec<_>>()).await.unwrap_or_default();
+            KNOWN.with_borrow_mut(|all| {
+                for (look, folder, changed) in looks {
+                    if let Some(known) = all.get_mut(&folder).filter(|k| k.changed == changed) {
+                        if look.is_some() {
+                            redraw(&known.seen);
+                        }
+                        known.look = Some(look.map(Rc::new));
+                    }
+                }
+            });
+        }
+    });
 }
 
 /// The picture for a folder that has a look of its own.

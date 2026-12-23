@@ -40,7 +40,7 @@ fn language(window: &Window) -> adw::PreferencesGroup {
     let choices = lang::choices();
     let codes: Vec<&str> = [""].into_iter().chain(choices.iter().map(|l| l.code)).collect();
     let names: Vec<&str> = [t!("Same as the system")].into_iter().chain(choices.iter().map(|l| l.name)).collect();
-    let now = settings::get().language;
+    let now = settings::get().language.clone();
     let row = adw::ComboRow::builder().title(t!("Language")).subtitle(t!("Changes the next time Obsidra starts")).model(&gtk::StringList::new(&names)).selected(codes.iter().position(|c| *c == now).unwrap_or(0) as u32).build();
     let again = gtk::Button::builder().label(t!("Restart now")).tooltip_text(t!("Your tabs come back")).valign(gtk::Align::Center).visible(lang::changed()).css_classes(["suggested-action", "pill-small"]).build();
     again.connect_clicked(glib::clone!(#[weak] window, move |_| window.restart()));
@@ -71,7 +71,7 @@ pub fn present_at(window: &Window, page: &str) {
     let size = adw::ActionRow::builder().title(t!("Icon size")).subtitle(t!("In the grid and photos views")).build();
     let scale = gtk::Scale::builder().adjustment(&gtk::Adjustment::new(settings::get().icon_size as f64, 48.0, 256.0, 16.0, 32.0, 0.0)).width_request(180).valign(gtk::Align::Center).build();
     scale.update_property(&[gtk::accessible::Property::Label(t!("Icon size"))]);
-    scale.connect_value_changed(|s| settings::update(|p| p.icon_size = s.value() as i32));
+    scale.connect_value_changed(glib::clone!(#[weak] window, move |s| crate::pane::size_icons(&window, s.value() as i32)));
     size.add_suffix(&scale);
     looks.add(&group(t!("Listing"), &[
         &choice(t!("View"), &[(ViewMode::Details, t!("Details")), (ViewMode::Grid, t!("Grid")), (ViewMode::Compact, t!("Compact")), (ViewMode::Columns, t!("Columns")), (ViewMode::Photos, t!("Photos"))], |s| s.view, |s, v| s.view = v),
@@ -202,7 +202,7 @@ fn terminal_font() -> adw::ActionRow {
     row.add_suffix(&button);
     row.add_suffix(&reset);
     let show = glib::clone!(#[weak] row, #[weak] button, #[weak] reset, move || {
-        let font = settings::get().terminal_font;
+        let font = settings::get().terminal_font.clone();
         row.set_subtitle(if font.is_some() { "" } else { t!("The desktop's own for text of even width") });
         reset.set_visible(font.is_some());
         button.set_font_desc(&pango::FontDescription::from_string(font.as_deref().unwrap_or("Monospace 11")));
@@ -411,7 +411,7 @@ fn taken(key: &str, by_other_than: &str) -> Option<(String, String)> {
     let wanted = gtk::accelerator_parse(key)?;
     let built_in = actions::all().find(|a| a.name != by_other_than && a.keys_now().iter().any(|k| gtk::accelerator_parse(k) == Some(wanted))).map(|a| (a.name.to_owned(), a.title().to_owned()));
     built_in.or_else(|| {
-        let own = settings::get().commands.into_iter().enumerate().map(|(i, o)| (format!("own:{i}"), o));
+        let own = settings::get().commands.clone().into_iter().enumerate().map(|(i, o)| (format!("own:{i}"), o));
         own.into_iter().find(|(name, o)| name != by_other_than && gtk::accelerator_parse(&o.key) == Some(wanted)).map(|(name, o)| (name, o.name))
     })
 }
@@ -532,7 +532,7 @@ pub fn shortcuts(window: &Window) {
         }
         column(tr(title), lines);
     }
-    let own: Vec<(String, String)> = settings::get().commands.into_iter().filter_map(|o| gtk::accelerator_parse(&o.key).map(|(k, m)| (o.name, actions::key_label(k, m)))).collect();
+    let own: Vec<(String, String)> = settings::get().commands.clone().into_iter().filter_map(|o| gtk::accelerator_parse(&o.key).map(|(k, m)| (o.name, actions::key_label(k, m)))).collect();
     if !own.is_empty() {
         column(t!("My commands"), own);
     }

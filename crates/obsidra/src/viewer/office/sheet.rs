@@ -2306,10 +2306,6 @@ impl Reader for Sheets {
         let me = self.me();
         headed.connect_activate(move |_, _| if let Some(s) = me.upgrade() { s.turn_head() });
         actions.add_action(&headed);
-        add(&menu, t!("Show as text"), "source", Box::new(|s| if let Some(frame) = s.frame.upgrade() {
-            // With changes that are not saved the window asks first.
-            if s.unsaved() { frame.ask_to_leave(|f| f.show_as(crate::viewer::text::make)) } else { frame.show_as(crate::viewer::text::make) }
-        }));
         let marks = gio::Menu::new();
         let now = t.try_read().map_or(b',', |t| t.mark);
         for (label, name, mark) in [(t!("Commas"), "commas", b','), (t!("Semicolons"), "semicolons", b';'), (t!("Tabs"), "tabs", b'\t'), (t!("Bars"), "bars", b'|')] {

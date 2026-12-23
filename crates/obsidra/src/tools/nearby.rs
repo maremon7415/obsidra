@@ -26,7 +26,7 @@ thread_local! {
 }
 
 pub fn own_name() -> String {
-    Some(settings::get().share_name).filter(|n| !n.is_empty()).unwrap_or_else(|| glib::host_name().into())
+    Some(settings::get().share_name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| glib::host_name().into())
 }
 
 fn downloads() -> PathBuf {

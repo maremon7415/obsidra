@@ -350,10 +350,6 @@ impl Reader for Days {
         }
     }
 
-    fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
-        Some(source_menu(&self.frame))
-    }
-
     fn turn(&self, by: i32) {
         scroll_page(&self.list, by);
     }

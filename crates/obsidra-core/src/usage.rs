@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
 
@@ -19,8 +19,8 @@ pub struct Node {
     pub size: u64,
     pub files: u64,
     pub is_dir: bool,
-    /// Biggest first.
-    pub children: Vec<Node>,
+    /// Biggest first. Shared, so that whoever draws a level can keep it at no cost.
+    pub children: Vec<Arc<Node>>,
     /// Smaller files that got no node of their own.
     pub rest: Rest,
 }
@@ -37,15 +37,15 @@ impl Node {
     }
 
     /// The folder at `path` below this one.
-    pub fn at(&self, path: &[OsString]) -> Option<&Node> {
+    pub fn at<'a>(self: &'a Arc<Self>, path: &[OsString]) -> Option<&'a Arc<Node>> {
         path.iter().try_fold(self, |node, name| node.children.iter().find(|c| c.name == *name))
     }
 
     /// Takes the item at `path` out and corrects every size above it.
-    pub fn remove(&mut self, path: &[OsString]) -> Option<Node> {
+    pub fn remove(&mut self, path: &[OsString]) -> Option<Arc<Node>> {
         let (first, deeper) = path.split_first()?;
         let at = self.children.iter().position(|c| c.name == *first)?;
-        let gone = if deeper.is_empty() { self.children.remove(at) } else { self.children[at].remove(deeper)? };
+        let gone = if deeper.is_empty() { self.children.remove(at) } else { Arc::make_mut(&mut self.children[at]).remove(deeper)? };
         self.size = self.size.saturating_sub(gone.size);
         self.files = self.files.saturating_sub(gone.files);
         self.children.sort_by_key(|n| std::cmp::Reverse(n.size));
@@ -95,7 +95,7 @@ impl Scan<'_> {
             files += 1;
             let size = if meta.nlink() > 1 && !self.seen.lock().unwrap().insert(meta.ino()) { 0 } else { meta.blocks() * 512 };
             bytes += size;
-            node.children.push(Node { name: item.file_name(), size, files: 1, ..Node::default() });
+            node.children.push(Arc::new(Node { name: item.file_name(), size, files: 1, ..Node::default() }));
         }
         sum.size.fetch_add(bytes, Relaxed);
         sum.files.fetch_add(files, Relaxed);
@@ -106,7 +106,7 @@ impl Scan<'_> {
                 node.rest.size += small.size;
             }
         }
-        let inside: Vec<Node> = folders.into_par_iter().map(|(name, own)| self.folder(&dir.join(&name), name, own, sum)).collect();
+        let inside: Vec<Arc<Node>> = folders.into_par_iter().map(|(name, own)| Arc::new(self.folder(&dir.join(&name), name, own, sum))).collect();
         node.files = files + inside.iter().map(|n| n.files).sum::<u64>();
         node.size += bytes + inside.iter().map(|n| n.size).sum::<u64>();
         node.children.extend(inside);
@@ -140,7 +140,7 @@ pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Re
             continue;
         }
         let size = if meta.nlink() > 1 && !scan.seen.lock().unwrap().insert(meta.ino()) { 0 } else { meta.blocks() * 512 };
-        top.children.push(Node { name: item.file_name(), size, files: 1, ..Node::default() });
+        top.children.push(Arc::new(Node { name: item.file_name(), size, files: 1, ..Node::default() }));
     }
     top.children.sort_unstable_by_key(|n| std::cmp::Reverse(n.size));
     if top.children.len() > FILES_KEPT {
@@ -152,7 +152,7 @@ pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Re
     top.size += top.rest.size + top.children.iter().map(|c| c.size).sum::<u64>();
     top.files = top.rest.files + top.children.len() as u64;
 
-    let with = |inside: Vec<Node>| {
+    let with = |inside: Vec<Arc<Node>>| {
         let mut all = top.clone();
         all.size += inside.iter().map(|n| n.size).sum::<u64>();
         all.files += inside.iter().map(|n| n.files).sum::<u64>();
@@ -160,7 +160,7 @@ pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Re
         all.children.sort_by_key(|n| std::cmp::Reverse(n.size));
         all
     };
-    let so_far = || with(folders.iter().map(|(name, _, sum)| Node { name: name.clone(), size: sum.size.load(Relaxed), files: sum.files.load(Relaxed), is_dir: true, ..Node::default() }).collect());
+    let so_far = || with(folders.iter().map(|(name, _, sum)| Arc::new(Node { name: name.clone(), size: sum.size.load(Relaxed), files: sum.files.load(Relaxed), is_dir: true, ..Node::default() })).collect());
     let pool = search::walkers()?;
     let done = Mutex::new(false);
     let finished = std::sync::Condvar::new();
@@ -175,7 +175,7 @@ pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Re
                 }
             }
         });
-        let inside: Vec<Node> = pool.install(|| folders.par_iter().map(|(name, own, sum)| scan.folder(&root.join(name), name.clone(), *own, sum)).collect());
+        let inside: Vec<Arc<Node>> = pool.install(|| folders.par_iter().map(|(name, own, sum)| Arc::new(scan.folder(&root.join(name), name.clone(), *own, sum))).collect());
         *done.lock().unwrap() = true;
         finished.notify_all();
         inside
@@ -294,11 +294,11 @@ mod tests {
         assert!(u.root.size >= 510_000);
         let names = ["a".into(), "b".into()];
         let size = u.root.size;
-        let mut root = u.root;
+        let mut root = Arc::new(u.root);
         assert!(root.at(&names).unwrap().is_dir);
-        let gone = root.remove(&names).unwrap();
+        let gone = Arc::get_mut(&mut root).unwrap().remove(&names).unwrap();
         assert_eq!(root.size, size - gone.size);
-        assert!(root.at(&names).is_none() && root.remove(&names).is_none());
+        assert!(root.at(&names).is_none() && Arc::get_mut(&mut root).unwrap().remove(&names).is_none());
     }
 
     #[test]

@@ -192,7 +192,9 @@ impl Cell {
     }
 
     pub fn arrived(&self, want: &thumbs::Want, picture: &gdk::Texture) {
-        if self.missing().as_ref() != Some(want) {
+        // Most pictures are for another file, which is quickly seen.
+        let ours = self.imp().entry.borrow().as_ref().is_some_and(|e| want.path.file_name() == Some(&*e.name));
+        if !ours || self.missing().as_ref() != Some(want) {
             return;
         }
         self.imp().rough.set(thumbs::cached(want).is_none());

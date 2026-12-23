@@ -14,6 +14,8 @@ pub mod diff;
 pub mod doc;
 pub mod dupes;
 pub mod entry;
+pub mod far;
+pub mod film;
 pub mod format;
 pub mod git;
 pub mod group;
