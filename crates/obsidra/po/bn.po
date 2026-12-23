@@ -11094,6 +11094,18 @@ msgid "Browse, make and unpack archives"
 msgstr "আর্কাইভ দেখা, বানানো আর এক্সট্র্যাক্ট করা"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Clean up, sort into folders, dates, music details, workspaces, earlier versions and a speed limit for copies"
+msgstr "পরিষ্কার করা, ফোল্ডারে সাজানো, তারিখ, গানের তথ্য, ওয়ার্কস্পেস, আগের সংস্করণ আর কপির গতির সীমা"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Cloud drives, servers nearby, folder shares, and a link with a QR code for any phone in the network"
+msgstr "ক্লাউড ড্রাইভ, কাছের সার্ভার, ফোল্ডার শেয়ার, আর নেটওয়ার্কের যেকোনো ফোনের জন্য QR কোডসহ লিংক"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Documents, sheets, slides, books, PDFs, pictures, sound, video and code open in Obsidra itself, and can be printed"
+msgstr "ডকুমেন্ট, শিট, স্লাইড, বই, PDF, ছবি, অডিও, ভিডিও আর কোড Obsidra-তেই খোলে, আর প্রিন্ট করা যায়"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Drives, phones, cloud drives and network servers in the sidebar, and sharing by a link or QR code"
 msgstr "সাইডবারে ড্রাইভ, ফোন, ক্লাউড ড্রাইভ আর নেটওয়ার্ক সার্ভার, আর লিংক বা QR কোড দিয়ে শেয়ার"
 
@@ -11102,12 +11114,24 @@ msgid "Its window for opening and saving files in other apps too, when you switc
 msgstr "চাইলে অন্য অ্যাপেও ফাইল খোলা আর সেভ করার জন্য এর উইন্ডো"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Much more in one place, and faster."
+msgstr "এক জায়গায় আরও অনেক কিছু, আর আরও দ্রুত।"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Obsidra is a file manager for every Linux desktop. Large folders open at once, and everything is a key or two away."
 msgstr "Obsidra সব লিনাক্স ডেস্কটপের জন্য একটি ফাইল ম্যানেজার। বড় ফোল্ডার সঙ্গে সঙ্গে খোলে, আর সবকিছু এক-দুই কি চাপলেই পাওয়া যায়।"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Own icons everywhere, Bangla as a second language, and packages for every distro with an AppImage"
+msgstr "সব জায়গায় নিজস্ব আইকন, দ্বিতীয় ভাষা বাংলা, আর AppImage-সহ সব ডিস্ট্রোর প্যাকেজ"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
 msgstr "PDF, Word, Excel, PowerPoint, ই-বুক, ছবি, অডিও, ভিডিও, টেক্সট আর কোড অ্যাপের ভেতরেই খোলে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined"
+msgstr "ছবি ক্রপ, সোজা, আঁকা আর উজ্জ্বল করা যায়; PDF-এর পাতা সরানো, দাগানো, ফর্ম পূরণ আর জোড়া দেওয়া যায়"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Quick look with the space bar"
@@ -11118,8 +11142,24 @@ msgid "Search by name or inside files, with filters for type, size and date"
 msgstr "নাম দিয়ে বা ফাইলের ভেতরে খোঁজা, সাথে ধরন, সাইজ আর তারিখের ফিল্টার"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Search everywhere at once from an index that stays on your computer, also inside documents"
+msgstr "একবারে সব জায়গায় খোঁজা, ডকুমেন্টের ভেতরেও; ইনডেক্স আপনার কম্পিউটারেই থাকে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Stars, comments and colour tags, kept where other file managers find them"
+msgstr "তারা, মন্তব্য আর রঙিন ট্যাগ, যা অন্য ফাইল ম্যানেজারও দেখতে পায়"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Starts sooner and needs less memory, also in folders with a hundred thousand files"
+msgstr "আরও তাড়াতাড়ি চালু হয় আর কম মেমরি লাগে, এক লাখ ফাইলের ফোল্ডারেও"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs"
 msgstr "ট্যাব, পাশাপাশি দুই প্যান, আর কমান্ড, ফোল্ডার ও খোলা ট্যাব খোঁজার প্যালেট"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Two fingers on a touchpad go back and forward, and pinching sizes the icons"
+msgstr "টাচপ্যাডে দুই আঙুলে আগে-পিছে যাওয়া, আর চিমটি দিয়ে আইকন ছোট-বড় করা"
 
 #: data/io.github.maremon7415.Obsidra.policy
 msgid "Obsidra needs an administrator's password to work with these files"

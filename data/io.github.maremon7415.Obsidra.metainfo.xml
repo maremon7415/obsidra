@@ -48,15 +48,26 @@
     <release version="0.2.0" date="2026-12-23">
       <description>
         <p>Much more in one place, and faster.</p>
+        <p xml:lang="bn">এক জায়গায় আরও অনেক কিছু, আর আরও দ্রুত।</p>
         <ul>
           <li>Documents, sheets, slides, books, PDFs, pictures, sound, video and code open in Obsidra itself, and can be printed</li>
+          <li xml:lang="bn">ডকুমেন্ট, শিট, স্লাইড, বই, PDF, ছবি, অডিও, ভিডিও আর কোড Obsidra-তেই খোলে, আর প্রিন্ট করা যায়</li>
+          <li>Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined</li>
+          <li xml:lang="bn">ছবি ক্রপ, সোজা, আঁকা আর উজ্জ্বল করা যায়; PDF-এর পাতা সরানো, দাগানো, ফর্ম পূরণ আর জোড়া দেওয়া যায়</li>
           <li>Search everywhere at once from an index that stays on your computer, also inside documents</li>
+          <li xml:lang="bn">একবারে সব জায়গায় খোঁজা, ডকুমেন্টের ভেতরেও; ইনডেক্স আপনার কম্পিউটারেই থাকে</li>
           <li>Cloud drives, servers nearby, folder shares, and a link with a QR code for any phone in the network</li>
+          <li xml:lang="bn">ক্লাউড ড্রাইভ, কাছের সার্ভার, ফোল্ডার শেয়ার, আর নেটওয়ার্কের যেকোনো ফোনের জন্য QR কোডসহ লিংক</li>
           <li>Stars, comments and colour tags, kept where other file managers find them</li>
+          <li xml:lang="bn">তারা, মন্তব্য আর রঙিন ট্যাগ, যা অন্য ফাইল ম্যানেজারও দেখতে পায়</li>
           <li>Clean up, sort into folders, dates, music details, workspaces, earlier versions and a speed limit for copies</li>
+          <li xml:lang="bn">পরিষ্কার করা, ফোল্ডারে সাজানো, তারিখ, গানের তথ্য, ওয়ার্কস্পেস, আগের সংস্করণ আর কপির গতির সীমা</li>
           <li>Two fingers on a touchpad go back and forward, and pinching sizes the icons</li>
+          <li xml:lang="bn">টাচপ্যাডে দুই আঙুলে আগে-পিছে যাওয়া, আর চিমটি দিয়ে আইকন ছোট-বড় করা</li>
           <li>Own icons everywhere, Bangla as a second language, and packages for every distro with an AppImage</li>
+          <li xml:lang="bn">সব জায়গায় নিজস্ব আইকন, দ্বিতীয় ভাষা বাংলা, আর AppImage-সহ সব ডিস্ট্রোর প্যাকেজ</li>
           <li>Starts sooner and needs less memory, also in folders with a hundred thousand files</li>
+          <li xml:lang="bn">আরও তাড়াতাড়ি চালু হয় আর কম মেমরি লাগে, এক লাখ ফাইলের ফোল্ডারেও</li>
         </ul>
       </description>
     </release>

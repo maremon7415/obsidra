@@ -11009,6 +11009,18 @@ msgid "Browse, make and unpack archives"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Clean up, sort into folders, dates, music details, workspaces, earlier versions and a speed limit for copies"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Cloud drives, servers nearby, folder shares, and a link with a QR code for any phone in the network"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Documents, sheets, slides, books, PDFs, pictures, sound, video and code open in Obsidra itself, and can be printed"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Drives, phones, cloud drives and network servers in the sidebar, and sharing by a link or QR code"
 msgstr ""
 
@@ -11017,11 +11029,23 @@ msgid "Its window for opening and saving files in other apps too, when you switc
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Much more in one place, and faster."
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Obsidra is a file manager for every Linux desktop. Large folders open at once, and everything is a key or two away."
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Own icons everywhere, Bangla as a second language, and packages for every distro with an AppImage"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "PDF, Word, Excel, PowerPoint, e-books, pictures, sound, video, text and code open inside the app"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
@@ -11033,7 +11057,23 @@ msgid "Search by name or inside files, with filters for type, size and date"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Search everywhere at once from an index that stays on your computer, also inside documents"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Stars, comments and colour tags, kept where other file managers find them"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Starts sooner and needs less memory, also in folders with a hundred thousand files"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Two fingers on a touchpad go back and forward, and pinching sizes the icons"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.policy
