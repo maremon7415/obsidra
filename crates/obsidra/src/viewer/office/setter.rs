@@ -257,8 +257,8 @@ pub struct Setter {
 }
 
 pub fn context() -> pango::Context {
-    let map = pangocairo::FontMap::new();
-    let context = map.create_context();
+    // The one GTK uses: a map of our own for each document would keep half a megabyte when it is closed.
+    let context = pangocairo::FontMap::default().create_context();
     // The same places at every zoom, so that lines never break anew.
     if let Ok(mut options) = cairo::FontOptions::new() {
         options.set_hint_metrics(cairo::HintMetrics::Off);
