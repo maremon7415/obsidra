@@ -13,6 +13,7 @@ mod open;
 mod pick;
 mod rename;
 mod state;
+mod swipe;
 mod view;
 
 use obsidra_core::{lang::tr, mark, t};
@@ -1358,6 +1359,14 @@ impl Pane {
             _ => ICON_SIZES.into_iter().rev().find(|&s| s < now).unwrap_or(now),
         };
         settings::update(|s| s.icon_size = new);
+    }
+
+    /// While fingers pinch: here and at once, saved when they lift.
+    fn pinched(&self, size: i32) {
+        if self.imp().icon_size.replace(size) != size {
+            self.resized();
+            self.columns_changed();
+        }
     }
 
     pub fn icon_size(&self) -> i32 {
