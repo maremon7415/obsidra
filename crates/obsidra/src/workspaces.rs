@@ -187,6 +187,8 @@ fn fill(window: &Window, dialog: &adw::Dialog, list: &gtk::ListBox, stack: &gtk:
         }));
         list.append(&row);
     }
+    // Not the button above the list.
+    dialog.set_focus(list.row_at_index(0).as_ref());
 }
 
 #[cfg(test)]

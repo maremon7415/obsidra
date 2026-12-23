@@ -201,7 +201,17 @@ impl View {
         self.hint.set_label("");
         self.up.set_sensitive(!at.is_empty());
         self.show_crumbs(&at);
+        // The rows are made anew; the keyboard stays with them.
+        let row = match &go {
+            Go::In(_) => Some(0),
+            Go::Out(name) => node.children.iter().position(|c| c.name == *name),
+            Go::Stay if self.list.row_at_index(0).is_none() => Some(0),
+            Go::Stay => (0..).map_while(|i| self.list.row_at_index(i)).position(|r| r.has_focus() || r.focus_child().is_some()),
+        };
         self.show_rows(node);
+        if let Some(row) = row.and_then(|i| self.list.row_at_index(i as i32)) {
+            row.grab_focus();
+        }
         self.map.show_node(node.clone(), go);
     }
 
