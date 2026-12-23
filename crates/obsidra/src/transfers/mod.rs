@@ -7,6 +7,7 @@ mod conflict;
 mod dates;
 mod history;
 mod panel;
+mod packed;
 mod parts;
 mod properties;
 mod queue;
@@ -469,12 +470,21 @@ pub fn remember(window: &Window, undo: Undo) {
 
 /// The same, with a message that has the Undo button.
 pub fn told(window: &Window, text: &str, undo: Undo) {
+    tell(window, text, undo, &[]);
+}
+
+/// The same for new files, which are selected then.
+pub fn told_made(window: &Window, text: &str, undo: Undo, made: &[PathBuf]) {
+    tell(window, text, undo, made);
+}
+
+fn tell(window: &Window, text: &str, undo: Undo, made: &[PathBuf]) {
     // A drive without a trash keeps nothing to go back to.
     let button = (!undo.steps.is_empty()).then(|| {
         Stack::Redo.with(Vec::clear);
         (t!("Undo"), Stack::Undo, Stack::Undo.push(undo, false))
     });
-    settle(window, &[], None);
+    settle(window, made, None);
     toast(window, text, button);
 }
 

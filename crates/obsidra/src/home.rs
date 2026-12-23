@@ -33,7 +33,7 @@ impl Home {
         page.append(&folders());
 
         // Two columns when there is room; the drives go under the files when there isn't.
-        let halves = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(1).max_children_per_line(2).column_spacing(36).homogeneous(false).css_classes(["home-halves"]).build();
+        let halves = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(1).max_children_per_line(2).column_spacing(36).row_spacing(24).homogeneous(false).css_classes(["home-halves"]).build();
         halves.set_focusable(false);
         for column in [files(), rest()] {
             halves.append(&gtk::FlowBoxChild::builder().child(&column).focusable(false).valign(gtk::Align::Start).build());

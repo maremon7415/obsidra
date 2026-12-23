@@ -263,6 +263,9 @@ pub struct Conflict {
     pub new: Entry,
     pub old: Entry,
     pub moving: bool,
+    /// It comes out of an archive.
+    #[serde(default)]
+    pub packed: bool,
 }
 
 impl Conflict {
@@ -607,6 +610,23 @@ fn relative(to: &Path, at: &Path) -> PathBuf {
     dir.components().skip(shared).map(|_| std::path::Component::ParentDir).chain(to.components().skip(shared)).collect()
 }
 
+/// Threads for one job between these folders. Its own: a long copy must not hold up the listing of folders.
+fn pool(dirs: &[&Path]) -> io::Result<rayon::ThreadPool> {
+    // One reader on a spinning disk; more than eight gains nothing even on fast ones.
+    let threads = if dirs.iter().any(|d| sys::is_rotational(d)) { 1 } else { std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) };
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(io::Error::other)
+}
+
+/// Waits until these copies, each with its place, are on the disk of `dir`.
+fn on_disk(dir: &Path, copies: &[(&Tree, &Path)]) -> io::Result<()> {
+    const FEW: u64 = 32;
+    if copies.iter().map(|(tree, _)| tree.count()).sum::<u64>() > FEW {
+        return sys::sync_fs(dir);
+    }
+    let inside = |(tree, top): &(&Tree, &Path)| tree.all_files().chain(&tree.dirs).map(|n| copy::at(top, &n.rel)).chain(top.parent().map(Path::to_owned)).collect::<Vec<_>>();
+    sys::sync_few(dir, &copies.iter().flat_map(inside).collect::<Vec<_>>())
+}
+
 /// Moves to a path that must be free, across drives when needed.
 fn relocate(from: &Path, to: &Path, cx: &Cx) -> io::Result<()> {
     match sys::rename_new(from, to) {
@@ -614,6 +634,10 @@ fn relocate(from: &Path, to: &Path, cx: &Cx) -> io::Result<()> {
         done => return done,
     }
     let dir = to.parent().ok_or(ErrorKind::InvalidInput)?;
+    pool(&[dir, from.parent().unwrap_or(from)])?.install(|| carry(from, to, dir, cx))
+}
+
+fn carry(from: &Path, to: &Path, dir: &Path, cx: &Cx) -> io::Result<()> {
     let tree = copy::scan(from, cx, false)?;
     let temp = copy::temp_in(dir);
     copy_whole(from, &tree, &temp, cx)?;
@@ -621,7 +645,7 @@ fn relocate(from: &Path, to: &Path, cx: &Cx) -> io::Result<()> {
         copy::discard(&temp);
         return Err(e);
     }
-    sys::sync_fs(dir)?;
+    on_disk(dir, &[(&tree, to)])?;
     match copy::remove_moved(from, tree).1.into_iter().next() {
         Some((_, e)) => Err(e),
         None => Ok(()),
@@ -730,12 +754,17 @@ impl Job<'_> {
     }
 
     fn delete(&mut self, paths: &[PathBuf]) {
+        let pool = paths.iter().find(|p| p.symlink_metadata().is_ok_and(|st| st.is_dir())).and_then(|p| pool(&[p]).ok());
         self.each(paths, |job, path| {
             guard(path)?;
             if sys::is_mount_point(path) {
                 return Err(other(t!("This is a drive. Unmount it instead.")));
             }
-            let mut failed = copy::delete(path, &job.cx);
+            let cx = &job.cx;
+            let mut failed = match &pool {
+                Some(pool) if path.symlink_metadata().is_ok_and(|st| st.is_dir()) => pool.install(|| copy::delete(path, cx)),
+                _ => copy::delete(path, cx),
+            };
             if failed.is_empty() {
                 trash::forget(path);
                 return Ok(());
@@ -901,13 +930,12 @@ impl Job<'_> {
         }
         let Some(first) = items.first() else { return };
         let dir = first.to.parent().unwrap_or(&first.to).to_path_buf();
-        // One reader on a spinning disk; more than eight gains nothing even on fast ones.
-        let threads = if sys::is_rotational(&dir) || sys::is_rotational(first.from.parent().unwrap_or(&dir)) { 1 } else { std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) };
-        // A pool of its own: a long copy must not hold up the listing of folders.
-        let pool = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
+        let pool = match pool(&[&dir, first.from.parent().unwrap_or(&dir)]) {
             Ok(pool) => pool,
-            Err(e) => return self.fail(&dir, &io::Error::other(e)),
+            Err(e) => return self.fail(&dir, &e),
         };
+        let pluggable = sys::is_pluggable(&dir);
+        self.cx.behind.store(pluggable || sys::is_rotational(&dir), Relaxed);
         let cx = &self.cx;
         let done: io::Result<Vec<Outcome>> = (|| {
             pool.install(|| items.par_iter_mut().try_for_each(|item| cx.measure(item, moving)))?;
@@ -933,16 +961,27 @@ impl Job<'_> {
         };
         if done.iter().any(|o| o.copied) {
             self.cx.ctl.finishing();
-            let synced = sys::sync_fs(&dir);
+            let copies: Vec<_> = items.iter().zip(&done).filter(|(_, o)| o.copied).filter_map(|(item, out)| Some((item.tree.as_ref()?, out.made.as_deref()?))).collect();
+            // What was replaced went elsewhere, so then all of it counts.
+            let synced = if items.iter().any(|i| i.replace) { sys::sync_fs(&dir) } else { on_disk(&dir, &copies) };
             for (item, out) in items.iter_mut().zip(&mut done).filter(|(_, o)| o.copied) {
                 let made = out.made.clone().expect("a copied item has a place");
                 let (gone, failed) = match &synced {
-                    Ok(()) => copy::remove_moved(&item.from, item.tree.take().expect("it was copied")),
+                    Ok(()) => {
+                        let tree = item.tree.take().expect("it was copied");
+                        pool.install(|| copy::remove_moved(&item.from, tree))
+                    }
                     Err(e) => (false, vec![(PathBuf::new(), io::Error::other(t!("{why} The original was kept.", why = explain(e))))]),
                 };
                 out.steps.push(if gone { Step::Moved { from: item.from.clone(), to: made } } else { Step::Made(made) });
                 // Not worth a retry: the copy is there, and what is left is for a person to look at.
                 failed.iter().for_each(|(rel, e)| self.fail(&copy::at(&item.from, rel), e));
+            }
+        }
+        if pluggable && !moving && !self.cx.ctl.canceller().is_cancelled() && done.iter().any(|o| o.made.is_some()) {
+            self.cx.ctl.finishing();
+            if let Err(e) = sys::sync_fs(&dir) {
+                self.fail(&dir, &e);
             }
         }
         for (item, out) in items.iter().zip(done) {
@@ -984,7 +1023,7 @@ impl Job<'_> {
             to = names::free(&to, st.is_dir(), false, |p| self.claimed.contains(p));
         } else if sys::exists(&to) {
             let gone = || io::Error::from(ErrorKind::NotFound);
-            let conflict = Conflict { new: crate::list::entry_for(from).ok_or_else(gone)?, old: crate::list::entry_for(&to).ok_or_else(gone)?, moving };
+            let conflict = Conflict { new: crate::list::entry_for(from).ok_or_else(gone)?, old: crate::list::entry_for(&to).ok_or_else(gone)?, moving, packed: false };
             let folders = conflict.can_merge();
             let answer = match self.answers.get(&folders) {
                 Some(&answer) => answer,

@@ -35,6 +35,26 @@ pub fn parts(part: &Path) -> Result<Vec<PathBuf>> {
     Ok(found.into_iter().map(|(_, path)| path).collect())
 }
 
+/// All files of the archive that `file` is, or is a part of: "a.7z.001" and on, "a.part1.rar" and on, "a.zip" with "a.z01".
+pub fn volumes(file: &Path) -> Vec<PathBuf> {
+    if let Ok(parts) = parts(file) {
+        return parts;
+    }
+    let (Some(dir), name) = (file.parent(), file.file_name().unwrap_or_default().to_string_lossy().to_lowercase()) else { return vec![file.into()] };
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    let (base, end) = name.rsplit_once('.').unwrap_or((&name, ""));
+    let part = base.rsplit_once(".part").filter(|(_, n)| end == "rar" && digits(n)).map(|(b, _)| b);
+    let also = |other: &str| match (part, end) {
+        (Some(base), _) => other.strip_prefix(base).and_then(|r| r.strip_prefix(".part")).and_then(|r| r.strip_suffix(".rar")).is_some_and(digits),
+        (_, "rar" | "zip") => other.strip_prefix(base).and_then(|r| r.strip_prefix(if end == "rar" { ".r" } else { ".z" })).is_some_and(|n| n.len() == 2 && digits(n)),
+        _ => false,
+    };
+    let mut all: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| also(&e.file_name().to_string_lossy().to_lowercase())).map(|e| e.path()).filter(|p| p != file).collect();
+    all.push(file.into());
+    all.sort();
+    all
+}
+
 fn copy(from: &Path, to: &mut dyn Write, meter: &Meter) -> Result<()> {
     let mut file = File::open(from).with_context(|| t!("Could not read {path}", path = from.display()))?;
     let mut buf = vec![0; 256 << 10];

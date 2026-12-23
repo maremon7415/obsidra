@@ -244,20 +244,8 @@ pub fn rough(path: &Path, modified: i64) -> Option<Loaded> {
         return of(pixels_of(&p, 1)?, (w as usize, h as usize));
     }
     let small = small?;
-    let p = Source::Inside(glib::Bytes::from_owned(small.bytes)).read(None).ok()?;
-    of(seen(&without_bars(p, small.full), small.lies)?, small.full)
-}
-
-/// Cameras put photos of every shape into small pictures of the same shape, with black around them.
-fn without_bars(p: gdk_pixbuf::Pixbuf, (wide, high): (usize, usize)) -> gdk_pixbuf::Pixbuf {
-    let (w, h) = (p.width(), p.height());
-    let (by, own) = (wide as f64 / high as f64, f64::from(w) / f64::from(h));
-    let (cw, ch) = if own > by * 1.02 { ((f64::from(h) * by).round() as i32, h) } else if own * 1.02 < by { (w, (f64::from(w) / by).round() as i32) } else { return p };
-    // On its side it is another picture altogether.
-    if cw < w / 2 || ch < h / 2 {
-        return p;
-    }
-    p.new_subpixbuf((w - cw) / 2, (h - ch) / 2, cw.max(1), ch.max(1))
+    let full = small.full;
+    of(seen(&thumbs::draw::small_one(small, None)?, 1)?, full)
 }
 
 pub fn base(path: &Path, cancel: &Cancel) -> Result<Loaded, String> {
@@ -690,8 +678,14 @@ mod tests {
                 println!("{name:>22} {what:>10} {:>6} ms  {made}", start.elapsed().as_millis());
             };
             let size = |t: gdk::Texture| format!("{} x {}", t.width(), t.height());
+            time("rough", &|| rough(&file, 0).map_or_else(|| "none".into(), |l| size(l.base)));
             time("base", &|| base(&file, &Cancel::default()).map_or_else(|e| e, |l| size(l.base)));
             time("whole", &|| whole(&file).map_or_else(|| "none".into(), |p| format!("{} x {}", p.wide, p.high)));
+            let loaded = base(&file, &Cancel::default()).ok();
+            if let Some(l) = loaded && l.full.get(&file).is_some() {
+                let middle = Part { x: f64::from(l.size.0) / 4.0, y: f64::from(l.size.1) / 4.0, w: 2400.0, h: 1500.0 };
+                time("part", &|| part(&file, &l, middle, 1.0, &Cancel::default()).map_or_else(|| "none".into(), |p| size(p.1)));
+            }
             for px in [256, 1024] {
                 time(&format!("small {px}"), &|| thumbs::draw::picture(&file, px).map_or_else(|| "none".into(), |p| size(texture(&p))));
             }

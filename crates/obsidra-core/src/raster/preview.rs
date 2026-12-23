@@ -12,6 +12,8 @@ pub struct Small {
     /// Of the photo as it lies in the file.
     pub full: (usize, usize),
     pub size: (usize, usize),
+    /// Programs that change a photo leave these out, so it shows what the photo shows. The smallest one may be older.
+    pub sure: bool,
 }
 
 /// The smallest with `want` pixels on its longer side, or the largest there is.
@@ -34,11 +36,11 @@ pub fn of(path: &Path, want: usize) -> Option<Small> {
                 if let Some(tiff) = body.strip_prefix(b"Exif\0\0") {
                     if let Some((own, small)) = exif(tiff) {
                         lies = own;
-                        found.extend(small.map(|(from, n)| (at + 10 + from, n)));
+                        found.extend(small.map(|(from, n)| (at + 10 + from, n, false)));
                     }
                 } else if let Some(list) = body.strip_prefix(b"MPF\0") {
                     // Counted from the beginning of the list itself.
-                    found.extend(several(list).into_iter().map(|(from, n)| (at + 8 + from, n)));
+                    found.extend(several(list).into_iter().map(|(from, n)| (at + 8 + from, n, true)));
                 }
             }
             0xc0..=0xc2 => {
@@ -50,13 +52,13 @@ pub fn of(path: &Path, want: usize) -> Option<Small> {
         at += 2 + long;
     }
     let full = full.filter(|f| f.0 > 0 && f.1 > 0)?;
-    let mut known: Vec<_> = found.into_iter().filter_map(|(at, long)| Some((size_of(&mut file, at)?, at, long))).filter(|(s, ..)| s.0.max(s.1) < full.0.max(full.1)).collect();
+    let mut known: Vec<_> = found.into_iter().filter_map(|(at, long, sure)| Some((size_of(&mut file, at)?, at, long, sure))).filter(|(s, ..)| s.0.max(s.1) < full.0.max(full.1)).collect();
     known.sort();
-    let (size, at, long) = *known.iter().find(|k| k.0.0.max(k.0.1) >= want).or(known.last())?;
+    let (size, at, long, sure) = *known.iter().find(|k| k.0.0.max(k.0.1) >= want).or(known.last())?;
     go(&mut file, at)?;
     let bytes = take(&mut file, long.min(32 << 20))?;
     let lies = if says_how_it_lies(&bytes) { 0 } else { lies };
-    Some(Small { bytes, lies, full, size })
+    Some(Small { bytes, lies, full, size, sure })
 }
 
 fn size_of(file: &mut (impl Read + Seek), at: u64) -> Option<(usize, usize)> {
@@ -82,6 +84,17 @@ fn exif(tiff: &[u8]) -> Option<(u16, Option<Place>)> {
     let lies = get(&first, 0x112).filter(|v| (1..=8).contains(v)).unwrap_or(1) as u16;
     let small = (next > 0).then(|| list(next)).flatten().and_then(|(second, _)| Some((get(&second, 0x201)?, get(&second, 0x202)?)));
     Some((lies, small.filter(|s| s.1 > 100)))
+}
+
+impl Small {
+    /// The part of it that is the photo, as left, top, width and height: small pictures all have the same shape, with
+    /// black around photos of another.
+    pub fn inside(&self) -> (usize, usize, usize, usize) {
+        let ((w, h), (wide, high)) = (self.size, self.full);
+        let (cw, ch) = if w * high * 50 > h * wide * 51 { ((h * wide + high / 2) / high, h) } else if w * high * 51 < h * wide * 50 { (w, (w * high + wide / 2) / wide) } else { (w, h) };
+        // On its side it is another picture altogether.
+        if cw < w / 2 || ch < h / 2 { (0, 0, w, h) } else { ((w - cw) / 2, (h - ch) / 2, cw.max(1), ch.max(1)) }
+    }
 }
 
 /// The list of further pictures behind the first one.

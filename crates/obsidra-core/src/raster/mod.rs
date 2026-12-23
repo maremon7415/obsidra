@@ -274,6 +274,13 @@ impl Shrink {
             self.out[y * self.wide * self.deep..][..n].copy_from_slice(&row[..n]);
             return;
         }
+        // All that is needed most often, in one go.
+        if self.deep == 4 && y < self.full.1 && row.len() >= self.full.0 * 4 {
+            for (square, sum) in row[..self.full.0 * 4].as_chunks::<4>().0.chunks(self.step).zip(self.sums.as_chunks_mut::<4>().0) {
+                square.iter().for_each(|p| (0..4).for_each(|i| sum[i] += u32::from(p[i])));
+            }
+            return (0..4).for_each(|channel| self.channel(y, channel, std::iter::empty()));
+        }
         for channel in 0..self.deep {
             self.channel(y, channel, row.iter().skip(channel).step_by(self.deep).copied());
         }
@@ -348,8 +355,8 @@ fn half(bits: u16) -> f32 {
 /// profile comes to, the ones PDF readers use. Each from 0 to 1, 1 is all of the ink.
 fn from_inks([c, m, y, k]: [f32; 4]) -> [u8; 3] {
     let r = 255.0 + c * (-4.387_332_4 * c + 54.486_15 * m + 18.822_905 * y + 212.256_62 * k - 285.233_1) + m * (1.714_976_3 * m - 5.609_673_7 * y - 17.873_87 * k - 5.497_006_4) + y * (-2.521_734 * y - 21.248_923 * k + 17.511_927) + k * (-21.861_221 * k - 189.481_8);
-    let g = 255.0 + c * (8.841_04 * c + 60.118_03 * m + 6.871_426 * y + 31.159_1 * k - 79.297_084) + m * (-15.310_361 * m + 17.575_25 * y + 131.352_5 * k - 190.945_33) + y * (4.444_339 * y + 9.863_286 * k - 24.867_416) + k * (-20.737_325 * k - 187.804_54);
-    let b = 255.0 + c * (0.884_252 * c + 8.078_678 * m + 30.899_783 * y - 0.238_832_4 * k - 14.183_577) + m * (10.495_933 * m + 63.023_785 * y + 50.606_957 * k - 112.238_84) + y * (0.032_960_41 * y + 115.603_84 * k - 193.582_09) + k * (-22.338_168 * k - 180.126_14);
+    let g = 255.0 + c * (8.841_04 * c + 60.118_03 * m + 6.871_426 * y + 31.159_1 * k - 79.297_08) + m * (-15.310_361 * m + 17.575_25 * y + 131.352_5 * k - 190.945_33) + y * (4.444_339 * y + 9.863_286 * k - 24.867_416) + k * (-20.737_325 * k - 187.804_54);
+    let b = 255.0 + c * (0.884_252 * c + 8.078_678 * m + 30.899_78 * y - 0.238_832_4 * k - 14.183_577) + m * (10.495_933 * m + 63.023_785 * y + 50.606_957 * k - 112.238_84) + y * (0.032_960_41 * y + 115.603_84 * k - 193.582_09) + k * (-22.338_168 * k - 180.126_14);
     [r, g, b].map(|v| v.clamp(0.0, 255.0) as u8)
 }
 

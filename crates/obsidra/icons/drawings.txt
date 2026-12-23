@@ -688,6 +688,12 @@ obsidra-extract-folder-symbolic
   use @folder
   line M7.5 12 V9
   solid M4.5 9.3 L7.5 6.2 L10.5 9.3 Z
+obsidra-look-inside-symbolic
+  line M6 13.5 H1.5 V4.5 L3 1.5 H12 L13.5 4.5 V5.5 M1.5 4.5 H13.5 M12.6 12.6 L15 15
+  line O 10.5 10.5 3
+  face M2 5 H13 V6.5 H8.5 L6.5 8.5 V13 H2 Z
+obsidra-read-names-symbolic
+  line M1.5 12.5 L4.5 4.5 L7.5 12.5 M2.6 9.5 H6.4 M9 5.5 H15 M12 3.5 V5.5 M14 5.5 L9.5 12.5 M10 5.5 L14.5 12.5
 obsidra-archive-test-symbolic
   line M7 13.5 H1.5 V4.5 L3 1.5 H12 L13.5 4.5 V7 M1.5 4.5 H13.5
   face M2 5 H13 V7.5 H8 V13 H2 Z

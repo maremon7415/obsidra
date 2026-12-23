@@ -499,7 +499,7 @@ impl Work<'_> {
             entry.dir = p.path.parent().unwrap_or(&p.path).into();
             io::Result::Ok(entry)
         };
-        let choice = (self.ask)(&Conflict { new: entry(from)?, old: entry(to)?, moving });
+        let choice = (self.ask)(&Conflict { new: entry(from)?, old: entry(to)?, moving, packed: false });
         if choice.for_all {
             self.answers.insert(folders, choice.answer);
         }

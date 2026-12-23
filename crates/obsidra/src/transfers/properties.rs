@@ -80,6 +80,9 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     general.add(&sizes((!window.pane().is_admin()).then_some(window), &paths, &items, &control));
     let change_dates = gtk::Button::builder().label(t!("Change…")).css_classes(["flat"]).valign(gtk::Align::Center).sensitive(!window.pane().is_admin()).build();
     change_dates.update_property(&[gtk::accessible::Property::Label(t!("Change the dates"))]);
+    if let Some(one) = single.filter(|i| !i.entry.is_dir() && obsidra_core::archive::is_archive(&i.entry.display_name())) {
+        general.add(&super::packed::group(&one.entry.path()));
+    }
     if let Some(one) = single {
         general.add(&times(one, &change_dates));
         if !one.entry.is_dir() && !one.entry.broken {
