@@ -2,7 +2,7 @@
 
 use super::Frame;
 use adw::prelude::*;
-use gtk::{cairo, gdk, gio, glib, pango};
+use gtk::{cairo, gdk, glib, pango};
 use obsidra_core::t;
 use std::cell::RefCell;
 use std::ops::Range;

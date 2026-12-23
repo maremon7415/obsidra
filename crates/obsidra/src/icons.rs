@@ -81,12 +81,14 @@ const START: u64 = 4096;
 const NO_IDEA: &str = "application/octet-stream";
 
 type Drawn = (Icon, i32, [u8; 3], bool);
+/// When it was modified and its size at that time, and what it was.
+type Seen = (i64, u64, Rc<FileType>);
 
 thread_local! {
     static DRAWN: RefCell<HashMap<Drawn, gdk::Texture>> = RefCell::default();
     static TYPES: RefCell<HashMap<String, Rc<FileType>>> = RefCell::default();
-    /// Files whose names say nothing, by what they start with. As they were when: modified, size.
-    static INSIDE: RefCell<HashMap<PathBuf, (i64, u64, Rc<FileType>)>> = RefCell::default();
+    /// Files whose names say nothing, by what they start with.
+    static INSIDE: RefCell<HashMap<PathBuf, Seen>> = RefCell::default();
     static PLACES: HashMap<PathBuf, Place> = places();
     static FOLDER: Rc<FileType> = Rc::new(FileType { icon: Icon::Folder(None), label: t!("Folder").into(), mime: "inode/directory".into() });
 }
