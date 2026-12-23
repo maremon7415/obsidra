@@ -88,7 +88,7 @@ pub fn open_for(window: &Window, sources: Vec<PathBuf>) {
     let result = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
     let create = gtk::Button::builder().label(t!("Create archive")).css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).build();
     // Below the page, so that it stays in sight however many options are open.
-    let foot = gtk::Box::builder().spacing(12).css_classes(["tool-foot"]).build();
+    let foot = gtk::Box::builder().spacing(12).css_classes(["tool-foot", "wide"]).build();
     foot.append(&result);
     foot.append(&create);
 

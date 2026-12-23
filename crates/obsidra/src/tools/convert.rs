@@ -192,9 +192,10 @@ fn dialog(window: &Window, files: Vec<PathBuf>, kinds: &[Kind], targets: Vec<Tar
     more.append(&extra);
 
     let hint = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["soft", "caption"]).margin_top(10).margin_start(4).visible(missing.is_some() && !resize).label(missing.unwrap_or_default()).build();
-    let result = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
-    let go = gtk::Button::builder().label(if resize { t!("Resize") } else { t!("Convert") }).css_classes(["suggested-action", "pill"]).build();
-    let foot = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(20).build();
+    let result = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["soft"]).build();
+    let go = gtk::Button::builder().label(if resize { t!("Resize") } else { t!("Convert") }).css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).build();
+    // Below the page, so that it stays in sight however much is open.
+    let foot = gtk::Box::builder().spacing(12).css_classes(["tool-foot", "wide"]).build();
     foot.append(&result);
     foot.append(&go);
 
@@ -251,13 +252,14 @@ fn dialog(window: &Window, files: Vec<PathBuf>, kinds: &[Kind], targets: Vec<Tar
     update();
 
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(24).margin_end(24).margin_bottom(24).build();
-    for part in [grid.upcast_ref::<gtk::Widget>(), quality_part.upcast_ref(), more.upcast_ref(), hint.upcast_ref(), foot.upcast_ref()] {
+    for part in [grid.upcast_ref::<gtk::Widget>(), quality_part.upcast_ref(), more.upcast_ref(), hint.upcast_ref()] {
         body.append(part);
     }
     let title = if resize { t!("Resize") } else { t!("Convert") };
     let subtitle = if let [one] = &files[..] { name(one) } else { what(&files) };
     let page = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(&body).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build()).build();
     page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(title, &subtitle)).build());
+    page.add_bottom_bar(&foot);
     let dialog = adw::Dialog::builder().title(title).content_width(600).child(&page).default_widget(&go).focus_widget(&go).build();
 
     go.connect_clicked(glib::clone!(#[weak] window, #[weak] dialog, move |_| {
