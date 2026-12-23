@@ -168,7 +168,6 @@ tabview, tabview > widget { background: none; }
 .pager { margin: 14px; padding: 4px; border-radius: 10px; background-color: @popover_bg_color; box-shadow: inset 0 0 0 1px @hairline, 0 2px 10px rgba(0, 0, 0, 0.28); }
 .pager button { min-width: 28px; min-height: 28px; padding: 0; }
 .pager label { padding: 0 8px; }
-.book-head { padding: 28px 28px 4px 28px; }
 .album { padding: 28px; }
 .film-line { margin: 0 40px 72px 40px; padding: 4px 12px; border-radius: 6px; font-size: 1.35em; font-weight: 600; color: #ffffff; background-color: rgba(0, 0, 0, 0.62); }
 .film-lines { margin: 12px; }
@@ -288,3 +287,12 @@ button.pill-small { padding: 4px 14px; }
 .command-foot { padding: 8px 10px 8px 14px; }
 
 .font-choice button { padding: 0 12px; }
+
+/* ---- choosing files */
+
+.asked { padding: 7px 8px 0 8px; min-height: 30px; }
+.asked label { margin: 0 12px; }
+.choosing { padding: 10px 12px 12px 12px; border-top: 1px solid @hairline; }
+.choosing flowboxchild { padding: 0; background: none; }
+.choosing .answer { min-width: 84px; }
+.small .choosing .answer { min-width: 56px; }

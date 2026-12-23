@@ -749,7 +749,7 @@ impl Board {
         match (ctrl, shift) {
             (_, true) => self.pick_range(at, ctrl),
             (true, false) => self.toggle(at),
-            _ if times == 2 && !settings::get().single_click => pane.open_row(at),
+            _ if times == 2 && !pane.one_click() => pane.open_row(at),
             // A finger may be about to scroll, and one of several files may be about to be dragged.
             _ if touch || self.list().is_selected(at) => imp.on_release.set(Some(at)),
             _ => self.pick(at),

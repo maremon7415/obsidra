@@ -9,6 +9,7 @@ mod paper;
 mod sheet;
 
 use super::{Can, Done, Frame, Group, How, Kind, Reader, Zoom};
+use crate::chooser::{self, Ask, What};
 use crate::settings;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -171,7 +172,7 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
 }
 
 /// Where copies of unsaved text go. A file that is only here for this session leaves nothing behind on the disk.
-fn unsaved_dir(path: &Path) -> PathBuf {
+pub fn unsaved_dir(path: &Path) -> PathBuf {
     let runtime = glib::user_runtime_dir();
     if path.starts_with(&runtime) { runtime.join("obsidra-edit").join("unsaved") } else { settings::config_dir().join("unsaved") }
 }
@@ -462,8 +463,8 @@ async fn offer_lost(window: &crate::window::Window, path: PathBuf) {
     match dialog.choose_future(Some(window)).await.as_str() {
         "drop" => _ = gio::spawn_blocking(move || keep::drop(&unsaved_dir(&path), &path)).await,
         "save" => {
-            let Ok(to) = gtk::FileDialog::builder().title("Save as").initial_name(&name).modal(true).build().save_future(Some(window)).await else { return };
-            let Some(to) = to.path() else { return };
+            let question = Ask { what: What::Save, title: "Save as".into(), name: Some(name.clone().into()), app: "obsidra:view".into(), ..Default::default() };
+            let Some(to) = chooser::ask(window, question).await.and_then(|a| a.path()) else { return };
             let done = gio::spawn_blocking(move || {
                 let dir = unsaved_dir(&path);
                 let (_, text) = keep::read(&dir, &path).ok_or(std::io::ErrorKind::NotFound)?;

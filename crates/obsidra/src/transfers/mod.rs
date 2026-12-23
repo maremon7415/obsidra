@@ -122,6 +122,10 @@ fn trash(w: &Window) {
 
 /// The one way the interface changes files. Returns at once. Asks before anything that can't be undone.
 pub fn start(window: &Window, request: Request) {
+    // Choosing a file never changes the others, whatever way the request came.
+    if window.chooser().is_some() && !matches!(request, Request::NewFolder(_) | Request::Rename(_)) {
+        return;
+    }
     if crate::tools::take(window, &request) {
         return;
     }

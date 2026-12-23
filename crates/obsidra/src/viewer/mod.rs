@@ -4,6 +4,7 @@
 mod commands;
 mod glance;
 pub mod media;
+pub mod office;
 pub mod pdf;
 pub mod picture;
 pub mod syntax;
@@ -81,7 +82,7 @@ pub struct Kind {
 
 /// Every reader adds its table here. Text comes last: by type it takes everything that is plain text underneath.
 fn kinds() -> impl Iterator<Item = &'static Kind> {
-    let all: [&'static [Kind]; 4] = [pdf::KINDS, picture::KINDS, media::KINDS, text::KINDS];
+    let all: [&'static [Kind]; 5] = [pdf::KINDS, picture::KINDS, media::KINDS, office::KINDS, text::KINDS];
     all.into_iter().flatten()
 }
 

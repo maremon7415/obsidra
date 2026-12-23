@@ -111,7 +111,7 @@ async fn receive(on: bool) {
 
 fn front() -> Option<Window> {
     let app = gio::Application::default().and_downcast::<gtk::Application>()?;
-    app.active_window().and_downcast::<Window>().or_else(|| app.windows().into_iter().find_map(|w| w.downcast().ok()))
+    app.active_window().and_downcast::<Window>().filter(|w| w.chooser().is_none()).or_else(|| crate::window::all(&app).into_iter().next())
 }
 
 async fn ask(offer: Offer) {

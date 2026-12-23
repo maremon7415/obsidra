@@ -1,6 +1,7 @@
 //! Extracting, opening files from inside archives, and asking for passwords.
 
 use super::{is_archive, job, short};
+use crate::chooser::{self, Ask, What};
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
@@ -56,19 +57,13 @@ pub fn own(window: &Window) {
 pub fn to(window: &Window) {
     let all = wanted(window);
     let Some(first) = all.first() else { return };
-    let start = first.file.parent().map(gio::File::for_path);
-    let dialog = gtk::FileDialog::builder().title("Extract to").accept_label("Extract").modal(true).build();
-    dialog.set_initial_folder(start.as_ref());
+    let question = Ask { what: What::Folder, title: "Extract to".into(), accept: "_Extract".into(), folder: first.file.parent().map(Into::into), ..Default::default() };
     let window = window.clone();
     glib::spawn_future_local(async move {
-        // An error here is the person closing the dialog.
-        let Ok(folder) = dialog.select_folder_future(Some(&window)).await else { return };
-        match folder.path() {
-            Some(dest) => match &all[..] {
-                [one] => run(&window, one.clone(), dest),
-                many => each(&window, many.iter().map(|w| (w.file.clone(), dest.clone())).collect(), false),
-            },
-            None => window.toast("That place can't be extracted to. Pick a folder on this computer."),
+        let Some(dest) = chooser::ask(&window, question).await.and_then(|a| a.path()) else { return };
+        match &all[..] {
+            [one] => run(&window, one.clone(), dest),
+            many => each(&window, many.iter().map(|w| (w.file.clone(), dest.clone())).collect(), false),
         }
     });
 }

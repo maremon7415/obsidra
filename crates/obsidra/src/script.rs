@@ -46,6 +46,8 @@ use std::time::Duration;
 
 pub fn run(window: &Window) {
     let Ok(script) = std::env::var("OBSIDRA_SCRIPT") else { return };
+    // "@FILE" is read anew for every window: a service opens many.
+    let script = script.strip_prefix('@').map(|f| std::fs::read_to_string(f).unwrap_or_default()).unwrap_or(script);
     let window = window.clone();
     glib::spawn_future_local(async move {
         // Steps are timed from the first frame, however busy the machine is.
@@ -182,14 +184,19 @@ pub fn run(window: &Window) {
                 // How long the interface thread works for one frame while scrolling.
                 "scroll" => {
                     let step: f64 = rest.parse().expect("pixels a frame");
-                    let (pane, clock) = (window.pane(), window.frame_clock().expect("shown"));
+                    let (pane, clock) = (window.pane(), here.frame_clock().expect("shown"));
+                    // In a window of its own, what is scrolled there.
+                    let other = if here.is::<crate::window::Window>() { None } else { find_scroll(here.upcast_ref()) };
                     let started = std::rc::Rc::new(std::cell::Cell::new(None));
                     let work = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
                     let begin = clock.connect_before_paint(glib::clone!(#[strong] started, move |_| started.set(Some(std::time::Instant::now()))));
                     let end = clock.connect_after_paint(glib::clone!(#[strong] work, move |_| work.borrow_mut().extend(started.take().map(|t| t.elapsed().as_micros()))));
                     for frame in 0..20 {
                         let t = std::time::Instant::now();
-                        pane.scroll_by(step);
+                        match &other {
+                            Some(all) => all.vadjustment().set_value(all.vadjustment().value() + step),
+                            None => pane.scroll_by(step),
+                        }
                         let bound = t.elapsed().as_micros();
                         while work.borrow().len() <= frame {
                             glib::timeout_future(Duration::from_millis(4)).await;
@@ -317,7 +324,7 @@ fn place(name: &str) -> Location {
 /// The last match wins: dialogs come after the window below them.
 fn find_button(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     fn says(w: &gtk::Widget, name: &str) -> bool {
-        w.downcast_ref::<gtk::Label>().is_some_and(|l| l.label() == name) || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| says(&c, name))
+        w.downcast_ref::<gtk::Label>().is_some_and(|l| l.text() == name) || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| says(&c, name))
     }
     let is_button = w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() || w.is::<gtk::MenuButton>() || w.is::<gtk::ListBoxRow>();
     let below = std::iter::successors(w.last_child(), |c| c.prev_sibling()).find_map(|c| find_button(&c, name));

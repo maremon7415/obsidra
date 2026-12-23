@@ -2,9 +2,9 @@
 //! huge files, broken files, files made to hurt a decoder.
 
 use super::text::{self, Styled};
-use super::{table, words};
 use crate::pages::{self, Book, Opened};
 use crate::thumbs::{self, sandbox::Desk};
+use crate::viewer::office;
 use crate::viewer::picture::load::{self, Loaded, texture};
 use gtk::{gdk, gio, glib, prelude::*};
 use obsidra_core::{Cancel, Entry, Kind, archive, format, list, shot, sort, subtitles};
@@ -23,9 +23,8 @@ pub enum Shown {
     Pages { book: Book, sizes: Vec<[f32; 2]>, whole: bool },
     /// What to install to see this.
     Missing(String),
-    /// A book or a letter: its cover, its name and its words.
-    Words { cover: Option<gdk::Texture>, title: Option<String>, words: Styled },
-    Table(Vec<Vec<String>>),
+    /// Read by the viewer's own reader for documents, sheets and slides.
+    Office,
     /// `cover` for sound, `said` for films: the subtitle files beside it.
     Media { video: bool, cover: Option<gdk::Texture>, said: Vec<(String, Vec<subtitles::Line>)> },
     /// What a camera wrote into the picture.
@@ -76,7 +75,8 @@ pub fn knows(name: &str, mime: &str) -> bool {
         || mime.contains("opentype")
         || mime.contains("x-font")
         || OFFICE.contains(&ext.as_str())
-        || ["epub", "cbz", "csv", "tsv", "md", "markdown", "desktop", "appimage", "ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str())
+        || office::knows(Path::new(name))
+        || ["cbz", "desktop", "appimage", "ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str())
 }
 
 fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
@@ -115,14 +115,12 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         });
         return None;
     }
-    if ext == "epub"
-        && let Some((title, words)) = words::book(path)
-    {
-        send(Shown::Words { cover: thumbs::cover(path).as_ref().map(texture), title, words });
+    if entry.size > 0 && office::knows(path) {
+        send(Shown::Office);
         return None;
     }
     if OFFICE.contains(&ext.as_str()) {
-        return office(path, &ext, cancel, send);
+        return by_suite(path, cancel, send);
     }
     if ext == "desktop" || ext == "appimage" {
         // The icon says more than the first lines of either.
@@ -151,26 +149,15 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
     let bytes = self::head(path, TEXT_BYTES);
     let cut = entry.size > TEXT_BYTES;
     let text = String::from_utf8_lossy(&bytes);
-    if matches!(ext.as_str(), "csv" | "tsv") {
-        let mut rows = obsidra_core::table::read(&text, table::ROWS + 1, table::COLUMNS);
-        let cut = cut || rows.len() > table::ROWS;
-        if cut {
-            // The last one may have been cut in half.
-            rows.pop();
-        }
-        send(Shown::Table(rows));
-        return cut.then(|| "only the beginning is shown".into());
-    }
-    send(Shown::Text(if ["md", "markdown"].contains(&ext.as_str()) { text::markdown(&text) } else { text::code(&text, &entry.display_name(), dark, cancel) }));
+    send(Shown::Text(text::code(&text, &entry.display_name(), dark, cancel)));
     cut.then(|| "only the beginning is shown".into())
 }
 
-const OFFICE: [&str; 23] = [
-    "odt", "ods", "odp", "odg", "ott", "ots", "otp", "doc", "docx", "docm", "xls", "xlsx", "xlsm", "ppt", "pptx", "pptm", "rtf", "wps", "wpd", "vsd", "vsdx", "pub", "odf",
-];
+/// Kinds that only LibreOffice can draw.
+const OFFICE: [&str; 7] = ["odg", "wps", "wpd", "vsd", "vsdx", "pub", "odf"];
 
-/// Through LibreOffice when it is here; else the picture and the words that lie in the file.
-fn office(path: &Path, ext: &str, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
+/// Through LibreOffice when it is here; else the picture that lies in the file.
+fn by_suite(path: &Path, cancel: &Cancel, send: &dyn Fn(Shown)) -> Option<String> {
     let suite = ["soffice", "libreoffice"].iter().find_map(glib::find_program_in_path);
     if let Some(suite) = &suite
         && let Some(mut desk) = Desk::new()
@@ -190,17 +177,11 @@ fn office(path: &Path, ext: &str, cancel: &Cancel, send: &dyn Fn(Shown)) -> Opti
             return None;
         }
     }
-    let cover = thumbs::cover(path).as_ref().map(texture);
-    let shown = match (words::office(path, ext), cover) {
-        (Some(words), cover) => Shown::Words { cover, title: None, words },
-        (None, Some(cover)) => Shown::Picture(Loaded::of(cover)),
-        (None, None) => {
-            send(Shown::Nothing(if suite.is_some() { "LibreOffice could not open this document. It may be damaged or need a password." } else { "Install LibreOffice to see this kind of document here" }));
-            return None;
-        }
-    };
-    send(shown);
-    suite.is_none().then(|| "simplified, as LibreOffice is not installed".into())
+    match thumbs::cover(path) {
+        Some(cover) => send(Shown::Picture(Loaded::of(texture(&cover)))),
+        None => send(Shown::Nothing(if suite.is_some() { "LibreOffice could not open this document. It may be damaged or need a password." } else { "Install LibreOffice to see this kind of document here" })),
+    }
+    None
 }
 
 fn head(path: &Path, most: u64) -> Vec<u8> {

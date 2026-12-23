@@ -16,6 +16,11 @@ const KINDS: [(&str, &str, u16, &str); 6] = [
     ("NFS", "nfs", 2049, "Exported folder"),
 ];
 
+/// Whether an address like this is a place we can connect to.
+pub fn knows(scheme: &str) -> bool {
+    KINDS.iter().any(|k| k.1 == scheme)
+}
+
 pub fn present(window: &Window) {
     let kind = adw::ComboRow::builder().title("Type").model(&gtk::StringList::new(&KINDS.map(|k| k.0))).build();
     let host = adw::EntryRow::builder().title("Server address").build();

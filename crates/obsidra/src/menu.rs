@@ -54,6 +54,18 @@ fn choice(menu: &gio::Menu, label: &str, action: &str, value: &str) {
 pub fn popup(pane: &Pane, x: f64, y: f64) {
     let menu = gio::Menu::new();
     let picked = pane.selected();
+    if pane.root().and_downcast::<Window>().is_some_and(|w| w.chooser().is_some()) {
+        if picked.is_empty() {
+            icon_row(&menu, &["view-details", "view-grid", "view-compact", "view-columns", "view-photos", "reload"]);
+            group(&menu, None, &["new-folder"]);
+            order(pane, &menu);
+            group(&menu, None, &["filter", "select-all", "toggle-hidden", "copy-path"]);
+        } else {
+            group(&menu, None, &["open", "*preview"]);
+            group(&menu, None, &["rename", "copy-path"]);
+        }
+        return show(pane, &menu, x, y);
+    }
     if pane.location() == Location::Trash {
         if picked.is_empty() {
             group(&menu, None, &["empty-trash", "select-all", "reload"]);
@@ -158,6 +170,17 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
         group(&links, None, &["paste-link", "paste-relative-link", "paste-hard-link"]);
         places.append_submenu(Some("Paste as link"), &links);
     }
+    order(pane, &places);
+    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
+    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "save-list", "pin-folder"]);
+    if let Some(outside) = outside {
+        menu.append_section(None, outside);
+    }
+    group(menu, None, &["folder-icon", "properties"]);
+}
+
+/// "Sort by" and "Group by".
+fn order(pane: &Pane, menu: &gio::Menu) {
     pane.refresh_choices();
     let sorting = gio::Menu::new();
     let by = gio::Menu::new();
@@ -181,17 +204,11 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
         part.append_submenu(Some("Columns"), &column_menu(pane));
         sorting.append_section(None, &part);
     }
-    places.append_submenu(Some("Sort by"), &sorting);
+    menu.append_submenu(Some("Sort by"), &sorting);
     let grouping = gio::Menu::new();
     GROUPS.iter().filter(|g| mixed || g.0 != GroupBy::Folder).for_each(|(_, name)| choice(&grouping, name, "listing.group", name));
     group(&grouping, None, &["*fold-groups"]);
-    places.append_submenu(Some("Group by"), &grouping);
-    group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "save-list", "pin-folder"]);
-    if let Some(outside) = outside {
-        menu.append_section(None, outside);
-    }
-    group(menu, None, &["folder-icon", "properties"]);
+    menu.append_submenu(Some("Group by"), &grouping);
 }
 
 /// Name without its ending, and path, of every file in the desktop's templates folder.

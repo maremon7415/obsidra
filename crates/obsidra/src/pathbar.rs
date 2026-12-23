@@ -406,6 +406,13 @@ impl PathBar {
         self.entry.select_region(0, -1);
     }
 
+    /// Someone began to type a whole path.
+    pub fn edit_from(&self, c: char) {
+        self.edit();
+        self.entry.set_text(&c.to_string());
+        self.entry.set_position(-1);
+    }
+
     fn base(&self) -> PathBuf {
         self.window.upgrade().and_then(|w| w.pane().location().folder().map(Path::to_owned)).unwrap_or_else(glib::home_dir)
     }

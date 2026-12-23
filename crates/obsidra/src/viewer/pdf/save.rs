@@ -1,6 +1,7 @@
 //! Pages saved as pictures or as a new PDF.
 
 use super::Paged;
+use crate::chooser::{self, What};
 use crate::pages::{self, Answer, Ask, Put, layout};
 use crate::thumbs::sandbox::Desk;
 use adw::prelude::*;
@@ -48,8 +49,8 @@ pub fn pictures(reader: &Rc<Paged>) {
     glib::spawn_future_local(async move {
         let Some(pages) = ask_pages(&reader, "Save pages as pictures", "Each page becomes a PNG file. Write pages as “1-3, 7”.", "Choose a folder…").await else { return };
         let Some(frame) = reader.frame.upgrade() else { return };
-        let Ok(folder) = gtk::FileDialog::builder().title("Save the pictures in").accept_label("Save here").modal(true).build().select_folder_future(Some(&frame.window)).await else { return };
-        if let Some(folder) = folder.path() {
+        let question = chooser::Ask { what: What::Folder, title: "Save the pictures in".into(), accept: "_Save here".into(), app: "obsidra:pages".into(), ..Default::default() };
+        if let Some(folder) = chooser::ask(&frame.window, question).await.and_then(|a| a.path()) {
             save_pictures(&reader, pages, folder).await;
         }
     });
@@ -111,13 +112,9 @@ pub fn extract(reader: &Rc<Paged>) {
         let Some(tool) = glib::find_program_in_path("qpdf") else { return frame.toast("Install qpdf to save some pages as a new PDF") };
         let Some(pages) = ask_pages(&reader, "Save some pages as a new PDF", "This file stays as it is. Write pages as “1-3, 7”.", "Save as…").await else { return };
         let Some(name) = stem(&reader) else { return };
-        let picker = gtk::FileDialog::builder().title("Save the pages as").initial_name(format!("{name}, some pages.pdf")).modal(true).build();
         let source = frame.path();
-        if let Some(folder) = source.parent() {
-            picker.set_initial_folder(Some(&gio::File::for_path(folder)));
-        }
-        let Ok(target) = picker.save_future(Some(&frame.window)).await else { return };
-        let Some(target) = target.path() else { return };
+        let question = chooser::Ask { what: What::Save, title: "Save the pages as".into(), name: Some(format!("{name}, some pages.pdf").into()), folder: source.parent().map(Into::into), ..Default::default() };
+        let Some(target) = chooser::ask(&frame.window, question).await.and_then(|a| a.path()) else { return };
         if target == source {
             return frame.toast("Choose another name: this file is the one the pages come from");
         }
