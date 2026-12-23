@@ -239,7 +239,7 @@ fn open_in(menu: &gio::Menu) {
     let editors = gio::Menu::new();
     crate::tools::handy::editors().iter().for_each(|(id, name)| choice(&editors, name, "listing.open-in", id));
     if editors.n_items() > 0 {
-        menu.append_submenu(Some(t!("Open in")), &editors);
+        menu.append_submenu(Some(t!("Open in editor")), &editors);
     }
 }
 

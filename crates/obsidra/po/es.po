@@ -4972,7 +4972,7 @@ msgid "New file"
 msgstr ""
 
 #: crates/obsidra/src/menu.rs
-msgid "Open in"
+msgid "Open in editor"
 msgstr ""
 
 #: crates/obsidra/src/menu.rs

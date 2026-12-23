@@ -24,6 +24,8 @@ const AT_ONCE: usize = 2 << 20;
 const ASKED: u64 = 64 << 20;
 /// Rows that are added at once.
 const PORTION: u32 = 6000;
+/// Below this size as much is unfolded from the start as can be seen at a glance.
+const SMALL: usize = 8 << 10;
 /// Rows that are looked through for the ones that are unfolded.
 const LOOKED: u32 = 5000;
 
@@ -307,6 +309,7 @@ impl Outline {
             if top.is_empty() && tree.flaw.is_some() && me.model.borrow().is_some() {
                 return;
             }
+            let small = me.model.borrow().is_none() && text.len() < SMALL;
             me.now.replace(Some((tree.clone(), text)));
             me.ready.borrow_mut().clear();
             let rows: Rows = glib::Object::new();
@@ -329,6 +332,14 @@ impl Outline {
             open.iter().for_each(|keys| me.unfold(&model, keys));
             if let (1, Some(only)) = (top.len(), model.row(0)) {
                 only.set_expanded(true);
+            }
+            if small {
+                for depth in 0..4 {
+                    if model.n_items() > 30 {
+                        break;
+                    }
+                    (0..model.n_items()).rev().filter_map(|i| model.row(i)).filter(|r| r.depth() == depth && r.is_expandable()).for_each(|r| r.set_expanded(true));
+                }
             }
         });
     }
