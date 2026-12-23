@@ -6,7 +6,8 @@ A fast, good-looking file manager for every Linux distro. Written in Rust with G
 
 | | |
 |---|---|
-| ![Details view, light](docs/details-light.png) | ![Disk usage](docs/usage-dark.png) |
+| ![Details with the preview pane, light](docs/details-light.png) | ![Marks in a PDF](docs/pdf-dark.png) |
+| ![A picture being cropped](docs/picture-light.png) | ![All icons are its own](docs/icons.png) |
 
 ## What it does
 
