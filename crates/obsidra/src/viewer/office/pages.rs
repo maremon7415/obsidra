@@ -130,12 +130,17 @@ impl Pages {
         headings.update_property(&[gtk::accessible::Property::Label("Headings")]);
         let list = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&headings).build();
         let split = adw::OverlaySplitView::builder().content(&scroll).sidebar(&list).min_sidebar_width(190.0).max_sidebar_width(300.0).sidebar_width_fraction(0.26).show_sidebar(false).css_classes(["document"]).build();
+        // On a narrow window the headings lie over the text and go away once one is chosen.
+        let hold = adw::BreakpointBin::builder().width_request(240).height_request(160).child(&split).build();
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").expect("is well written"));
+        narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        hold.add_breakpoint(narrow);
         let stage = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).vexpand(true).build();
         // A small file is there before anyone needs to be told to wait.
         let wait = gtk::Spinner::builder().spinning(true).width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
         stage.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("empty"));
         stage.add_named(&wait, Some("wait"));
-        stage.add_named(&split, Some("text"));
+        stage.add_named(&hold, Some("text"));
         let banner = adw::Banner::new("");
         let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         outer.append(&banner);
@@ -564,12 +569,6 @@ impl Pages {
             let on = b.is_active();
             settings::update(|s| s.documents.contents = on);
         });
-        // On a narrow window the headings lie over the text and go away once one is chosen.
-        self.outer.connect_realize(glib::clone!(#[weak(rename_to = p)] self, move |_| if let Some(frame) = p.frame.upgrade() {
-            let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").expect("is well written"));
-            narrow.add_setter(&p.split, "collapsed", Some(&true.to_value()));
-            frame.window.add_breakpoint(narrow);
-        }));
         self.headings.set_factory(Some(&self.heading_rows()));
         self.headings.connect_activate(glib::clone!(#[weak(rename_to = p)] self, move |_, at| {
             let Some(para) = p.outline.borrow().get(at as usize).map(|o| o.2) else { return };
