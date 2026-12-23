@@ -7,6 +7,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
 use std::ptr::{null, null_mut};
@@ -316,6 +317,9 @@ mod imp {
         pub(super) tracks: RefCell<Vec<serde_json::Value>>,
         pub(super) chapters: RefCell<Vec<Chapter>>,
         pub(super) heard: RefCell<Option<Box<dyn Fn()>>>,
+        /// Who waits for the answer to a command, by its number.
+        pub(super) asked: RefCell<HashMap<u64, async_channel::Sender<bool>>>,
+        pub(super) count: Cell<u64>,
     }
 
     #[glib::object_subclass]
@@ -431,9 +435,25 @@ fn sweep(painter: &Painter, back: &Back) -> Vec<Canvas> {
     back.into_iter().inspect(|(_, fence)| unsafe { (painter.gl.delete_sync)(*fence as *const c_void) }).map(|(c, _)| c).collect()
 }
 
+/// `mpv` has to be a player that lives on until this is back. Any thread may ask.
+fn read(mpv: Handle, name: &str) -> Option<String> {
+    let lib = LIBRARY.as_ref()?;
+    let name = CString::new(name).ok()?;
+    // SAFETY: the answer is a string of mpv's or NULL, and is given back.
+    unsafe {
+        let said = (lib.get)(mpv, name.as_ptr());
+        if said.is_null() {
+            return None;
+        }
+        let text = CStr::from_ptr(said).to_string_lossy().into_owned();
+        (lib.free)(said.cast());
+        Some(text)
+    }
+}
+
 impl Stream {
-    /// None when this system can't: then GStreamer plays it.
-    pub fn open(path: &Path) -> Option<Self> {
+    /// `from` is where it begins. None when this system can't: then GStreamer plays it.
+    pub fn open(path: &Path, from: i64) -> Option<Self> {
         let (lib, painter) = (LIBRARY.as_ref()?, Painter::get()?);
         // mpv refuses to start when numbers are written with a comma. Only C's own functions look at it, not Rust's or Pango's.
         // SAFETY: the name ends in NUL. GTK set the others when it started and nothing reads them at this moment.
@@ -453,6 +473,10 @@ impl Stream {
             }
             if !has_card() {
                 (lib.set_option)(mpv, c"hwdec".as_ptr(), c"no".as_ptr());
+            }
+            // Straight to where it was left, without the first picture on the way.
+            if let (true, Ok(from)) = (from > 0, CString::new(format!("{:.3}", from as f64 / SECOND))) {
+                (lib.set_option)(mpv, c"start".as_ptr(), from.as_ptr());
             }
             if (lib.initialize)(mpv) < 0 {
                 return None;
@@ -520,18 +544,28 @@ impl Stream {
 
     /// What mpv says about the film. It can wait a few milliseconds for the answer, so not while things move.
     pub fn get(&self, name: &str) -> Option<String> {
-        let (lib, mpv) = (LIBRARY.as_ref()?, self.imp().mpv.get()?);
-        let name = CString::new(name).ok()?;
-        // SAFETY: the answer is a string of mpv's or NULL, and is given back.
-        unsafe {
-            let said = (lib.get)(mpv, name.as_ptr());
-            if said.is_null() {
-                return None;
-            }
-            let text = CStr::from_ptr(said).to_string_lossy().into_owned();
-            (lib.free)(said.cast());
-            Some(text)
-        }
+        read(self.imp().mpv.get()?, name)
+    }
+
+    /// Runs a command and says whether it worked, once it is done.
+    pub async fn order(&self, words: &[&str]) -> bool {
+        let imp = self.imp();
+        let ask = imp.count.get().max(SEEK) + 1;
+        imp.count.set(ask);
+        let (tell, told) = async_channel::bounded(1);
+        imp.asked.borrow_mut().insert(ask, tell);
+        self.command(ask, words);
+        told.recv().await.unwrap_or(false)
+    }
+
+    /// What mpv says about all of these, without waiting for it here.
+    pub async fn ask(&self, names: &'static [&'static str]) -> Vec<Option<String>> {
+        // Holds on to the player until the answers are there.
+        let me = self.clone();
+        let Some(mpv) = self.imp().mpv.get().map(|m| m as usize) else { return vec![None; names.len()] };
+        let said = gio::spawn_blocking(move || names.iter().map(|name| read(mpv as Handle, name)).collect()).await;
+        drop(me);
+        said.unwrap_or_else(|_| vec![None; names.len()])
     }
 
     // ---- listening to it
@@ -549,7 +583,12 @@ impl Stream {
                     self.seek_success();
                     imp.told.set(None);
                 }
-                COMMAND_REPLY if event.asked == SEEK && event.error < 0 && self.is_seeking() => self.seek_failed(),
+                COMMAND_REPLY if event.asked == SEEK => if event.error < 0 && self.is_seeking() {
+                    self.seek_failed();
+                },
+                COMMAND_REPLY => if let Some(tell) = imp.asked.borrow_mut().remove(&event.asked) {
+                    _ = tell.try_send(event.error >= 0);
+                },
                 END_FILE => {
                     // SAFETY: the data of this event begins with why it ended, and the number of the error.
                     let [why, error] = unsafe { *event.data.cast::<[c_int; 2]>() };
@@ -626,7 +665,8 @@ impl Stream {
 
     fn measure(&self) {
         let side = |name: &str| self.get(name).and_then(|n| n.parse::<i32>().ok()).unwrap_or(0);
-        let size = (side("dwidth"), side("dheight"));
+        // Films of phones lie on their side and say so. mpv turns them, but tells the size from before.
+        let size = if side("video-params/rotate") % 180 == 90 { (side("dheight"), side("dwidth")) } else { (side("dwidth"), side("dheight")) };
         if size.0 > 0 && size.1 > 0 && self.imp().size.replace(size) != size {
             self.invalidate_size();
             self.tell();
@@ -702,6 +742,11 @@ impl Stream {
         self.command(SEEK, &["seek", &format!("{:.6}", to as f64 / SECOND), if exact { "absolute+exact" } else { "absolute+keyframes" }]);
     }
 
+    pub fn turn(&self, degrees: i32) {
+        self.set("video-rotate", &degrees.to_string());
+        self.measure();
+    }
+
     pub fn tracks(&self, kind: &str) -> Vec<Track> {
         let word = |t: &serde_json::Value, name: &str| t[name].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
         let list = self.imp().tracks.borrow();
@@ -735,6 +780,8 @@ const OPTIONS: &[(&CStr, &CStr)] = &[
     (c"input-default-bindings", c"no"),
     (c"input-vo-keyboard", c"no"),
     (c"audio-client-name", c"Obsidra"),
+    // Without loudspeakers a film is still worth seeing.
+    (c"audio-fallback-to-null", c"yes"),
     // Covers are shown by ourselves.
     (c"audio-display", c"no"),
     // Subtitles beside the film, with whatever stands behind its name.
@@ -754,6 +801,8 @@ const OPTIONS: &[(&CStr, &CStr)] = &[
     (c"video-timing-offset", c"0"),
     (c"screenshot-format", c"png"),
     (c"screenshot-high-bit-depth", c"no"),
+    // Size matters less than being done at once.
+    (c"screenshot-png-compression", c"3"),
 ];
 
 /// Without a graphics card, as in most virtual machines, asking its library for one ends the program.

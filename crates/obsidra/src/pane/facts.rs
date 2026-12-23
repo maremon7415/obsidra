@@ -38,7 +38,7 @@ fn known_owner(id: u32, group: bool) -> Option<Box<str>> {
     NAMES.lock().unwrap().get(&(id, group)).cloned()
 }
 
-fn owner(id: u32, group: bool) -> Box<str> {
+pub fn owner(id: u32, group: bool) -> Box<str> {
     if let Some(known) = known_owner(id, group) {
         return known;
     }
@@ -49,7 +49,7 @@ fn owner(id: u32, group: bool) -> Box<str> {
 }
 
 /// "rwxr-xr--", as `ls` writes it.
-fn permissions(mode: u32) -> String {
+pub fn permissions(mode: u32) -> String {
     let mut out: Vec<u8> = (0..9).map(|i| if mode >> (8 - i) & 1 == 1 { b"rwx"[i % 3] } else { b'-' }).collect();
     for (bit, at, set, bare) in [(0o4000, 2, b's', b'S'), (0o2000, 5, b's', b'S'), (0o1000, 8, b't', b'T')] {
         if mode & bit != 0 {

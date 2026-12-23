@@ -2,12 +2,16 @@
 //! reading and writing. zip, 7z and rar are read by `rarchive`; everything that is a tar inside
 //! some compression goes through `tar`. Nothing in an archive is trusted.
 
+mod cores;
 mod create;
 mod edit;
 mod extract;
+mod old;
+mod outside;
 mod parts;
 #[cfg(test)]
 mod tests;
+mod zipped;
 
 pub(crate) use create::dos_time;
 use crate::t;
@@ -57,10 +61,22 @@ enum Packing {
     Bz2,
     Xz,
     Zst,
-    /// Read by `bsdtar`, which turns the archive into a tar stream: iso, lz4, cab, rpm, cpio.
+    Lz4,
+    Lzip,
+    Lzma,
+    Brotli,
+    /// The `.Z` files of the old `compress`.
+    Lzw,
+    /// Read by `bsdtar`, which turns the archive into a tar stream: iso, cab, rpm, cpio, xar, lha.
     Bsdtar,
     /// The files of a Debian package: a tar inside of an "ar".
     Deb,
+}
+
+impl Packing {
+    fn can_be_written(self) -> bool {
+        matches!(self, Packing::None | Packing::Gz | Packing::Bz2 | Packing::Xz | Packing::Zst)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,22 +86,50 @@ enum Family {
     Tar(Packing),
     /// One compressed file, like `notes.txt.gz`.
     Single(Packing),
+    /// Read by an installed 7-Zip.
+    Outside,
 }
 
-const NAMES: [&str; 21] =
-    ["zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "zip.001", "7z.001", "tar.gz", "tar.bz2", "tar.xz", "tar.zst", "deb", "apk"];
-const BSDTAR_NAMES: [&str; 5] = ["iso", "tar.lz4", "cab", "rpm", "cpio"];
+/// Short names for a tar in some compression.
+const TARS: [&str; 10] = ["tgz", "tbz", "tbz2", "txz", "tzst", "tlz", "tlz4", "taz", "tbr", "tlzma"];
+const NAMES: [&str; 17] = ["zip", "7z", "rar", "tar", "gz", "bz2", "xz", "zst", "lz", "lz4", "lzma", "br", "z", "zip.001", "7z.001", "deb", "apk"];
+const BSDTAR_NAMES: [&str; 9] = ["iso", "cab", "rpm", "cpio", "xar", "pkg", "lha", "lzh", "a"];
+/// Those of the names above that 7-Zip reads as well.
+const EITHER_NAMES: [&str; 6] = ["iso", "cab", "xar", "pkg", "lha", "lzh"];
+const SEVENZIP_NAMES: [&str; 7] = ["wim", "esd", "swm", "squashfs", "sfs", "arj", "udf"];
+/// Files that something else opens, but that have an archive inside worth a look.
+const INSIDE_NAMES: [&str; 56] = [
+    "jar", "war", "ear", "aar", "xpi", "crx", "nupkg", "vsix", "ipa", "aab", "appx", "msix", "epub", "docx", "docm", "xlsx", "xlsm", "pptx", "pptm", "odt", "ods", "odp", "odg", "cbz", "cbr", "cb7", "cbt",
+    "kra", "ora", "sketch", "3mf", "usdz", "kmz", "sb3", "love", "mcpack", "xapk", "apks", "idml", "whl", "exe", "msi", "msp", "chm", "vhd", "vhdx", "qcow2", "vmdk", "vdi", "dmg", "img", "doc", "xls",
+    "ppt", "swf", "snap",
+];
+
+fn on_path(program: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(program)).find(|p| p.is_file())
+}
 
 fn has_bsdtar() -> bool {
     static FOUND: OnceLock<bool> = OnceLock::new();
-    *FOUND.get_or_init(|| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("bsdtar").is_file())))
+    *FOUND.get_or_init(|| on_path("bsdtar").is_some())
+}
+
+/// Whether `name` ends in a dot and one of these. A name is more than its ending.
+fn ends(name: &str, list: &[&str]) -> bool {
+    list.iter().any(|e| name.strip_suffix(e).is_some_and(|rest| rest.len() > 1 && rest.ends_with('.')))
+}
+
+/// By name only: files that open somewhere else, and that `entries` can probably look into.
+pub fn has_inside(name: &str) -> bool {
+    ends(&name.to_lowercase(), &INSIDE_NAMES)
 }
 
 /// By name only, so it is cheap enough for every row.
 pub fn is_archive(name: &str) -> bool {
     let name = name.to_lowercase();
-    let ends = |list: &[&str]| list.iter().any(|e| name.strip_suffix(e).is_some_and(|rest| rest.len() > 1 && rest.ends_with('.')));
-    ends(&NAMES) || (ends(&BSDTAR_NAMES) && has_bsdtar())
+    ends(&name, &NAMES)
+        || ends(&name, &TARS)
+        || (ends(&name, &BSDTAR_NAMES) && (has_bsdtar() || (ends(&name, &EITHER_NAMES) && outside::installed())))
+        || (ends(&name, &SEVENZIP_NAMES) && outside::installed())
 }
 
 /// "photos.tar.gz" -> "photos", "disc.part1.rar" -> "disc".
@@ -132,6 +176,7 @@ fn family(file: &Path) -> Result<Family> {
     if starts(b"!<arch>\ndebian-binary") {
         return Ok(Family::Tar(Packing::Deb));
     }
+    let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     let packing = if starts(b"\x1f\x8b") {
         Packing::Gz
     } else if starts(b"BZh") {
@@ -140,25 +185,58 @@ fn family(file: &Path) -> Result<Family> {
         Packing::Xz
     } else if starts(b"\x28\xb5\x2f\xfd") {
         Packing::Zst
+    } else if starts(b"\x04\x22\x4d\x18") || starts(b"\x02\x21\x4c\x18") {
+        Packing::Lz4
+    } else if starts(b"LZIP") {
+        Packing::Lzip
+    } else if starts(b"\x1f\x9d") {
+        Packing::Lzw
+    // These two have nothing that says what they are.
+    } else if ends(&name, &["lzma", "tlzma"]) {
+        Packing::Lzma
+    } else if ends(&name, &["br", "tbr"]) {
+        Packing::Brotli
     } else {
-        let mut iso = [0; 5];
-        let is_iso = f.seek(SeekFrom::Start(32769)).is_ok() && f.read_exact(&mut iso).is_ok() && &iso == b"CD001";
-        let other = [&b"\x04\x22\x4d\x18"[..], b"MSCF", b"\xed\xab\xee\xdb", b"070701", b"070702", b"070707"].iter().any(|m| starts(m));
-        if is_iso || other {
-            if !has_bsdtar() {
-                bail!(t!("Install bsdtar (libarchive) to open this kind of archive"));
-            }
-            return Ok(Family::Tar(Packing::Bsdtar));
-        }
-        // Zips with a program in front are found by their end. Anything else fails there with a clear message.
-        return Ok(Family::Packed);
+        return other(file, &mut f, &head);
     };
     let mut first = Vec::new();
     unpack(file, packing, &Arc::default())?.take(512).read_to_end(&mut first)?;
-    let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     // An empty tar is nothing but zeros.
-    let named_tar = (name.contains(".tar.") || [".tgz", ".tbz", ".tbz2", ".txz", ".tzst"].iter().any(|e| name.ends_with(e))) && first.iter().all(|&b| b == 0) && !first.is_empty();
+    let named_tar = (name.contains(".tar.") || ends(&name, &TARS)) && first.iter().all(|&b| b == 0) && !first.is_empty();
     Ok(if is_tar_header(&first) || named_tar { Family::Tar(packing) } else { Family::Single(packing) })
+}
+
+/// The kinds that other programs read.
+fn other(file: &Path, f: &mut File, head: &[u8]) -> Result<Family> {
+    let has = |at: usize, magic: &[u8]| head.get(at..).is_some_and(|h| h.starts_with(magic));
+    let mut look = |at: SeekFrom, len: usize| {
+        let mut bytes = vec![0; len];
+        f.seek(at).and_then(|_| f.read_exact(&mut bytes)).map(|()| bytes).unwrap_or_default()
+    };
+    // The descriptions of a disc, 2 KB each. Discs of Windows show only a note to those who don't know UDF.
+    let disc = look(SeekFrom::Start(16 * 2048), 16 * 2048);
+    let says = |what: &[u8]| disc.chunks(2048).any(|d| d.get(1..6) == Some(what));
+    let (iso, udf) = (says(b"CD001"), says(b"NSR02") || says(b"NSR03"));
+    let lha = has(2, b"-lh") && has(6, b"-");
+    let either = iso || lha || has(0, b"MSCF") || has(0, b"xar!");
+    let bsdtar = [&b"\xed\xab\xee\xdb"[..], b"070701", b"070702", b"070707", b"!<arch>\n"].iter().any(|m| has(0, m));
+    let sevenzip = [&b"MSWIM\0\0\0"[..], b"hsqs", b"\x60\xea", b"ITSF", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"conectix", b"vhdxfile", b"QFI\xfb", b"KDMV"].iter().any(|m| has(0, m));
+    if (either || bsdtar) && has_bsdtar() && !(udf && outside::installed()) {
+        return Ok(Family::Tar(Packing::Bsdtar));
+    }
+    if bsdtar {
+        bail!(t!("Install bsdtar (libarchive) to open this kind of archive"));
+    }
+    if either || udf || sevenzip {
+        return Ok(Family::Outside);
+    }
+    // A disk image says little about itself, and an installer is a program first. Zips with a program in front are found by their end.
+    let image = has(510, b"\x55\xaa") || has(64, b"\x7f\x10\xda\xbe") || look(SeekFrom::Start(1080), 2) == b"\x53\xef" || look(SeekFrom::Start(512), 8) == b"EFI PART" || look(SeekFrom::End(-512), 4) == b"koly" || look(SeekFrom::End(-512), 8) == b"conectix";
+    if (image || has(0, b"MZ") || has(0, b"FWS") || has(0, b"CWS")) && outside::installed() && matches!(rarchive::Archive::open(file), Err(rarchive::Error::NotArchive)) {
+        return Ok(Family::Outside);
+    }
+    // Anything else fails there with a clear message.
+    Ok(Family::Packed)
 }
 
 fn is_tar_header(block: &[u8]) -> bool {
@@ -222,21 +300,45 @@ fn unpack(file: &Path, packing: Packing, at: &Arc<AtomicU64>) -> Result<Box<dyn 
             Ok(Box::new(Piped(child)))
         }
         Packing::Deb => debian(file, "data.tar", at),
-        _ => decode(BufReader::with_capacity(256 << 10, Tracked { file: File::open(file)?, at: at.clone() }), packing),
+        _ => {
+            let mut raw = File::open(file)?;
+            let plan = if packing == Packing::Xz { cores::xz_plan(&mut raw) } else { None };
+            raw.seek(SeekFrom::Start(if plan.is_some() { 12 } else { 0 }))?;
+            let raw = BufReader::with_capacity(256 << 10, Tracked { file: raw, at: at.clone() });
+            Ok(match plan {
+                Some(plan) => Box::new(cores::XzBlocks::new(raw, plan)),
+                None => decode(raw, packing)?,
+            })
+        }
     }
 }
 
+/// What is in a compressed file, as a file in `dir` that has no name and is gone when nobody reads it any more.
+pub fn unpacked(file: &Path, dir: &Path, most: u64) -> io::Result<File> {
+    let Ok(Family::Single(packing)) = family(file) else { return Err(io::Error::other(t!("This is not an archive Obsidra can read"))) };
+    let mut from = unpack(file, packing, &Arc::default()).map_err(io::Error::other)?.take(most + 1);
+    let mut to = crate::ops::nameless(dir)?;
+    if io::copy(&mut from, &mut to)? > most {
+        return Err(io::Error::other(t!("This is too large to unpack")));
+    }
+    Ok(to)
+}
+
 pub(crate) fn decode_as(raw: impl BufRead + 'static, name: &str) -> Result<Box<dyn Read>> {
-    decode(raw, match name { "gz" | "gzip" => Packing::Gz, "bz2" | "bzip2" => Packing::Bz2, "xz" | "lzma" => Packing::Xz, "zst" | "zstd" => Packing::Zst, "" => Packing::None, _ => bail!(t!("This is not an archive Obsidra can read")) })
+    decode(raw, match name { "gz" | "gzip" => Packing::Gz, "bz2" | "bzip2" => Packing::Bz2, "xz" => Packing::Xz, "lzma" => Packing::Lzma, "zst" | "zstd" => Packing::Zst, "" => Packing::None, _ => bail!(t!("This is not an archive Obsidra can read")) })
 }
 
 fn decode(raw: impl BufRead + 'static, packing: Packing) -> Result<Box<dyn Read>> {
     Ok(match packing {
         Packing::Gz => Box::new(flate2::bufread::MultiGzDecoder::new(raw)),
         Packing::Bz2 => Box::new(bzip2::bufread::MultiBzDecoder::new(raw)),
-        // A hostile header can ask for a 4 GB dictionary.
-        Packing::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(raw, true, 1 << 20)),
+        Packing::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(raw, true, cores::DICTIONARY_MAX)),
         Packing::Zst => Box::new(zstd::Decoder::with_buffer(raw)?),
+        Packing::Lz4 => Box::new(old::Lz4::new(raw)),
+        Packing::Lzip => Box::new(lzma_rust2::LzipReader::new(raw)),
+        Packing::Lzma => Box::new(lzma_rust2::LzmaReader::new_mem_limit(raw, cores::DICTIONARY_MAX, None)?),
+        Packing::Brotli => Box::new(brotli_decompressor::Decompressor::new(raw, 64 << 10)),
+        Packing::Lzw => Box::new(old::Lzw::new(raw)?),
         _ => Box::new(raw),
     })
 }
@@ -314,7 +416,8 @@ impl Seek for TarSource<'_> {
 
 type TarEntry<'a, 'b> = tar::Entry<'a, TarSource<'b>>;
 
-fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cancel: &'b Cancel, mut each: impl FnMut(&mut TarEntry<'_, 'b>) -> Result<()>) -> Result<()> {
+/// With `whole` it reads to the very end, where the compression has its own checksum.
+fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cancel: &'b Cancel, whole: bool, mut each: impl FnMut(&mut TarEntry<'_, 'b>) -> Result<()>) -> Result<()> {
     let from = match packing {
         Packing::None => From::Plain(BufReader::with_capacity(64 << 10, Tracked { file: File::open(file)?, at: at.clone() })),
         other => From::Stream(unpack(file, other, at)?),
@@ -324,11 +427,16 @@ fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cance
     let mut members = tar.entries_with_seek()?;
     loop {
         budget.set(HEADERS_MAX);
-        let Some(member) = members.next() else { return Ok(()) };
+        let Some(member) = members.next() else { break };
         let mut member = member.map_err(damaged)?;
         budget.set(u64::MAX);
         each(&mut member)?;
     }
+    if whole && packing != Packing::None {
+        budget.set(u64::MAX);
+        io::copy(&mut tar.into_inner(), &mut io::sink()).map_err(damaged)?;
+    }
+    Ok(())
 }
 
 /// Every file of a package or of the part of one that describes it: its path, its size and its bytes.
@@ -528,7 +636,7 @@ impl Index {
                     index.add(file, &path, Row { kind, is_link: e.is_link, size: e.size, modified: seconds(modified(e)), mode: unix_mode(e, rar) })?;
                 }
             }
-            Family::Tar(packing) => each_tar_member(file, packing, &Arc::default(), &Cancel::default(), |e| {
+            Family::Tar(packing) => each_tar_member(file, packing, &Arc::default(), &Cancel::default(), false, |e| {
                 let Some(path) = clean(&e.path_bytes()) else { return Ok(()) };
                 let kind = e.header().entry_type();
                 let row = |kind, is_link| Row {
@@ -547,6 +655,10 @@ impl Index {
                 } else {
                     Ok(())
                 }
+            })?,
+            Family::Outside => outside::list(file, &mut |m| {
+                let kind = if m.dir { Kind::Dir } else { Kind::File };
+                index.add(file, &m.path, Row { kind, is_link: m.link, size: if m.dir || m.link { 0 } else { m.size }, modified: m.modified, mode: m.mode })
             })?,
             Family::Single(packing) => {
                 // shortcut: sizes past 64 MB show the packed size, because only unpacking tells.

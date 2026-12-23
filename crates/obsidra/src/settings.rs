@@ -92,6 +92,9 @@ pub struct Settings {
     pub open_here: crate::viewer::Here,
     pub viewer_size: (i32, i32),
     pub viewer_maximized: bool,
+    /// How wide a window a usual wide film gets.
+    pub film_width: i32,
+    pub song_size: (i32, i32),
     /// The row of small pictures below a picture.
     pub viewer_strip: bool,
     /// From 0 to 1.
@@ -173,6 +176,8 @@ impl Default for Settings {
             open_here: Default::default(),
             viewer_size: (980, 760),
             viewer_maximized: false,
+            film_width: 800,
+            song_size: (440, 256),
             viewer_strip: true,
             viewer_volume: 1.0,
             editor: Default::default(),

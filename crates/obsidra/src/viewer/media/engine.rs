@@ -7,6 +7,7 @@
 use super::mpv;
 use gtk::glib::{self, ffi::GList, gobject_ffi, translate::*};
 use gtk::{gdk, gio, prelude::*};
+use obsidra_core::film::Part;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::path::Path;
 use std::sync::LazyLock;
@@ -23,8 +24,9 @@ pub struct Gst(glib::Object);
 
 /// Opens a file with the best player there is. Call `prepare` before, on another thread. `on` is where the film will be
 /// seen: without it an older GTK turns every picture into other colours on the processor.
-pub fn open(path: &Path, on: Option<&gdk::Surface>) -> gtk::MediaStream {
-    if let Some(stream) = mpv::Stream::open(path) {
+/// It begins at `from` when the player can do that.
+pub fn open(path: &Path, on: Option<&gdk::Surface>, from: i64) -> gtk::MediaStream {
+    if let Some(stream) = mpv::Stream::open(path, from) {
         if let Some(on) = on {
             stream.realize(on);
         }
@@ -51,6 +53,11 @@ pub fn close(media: &gtk::MediaStream, on: Option<&gdk::Surface>) {
             mpv.command(0, &["stop"]);
         },
     }
+}
+
+/// Whether films show the subtitle files beside them by themselves. Not before `prepare`.
+pub fn shows_words() -> bool {
+    mpv::is_here()
 }
 
 type Get = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
@@ -172,11 +179,6 @@ impl Engine {
         }
     }
 
-    /// What decodes the film, and how many pictures were left out. For the test script and the facts.
-    pub fn decoder(&self) -> Option<String> {
-        self.mpv()?.get("hwdec-current").map(|d| if d == "no" { String::new() } else { d })
-    }
-
     pub fn mpv(&self) -> Option<&mpv::Stream> {
         if let Engine::Mpv(mpv) = self { Some(mpv) } else { None }
     }
@@ -215,6 +217,19 @@ impl Engine {
             Engine::Mpv(mpv) => mpv.set("sid", &index.map_or("no".into(), |i| i.to_string())),
             Engine::Gst(gst) => gst.set_words(index),
         }
+    }
+
+    /// The chosen part plays again and again. False when the player can't do that by itself.
+    pub fn repeat(&self, part: Option<Part>) -> bool {
+        let Engine::Mpv(mpv) = self else { return false };
+        let at = |time: Option<i64>| time.map_or("no".into(), |t| format!("{:.6}", t as f64 / 1e6));
+        mpv.set("ab-loop-a", &at(part.map(|p| p.from)));
+        mpv.set("ab-loop-b", &at(part.map(|p| p.to)));
+        true
+    }
+
+    pub fn chapters(&self) -> Vec<Chapter> {
+        self.mpv().map(|m| m.chapters()).unwrap_or_default()
     }
 
     /// While a slider is dragged only whole pictures of the film are shown, which is quick however long it is.

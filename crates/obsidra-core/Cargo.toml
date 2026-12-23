@@ -8,10 +8,12 @@ publish.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+bcdec_rs = "0.2.1"
 blake3 = "1.8.9"
+brotli-decompressor = "5.0.3"
 bzip2 = "0.6.1"
 encoding_rs = "0.8.42"
-flate2 = "1.1.11"
+flate2 = { version = "1.1.11", features = ["zlib-rs"] }
 imagesize = "0.15.0"
 jpeg-encoder = "0.7.1"
 kamadak-exif = "0.6.2"
@@ -20,6 +22,7 @@ lofty = "0.26.0"
 lzma-rust2 = "0.27.0"
 md-5 = "0.11.0"
 memchr = "2.8.4"
+moxcms = { version = "0.8.2", default-features = false }
 png = "0.18.1"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 rarchive = "0.1.2"
@@ -27,12 +30,14 @@ rayon = "1.12.0"
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "ring"] }
 regex = "1.13.2"
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+saphyr-parser = "0.4.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sevenz-rust2 = "0.29.0"
 sha1 = "0.11.0"
 sha2 = "0.11.3"
 tar = "0.4.47"
+toml = { version = "1.2.3", default-features = false, features = ["parse"] }
 zip = "9.10.0"
 zstd = { version = "0.14.5", features = ["zstdmt"] }
 zune-jpeg = "0.5.17"

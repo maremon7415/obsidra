@@ -18,6 +18,27 @@ pub fn days(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468
 }
 
+/// Year, month and day of a day since 1970.
+pub fn date(days: i64) -> (i64, i64, i64) {
+    let days = days + 719_468;
+    let (era, of_era) = (days.div_euclid(146_097), days.rem_euclid(146_097));
+    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    let m = (5 * of_year + 2) / 153;
+    let month = if m < 10 { m + 3 } else { m - 9 };
+    (era * 400 + year + i64::from(month <= 2), month, of_year - (153 * m + 2) / 5 + 1)
+}
+
+pub fn to_base64(bytes: &[u8]) -> String {
+    const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for part in bytes.chunks(3) {
+        let n = (0..3).fold(0, |n, i| n << 8 | u32::from(*part.get(i).unwrap_or(&0)));
+        (0..4).for_each(|i| out.push(if i <= part.len() { char::from(SIGNS[(n >> (18 - 6 * i)) as usize & 63]) } else { '=' }));
+    }
+    out
+}
+
 /// The number at the start of a text.
 fn number(text: &str) -> Option<i64> {
     let text = text.trim_start();
@@ -94,6 +115,15 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn days_and_back() {
+        for day in (-800_000..800_000).step_by(97) {
+            let (y, m, d) = super::date(day);
+            assert_eq!(super::days(y, m, d), day);
+        }
+        assert_eq!(["", "a", "ab", "abc", "abcd"].map(|t| super::to_base64(t.as_bytes())), ["", "YQ==", "YWI=", "YWJj", "YWJjZA=="]);
+    }
+
     use super::*;
 
     #[test]

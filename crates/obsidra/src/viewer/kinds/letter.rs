@@ -306,10 +306,6 @@ impl Reader for Mail {
         read(move || Ok(letter.doc(&path, Some(&head)).0), move |doc| if let Ok(doc) = doc { print_doc(&frame, Arc::new(doc)) });
     }
 
-    fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
-        Some(source_menu(&self.frame))
-    }
-
     fn turn(&self, by: i32) {
         let next = self.side.borrow().as_ref().and_then(|s| s.beside(by).inspect(|i| s.select(*i)));
         match (next, self.me.upgrade(), &*self.text.borrow()) {

@@ -20,6 +20,7 @@
 @define-color glass_shade rgba(0, 0, 0, 0.35);
 @define-color well rgba(255, 255, 255, 0.045);
 @define-color scrim rgba(5, 6, 8, 0.66);
+@define-color quick_scrim rgba(5, 6, 8, 0.3);
 @define-color sheen_a #a9c46c;
 @define-color sheen_b #5fc4ae;
 @define-color sheen_c #a67fc4;

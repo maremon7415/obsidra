@@ -238,7 +238,9 @@ mod tests {
             std::fs::write(t.join(name), "").unwrap();
             std::fs::set_permissions(t.join(name), std::fs::Permissions::from_mode(mode)).unwrap();
         }
-        assert!(trusted(&t.join("run")) && !trusted(&t.join("text")));
+        // Files of the administrator are trusted as they are, and that is who runs this in a container.
+        let root = t.join("text").metadata().unwrap().uid() == 0;
+        assert!(trusted(&t.join("run")) && trusted(&t.join("text")) == root);
         let found = scripts(&t, &ask(&[&t.join("-x y"), Path::new("/else/where")], &t));
         assert_eq!(found.iter().map(|o| (o.name.as_str(), o.menu.len())).collect::<Vec<_>>(), [("run", 0), ("deep", 1)]);
         assert_eq!(found[0].run.lines[0][1..], ["./-x y", "/else/where"]);
