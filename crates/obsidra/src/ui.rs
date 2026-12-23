@@ -1,6 +1,6 @@
 //! Small pieces the whole shell is made of.
 
-use obsidra_core::t;
+use obsidra_core::{lang::tr, mark, t};
 use crate::actions;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -86,9 +86,10 @@ pub fn name_toolkit_buttons() {
         };
         // A tooltip is not a name to every version of GTK.
         if icon.is_some() && let Some(says) = widget.tooltip_text() {
+            let says = in_our_words(widget, &says);
             if !gtk::test_accessible_has_property(widget, gtk::AccessibleProperty::Label) {
                 widget.update_property(&[gtk::accessible::Property::Label(&says)]);
-                widget.connect_tooltip_text_notify(|w| if let Some(says) = w.tooltip_text() { w.update_property(&[gtk::accessible::Property::Label(&says)]) });
+                widget.connect_tooltip_text_notify(|w| if let Some(says) = w.tooltip_text() { w.update_property(&[gtk::accessible::Property::Label(&in_our_words(w, &says))]) });
             }
             return;
         }
@@ -97,6 +98,15 @@ pub fn name_toolkit_buttons() {
             widget.set_tooltip_text(Some(says));
             widget.update_property(&[gtk::accessible::Property::Label(says)]);
         }
+    }
+    /// The toolkit knows fewer languages than we do, and then speaks English.
+    fn in_our_words(widget: &gtk::Widget, says: &str) -> String {
+        const THEIRS: [&str; 7] = [mark!("Clear Entry"), mark!("Close Tab"), mark!("Show Password"), mark!("Hide Password"), mark!("Apply"), mark!("Search"), mark!("Close")];
+        let ours = if THEIRS.contains(&says) { tr(says) } else { says };
+        if ours != says {
+            widget.set_tooltip_text(Some(ours));
+        }
+        ours.into()
     }
     // Signals exist once the first widget does.
     let kind = gtk::Label::new(None).type_().parent().expect("a widget");

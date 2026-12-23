@@ -8917,6 +8917,18 @@ msgid "Clear"
 msgstr ""
 
 #: crates/obsidra/src/ui.rs
+msgid "Clear Entry"
+msgstr ""
+
+#: crates/obsidra/src/ui.rs
+msgid "Close Tab"
+msgstr ""
+
+#: crates/obsidra/src/ui.rs
+msgid "Hide Password"
+msgstr ""
+
+#: crates/obsidra/src/ui.rs
 msgid "Hide the text"
 msgstr ""
 
@@ -8942,6 +8954,10 @@ msgstr ""
 
 #: crates/obsidra/src/ui.rs
 msgid "Restore the size"
+msgstr ""
+
+#: crates/obsidra/src/ui.rs
+msgid "Show Password"
 msgstr ""
 
 #: crates/obsidra/src/ui.rs

@@ -1203,7 +1203,7 @@ msgstr "এটি সকেট বা ডিভাইস, এগুলো কপ
 #: crates/obsidra/src/transfers/access.rs
 #: crates/obsidra/src/transfers/admin.rs
 msgid "Change permissions of {what}"
-msgstr "{what} এর অনুমতি বদল"
+msgstr "অনুমতি বদল: {what}"
 
 #: crates/obsidra-core/src/ops/info.rs
 msgid "This drive does not keep access lists."
@@ -1231,11 +1231,11 @@ msgstr "এই নাম বদলে আরেকটি আইটেমও এ�
 #: crates/obsidra-core/src/ops/mod.rs
 #: crates/obsidra/src/transfers/dates.rs
 msgid "Change dates of {what}"
-msgstr "{what} এর তারিখ বদল"
+msgstr "তারিখ বদল: {what}"
 
 #: crates/obsidra-core/src/ops/mod.rs
 msgid "Change music details of {what}"
-msgstr "{what} এর গানের তথ্য বদল"
+msgstr "গানের তথ্য বদল: {what}"
 
 #: crates/obsidra-core/src/ops/mod.rs
 msgid "Copy {what}"
@@ -1291,7 +1291,7 @@ msgstr "{what} ট্র্যাশে পাঠানো"
 #: crates/obsidra-core/src/ops/mod.rs
 #: crates/obsidra/src/tools/inside.rs
 msgid "Rename {what}"
-msgstr "{what} এর নাম বদল"
+msgstr "নাম বদল: {what}"
 
 #: crates/obsidra-core/src/ops/mod.rs
 msgid "Restore {what}"
@@ -4174,7 +4174,7 @@ msgstr "Git: নতুন, এখনো যোগ করা হয়নি"
 #: crates/obsidra/src/searches.rs
 #: crates/obsidra/src/window/mod.rs
 msgid "Go"
-msgstr "যান"
+msgstr "যাওয়া"
 
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/prefs.rs
@@ -6056,7 +6056,7 @@ msgstr "পাসওয়ার্ড (না দিলেও চলে)"
 #: crates/obsidra/src/tools/compress.rs
 #: crates/obsidra/src/tools/convert.rs
 msgid "Saves to {path}"
-msgstr "সেভ হবে {path} এ"
+msgstr "সেভ হবে: {path}"
 
 #: crates/obsidra/src/tools/compress.rs
 msgid "That name is taken by the system"
@@ -6064,7 +6064,7 @@ msgstr "এই নাম সিস্টেমের জন্য রাখা"
 
 #: crates/obsidra/src/tools/compress.rs
 msgid "That name is taken. Saves to {path}"
-msgstr "এই নাম আগে থেকেই আছে। সেভ হবে {path} এ"
+msgstr "এই নাম আগে থেকেই আছে। সেভ হবে: {path}"
 
 #: crates/obsidra/src/tools/compress.rs
 msgid "That name is too long"
@@ -6190,7 +6190,7 @@ msgstr "সাইজ বদলান"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Resizing {what}"
-msgstr "{what} এর সাইজ বদলানো হচ্ছে"
+msgstr "সাইজ বদলানো হচ্ছে: {what}"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Saves the pages next to the PDF, in a folder when there are several"
@@ -6570,12 +6570,12 @@ msgstr "{what} মোছা হচ্ছে"
 #: crates/obsidra/src/tools/inside.rs
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Renamed {what}"
-msgstr "{what} এর নাম বদলেছে"
+msgstr "নাম বদলেছে: {what}"
 
 #: crates/obsidra/src/tools/inside.rs
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Renaming {what}"
-msgstr "{what} এর নাম বদলানো হচ্ছে"
+msgstr "নাম বদলানো হচ্ছে: {what}"
 
 #: crates/obsidra/src/tools/inside.rs
 msgid "Replacing merges folders. Keeping both gives the new ones a number."
@@ -7378,11 +7378,11 @@ msgstr "অনুমতি বদলান"
 
 #: crates/obsidra/src/transfers/access.rs
 msgid "Changed permissions of {what}"
-msgstr "{what} এর অনুমতি বদলানো হয়েছে"
+msgstr "অনুমতি বদলানো হয়েছে: {what}"
 
 #: crates/obsidra/src/transfers/access.rs
 msgid "Changing permissions of {what}"
-msgstr "{what} এর অনুমতি বদলানো হচ্ছে"
+msgstr "অনুমতি বদলানো হচ্ছে: {what}"
 
 #: crates/obsidra/src/transfers/access.rs
 msgid "Choose"
@@ -8011,19 +8011,19 @@ msgstr "গানের তথ্য বদলানো বাতিল হয�
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changed dates of {what}"
-msgstr "{what} এর তারিখ বদলানো হয়েছে"
+msgstr "তারিখ বদলানো হয়েছে: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changed details of {what}"
-msgstr "{what} এর তথ্য বদলানো হয়েছে"
+msgstr "তথ্য বদলানো হয়েছে: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changing dates of {what}"
-msgstr "{what} এর তারিখ বদলানো হচ্ছে"
+msgstr "তারিখ বদলানো হচ্ছে: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changing details of {what}"
-msgstr "{what} এর তথ্য বদলানো হচ্ছে"
+msgstr "তথ্য বদলানো হচ্ছে: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Continue"
@@ -8298,14 +8298,14 @@ msgstr "ফোল্ডারগুলো মেলানো হচ্ছে"
 #: crates/obsidra/src/transfers/mod.rs
 msgid "The dates of {what} were not changed"
 msgid_plural "The dates of {what} were not changed"
-msgstr[0] "{what} এর তারিখ বদলানো যায়নি"
-msgstr[1] "{what} এর তারিখ বদলানো যায়নি"
+msgstr[0] "তারিখ বদলানো যায়নি: {what}"
+msgstr[1] "তারিখ বদলানো যায়নি: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "The details of {what} were not changed"
 msgid_plural "The details of {what} were not changed"
-msgstr[0] "{what} এর তথ্য বদলানো যায়নি"
-msgstr[1] "{what} এর তথ্য বদলানো যায়নি"
+msgstr[0] "তথ্য বদলানো যায়নি: {what}"
+msgstr[1] "তথ্য বদলানো যায়নি: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "The unfinished files are removed"
@@ -8413,8 +8413,8 @@ msgstr[1] "{what} {place} এ সরানো যায়নি"
 #: crates/obsidra/src/transfers/mod.rs
 msgid "{what} was not renamed"
 msgid_plural "{what} were not renamed"
-msgstr[0] "{what} এর নাম বদলানো যায়নি"
-msgstr[1] "{what} এর নাম বদলানো যায়নি"
+msgstr[0] "নাম বদলানো যায়নি: {what}"
+msgstr[1] "নাম বদলানো যায়নি: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "{what} was not restored"
@@ -8758,7 +8758,7 @@ msgstr "গানের তথ্য"
 
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Music details of {what}"
-msgstr "{what} এর গানের তথ্য"
+msgstr "গানের তথ্য: {what}"
 
 #: crates/obsidra/src/transfers/songs.rs
 msgid "No cover"
@@ -8778,7 +8778,7 @@ msgstr "কয়েক রকম, যেমন আছে তেমনই থা
 
 #: crates/obsidra/src/transfers/songs.rs
 msgid "The details of {what} could not be read: {why}"
-msgstr "{what} এর তথ্য পড়া যায়নি: {why}"
+msgstr "তথ্য পড়া যায়নি ({what}): {why}"
 
 #: crates/obsidra/src/transfers/songs.rs
 msgid "The music stays the same. The files as they were go to the trash."
@@ -8846,7 +8846,7 @@ msgstr "{name} এর আগের ভার্সন ফিরে এসেছ�
 
 #: crates/obsidra/src/transfers/versions.rs
 msgid "There are no earlier versions of {what}"
-msgstr "{what} এর আগের কোনো ভার্সন নেই"
+msgstr "আগের কোনো ভার্সন নেই: {what}"
 
 #: crates/obsidra/src/transfers/versions.rs
 msgid "This version can't be shown"
@@ -8919,6 +8919,18 @@ msgid "Clear"
 msgstr "মুছুন"
 
 #: crates/obsidra/src/ui.rs
+msgid "Clear Entry"
+msgstr "লেখা মুছুন"
+
+#: crates/obsidra/src/ui.rs
+msgid "Close Tab"
+msgstr "ট্যাব বন্ধ করুন"
+
+#: crates/obsidra/src/ui.rs
+msgid "Hide Password"
+msgstr "পাসওয়ার্ড লুকান"
+
+#: crates/obsidra/src/ui.rs
 msgid "Hide the text"
 msgstr "লেখা লুকান"
 
@@ -8945,6 +8957,10 @@ msgstr "চালান বা থামান"
 #: crates/obsidra/src/ui.rs
 msgid "Restore the size"
 msgstr "আগের সাইজে ফিরুন"
+
+#: crates/obsidra/src/ui.rs
+msgid "Show Password"
+msgstr "পাসওয়ার্ড দেখান"
 
 #: crates/obsidra/src/ui.rs
 msgid "Show the text"
