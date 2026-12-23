@@ -93,7 +93,7 @@ pub fn present_at(window: &Window, page: &str) {
         &switch(t!("Ask before moving to trash"), t!("Undo brings files back either way"), |s| s.confirm_trash, |s, v| s.confirm_trash = v),
     ]));
     behaviour.add(&group(t!("Open in Obsidra"), &[
-        &switch(t!("Documents"), t!("PDF, Word, sheets, slides and books"), |s| s.open_here.documents, |s, v| s.open_here.documents = v),
+        &switch(t!("Documents"), t!("PDF, Word, sheets, books, letters, databases, 3D models and more"), |s| s.open_here.documents, |s, v| s.open_here.documents = v),
         &switch(t!("Text and code"), t!("With an editor"), |s| s.open_here.text, |s, v| s.open_here.text = v),
         &switch(t!("Pictures"), "", |s| s.open_here.pictures, |s, v| s.open_here.pictures = v),
         &switch(t!("Sound and video"), "", |s| s.open_here.media, |s, v| s.open_here.media = v),

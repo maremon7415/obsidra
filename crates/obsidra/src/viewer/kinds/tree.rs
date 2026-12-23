@@ -52,7 +52,7 @@ impl Tree {
                 }
                 item.set_child(None::<&gtk::Widget>);
             });
-            let list = gtk::ListView::builder().model(&pick).factory(&factory).single_click_activate(true).css_classes(["kind-tree"]).build();
+            let list = gtk::ListView::builder().model(&pick).factory(&factory).css_classes(["kind-tree"]).build();
             list.update_property(&[gtk::accessible::Property::Label(t!("Files"))]);
             let of: Weak<Tree> = me.clone();
             list.connect_activate(move |_, at| if let Some(tree) = of.upgrade() { tree.toggle(at as usize) });
@@ -132,6 +132,19 @@ impl Tree {
         line.append(&icons::image(if node.inside.is_some() { icons::folder(std::path::Path::new("")) } else { icons::named(&node.name) }, 20));
         line.append(&gtk::Label::builder().label(&node.name).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).tooltip_text(&node.name).build());
         line.append(&gtk::Label::builder().label(format::size(node.size)).css_classes(["soft", "caption"]).build());
+        if node.inside.is_some() {
+            // Not the list's own way to open with one click: with that, the pointer takes the mark from what was found.
+            let click = gtk::GestureClick::new();
+            let me = self.me.clone();
+            click.connect_released(move |click, _, _, _| if let Some(tree) = me.upgrade() {
+                click.set_state(gtk::EventSequenceState::Claimed);
+                let at = tree.shown.borrow().iter().position(|n| *n == i);
+                if let Some(at) = at {
+                    tree.toggle(at + 1);
+                }
+            });
+            line.add_controller(click);
+        }
         line.upcast()
     }
 
