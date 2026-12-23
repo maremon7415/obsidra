@@ -8,8 +8,9 @@ use obsidra_core::usage::{Node, treemap};
 use obsidra_core::{format, search};
 use std::cell::{Cell, RefCell};
 use std::ffi::{OsStr, OsString};
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// Colour names in `style/tools.css`, and what they stand for in the legend.
 pub const KINDS: [(&str, &str); 7] = [
@@ -72,6 +73,8 @@ struct Tile {
     area: Area,
     /// What is in a folder, as far in as there is room to see it.
     inside: Vec<Tile>,
+    /// The outermost ones are drawn once: writing all the names takes too long for every frame.
+    drawn: RefCell<Option<gsk::RenderNode>>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -92,7 +95,7 @@ const DEPTH: u32 = 3;
 const SPECK: f32 = 4.0;
 
 fn tiles(node: &Node, area: Area, depth: u32) -> Vec<Tile> {
-    let mut items: Vec<(Option<&Node>, u64)> = node.children.iter().filter(|c| c.size > 0).map(|c| (Some(c), c.size)).collect();
+    let mut items: Vec<(Option<&Node>, u64)> = node.children.iter().filter(|c| c.size > 0).map(|c| (Some(&**c), c.size)).collect();
     if node.rest.size > 0 {
         let at = items.partition_point(|(_, s)| *s >= node.rest.size);
         items.insert(at, (None, node.rest.size));
@@ -121,6 +124,7 @@ fn tiles(node: &Node, area: Area, depth: u32) -> Vec<Tile> {
             kind: child.map_or(KINDS.len() - 1, |c| kind_of(&c.name)),
             area,
             inside,
+            drawn: RefCell::default(),
         })
     };
     items.into_iter().zip(boxes).filter_map(tile).collect()
@@ -131,7 +135,7 @@ mod imp {
 
     #[derive(Default)]
     pub struct Treemap {
-        pub node: RefCell<Node>,
+        pub node: RefCell<Arc<Node>>,
         pub(super) now: RefCell<Vec<Tile>>,
         pub(super) before: RefCell<Vec<Tile>>,
         pub(super) motion: Cell<Motion>,
@@ -139,6 +143,8 @@ mod imp {
         pub animation: RefCell<Option<adw::TimedAnimation>>,
         pub hover: RefCell<Option<OsString>>,
         pub size: Cell<(i32, i32)>,
+        /// The colours and the font that tiles were drawn with.
+        pub look: RefCell<Option<(Vec<gdk::RGBA>, Option<pango::FontDescription>)>>,
     }
 
     #[glib::object_subclass]
@@ -230,7 +236,7 @@ impl Treemap {
     }
 
     /// Shows `node`, moving there the way `go` says.
-    pub fn show_node(&self, node: Node, go: Go) {
+    pub fn show_node(&self, node: Arc<Node>, go: Go) {
         let imp = self.imp();
         let new = tiles(&node, self.whole(), 0);
         let old = imp.now.replace(new);
@@ -263,6 +269,10 @@ impl Treemap {
         }));
         animation.play();
         imp.animation.replace(Some(animation));
+    }
+
+    pub fn take_node(&self) -> Arc<Node> {
+        self.imp().node.take()
     }
 
     /// Lights up one tile, from the list next to the map.
@@ -299,6 +309,11 @@ impl Treemap {
         layout.set_ellipsize(pango::EllipsizeMode::End);
         let paint = Paint { ink: self.color(), kinds: KINDS.map(|(k, _)| named(&format!("kind_{k}"))), layout };
         let (now, before) = (imp.now.borrow(), imp.before.borrow());
+        let look = Some(([&paint.kinds[..], &[paint.ink]].concat(), paint.layout.context().font_description()));
+        if *imp.look.borrow() != look {
+            imp.look.replace(look);
+            now.iter().chain(before.iter()).for_each(|t| _ = t.drawn.take());
+        }
         let (whole, t) = (self.whole(), imp.progress.get() as f32);
         s.push_clip(&whole.rect());
         match imp.motion.get() {
@@ -334,9 +349,10 @@ impl Treemap {
 
     fn layer(&self, s: &gtk::Snapshot, paint: &Paint, tiles: &[Tile], from: Option<(&[Tile], f32)>) {
         let hover = self.imp().hover.borrow();
+        let before: HashMap<_, _> = from.iter().flat_map(|(old, _)| old.iter()).map(|o| (&o.name, o)).collect();
         for tile in tiles {
             let lit = hover.is_some() && *hover == tile.name;
-            let old = from.map(|(old, t)| (old.iter().find(|o| o.name == tile.name), t));
+            let old = from.map(|(_, t)| (before.get(&tile.name), t));
             match old {
                 Some((Some(old), t)) => self.tile(s, paint, tile, old.area.towards(tile.area, t), 0, lit),
                 Some((None, t)) => {
@@ -344,7 +360,18 @@ impl Treemap {
                     self.tile(s, paint, tile, tile.area, 0, lit);
                     s.pop();
                 }
-                None => self.tile(s, paint, tile, tile.area, 0, lit),
+                None if lit => self.tile(s, paint, tile, tile.area, 0, true),
+                None => {
+                    let mut drawn = tile.drawn.borrow_mut();
+                    if drawn.is_none() {
+                        let once = gtk::Snapshot::new();
+                        self.tile(&once, paint, tile, tile.area, 0, false);
+                        *drawn = once.to_node();
+                    }
+                    if let Some(node) = &*drawn {
+                        s.append_node(node);
+                    }
+                }
             }
         }
     }
