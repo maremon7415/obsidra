@@ -17,7 +17,7 @@ cp "$sys"/gio/modules/libdconfsettings.so "$sys"/gio/modules/libgvfsdbus.so "$sy
 for kind in media printbackends immodules; do cp -rL "$sys/gtk-4.0/4.0.0/$kind" "$lib/gtk-4.0/4.0.0"; done
 cp "$sys"/libheif/plugins/*dec.so "$sys"/libheif/plugins/*de265.so "$lib/heif"
 # Found by name on the library path, as nobody knows where the AppImage will be mounted.
-cp "$sys"/gdk-pixbuf-2.0/2.10.0/loaders/*.so "$sys"/libvte-2.91-gtk4.so.0 "$lib"
+cp "$sys"/gdk-pixbuf-2.0/2.10.0/loaders/*.so "$sys"/libvte-2.91-gtk4.so.0 "$sys"/libsqlite3.so.0 "$lib"
 "$sys"/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders | sed "s|^\"$sys/.*/|\"|" > "$lib/loaders.cache"
 for name in coreelements playback typefindfunctions app gio audioconvert audioresample audioparsers audiofx autodetect alsa pulseaudio \
     volume videoconvertscale videorate deinterlace isomp4 matroska avi flv ogg vorbis opus opusparse theora vpx mpg123 flac wavparse \
