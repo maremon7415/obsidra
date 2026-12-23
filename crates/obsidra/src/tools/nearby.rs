@@ -122,22 +122,7 @@ async fn ask(offer: Offer) {
     let heading = format!("{from} wants to send you {what}");
     let folder = downloads();
     let body = format!("{} in all, from {}. Saved in {}.", format::size(offer.total()), offer.address, short(&folder));
-    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-    const SHOWN: usize = 4;
-    for (path, size) in offer.files.iter().take(SHOWN) {
-        let row = gtk::Box::builder().spacing(10).css_classes(["sum-row"]).build();
-        row.append(&icons::image(icons::named(&path.to_string_lossy()), 20));
-        row.append(&gtk::Label::builder().label(path.to_string_lossy()).tooltip_text(path.to_string_lossy()).ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).build());
-        row.append(&gtk::Label::builder().label(format::size(*size)).css_classes(["soft", "caption"]).build());
-        list.append(&gtk::ListBoxRow::builder().child(&row).activatable(false).build());
-    }
-    if offer.files.len() > SHOWN {
-        let more = format!("and {} more", offer.files.len() - SHOWN);
-        list.append(&gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(more).css_classes(["soft", "caption", "sum-row"]).build()).activatable(false).build());
-    }
-    let dialog = adw::AlertDialog::builder().heading(&heading).body(&body).extra_child(&list).default_response("no").close_response("no").build();
-    dialog.add_responses(&[("no", "Refuse"), ("yes", "Accept")]);
-    dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
+    let dialog = question(&heading, &body, &offer.files);
     let app = window.application();
     if !window.is_active() && let Some(app) = &app {
         let note = gio::Notification::new(&heading);
@@ -177,4 +162,25 @@ async fn ask(offer: Offer) {
         }
         Err(e) => job::failed(window, "The files were not received", &e),
     });
+}
+
+/// Lists the files that someone wants to put here.
+pub fn question(heading: &str, body: &str, files: &[(PathBuf, u64)]) -> adw::AlertDialog {
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    const SHOWN: usize = 4;
+    for (path, size) in files.iter().take(SHOWN) {
+        let row = gtk::Box::builder().spacing(10).css_classes(["sum-row"]).build();
+        row.append(&icons::image(icons::named(&path.to_string_lossy()), 20));
+        row.append(&gtk::Label::builder().label(path.to_string_lossy()).tooltip_text(path.to_string_lossy()).ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).build());
+        row.append(&gtk::Label::builder().label(format::size(*size)).css_classes(["soft", "caption"]).build());
+        list.append(&gtk::ListBoxRow::builder().child(&row).activatable(false).build());
+    }
+    if files.len() > SHOWN {
+        let more = format!("and {} more", files.len() - SHOWN);
+        list.append(&gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(more).css_classes(["soft", "caption", "sum-row"]).build()).activatable(false).build());
+    }
+    let dialog = adw::AlertDialog::builder().heading(heading).body(body).extra_child(&list).default_response("no").close_response("no").build();
+    dialog.add_responses(&[("no", "Refuse"), ("yes", "Accept")]);
+    dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
+    dialog
 }

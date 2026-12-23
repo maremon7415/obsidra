@@ -85,6 +85,8 @@ pub struct Drive {
     pub network: bool,
     /// The loop device of a mounted disc image.
     pub image: Option<String>,
+    /// The name of a cloud drive that Obsidra mounted.
+    pub cloud: Option<String>,
 }
 
 thread_local! {
@@ -115,24 +117,25 @@ pub async fn monitor() -> gio::VolumeMonitor {
 /// Without a monitor yet, the drives the system itself knows.
 pub fn read_drives(monitor: Option<&gio::VolumeMonitor>) -> Vec<Drive> {
     let themed = |name: &str| gio::ThemedIcon::new(name).upcast::<gio::Icon>();
-    let mut drives = vec![Drive { name: "System".into(), icon: themed("drive-harddisk-system-symbolic"), path: Some("/".into()), mount: None, volume: None, network: false, image: None }];
+    let mut drives = vec![Drive { name: "System".into(), icon: themed("drive-harddisk-system-symbolic"), path: Some("/".into()), mount: None, volume: None, network: false, image: None, cloud: None }];
     for volume in monitor.map(|m| m.volumes()).unwrap_or_default() {
         let mount = volume.get_mount();
         let path = mount.as_ref().and_then(|m| m.root().path());
-        drives.push(Drive { name: volume.name().into(), icon: crate::icons::drive(volume.symbolic_icon(), false), path, mount, volume: Some(volume), network: false, image: None });
+        drives.push(Drive { name: volume.name().into(), icon: crate::icons::drive(volume.symbolic_icon(), false), path, mount, volume: Some(volume), network: false, image: None, cloud: None });
     }
     for mount in monitor.map(|m| m.mounts()).unwrap_or_default().into_iter().filter(|m| m.volume().is_none() && !m.is_shadowed()) {
         let root = mount.root();
         let network = !root.is_native() && !["mtp", "gphoto2", "afc"].iter().any(|s| root.has_uri_scheme(s));
-        drives.push(Drive { name: mount.name().into(), icon: crate::icons::drive(mount.symbolic_icon(), network), path: root.path(), mount: Some(mount), volume: None, network, image: None });
+        drives.push(Drive { name: mount.name().into(), icon: crate::icons::drive(mount.symbolic_icon(), network), path: root.path(), mount: Some(mount), volume: None, network, image: None, cloud: None });
     }
     // Disks mounted by hand or from fstab, which the monitor often leaves out.
     let images = crate::tools::mounted_images();
     let by_hand = mounted(&std::fs::read_to_string("/proc/self/mounts").unwrap_or_default());
     for (path, network) in by_hand.into_iter().chain(images.keys().map(|p| (p.clone(), false))) {
         if !drives.iter().any(|d| d.path.as_deref() == Some(&path)) {
-            let icon = themed(if network { "folder-remote-symbolic" } else { "drive-harddisk-symbolic" });
-            drives.push(Drive { name: Location::Path(path.clone()).title(), icon, path: Some(path), mount: None, volume: None, network, image: None });
+            let cloud = crate::cloud::name_at(&path);
+            let icon = themed(if cloud.is_some() { "obsidra-cloud-symbolic" } else if network { "folder-remote-symbolic" } else { "drive-harddisk-symbolic" });
+            drives.push(Drive { name: Location::Path(path.clone()).title(), icon, path: Some(path), mount: None, volume: None, network, image: None, cloud });
         }
     }
     for drive in &mut drives {
@@ -192,6 +195,9 @@ pub async fn open_drive(window: &Window, drive: &Drive, new_tab: bool) {
 
 /// Unmounts, and powers off what can be ejected, so it is safe to pull out.
 pub async fn eject(window: &Window, drive: &Drive) {
+    if drive.cloud.is_some() {
+        return crate::cloud::eject(window, drive).await;
+    }
     if let Some(device) = &drive.image {
         let done = crate::tools::unmount_image(device).await;
         window.sidebar().drives_changed();

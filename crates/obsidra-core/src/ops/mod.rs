@@ -1,7 +1,7 @@
 //! Changing files. `run` does a `Request` and blocks; a `Control` watches, pauses and cancels it from
 //! another thread. Questions about conflicts all come first, so the work itself runs unattended.
 
-mod copy;
+pub(crate) mod copy;
 pub mod info;
 pub mod names;
 pub mod sums;

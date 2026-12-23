@@ -71,7 +71,7 @@ pub struct Patient {
 }
 
 impl Patient {
-    fn new(tcp: TcpStream, cancel: &Cancel) -> io::Result<Self> {
+    pub fn new(tcp: TcpStream, cancel: &Cancel) -> io::Result<Self> {
         // Sockets that an accepting one makes may or may not wait.
         tcp.set_nonblocking(false)?;
         tcp.set_nodelay(true)?;
@@ -143,6 +143,9 @@ pub struct Head {
     pub length: Option<u64>,
     pub chunked: bool,
     pub expects: bool,
+    /// These two are for browsers.
+    pub agent: String,
+    pub range: String,
 }
 
 pub fn read_head(from: &mut impl Read) -> Result<Head> {
@@ -174,6 +177,8 @@ fn parse_head(text: &str) -> Result<Head> {
             }
             "transfer-encoding" if value.eq_ignore_ascii_case("chunked") => head.chunked = true,
             "transfer-encoding" => bail!("Unknown encoding"),
+            "user-agent" => head.agent = value.into(),
+            "range" => head.range = value.into(),
             "expect" => head.expects = value.eq_ignore_ascii_case("100-continue"),
             _ => {}
         }
@@ -295,7 +300,7 @@ mod tests {
     #[test]
     fn heads_and_bodies() {
         let head = parse_head("POST /x HTTP/1.1\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n").unwrap();
-        assert_eq!(head, Head { first: "POST /x HTTP/1.1".into(), length: Some(5), chunked: false, expects: true });
+        assert_eq!(head, Head { first: "POST /x HTTP/1.1".into(), length: Some(5), expects: true, ..Head::default() });
         for bad in ["A\r\nContent-Length: +5\r\n\r\n", "A\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\n", "A\r\nTransfer-Encoding: gzip\r\n\r\n", "A\r\nnonsense\r\n\r\n"] {
             assert!(parse_head(bad).is_err(), "{bad}");
         }

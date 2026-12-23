@@ -126,6 +126,14 @@ pub fn on_ready(listener: impl Fn(&Want, &gdk::Texture) -> bool + 'static) {
     LISTENERS.with_borrow_mut(|l| l.push(Rc::new(listener)));
 }
 
+/// For a page that is shown somewhere else; from any thread. One after the other, so that they don't take the computer over.
+pub fn png(path: &Path, px: i32) -> Option<Vec<u8>> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let about = path.metadata().ok()?;
+    file(path, std::os::unix::fs::MetadataExt::mtime(&about), px)?.save_to_bufferv("png", &[]).ok()
+}
+
 /// Replaces everything `owner` was waiting for. The most wanted comes last.
 pub fn request(owner: usize, mut wants: Vec<Want>) {
     static START: std::sync::Once = std::sync::Once::new();

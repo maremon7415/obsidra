@@ -139,6 +139,16 @@ mod imp {
                 }));
                 return glib::Propagation::Stop;
             }
+            // Cloud drives go with the last window, but not before their files are uploaded.
+            let last = window.application().is_some_and(|a| all(&a).len() == 1);
+            if last && crate::cloud::is_open() {
+                glib::spawn_future_local(glib::clone!(#[weak] window, async move {
+                    if crate::cloud::may_quit(&window).await {
+                        window.close();
+                    }
+                }));
+                return glib::Propagation::Stop;
+            }
             settings::update(|s| {
                 s.maximized = window.is_maximized();
                 if !s.maximized && !window.is_fullscreen() {
@@ -512,7 +522,7 @@ impl Window {
     fn quit(&self) {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
             let programs: Vec<String> = window.application().iter().flat_map(all).flat_map(|w| w.programs()).collect();
-            if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, "Quit Obsidra?", "Quit").await) && crate::viewer::may_quit().await {
+            if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, "Quit Obsidra?", "Quit").await) && crate::viewer::may_quit().await && crate::cloud::may_quit(&window).await {
                 session::save();
                 if let Some(app) = window.application() {
                     app.quit();

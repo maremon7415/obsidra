@@ -9,6 +9,7 @@ mod parts;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use create::dos_time;
 pub use create::{Format, Level, Options, create};
 pub use edit::{Change, Clash, Tested, change, clashes, holds, may_change, test};
 pub(crate) use edit::put_in_place;

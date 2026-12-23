@@ -283,6 +283,18 @@ pub fn on_context(widget: &impl IsA<gtk::Widget>, open: impl Fn(Option<(f64, f64
     widget.add_controller(keys);
 }
 
+/// One page of a dialog that has several.
+pub fn sheet(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
+    let view = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(content).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build()).build();
+    view.add_top_bar(&adw::HeaderBar::new());
+    adw::NavigationPage::builder().title(title).child(&view).build()
+}
+
+/// The margins of a dialog around its content.
+pub fn column(content: &impl IsA<gtk::Widget>) -> adw::Clamp {
+    adw::Clamp::builder().maximum_size(480).margin_top(12).margin_bottom(24).margin_start(24).margin_end(24).child(content).build()
+}
+
 /// Asks for one line of text; None when cancelled or left empty.
 pub async fn ask_text(parent: &impl IsA<gtk::Widget>, title: &str, now: &str, yes: &str) -> Option<String> {
     let entry = gtk::Entry::builder().text(now).activates_default(true).build();

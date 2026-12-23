@@ -63,6 +63,7 @@ pub enum Icon {
     Link,
     Broken,
     Locked,
+    Shared,
 }
 
 pub struct FileType {
@@ -397,6 +398,7 @@ fn draw(cr: &cairo::Context, icon: Icon, px: i32, accent: Rgb, dark: bool) {
         Icon::Link => return draw_badge(cr, accent, &[Line("M8 16 L16 8 M9 8 H16 V15")]),
         Icon::Broken => return draw_badge(cr, hue(208, 82, 66), &[Line("M8 8 L16 16 M16 8 L8 16")]),
         Icon::Locked => return draw_badge(cr, hue(104, 113, 122), &[Fill("M7 11 H17 V18 H7 Z"), Line("M9 11 V8.5 A3 3 0 0 1 15 8.5 V11")]),
+        Icon::Shared => return draw_badge(cr, accent, &[Fill("M9.5 5 H14.5 V10 H9.5 Z M4.5 14 H9.5 V19 H4.5 Z M14.5 14 H19.5 V19 H14.5 Z"), Line("M12 10 V12 M7 14 V12 H17 V14")]),
         Icon::Image => (hue(76, 175, 150), &[Fill("M2 19 L9 8.5 L13.5 15 L16 11.5 L22 19 Z"), Fill("M18.5 4 A2.3 2.3 0 1 1 18.4 4 Z")]),
         Icon::Video => (hue(150, 108, 196), &[Fill("M7 4 L20 12 L7 20 Z"), Line("M7 4 L20 12 L7 20 Z")]),
         Icon::Audio => (hue(222, 106, 134), &[Line("M3 10.5 V13.5 M7.5 7 V17 M12 3.5 V20.5 M16.5 8 V16 M21 10.5 V13.5")]),
@@ -609,7 +611,7 @@ pub fn every() -> Vec<Icon> {
     all.extend(places.map(|p| Folder(Some(p))));
     all.extend([
         Hollow, Image, Vector, Video, Audio, Subtitles, Archive, Package, Torrent, Script, Web, Notebook, Text, Markdown, Log, Config, Key, Document, Book, Pdf, Sheet, Slides, Database, Calendar, Contact, Mail, Font, Model, Disk,
-        Machine, Program, Unknown, Link, Broken, Locked, Code(""),
+        Machine, Program, Unknown, Link, Broken, Locked, Shared, Code(""),
     ]);
     all.extend(LANGUAGES.iter().map(|l| Code(l.1)));
     all

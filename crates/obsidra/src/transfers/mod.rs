@@ -10,6 +10,8 @@ mod panel;
 mod parts;
 mod properties;
 mod queue;
+mod sharing;
+mod versions;
 mod songs;
 
 use crate::actions::{self, Action};
@@ -27,6 +29,7 @@ use std::path::{Path, PathBuf};
 pub use panel::{indicator, is_busy};
 pub use properties::show as properties;
 pub use properties::show_on as properties_on;
+pub use sharing::{begin as begin_shares, is_shared};
 pub use admin::{Trouble, forget_copies, rows as rows_as_admin};
 
 pub const ACTIONS: &[Action] = &[
@@ -47,6 +50,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "delete-permanently", label: "Delete permanently", group: "Files", icon: "edit-delete-symbolic", keys: &["<Shift>Delete"], run: |w| if !typing(w, "clipboard.cut") { start(w, Request::Delete(selected(w))) }, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
     Action { name: "restore", label: "Restore", group: "Trash", icon: "obsidra-restore-symbolic", keys: &[], run: |w| start(w, Request::Restore(selected(w))), enabled: Some(|w| in_trash(w) && picked(w)) },
     Action { name: "empty-trash", label: "Empty trash", group: "Trash", icon: "obsidra-bin-empty-symbolic", keys: &[], run: |w| start(w, Request::EmptyTrash), enabled: None },
+    Action { name: "versions", label: "Earlier versions…", group: "Files", icon: "obsidra-versions-symbolic", keys: &[], run: versions::show, enabled: Some(versions::possible) },
     Action { name: "properties", label: "Properties", group: "Files", icon: "document-properties-symbolic", keys: &["<Alt>Return"], run: |w| properties::show(w, here_or_selected(w)), enabled: Some(|w| picked(w) || in_folder(w)) },
 ];
 

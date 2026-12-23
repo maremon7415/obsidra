@@ -1,5 +1,6 @@
 //! Places down the left side: the fixed ones, pins, drives, servers and tags.
 
+use crate::cloud;
 use crate::places::{self, Drive};
 use crate::searches::{self, Saved};
 use crate::settings::{self, Server, Settings};
@@ -9,6 +10,7 @@ use crate::ui::{self, MenuItem, Meter};
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
+use obsidra_core::cloud::Remote;
 use obsidra_core::{Location, format, tags, trash};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
@@ -19,6 +21,7 @@ enum Target {
     Pin(PathBuf),
     Drive(Drive),
     Server(Server),
+    Cloud(Remote),
     Search(Saved),
     Connect,
 }
@@ -137,6 +140,8 @@ impl Sidebar {
         // Talking to the volume monitor starts D-Bus services, so the window goes first.
         glib::idle_add_local_full(glib::Priority::LOW, glib::clone!(#[weak] side, #[upgrade_or] glib::ControlFlow::Break, move || {
             side.watch();
+            cloud::begin();
+            crate::transfers::begin_shares();
             glib::ControlFlow::Break
         }));
         side
@@ -413,7 +418,7 @@ impl Sidebar {
             let to = path.clone();
             places::accept_files(&row, move || Some(Location::Path(to.clone())));
             let removable = drive.network || drive.mount.as_ref().is_some_and(|m| m.can_eject()) || drive.volume.as_ref().is_some_and(|v| v.can_eject());
-            if drive.image.is_some() || drive.mount.is_some() && removable {
+            if drive.image.is_some() || drive.cloud.is_some() || drive.mount.is_some() && removable {
                 let eject = ui::icon_button("media-eject-symbolic", &if drive.network { format!("Disconnect from {}", drive.name) } else { format!("Eject {}", drive.name) });
                 eject.add_css_class("eject");
                 eject.connect_clicked(glib::clone!(#[weak(rename_to = window)] self.window.upgrade().unwrap(), #[strong] drive, move |_| {
@@ -439,6 +444,14 @@ impl Sidebar {
                 let (row, ..) = self.row(&self.servers, &gtk::Image::from_icon_name("network-server-symbolic"), &server.name, Target::Server(server.clone()));
                 row.add_css_class("unmounted");
                 row.set_tooltip_text(Some(&server.uri));
+            }
+        }
+        for remote in cloud::known() {
+            let open = drives.iter().any(|d| d.cloud.as_ref() == Some(&remote.name));
+            if !open && !is_hidden(&Target::Cloud(remote.clone())) {
+                let (row, ..) = self.row(&self.servers, &gtk::Image::from_icon_name("obsidra-cloud-symbolic"), &remote.name, Target::Cloud(remote.clone()));
+                row.add_css_class("unmounted");
+                row.set_tooltip_text(Some(&format!("{}, not open now. Click to open.", remote.service())));
             }
         }
         let (row, ..) = self.row(&self.servers, &gtk::Image::from_icon_name("list-add-symbolic"), "Connect to server", Target::Connect);
@@ -493,6 +506,7 @@ impl Sidebar {
                 }));
             }
             Some(Target::Server(server)) => connect(&window, server.uri.clone(), new_tab),
+            Some(Target::Cloud(remote)) => cloud::open(&window, &remote.name, new_tab),
             Some(Target::Connect) => crate::connect::present(&window),
             None => {}
         }
@@ -530,7 +544,7 @@ impl Sidebar {
                     s.labels.remove(&gone);
                 }))));
             }
-            Target::Drive(drive) if drive.mount.is_some() || drive.image.is_some() => {
+            Target::Drive(drive) if drive.mount.is_some() || drive.image.is_some() || drive.cloud.is_some() => {
                 let d = drive.clone();
                 items.push((if d.network { "Disconnect" } else { "Unmount and eject" }, Box::new(glib::clone!(#[weak] window, move || {
                     glib::spawn_future_local(glib::clone!(#[strong] d, async move { places::eject(&window, &d).await }));
@@ -546,6 +560,12 @@ impl Sidebar {
                 let (old, gone) = (saved.clone(), saved.clone());
                 items.push(("Edit…", Box::new(glib::clone!(#[weak] window, move || searches::edit(&window, &old)))));
                 items.push(("Remove", Box::new(move || settings::update(|s| s.searches.retain(|s| *s != gone)))));
+            }
+            Target::Cloud(remote) => {
+                let gone = remote.clone();
+                items.push(("Remove this cloud drive…", Box::new(glib::clone!(#[weak] window, move || {
+                    glib::spawn_future_local(glib::clone!(#[strong] gone, async move { cloud::forget(&window, &gone).await }));
+                }))));
             }
             Target::Server(server) => {
                 let gone = server.clone();
@@ -568,6 +588,8 @@ impl Sidebar {
 fn key_of(target: &Target) -> Option<(String, String)> {
     match target {
         Target::Go(at) => Some((at.title(), at.title())),
+        // The same place, open or not.
+        Target::Drive(Drive { cloud: Some(name), .. }) | Target::Cloud(Remote { name, .. }) => Some((format!("cloud:{name}"), name.clone())),
         Target::Drive(d) => Some((format!("drive:{}", d.name), d.name.clone())),
         Target::Server(s) => Some((s.uri.clone(), s.name.clone())),
         Target::Pin(_) | Target::Search(_) | Target::Connect => None,
@@ -593,13 +615,16 @@ pub fn show_section(s: &mut Settings, title: &str) {
 
 /// Connects in the background and opens the folder.
 pub fn connect(window: &Window, uri: String, new_tab: bool) {
-    let window = window.clone();
-    window.toast("Connecting…");
+    let (window, stop) = (window.clone(), gio::Cancellable::new());
+    let toast = cloud::waiting(&window, "Connecting…", glib::clone!(#[strong] stop, move || stop.cancel()));
     glib::spawn_future_local(async move {
-        match places::connect(&window, &uri).await {
-            Ok(path) if new_tab => window.open_tab(&Location::Path(path)),
-            Ok(path) => window.go(&Location::Path(path)),
-            Err(why) => window.toast(&why),
+        let done = gio::CancellableFuture::new(places::connect(&window, &uri), stop).await;
+        toast.dismiss();
+        match done {
+            Ok(Ok(path)) if new_tab => window.open_tab(&Location::Path(path)),
+            Ok(Ok(path)) => window.go(&Location::Path(path)),
+            Ok(Err(why)) => window.toast(&why),
+            Err(_) => {}
         }
     });
 }

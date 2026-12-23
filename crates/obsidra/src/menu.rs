@@ -122,7 +122,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some("Open with"), &with);
     }
-    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*copy-names", "*send-to"]);
+    group(menu, None, &["*compare", "*paste-into", "duplicate", "*copy-across", "*move-across", "add-to-shelf", "copy-path", "*copy-names", "*send-to", "*share-link"]);
     let packed = picked.iter().all(|e| !e.is_dir() && archive::is_archive(&e.display_name()));
     if packed || !pane.on_disk() {
         // One archive already gets a folder when it needs one.
@@ -148,7 +148,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }
-    group(menu, None, &["*open-as-admin", "*delete-permanently", "*folder-icon", "properties"]);
+    group(menu, None, &["*open-as-admin", "*delete-permanently", "*folder-icon", "*versions", "properties"]);
 }
 
 fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outside: Option<&gio::Menu>) {
@@ -172,7 +172,7 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     }
     order(pane, &places);
     group(menu, None, &["filter", "select-all", "select-pattern", "toggle-hidden", "*everything-below", "copy-path"]);
-    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "save-list", "pin-folder"]);
+    group(menu, None, &["open-terminal-here", "*open-as-admin", "folder-sizes", "disk-usage", "find-duplicates", "clean-up", "sort-into-folders", "save-list", "share-link", "pin-folder"]);
     if let Some(outside) = outside {
         menu.append_section(None, outside);
     }

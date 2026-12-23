@@ -169,6 +169,8 @@
     <file alias="icons/scalable/actions/obsidra-checksum-new-symbolic.svg">obsidra-checksum-new-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-checksum-symbolic.svg">obsidra-checksum-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-cleanup-symbolic.svg">obsidra-cleanup-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-cloud-add-symbolic.svg">obsidra-cloud-add-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-cloud-symbolic.svg">obsidra-cloud-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-columns-symbolic.svg">obsidra-columns-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-compact-symbolic.svg">obsidra-compact-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-compare-files-symbolic.svg">obsidra-compare-files-symbolic.svg</file>
@@ -209,6 +211,8 @@
     <file alias="icons/scalable/actions/obsidra-select-invert-symbolic.svg">obsidra-select-invert-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-select-kind-symbolic.svg">obsidra-select-kind-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-select-pattern-symbolic.svg">obsidra-select-pattern-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-share-link-symbolic.svg">obsidra-share-link-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-shared-symbolic.svg">obsidra-shared-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-shelf-add-symbolic.svg">obsidra-shelf-add-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-shelf-symbolic.svg">obsidra-shelf-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-show-in-folder-symbolic.svg">obsidra-show-in-folder-symbolic.svg</file>
@@ -236,6 +240,7 @@
     <file alias="icons/scalable/actions/obsidra-tree-symbolic.svg">obsidra-tree-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-twins-symbolic.svg">obsidra-twins-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-usage-symbolic.svg">obsidra-usage-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-versions-symbolic.svg">obsidra-versions-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-whole-words-symbolic.svg">obsidra-whole-words-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-workspace-new-symbolic.svg">obsidra-workspace-new-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-workspace-symbolic.svg">obsidra-workspace-symbolic.svg</file>

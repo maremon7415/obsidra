@@ -51,18 +51,25 @@ pub fn status(dir: &Path) -> Option<Git> {
     Some(parse(&out, inside))
 }
 
-fn run(root: &Path, config: &[OsString], args: &[&str]) -> Option<Vec<u8>> {
-    let mut child = Command::new("git")
+/// A git that runs nothing the repository names, except the filters that `config` has to switch off.
+pub(crate) fn safe(root: &Path, config: &[OsString]) -> Command {
+    let mut command = Command::new("git");
+    command
         .args(["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"])
         .args(config)
         .arg("-C")
         .arg(root)
-        .args(args)
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE")
         .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    command
+}
+
+fn run(root: &Path, config: &[OsString], args: &[&str]) -> Option<Vec<u8>> {
+    let mut child = safe(root, config)
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

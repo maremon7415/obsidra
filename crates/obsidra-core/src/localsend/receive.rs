@@ -158,7 +158,7 @@ impl Offer {
 }
 
 /// A name from outside made into a path that stays inside, whatever it says.
-pub(super) fn safe(name: &str) -> PathBuf {
+pub(crate) fn safe(name: &str) -> PathBuf {
     let mut out = PathBuf::new();
     for part in name.split(['/', '\\']).take(64) {
         let part: String = part.chars().map(|c| if c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') { '_' } else { c }).collect();

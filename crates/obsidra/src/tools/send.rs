@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-fn what(files: &[PathBuf]) -> String {
+pub fn what(files: &[PathBuf]) -> String {
     match files {
         [one] => format!("“{}”", one.file_name().unwrap_or_default().to_string_lossy()),
         many => format::count(many.len(), "item", "items"),

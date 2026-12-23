@@ -4,7 +4,9 @@
 pub mod admin;
 pub mod archive;
 pub mod below;
+pub mod child;
 pub mod cleanup;
+pub mod cloud;
 pub mod compare;
 pub mod convert;
 pub mod covers;
@@ -27,7 +29,9 @@ pub mod picture;
 pub mod recent;
 pub mod rename;
 pub mod search;
+pub mod share;
 pub mod shot;
+pub mod smb;
 pub mod songs;
 pub mod sort;
 pub mod subtitles;
@@ -35,6 +39,7 @@ pub mod tags;
 pub mod text;
 pub mod trash;
 pub mod usage;
+pub mod versions;
 pub mod wire;
 pub mod words;
 

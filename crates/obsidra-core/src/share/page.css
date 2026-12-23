@@ -1,0 +1,28 @@
+:root { color-scheme: light dark; --ground: #e6eae8; --card: #fdfdfd; --ink: #1b1f22; --soft: #5d686d; --line: #0000001a; --glass: #2f9c86; --deep: #1c7564; --hover: #2f9c8614; }
+@media (prefers-color-scheme: dark) { :root { --ground: #101215; --card: #1a1e22; --ink: #e8ebe9; --soft: #98a3a6; --line: #ffffff17; --deep: #74d3bf; --hover: #74d3bf14; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.4 Inter, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+main { max-width: 760px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 48px; }
+header { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; }
+h1 { font-size: 21px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+header div { flex: 1; min-width: 0; }
+p { margin: 2px 0 0; color: var(--soft); font-size: 14px; }
+.back { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: -10px; color: var(--ink); border-radius: 10px; }
+.all, button { display: inline-block; flex: none; padding: 11px 18px; border: 0; border-radius: 10px 10px 10px 0; background: var(--glass); color: #fff; font: inherit; font-weight: 600; font-size: 15px; text-decoration: none; cursor: pointer; }
+ul { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px var(--line); }
+li { display: flex; align-items: center; }
+li + li { border-top: 1px solid var(--line); }
+li > a:first-child { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; min-height: 64px; padding: 8px 4px 8px 14px; color: inherit; text-decoration: none; }
+li:hover { background: var(--hover); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--deep); outline-offset: -2px; }
+.pic { position: relative; display: grid; place-items: center; flex: none; width: 48px; height: 48px; color: var(--deep); overflow: hidden; border-radius: 8px; }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.name { display: block; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.about { display: block; color: var(--soft); font-size: 13px; }
+.save { display: grid; place-items: center; flex: none; width: 52px; height: 64px; color: var(--soft); }
+.empty { padding: 40px 20px; text-align: center; color: var(--soft); }
+.give { margin-top: 20px; padding: 18px; background: var(--card); border-radius: 14px; }
+.give h2 { margin: 0; font-size: 16px; }
+.give button { margin-top: 12px; }
+progress { width: 100%; margin-top: 12px; accent-color: var(--glass); }
+footer { margin-top: 20px; text-align: center; color: var(--soft); font-size: 13px; }
