@@ -122,6 +122,8 @@ struct View {
     age: Cell<i64>,
     /// Chosen in any part, by their place in `all`.
     chosen: RefCell<HashSet<usize>>,
+    /// The rows on screen, by what they show. GTK does not fill a row again whose item stays the same.
+    bound: RefCell<Vec<(usize, gtk::ListItem)>>,
     /// Places in `all`, as boxed numbers.
     store: gio::ListStore,
     pages: gtk::Stack,
@@ -200,6 +202,7 @@ impl View {
             size: Cell::new(SIZES[2].0),
             age: Cell::new(AGES[1].0),
             chosen: RefCell::default(),
+            bound: RefCell::default(),
             store,
             pages,
             nothing,
@@ -312,8 +315,7 @@ impl View {
 
     /// Rows on screen are filled again from the choice.
     fn repaint(&self) {
-        let n = self.store.n_items();
-        self.store.items_changed(0, n, n);
+        self.bound.borrow().iter().for_each(|(i, item)| self.mark(*i, item));
         self.count_up();
     }
 
@@ -325,8 +327,16 @@ impl View {
             chosen.insert(i);
         }
         drop(chosen);
-        self.store.items_changed(at, 1, 1);
-        self.count_up();
+        self.repaint();
+    }
+
+    fn mark(&self, i: usize, item: &gtk::ListItem) {
+        let goes = self.chosen.borrow().contains(&i);
+        if let Some(check) = item.child().and_then(|c| c.first_child()).and_downcast::<gtk::CheckButton>() {
+            check.set_active(goes);
+        }
+        let file = self.all[i].path.file_name().unwrap_or_default().to_string_lossy();
+        item.set_accessible_label(&format!("{file}, {}", if goes { "chosen" } else { "not chosen" }));
     }
 
     fn count_up(&self) {
@@ -379,8 +389,6 @@ impl View {
             let found = &view.all[i];
             let parts: Vec<gtk::Widget> = std::iter::successors(item.child().and_then(|c| c.first_child()), |c| c.next_sibling()).collect();
             let [check, icon, text, date, size, _] = &parts[..] else { return };
-            let goes = view.chosen.borrow().contains(&i);
-            check.downcast_ref::<gtk::CheckButton>().unwrap().set_active(goes);
             let file = found.path.file_name().unwrap_or_default().to_string_lossy();
             let line = item.child().and_downcast::<gtk::Box>().unwrap();
             line.remove(icon);
@@ -390,8 +398,10 @@ impl View {
             label(text.last_child(), &place_of(&found.path, &view.root));
             label(Some(date.clone()), &glib::DateTime::from_unix_local(found.touched).and_then(|d| d.format("%-d %b %Y")).unwrap_or_default());
             label(Some(size.clone()), &if found.kind == Kind::File { format::size(found.size) } else { String::new() });
-            item.set_accessible_label(&format!("{file}, {}", if goes { "chosen" } else { "not chosen" }));
+            view.mark(i, item);
+            view.bound.borrow_mut().push((i, item.clone()));
         }));
+        factory.connect_unbind(glib::clone!(#[weak(rename_to = view)] self, move |_, item| view.bound.borrow_mut().retain(|b| b.1 != *item)));
         factory
     }
 
