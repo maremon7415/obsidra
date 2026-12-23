@@ -72,7 +72,8 @@ pub fn medium(entry: &Entry) -> Option<Medium> {
         return None;
     }
     Some(match entry.extension().as_str() {
-        "jpg" | "jpeg" | "jpe" | "jfif" | "png" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic" | "heif" | "avif" | "jxl" | "dng" | "nef" | "cr2" | "arw" | "orf" | "rw2" | "pef" | "srw" => Medium::Picture,
+        "jpg" | "jpeg" | "jpe" | "jfif" | "png" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic" | "heif" | "avif" | "jxl" => Medium::Picture,
+        end if crate::raster::RAW.contains(&end) => Medium::Picture,
         "mp3" | "flac" | "ogg" | "oga" | "opus" | "m4a" | "m4b" | "aac" | "wav" | "aif" | "aiff" | "ape" | "wv" | "mpc" | "spx" => Medium::Sound,
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "flv" | "mpg" | "mpeg" | "ogv" | "3gp" | "m2ts" | "mts" => Medium::Film,
         _ => return None,
