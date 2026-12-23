@@ -147,12 +147,12 @@ tabview, tabview > widget { background: none; }
 
 /* ---- previews */
 
-.quick { margin: 34px 44px; border-radius: 14px; background-color: @view_bg_color; box-shadow: inset 0 1px 0 @glass_top, inset 0 0 0 1px @glass_edge, 0 18px 48px rgba(0, 0, 0, 0.38); }
-.small .quick { margin: 10px; }
-.quick-head { padding: 8px 8px 8px 16px; }
+.quick { border-radius: 14px; background-color: @view_bg_color; box-shadow: inset 0 1px 0 @glass_top, inset 0 0 0 1px @glass_edge, 0 18px 48px rgba(0, 0, 0, 0.38); }
+.quick-head { padding: 6px 6px 6px 14px; }
 .quick-head button { min-width: 32px; min-height: 32px; padding: 0; }
 .quick-head > label.soft { margin-right: 6px; }
 .facts { padding: 8px 16px; }
+.small-song { padding: 16px 20px 10px 20px; }
 .side-preview { margin-left: 8px; }
 .side-foot { padding: 0 16px 14px 16px; }
 .side-preview .facts { padding: 8px 16px 4px 16px; }

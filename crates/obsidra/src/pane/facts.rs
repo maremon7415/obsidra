@@ -31,7 +31,7 @@ fn size_of(entry: &Entry) -> Option<u64> {
     if sizes.is_empty() { None } else { sizes.get(&entry.path()).filter(|s| s.0 == entry.modified).map(|s| s.1) }
 }
 
-fn owner(id: u32, group: bool) -> Box<str> {
+pub fn owner(id: u32, group: bool) -> Box<str> {
     type Names = HashMap<(u32, bool), Box<str>>;
     static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Default::default);
     if let Some(known) = NAMES.lock().unwrap().get(&(id, group)) {
@@ -44,7 +44,7 @@ fn owner(id: u32, group: bool) -> Box<str> {
 }
 
 /// "rwxr-xr--", as `ls` writes it.
-fn permissions(mode: u32) -> String {
+pub fn permissions(mode: u32) -> String {
     let mut out: Vec<u8> = (0..9).map(|i| if mode >> (8 - i) & 1 == 1 { b"rwx"[i % 3] } else { b'-' }).collect();
     for (bit, at, set, bare) in [(0o4000, 2, b's', b'S'), (0o2000, 5, b's', b'S'), (0o1000, 8, b't', b'T')] {
         if mode & bit != 0 {

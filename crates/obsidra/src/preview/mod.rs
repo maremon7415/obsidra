@@ -1,5 +1,6 @@
 //! Looking at files without opening them: the quick look over the window, and the pane at its side.
 
+mod card;
 pub mod compare;
 pub mod font;
 mod pages;
@@ -20,17 +21,22 @@ use crate::window::{PaneExt, Window};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
-use obsidra_core::{Cancel, Entry, Location, subtitles};
+use obsidra_core::meta::{self, Medium, Need};
+use obsidra_core::{Cancel, Entry, Location, format, subtitles, usage};
+use card::Room;
+pub use card::Sheet;
 use read::Shown;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Goes on by so many pages or differences.
 pub type Turn = Rc<dyn Fn(i32)>;
+type Rows = Vec<(&'static str, String)>;
 type Told = Box<dyn Fn(bool)>;
+type Asked = Box<dyn Fn(Room)>;
 
 /// Shows any one file. Both previews use it.
 pub struct Viewer {
@@ -41,14 +47,20 @@ pub struct Viewer {
     /// Camera and place of a photo; folded away until asked for in the quick look.
     details: gtk::Grid,
     fold: gtk::Revealer,
-    /// Told whether there are details.
+    /// What the file itself says, and what there is to say about any file.
+    told: RefCell<[Rows; 2]>,
+    /// Told whether these facts are all there is to see.
     on_details: RefCell<Option<Told>>,
+    /// Told how much room the contents would like.
+    on_room: RefCell<Option<Asked>>,
     /// Goes on to the next page or the next difference.
     turn: RefCell<Option<Turn>>,
     pages: RefCell<Option<Sheets>>,
     now: RefCell<Option<Arc<Entry>>>,
     work: RefCell<Cancel>,
     playing: RefCell<Option<gtk::MediaStream>>,
+    /// When a file was last asked for.
+    before: Cell<Option<Instant>>,
     /// Only the big one starts playing by itself.
     autoplay: bool,
 }
@@ -58,7 +70,10 @@ impl Viewer {
         let viewer = Rc::new(Viewer {
             details: gtk::Grid::builder().column_spacing(16).row_spacing(5).css_classes(["details"]).build(),
             fold: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideUp).transition_duration(180).reveal_child(!autoplay).visible(false).build(),
+            told: RefCell::default(),
             on_details: RefCell::default(),
+            before: Cell::default(),
+            on_room: RefCell::default(),
             turn: RefCell::default(),
             pages: RefCell::default(),
             widget: gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).css_classes(["viewer"]).build(),
@@ -110,24 +125,23 @@ impl Viewer {
         if let Some(pages) = self.pages.take() {
             pages.stop();
         }
-        self.tell(&[]);
+        self.told.take();
+        self.tell();
         if let Some(media) = self.playing.take() {
             engine::close(&media, None);
         }
     }
 
-    fn tell(&self, details: &[(&str, String)]) {
+    fn tell(&self) {
         while let Some(old) = self.details.first_child() {
             self.details.remove(&old);
         }
-        for (row, (name, value)) in details.iter().enumerate() {
+        let told = self.told.borrow();
+        for (row, (name, value)) in told.iter().flatten().enumerate() {
             self.details.attach(&gtk::Label::builder().label(*name).xalign(0.0).yalign(0.0).css_classes(["soft"]).build(), 0, row as i32, 1, 1);
             self.details.attach(&gtk::Label::builder().label(value).tooltip_text(value).xalign(0.0).hexpand(true).selectable(true).ellipsize(pango::EllipsizeMode::End).build(), 1, row as i32, 1, 1);
         }
-        self.fold.set_visible(!details.is_empty());
-        if let Some(told) = &*self.on_details.borrow() {
-            told(!details.is_empty());
-        }
+        self.fold.set_visible(told.iter().any(|t| !t.is_empty()));
     }
 
     /// Shows how two files differ.
@@ -135,6 +149,8 @@ impl Viewer {
         self.now.take();
         self.stop();
         self.facts.set_label("");
+        self.ask_room(Room::TWO);
+        self.only_facts(false);
         let cancel = self.work.borrow().clone();
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = viewer)] self, async move {
             let stop = cancel.clone();
@@ -156,13 +172,13 @@ impl Viewer {
         turn.inspect(|t| t(by)).is_some()
     }
 
-    /// Shows a file, or clears the stage. Holding an arrow key only loads where it stops.
     /// The same file once more, after something about it changed.
     pub fn again(self: &Rc<Self>) {
         let now = self.now.take();
         self.show(now);
     }
 
+    /// Shows a file, or clears the stage. Holding an arrow key only loads where it stops.
     pub fn show(self: &Rc<Self>, entry: Option<Arc<Entry>>) {
         if *self.now.borrow() == entry {
             return;
@@ -176,10 +192,14 @@ impl Viewer {
         };
         let cancel = self.work.borrow().clone();
         let dark = adw::StyleManager::default().is_dark();
+        let hurried = self.before.replace(Some(Instant::now())).is_some_and(|t| t.elapsed() < Duration::from_millis(250));
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = viewer)] self, async move {
-            glib::timeout_future(Duration::from_millis(70)).await;
-            if cancel.is_cancelled() {
-                return;
+            // The first one has nothing to wait for.
+            if hurried {
+                glib::timeout_future(Duration::from_millis(70)).await;
+                if cancel.is_cancelled() {
+                    return;
+                }
             }
             let (send, receive) = async_channel::unbounded();
             let (work, stop) = (entry.clone(), cancel.clone());
@@ -192,13 +212,54 @@ impl Viewer {
             }
             match facts.await {
                 _ if cancel.is_cancelled() => {}
-                Ok(facts) => viewer.facts.set_label(&facts.join("  \u{b7}  ")),
+                Ok(facts) => {
+                    viewer.facts.set_label(&facts.join("  \u{b7}  "));
+                    if viewer.autoplay && entry.is_dir() && !entry.broken {
+                        viewer.weigh(&entry, facts, cancel).await;
+                    }
+                }
                 Err(_) => viewer.message(None, t!("This file could not be shown")),
             }
         }));
     }
 
-    fn draw(&self, shown: Shown, entry: &Arc<Entry>) {
+    /// What a folder holds in all is counted while its names are looked at.
+    async fn weigh(&self, entry: &Entry, mut facts: Vec<String>, cancel: Cancel) {
+        let (path, stop) = (entry.path(), cancel.clone());
+        let size = gio::spawn_blocking(move || {
+            let size = std::sync::Mutex::new(None);
+            let _ = usage::folder_sizes(&path, std::slice::from_ref(&path), &stop, &|_, bytes| *size.lock().unwrap() = Some(bytes));
+            size.into_inner().unwrap()
+        });
+        if let Ok(Some(size)) = size.await && !cancel.is_cancelled() {
+            facts.insert(facts.len().min(2), format::size(size));
+            self.facts.set_label(&facts.join("  \u{b7}  "));
+            if let Some(line) = self.told.borrow_mut()[1].iter_mut().find(|(what, _)| *what == t!("Type")) {
+                *line = (line.0, format!("{}  \u{b7}  {}", line.1, crate::transfers::exact_size(size)));
+            }
+            self.tell();
+        }
+    }
+
+    fn only_facts(&self, only: bool) {
+        if let Some(told) = &*self.on_details.borrow() {
+            told(only);
+        }
+    }
+
+    fn ask_room(&self, room: Room) {
+        if let Some(ask) = &*self.on_room.borrow() {
+            ask(room);
+        }
+    }
+
+    fn draw(self: &Rc<Self>, shown: Shown, entry: &Arc<Entry>) {
+        if let Some(room) = Room::of(&shown, self.widget.scale_factor()) {
+            self.ask_room(room);
+        }
+        if !matches!(shown, Shown::Details(_) | Shown::About(_)) {
+            self.only_facts(matches!(shown, Shown::Nothing(_) | Shown::Refused(_) | Shown::Missing(_)));
+        }
         let scroll = |child: &gtk::Widget| gtk::ScrolledWindow::builder().child(child).vexpand(true).hexpand(true).build();
         match shown {
             Shown::Picture(loaded) => {
@@ -227,7 +288,15 @@ impl Viewer {
                 self.put(&widget);
                 self.turn.replace(Some(turn));
             },
-            Shown::Details(details) => self.tell(&details),
+            Shown::Details(details) => {
+                self.told.borrow_mut()[0] = details;
+                self.tell();
+            }
+            // At the side there is a place for that already.
+            Shown::About(about) => if self.autoplay {
+                self.told.borrow_mut()[1] = about;
+                self.tell();
+            },
             Shown::Names { rows, total } => {
                 let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).css_classes(["names"]).build();
                 for (name, dir) in &rows {
@@ -241,7 +310,7 @@ impl Viewer {
                 }
                 if total == 0 { self.message(None, t!("Nothing in here")) } else { self.put(&scroll(list.upcast_ref())) }
             }
-            Shown::Media { video, cover, said } => self.media(entry, video, cover, said),
+            Shown::Media { video, cover, song, said } => self.media(entry, video, cover, song, said),
             Shown::Font => match self.widget.pango_context().font_map().and_then(|map| font::family(&entry.path(), &map)) {
                 Some(family) => self.put(&scroll(font::sample(&family).upcast_ref())),
                 None => self.message(Some(icons::of(entry)), t!("This font can't be shown")),
@@ -250,13 +319,17 @@ impl Viewer {
         }
     }
 
-    fn media(&self, entry: &Entry, video: bool, cover: Option<gdk::Texture>, said: Vec<(String, Vec<subtitles::Line>)>) {
+    fn media(self: &Rc<Self>, entry: &Entry, video: bool, cover: Option<gdk::Texture>, song: [Option<String>; 3], said: Vec<(String, Vec<subtitles::Line>)>) {
         // A film's widget tells it itself where it is seen.
         let media = engine::open(&entry.path(), None, 0);
         let show = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).build();
         if video {
             let film = gtk::Video::builder().media_stream(&media).autoplay(self.autoplay).hexpand(true).vexpand(true).build();
             show.append(&if said.is_empty() { film.upcast::<gtk::Widget>() } else { with_subtitles(&film, &media, said) });
+        } else if self.autoplay {
+            show.append(&small_song(entry, cover, song));
+            show.append(&gtk::MediaControls::builder().media_stream(&media).margin_start(14).margin_end(14).margin_bottom(8).build());
+            media.play();
         } else {
             match cover {
                 Some(cover) => show.append(&adw::Clamp::builder().maximum_size(420).vexpand(true).css_classes(["album"]).child(&gtk::Picture::builder().paintable(&cover).valign(gtk::Align::Center).css_classes(["page"]).build()).build()),
@@ -267,11 +340,13 @@ impl Viewer {
                 },
             }
             show.append(&gtk::MediaControls::builder().media_stream(&media).margin_start(18).margin_end(18).margin_bottom(12).build());
-            if self.autoplay {
-                media.play();
-            }
         }
         self.put(&show);
+        if video && self.autoplay {
+            media.connect_invalidate_size(glib::clone!(#[weak(rename_to = viewer)] self, move |m| if m.intrinsic_width() > 0 {
+                viewer.ask_room(Room::film((m.intrinsic_width(), m.intrinsic_height())));
+            }));
+        }
         let failed = glib::clone!(#[weak] show, move |m: &gtk::MediaStream| if m.error().is_some() {
             while let Some(child) = show.first_child() {
                 show.remove(&child);
@@ -285,6 +360,27 @@ impl Viewer {
         media.connect_error_notify(failed);
         self.playing.replace(Some(media));
     }
+}
+
+/// Cover, title and artist side by side.
+fn small_song(entry: &Entry, cover: Option<gdk::Texture>, [title, artist, album]: [Option<String>; 3]) -> gtk::Box {
+    let line = |text: &str, class: &str| gtk::Label::builder().label(text).tooltip_text(text).xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes([class]).build();
+    let words = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).valign(gtk::Align::Center).hexpand(true).build();
+    words.append(&line(&title.unwrap_or_else(|| Path::new(&entry.name).file_stem().unwrap_or_default().to_string_lossy().into_owned()), "title-3"));
+    for more in [artist, album].into_iter().flatten() {
+        words.append(&line(&more, "soft"));
+    }
+    let row = gtk::Box::builder().spacing(16).vexpand(true).css_classes(["small-song"]).build();
+    match cover {
+        Some(cover) => {
+            let picture = gtk::Picture::builder().paintable(&cover).content_fit(gtk::ContentFit::Cover).css_classes(["page"]).overflow(gtk::Overflow::Hidden).build();
+            // A picture asks for all of its own size.
+            row.append(&adw::Clamp::builder().maximum_size(96).height_request(96).valign(gtk::Align::Center).child(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::External).width_request(96).height_request(96).child(&picture).build()).build());
+        }
+        None => row.append(&icons::image(Icon::Audio, 96)),
+    }
+    row.append(&words);
+    row
 }
 
 /// Lays the lines from subtitle files over the film, and a way to choose between them.
@@ -320,75 +416,19 @@ pub fn knows(name: &str, mime: &str) -> bool {
 
 // ---- quick look
 
-mod imp {
-    use super::*;
-
-    /// Dims the window and flies its card out of the selected row.
-    pub struct Sheet {
-        pub open: Cell<f64>,
-        pub from: Cell<Option<graphene::Rect>>,
-    }
-
-    impl Default for Sheet {
-        fn default() -> Self {
-            Sheet { open: Cell::new(0.0), from: Cell::new(None) }
-        }
-    }
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Sheet {
-        const NAME: &'static str = "ObsidraSheet";
-        type Type = super::Sheet;
-        type ParentType = adw::Bin;
-
-        fn class_init(class: &mut Self::Class) {
-            class.set_accessible_role(gtk::AccessibleRole::Dialog);
-        }
-    }
-
-    impl ObjectImpl for Sheet {}
-    impl WidgetImpl for Sheet {
-        #[allow(deprecated)] // Named colours have no other reader before GTK 4.16's variables.
-        fn snapshot(&self, snapshot: &gtk::Snapshot) {
-            let widget = self.obj();
-            let open = self.open.get() as f32;
-            let full = graphene::Rect::new(0.0, 0.0, widget.width() as f32, widget.height() as f32);
-            let scrim = widget.style_context().lookup_color("scrim").unwrap_or(gdk::RGBA::BLACK);
-            snapshot.append_color(&scrim.with_alpha(scrim.alpha() * open.clamp(0.0, 1.0)), &full);
-            let Some(card) = widget.child() else { return };
-            let Some(to) = card.compute_bounds(&*widget) else { return };
-            let from = self.from.get().unwrap_or(graphene::Rect::new(to.x() + to.width() * 0.04, to.y() + to.height() * 0.04, to.width() * 0.92, to.height() * 0.92));
-            // A row is far flatter than the card: it grows evenly from the row's middle instead of stretching.
-            let start = (from.width() / to.width()).min(from.height() / to.height()).clamp(0.25, 0.96);
-            let scale = start + (1.0 - start) * open;
-            let mid = |a: f32, b: f32| a + (b - a) * open;
-            let (x, y) = (mid(from.center().x(), to.center().x()), mid(from.center().y(), to.center().y()));
-            snapshot.push_opacity((open as f64 * 1.6).clamp(0.0, 1.0));
-            let place = gsk::Transform::new()
-                .translate(&graphene::Point::new(x, y))
-                .scale(scale, scale)
-                .translate(&graphene::Point::new(-to.center().x(), -to.center().y()));
-            snapshot.transform(Some(&place));
-            widget.snapshot_child(&card, snapshot);
-            snapshot.pop();
-        }
-    }
-    impl BinImpl for Sheet {}
-}
-
-glib::wrapper! {
-    pub struct Sheet(ObjectSubclass<imp::Sheet>) @extends adw::Bin, gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
 pub struct Quick {
     window: glib::WeakRef<Window>,
     pub widget: Sheet,
     viewer: Rc<Viewer>,
+    icon: adw::Bin,
     name: gtk::Label,
     count: gtk::Label,
     before: gtk::Button,
     after: gtk::Button,
     open_button: gtk::Button,
+    details: gtk::ToggleButton,
+    /// Whether the user wants to see the facts, also below what shows more than them.
+    wants_details: Cell<bool>,
     /// Two files are being compared.
     two: Cell<bool>,
     motion: OnceCell<adw::TimedAnimation>,
@@ -397,12 +437,24 @@ pub struct Quick {
 
 impl Quick {
     pub fn new(window: &Window) -> Rc<Self> {
-        let sheet: Sheet = glib::Object::builder().property("visible", false).property("focusable", true).build();
+        let viewer = Viewer::new(true);
+        let head = gtk::Box::builder().spacing(6).css_classes(["quick-head"]).build();
+        let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).overflow(gtk::Overflow::Hidden).css_classes(["quick"]).build();
+        card.append(&head);
+        card.append(&viewer.widget);
+        let sheet = Sheet::new(&card, vec![head.clone().upcast(), viewer.fold.clone().upcast(), viewer.facts.clone().upcast()]);
         sheet.update_property(&[gtk::accessible::Property::Label(t!("Quick look"))]);
+        viewer.on_room.replace(Some(Box::new(glib::clone!(#[weak] sheet, move |room| sheet.ask(room)))));
+        let details = gtk::ToggleButton::builder().icon_name("document-properties-symbolic").tooltip_text(t!("Details (I)")).css_classes(["flat"]).build();
+        details.update_property(&[gtk::accessible::Property::Label(t!("Details"))]);
+        details.bind_property("active", &viewer.fold, "reveal-child").sync_create().build();
         let quick = Rc::new(Quick {
             window: window.downgrade(),
             widget: sheet,
-            viewer: Viewer::new(true),
+            viewer,
+            icon: adw::Bin::new(),
+            details,
+            wants_details: Cell::default(),
             name: gtk::Label::builder().ellipsize(pango::EllipsizeMode::Middle).xalign(0.0).hexpand(true).css_classes(["heading"]).build(),
             count: gtk::Label::builder().css_classes(["soft"]).build(),
             before: ui::icon_button("go-previous-symbolic", t!("Previous file")),
@@ -412,45 +464,34 @@ impl Quick {
             motion: OnceCell::new(),
             open: Cell::default(),
         });
-        let head = gtk::Box::builder().spacing(6).css_classes(["quick-head"]).build();
+        head.append(&quick.icon);
         head.append(&quick.name);
         head.append(&quick.count);
         for (button, by) in [(&quick.before, -1), (&quick.after, 1)] {
             button.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.step(by)));
             head.append(button);
         }
-        let details = gtk::ToggleButton::builder().icon_name("document-properties-symbolic").tooltip_text(t!("Picture details (I)")).css_classes(["flat"]).visible(false).build();
-        details.update_property(&[gtk::accessible::Property::Label(t!("Picture details"))]);
-        details.bind_property("active", &quick.viewer.fold, "reveal-child").sync_create().build();
-        quick.viewer.on_details.replace(Some(Box::new(glib::clone!(#[weak] details, move |any| details.set_visible(any)))));
-        head.append(&details);
+        quick.details.connect_clicked(glib::clone!(#[weak] quick, move |b| quick.wants_details.set(b.is_active())));
+        quick.viewer.on_details.replace(Some(Box::new(glib::clone!(#[weak] quick, move |only| quick.details.set_active(only || quick.wants_details.get())))));
+        head.append(&quick.details);
         quick.open_button.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.launch()));
         head.append(&quick.open_button);
         let close = ui::icon_button("window-close-symbolic", t!("Close"));
         close.connect_clicked(glib::clone!(#[weak] quick, move |_| quick.close()));
         head.append(&close);
-        let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).overflow(gtk::Overflow::Hidden).css_classes(["quick"]).build();
-        card.append(&head);
-        card.append(&quick.viewer.widget);
-        quick.widget.set_child(Some(&card));
 
         let motion = adw::TimedAnimation::builder()
             .widget(&quick.widget)
             .duration(220)
             .easing(adw::Easing::EaseOutCubic)
-            .target(&adw::CallbackAnimationTarget::new(glib::clone!(#[weak(rename_to = sheet)] quick.widget, move |v| {
-                sheet.imp().open.set(v);
-                sheet.queue_draw();
-            })))
+            .target(&adw::CallbackAnimationTarget::new(glib::clone!(#[weak(rename_to = sheet)] quick.widget, move |v| sheet.set_open(v))))
             .build();
         motion.connect_done(glib::clone!(#[weak] quick, move |_| if !quick.open.get() { quick.widget.set_visible(false) }));
         let _ = quick.motion.set(motion);
 
         let click = gtk::GestureClick::new();
-        click.connect_released(glib::clone!(#[weak] quick, #[weak] card, move |_, _, x, y| {
-            if card.compute_bounds(&quick.widget).is_some_and(|b| !b.contains_point(&graphene::Point::new(x as f32, y as f32))) {
-                quick.close();
-            }
+        click.connect_released(glib::clone!(#[weak] quick, move |_, _, x, y| if !quick.widget.holds(x, y) {
+            quick.close();
         }));
         quick.widget.add_controller(click);
         let keys = gtk::EventControllerKey::new();
@@ -463,7 +504,7 @@ impl Quick {
                 gdk::Key::Escape | gdk::Key::space => quick.close(),
                 gdk::Key::Page_Up if quick.viewer.turn(-1) => {}
                 gdk::Key::Page_Down if quick.viewer.turn(1) => {}
-                gdk::Key::i if details.is_visible() => details.set_active(!details.is_active()),
+                gdk::Key::i if quick.details.is_visible() => quick.details.emit_clicked(),
                 gdk::Key::Left | gdk::Key::Up => quick.step(-1),
                 gdk::Key::Right | gdk::Key::Down => quick.step(1),
                 gdk::Key::Return | gdk::Key::KP_Enter => quick.launch(),
@@ -486,6 +527,7 @@ impl Quick {
         let Some(window) = self.window.upgrade() else { return };
         let picked = window.pane().selected();
         let Some(first) = picked.first() else { return };
+        self.widget.ask(Room::guess(first, self.widget.scale_factor()));
         self.fly(&window);
         self.show(first.clone());
     }
@@ -508,6 +550,8 @@ impl Quick {
     fn head(&self, two: bool) {
         self.two.set(two);
         self.open_button.set_visible(!two);
+        self.details.set_visible(!two);
+        self.icon.set_visible(!two);
         for (button, one, both) in [(&self.before, t!("Previous file"), t!("Previous difference")), (&self.after, t!("Next file"), t!("Next difference"))] {
             let name = if two { both } else { one };
             button.set_tooltip_text(Some(name));
@@ -518,7 +562,7 @@ impl Quick {
     fn fly(&self, window: &Window) {
         // The focused row is the one the pointer or the arrows chose.
         let row = gtk::prelude::GtkWindowExt::focus(window).filter(|w| w.height() < 400).and_then(|w| w.compute_bounds(window));
-        self.widget.imp().from.set(row);
+        self.widget.come_from(row);
         self.open.set(true);
         self.widget.set_visible(true);
         self.widget.grab_focus();
@@ -539,7 +583,7 @@ impl Quick {
     fn run(&self, to: f64) {
         let motion = self.motion.get().unwrap();
         // Starts from wherever it is, so closing halfway through opening doesn't jump.
-        motion.set_value_from(self.widget.imp().open.get());
+        motion.set_value_from(self.widget.open());
         motion.set_value_to(to);
         motion.set_duration(if to > 0.5 { 220 } else { 150 });
         motion.play();
@@ -548,6 +592,8 @@ impl Quick {
     fn show(&self, entry: Arc<Entry>) {
         self.head(false);
         self.name.set_label(&entry.display_name());
+        self.name.set_tooltip_text(Some(&entry.display_name()));
+        self.icon.set_child(Some(&icons::image(icons::of(&entry), 20)));
         self.viewer.show(Some(entry));
         if let Some((at, all)) = self.position() {
             self.count.set_label(&t!("{now} of {all}", now = at + 1, all = all.len()));
@@ -630,7 +676,8 @@ impl SidePreview {
         let slab = gtk::Box::builder().orientation(gtk::Orientation::Vertical).width_request(300).overflow(gtk::Overflow::Hidden).css_classes(["slab", "side-preview"]).build();
         slab.append(&side.viewer.widget);
         slab.append(&side.foot);
-        side.widget.set_child(Some(&slab));
+        // A film or a long line of facts asks for its own width, which would push the list aside.
+        side.widget.set_child(Some(&adw::Clamp::builder().maximum_size(300).tightening_threshold(300).child(&slab).build()));
         side.widget.set_hexpand(false);
         side.widget.set_hexpand_set(true);
         settings::on_change(glib::clone!(#[weak] side, #[upgrade_or] false, move |s| {

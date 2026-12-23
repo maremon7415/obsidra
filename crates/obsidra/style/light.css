@@ -19,6 +19,7 @@
 @define-color glass_shade rgba(27, 42, 38, 0.08);
 @define-color well rgba(255, 255, 255, 0.62);
 @define-color scrim rgba(38, 48, 46, 0.42);
+@define-color quick_scrim rgba(38, 48, 46, 0.16);
 /* The sheen is made for a dark ground; on paper it needs more ink. */
 @define-color sheen_a #7f9f3a;
 @define-color sheen_b #2f9c86;

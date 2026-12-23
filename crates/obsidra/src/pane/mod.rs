@@ -18,7 +18,7 @@ mod view;
 
 use obsidra_core::{lang::tr, mark, t};
 pub use columns::{Column, Columns, standard as standard_columns};
-pub use facts::{Order, kind, written};
+pub use facts::{Order, kind, owner, permissions, written};
 pub use look::Look;
 pub use open::{GROUPS, app_dialog, column_action, content_type, open_copy, open_files, sort_name, start_app};
 
