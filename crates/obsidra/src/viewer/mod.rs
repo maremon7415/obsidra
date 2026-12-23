@@ -416,10 +416,26 @@ impl Frame {
         header.pack_start(&self.before);
         header.pack_start(&self.after);
         header.pack_end(&self.menu);
-        header.pack_end(&self.print);
-        header.pack_end(&self.find);
-        header.pack_end(&self.save);
-        header.pack_end(&self.tools);
+        let tools = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
+        tools.append(&self.tools);
+        tools.append(&self.save);
+        tools.append(&self.find);
+        tools.append(&self.print);
+        header.pack_end(&tools);
+        // In a narrow window they have a line of their own, or the window's buttons would be pushed out.
+        let second_line = adw::Bin::builder().css_classes(["viewer-tools"]).visible(false).build();
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 600px").expect("a valid condition"));
+        narrow.connect_apply(glib::clone!(#[weak] header, #[weak] tools, #[weak] second_line, move |_| {
+            header.remove(&tools);
+            second_line.set_child(Some(&tools));
+            second_line.set_visible(true);
+        }));
+        narrow.connect_unapply(glib::clone!(#[weak] header, #[weak] tools, #[weak] second_line, move |_| {
+            second_line.set_visible(false);
+            second_line.set_child(None::<&gtk::Widget>);
+            header.pack_end(&tools);
+        }));
+        self.window.add_breakpoint(narrow);
 
         let line = gtk::Box::builder().spacing(4).build();
         line.append(&self.words);
@@ -454,6 +470,7 @@ impl Frame {
         self.slab.append(&self.stage);
         self.page.set_content(Some(&self.slab));
         self.page.add_top_bar(&header);
+        self.page.add_top_bar(&second_line);
         self.page.add_bottom_bar(&foot);
         self.toasts.set_child(Some(&self.page));
         self.window.set_content(Some(&self.toasts));
