@@ -324,15 +324,26 @@ impl PathBar {
 
     fn drop_list(&self, under: &gtk::Button, items: Vec<(String, Location, bool)>) {
         let list = gtk::ListBox::builder().css_classes(["places"]).build();
-        for (name, _, here) in &items {
+        let add = glib::clone!(#[weak] list, move |name: &str, here: bool| {
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            line.append(&gtk::Image::from_icon_name(if *here { "folder-open-symbolic" } else { "folder-symbolic" }));
+            line.append(&gtk::Image::from_icon_name(if here { "folder-open-symbolic" } else { "folder-symbolic" }));
             line.append(&gtk::Label::builder().label(name).single_line_mode(true).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).max_width_chars(36).build());
             let row = gtk::ListBoxRow::builder().child(&line).build();
             list.append(&row);
-            if *here {
+            if here {
                 list.select_row(Some(&row));
             }
+        });
+        // What fits on the screen, and the rest of thousands while nothing else happens.
+        let items = Rc::new(items);
+        items.iter().take(60).for_each(|(name, _, here)| add(name, *here));
+        if items.len() > 60 {
+            let (items, mut at) = (items.clone(), 60);
+            glib::idle_add_local(move || {
+                items.iter().skip(at).take(25).for_each(|(name, _, here)| add(name, *here));
+                at += 25;
+                if at < items.len() { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+            });
         }
         if items.is_empty() {
             list.append(&gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(t!("No other folders")).css_classes(["soft"]).build()).activatable(false).build());

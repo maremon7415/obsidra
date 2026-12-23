@@ -8,6 +8,7 @@ pub mod config;
 mod parent;
 
 use crate::chooser::{self, Ask, Choice, Filter, What};
+use crate::settings;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -72,7 +73,9 @@ pub fn run() -> glib::ExitCode {
         serve(app);
     });
     app.connect_activate(|_| {});
-    app.run_with_args(&["obsidra"])
+    let code = app.run_with_args(&["obsidra"]);
+    settings::finish();
+    code
 }
 
 struct Service {

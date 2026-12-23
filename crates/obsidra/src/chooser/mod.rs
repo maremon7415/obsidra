@@ -8,7 +8,7 @@ pub use filter::Filter;
 
 use crate::pane::{Only, Pane, look};
 use crate::places;
-use crate::settings;
+use crate::{save, settings};
 use crate::ui;
 use crate::window::{PaneExt, Window};
 use adw::prelude::*;
@@ -106,7 +106,7 @@ impl Default for Memory {
 }
 
 fn memory() -> Memory {
-    std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    save::read(FILE).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
 fn remember(change: impl FnOnce(&mut Memory)) {
@@ -116,8 +116,8 @@ fn remember(change: impl FnOnce(&mut Memory)) {
         memory.folders.pop_first();
     }
     // A folder whose name is not UTF-8 can't be written, and then nothing is.
-    if let Ok(json) = serde_json::to_vec(&memory) && let Err(e) = settings::write_atomic(FILE, &json) {
-        eprintln!("obsidra: the last folder was not saved: {e}");
+    if let Ok(json) = serde_json::to_vec(&memory) {
+        save::write(FILE, json);
     }
 }
 

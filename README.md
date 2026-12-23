@@ -45,7 +45,7 @@ On Arch, `cd packaging && makepkg -si` makes a package. `packaging/build.sh` bui
 
 ### Optional helpers
 
-Obsidra works without them. The packages recommend or suggest them, under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), GStreamer plugins (sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `sqlite` (looking into databases), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `git`, `bsdtar` (iso and other rare archives), ImageMagick, ffmpeg and LibreOffice (converting).
+Obsidra works without them. The packages recommend or suggest them, under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), `mpv` or its library `libmpv` (sound and video; GStreamer plugins do instead), `ffmpeg` (pictures and parts of films, converting sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `sqlite` (looking into databases), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `git`, `bsdtar` (iso and other rare archives), ImageMagick and LibreOffice (converting).
 
 ## What it does
 

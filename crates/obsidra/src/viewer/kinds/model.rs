@@ -236,12 +236,6 @@ impl Reader for Solid {
         }
     }
 
-    fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
-        // Those that are often written as text.
-        let ending = self.path.extension()?.to_string_lossy().to_lowercase();
-        ["obj", "gltf", "stl", "ply"].contains(&ending.as_str()).then(|| source_menu(&self.frame))
-    }
-
     fn changed(&self) {
         self.begin();
     }

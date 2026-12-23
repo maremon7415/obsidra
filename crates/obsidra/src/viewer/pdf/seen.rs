@@ -1,6 +1,6 @@
 //! Where reading stopped in the last files, so that they open there again.
 
-use crate::settings;
+use crate::save;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ pub struct Place {
 
 thread_local! {
     /// The latest first.
-    static ALL: RefCell<Vec<Place>> = RefCell::new(std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+    static ALL: RefCell<Vec<Place>> = RefCell::new(save::read(FILE).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
 }
 
 pub fn find(path: &Path) -> Option<Place> {
@@ -39,8 +39,7 @@ pub fn keep(place: Place) {
         serde_json::to_vec(all)
     });
     if let Ok(bytes) = bytes {
-        // Small, and after it the window may be the last one: written before the app goes.
-        let _ = settings::write_atomic(FILE, &bytes);
+        save::write(FILE, bytes);
     }
 }
 

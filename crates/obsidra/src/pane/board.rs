@@ -57,6 +57,8 @@ mod imp {
         pub list: OnceCell<EntryList>,
         pub layout: RefCell<Layout>,
         pub groups: RefCell<Vec<Group>>,
+        /// Width by height of every picture, for the photos view; empty until it is laid out.
+        pub ratios: RefCell<Vec<f32>>,
         /// Titles of the groups that are folded shut.
         pub folded: RefCell<HashSet<String>>,
         pub cells: RefCell<HashMap<u32, FileCell>>,
@@ -90,6 +92,7 @@ mod imp {
                 list: OnceCell::new(),
                 layout: RefCell::default(),
                 groups: RefCell::default(),
+                ratios: RefCell::default(),
                 folded: RefCell::default(),
                 cells: RefCell::default(),
                 spare: RefCell::default(),
@@ -309,11 +312,18 @@ impl Board {
         near(&imp.cursor);
         near(&imp.anchor);
         imp.groups.replace(groups);
+        imp.ratios.take();
         self.lay_out_around(top);
     }
 
     pub fn groups(&self) -> usize {
         self.imp().groups.borrow().len()
+    }
+
+    /// The sizes of some pictures are known now.
+    pub fn learned(&self) {
+        self.imp().ratios.take();
+        self.lay_out();
     }
 
     /// Works out all places again, with the same file at the same height.
@@ -352,10 +362,15 @@ impl Board {
         let folded = imp.folded.borrow();
         let lengths: Vec<(u32, bool)> = groups.iter().map(|g| (g.len, !folded.contains(&g.title))).collect();
         let entries = self.list().entries();
-        let ratio = |i: u32| {
-            let size = entries.get(i as usize).and_then(|e| meta::known(e, Need::MEDIA)).and_then(|m| m.pixels);
-            size.map_or(1.4, |(w, h)| w as f32 / h.max(1) as f32)
-        };
+        // They stay while the window changes its size, when this runs for every frame.
+        let mut ratios = imp.ratios.borrow_mut();
+        if matches!(kind, Kind::Wall { .. }) && ratios.len() != entries.len() {
+            *ratios = entries.iter().map(|e| {
+                let size = meta::known(e, Need::MEDIA).and_then(|m| m.pixels);
+                size.map_or(1.4, |(w, h)| w as f32 / h.max(1) as f32)
+            }).collect();
+        }
+        let ratio = |i: u32| ratios[i as usize];
         imp.layout.replace(Layout::new(kind, width, (!groups.is_empty()).then_some(&lengths[..]), entries.len() as u32, ratio));
         for (adjustment, whole, page) in [(&imp.vadjustment, imp.layout.borrow().height, self.height()), (&imp.hadjustment, width, self.width())] {
             if let Some(a) = &*adjustment.borrow() {

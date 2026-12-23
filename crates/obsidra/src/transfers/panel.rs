@@ -173,7 +173,7 @@ pub fn tell_if_away(app: &gtk::Application, job: &Job, report: &Report) {
 
 struct Row {
     root: gtk::Box,
-    bar: gtk::ProgressBar,
+    bar: Rc<Glide>,
     left: gtk::Label,
     right: gtk::Label,
     now: gtk::Button,
@@ -181,31 +181,43 @@ struct Row {
     graph: gtk::DrawingArea,
     pause: gtk::Button,
     cancel: gtk::Button,
-    /// Where the bar is heading; the frame clock takes it there.
-    goal: Rc<Cell<f64>>,
 }
 
-/// A bar that glides between updates instead of stepping.
-fn smooth_bar(goal: &Rc<Cell<f64>>) -> gtk::ProgressBar {
-    let bar = gtk::ProgressBar::builder().css_classes(["ops-bar"]).build();
-    let goal = goal.clone();
-    let last = Cell::new(0);
-    bar.add_tick_callback(move |bar, clock| {
-        let passed = (clock.frame_time() - last.replace(clock.frame_time())) as f64 / 1e6;
-        let (now, goal) = (bar.fraction(), goal.get());
-        if (now - goal).abs() > 0.0005 {
-            let glide = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations()) && goal > now;
-            bar.set_fraction(if glide { now + (goal - now) * (1.0 - (-passed / 0.12).exp()) } else { goal });
+/// A bar that glides between updates instead of stepping. The frame clock rests once it is there.
+struct Glide {
+    bar: gtk::ProgressBar,
+    goal: Cell<f64>,
+    moving: Cell<bool>,
+}
+
+impl Glide {
+    fn new() -> Rc<Self> {
+        Rc::new(Glide { bar: gtk::ProgressBar::builder().css_classes(["ops-bar"]).build(), goal: Cell::default(), moving: Cell::default() })
+    }
+
+    fn go(self: &Rc<Self>, goal: f64) {
+        self.goal.set(goal);
+        if !crate::ui::animations() || goal <= self.bar.fraction() {
+            return self.bar.set_fraction(goal);
         }
-        glib::ControlFlow::Continue
-    });
-    bar
+        if self.moving.replace(true) {
+            return;
+        }
+        let last = Cell::new(None);
+        self.bar.add_tick_callback(glib::clone!(#[weak(rename_to = glide)] self, #[upgrade_or] glib::ControlFlow::Break, move |bar, clock| {
+            let passed = last.replace(Some(clock.frame_time())).map_or(0.0, |l| (clock.frame_time() - l) as f64 / 1e6);
+            let (now, goal) = (bar.fraction(), glide.goal.get());
+            let there = goal - now < 0.0005;
+            bar.set_fraction(if there { goal } else { now + (goal - now) * (1.0 - (-passed / 0.12).exp()) });
+            glide.moving.set(!there);
+            if there { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        }));
+    }
 }
 
 impl Row {
     fn new(job: &Rc<Job>) -> Self {
-        let goal = Rc::new(Cell::new(0.0));
-        let bar = smooth_bar(&goal);
+        let bar = Glide::new();
         let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["ops-job"]).build();
         let title = label(&job.title, &["heading"]);
         title.set_tooltip_text(Some(&job.title));
@@ -237,9 +249,9 @@ impl Row {
         let graph = graph(job);
         root.append(&top);
         root.append(&graph);
-        root.append(&bar);
+        root.append(&bar.bar);
         root.append(&bottom);
-        Row { root, bar, left, right, now, sooner, graph, pause, cancel, goal }
+        Row { root, bar, left, right, now, sooner, graph, pause, cancel }
     }
 
     fn refresh(&self, job: &Job) {
@@ -250,7 +262,7 @@ impl Row {
         let ended = job.ended.get().is_some();
         let paused = job.control.is_paused();
         let cancelled = job.control.canceller().is_cancelled();
-        self.goal.set(if ended && !cancelled { 1.0 } else { p.fraction() });
+        self.bar.go(if ended && !cancelled { 1.0 } else { p.fraction() });
         // Every byte counts twice then, which would look like a file of twice the size.
         let amount = if by_bytes && job.control.is_verifying() { t!("{percent}% copied and checked", percent = format_args!("{:.0}", (p.fraction() * 100.0).floor())) } else { amount(&p) };
         let (left, right) = match () {
@@ -282,7 +294,7 @@ impl Row {
         self.graph.queue_draw();
         self.pause.set_visible(!ended && !cancelled && !queued);
         self.cancel.set_visible(!ended && !cancelled);
-        if paused { self.bar.add_css_class("paused") } else { self.bar.remove_css_class("paused") }
+        if paused { self.bar.bar.add_css_class("paused") } else { self.bar.bar.remove_css_class("paused") }
     }
 }
 
@@ -377,13 +389,12 @@ fn foot() -> gtk::Box {
 
 /// The transfers button. It slides in when there is work and leaves when that is done.
 pub fn indicator(_window: &Window) -> gtk::Widget {
-    let goal = Rc::new(Cell::new(0.0));
     let percent = gtk::Label::builder().css_classes(["caption-heading"]).width_chars(4).build();
     let face = gtk::Box::builder().spacing(8).valign(gtk::Align::Center).build();
-    let bar = smooth_bar(&goal);
-    bar.set_valign(gtk::Align::Center);
-    bar.set_width_request(44);
-    face.append(&bar);
+    let whole_bar = Glide::new();
+    whole_bar.bar.set_valign(gtk::Align::Center);
+    whole_bar.bar.set_width_request(44);
+    face.append(&whole_bar.bar);
     face.append(&percent);
 
     let rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["ops-jobs"]).build();
@@ -424,10 +435,11 @@ pub fn indicator(_window: &Window) -> gtk::Widget {
             row.refresh(job);
         }
         let running = shown.iter().filter(|j| j.ended.get().is_none()).count();
-        goal.set(live.values().map(|r| r.goal.get()).sum::<f64>() / live.len() as f64);
+        let goal = live.values().map(|r| r.bar.goal.get()).sum::<f64>() / live.len() as f64;
+        whole_bar.go(goal);
         percent.set_label(&match running {
             0 => t!("Done").into(),
-            _ => format!("{:.0}%", (goal.get() * 100.0).floor()),
+            _ => format!("{:.0}%", (goal * 100.0).floor()),
         });
         root.set_visible(true);
         root.set_reveal_child(true);

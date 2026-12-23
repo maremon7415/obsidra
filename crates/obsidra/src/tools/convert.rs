@@ -2,7 +2,7 @@
 
 use obsidra_core::{lang::tr, mark, t, tn};
 use super::compress::{choice, heading};
-use super::{job, picked_files, short};
+use super::{all_are, job, picked, picked_files, short};
 use crate::settings;
 use crate::ui;
 use crate::window::Window;
@@ -29,9 +29,7 @@ fn what(files: &[PathBuf]) -> String {
 }
 
 fn kinds(window: &Window) -> Option<Vec<Kind>> {
-    let picked = picked_files(window);
-    let kinds: Option<Vec<Kind>> = picked.iter().map(|p| convert::kind(&name(p))).collect();
-    kinds.filter(|k| !k.is_empty() && window.pane().selected().iter().all(|e| !e.is_dir()))
+    picked(window).iter().map(|e| if e.is_dir() { None } else { convert::kind(&e.display_name()) }).collect::<Option<Vec<_>>>().filter(|k| !k.is_empty())
 }
 
 pub fn can_convert(window: &Window) -> bool {
@@ -281,19 +279,15 @@ fn paint(from: &Path, to: &Path, ending: &str, quality: u32, longest: Option<u32
 }
 
 pub fn can_turn(window: &Window) -> bool {
-    all_are(window, picture::can_turn)
+    all_are(window, |e| picture::can_turn(&e.display_name()))
 }
 
 pub fn can_strip(window: &Window) -> bool {
-    all_are(window, picture::can_strip)
+    all_are(window, |e| picture::can_strip(&e.display_name()))
 }
 
 pub fn are_pictures(window: &Window) -> bool {
-    all_are(window, |n| convert::kind(n) == Some(Kind::Picture))
-}
-
-fn all_are(window: &Window, fits: fn(&str) -> bool) -> bool {
-    !picked_files(window).is_empty() && window.pane().selected().iter().all(|e| !e.is_dir() && fits(&e.display_name()))
+    all_are(window, |e| convert::kind(&e.display_name()) == Some(Kind::Picture))
 }
 
 pub fn turn_left(window: &Window) {

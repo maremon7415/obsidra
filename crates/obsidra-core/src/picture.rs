@@ -169,6 +169,58 @@ pub(crate) fn lies(bytes: &[u8]) -> u16 {
     orientation(bytes).map_or(1, |(_, _, value)| value)
 }
 
+/// Whether a GIF, WebP or AVIF has more than one frame, from its first bytes or, for a GIF, its list of parts.
+pub fn moves(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let look = || -> Option<bool> {
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).ok()?);
+        let mut head = [0; 21];
+        file.read_exact(&mut head).ok()?;
+        if head.starts_with(b"RIFF") {
+            return Some(&head[12..16] == b"VP8X" && head[20] & 2 != 0);
+        }
+        if &head[4..8] == b"ftyp" {
+            return Some(&head[8..12] == b"avis");
+        }
+        if !head.starts_with(b"GIF8") {
+            return None;
+        }
+        let colours = |flags: u8| if flags & 0x80 != 0 { 3 << ((flags & 7) + 1) } else { 0 };
+        file.seek(SeekFrom::Start(13 + colours(head[10]))).ok()?;
+        let mut frames = 0;
+        loop {
+            let mut one = [0];
+            file.read_exact(&mut one).ok()?;
+            match one[0] {
+                0x21 => file.seek_relative(1).ok()?,
+                0x2c => {
+                    frames += 1;
+                    if frames > 1 {
+                        return Some(true);
+                    }
+                    let mut about = [0; 9];
+                    file.read_exact(&mut about).ok()?;
+                    file.seek_relative(colours(about[8]) as i64 + 1).ok()?;
+                }
+                _ => return Some(false),
+            }
+            loop {
+                file.read_exact(&mut one).ok()?;
+                if one[0] == 0 {
+                    break;
+                }
+                file.seek_relative(one[0].into()).ok()?;
+            }
+        }
+    };
+    look().unwrap_or(false)
+}
+
+/// Whether a JPEG has such a note at all.
+pub(crate) fn says_how_it_lies(bytes: &[u8]) -> bool {
+    orientation(bytes).is_some()
+}
+
 fn noted(mut bytes: Vec<u8>, at: usize, big: bool, value: u16) -> Vec<u8> {
     bytes[at..at + 2].copy_from_slice(&if big { value.to_be_bytes() } else { value.to_le_bytes() });
     bytes

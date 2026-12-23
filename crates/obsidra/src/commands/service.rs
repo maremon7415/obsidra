@@ -195,7 +195,7 @@ mod tests {
     use super::*;
 
     fn ask(files: &[&Path], folder: &Path) -> Ask {
-        Ask { files: files.iter().map(|p| p.to_path_buf()).collect(), folder: folder.into(), other: None, own: vec![], foreign: true, geometry: "1x1+0+0".into() }
+        Ask { files: files.iter().map(|p| p.to_path_buf()).collect(), dirs: vec![], look: false, folder: folder.into(), other: None, own: vec![], foreign: true, geometry: "1x1+0+0".into() }
     }
 
     fn target(path: &str, mime: &str) -> Target {
@@ -238,7 +238,9 @@ mod tests {
             std::fs::write(t.join(name), "").unwrap();
             std::fs::set_permissions(t.join(name), std::fs::Permissions::from_mode(mode)).unwrap();
         }
-        assert!(trusted(&t.join("run")) && !trusted(&t.join("text")));
+        // Files of the administrator are trusted as they are, and that is who runs this in a container.
+        let root = t.join("text").metadata().unwrap().uid() == 0;
+        assert!(trusted(&t.join("run")) && trusted(&t.join("text")) == root);
         let found = scripts(&t, &ask(&[&t.join("-x y"), Path::new("/else/where")], &t));
         assert_eq!(found.iter().map(|o| (o.name.as_str(), o.menu.len())).collect::<Vec<_>>(), [("run", 0), ("deep", 1)]);
         assert_eq!(found[0].run.lines[0][1..], ["./-x y", "/else/where"]);

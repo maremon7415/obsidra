@@ -351,8 +351,8 @@ fn by_extension(ext: &str) -> Option<Icon> {
         "qcow2" | "vdi" | "vmdk" | "vhd" | "vhdx" | "ova" | "ovf" | "vbox" => Icon::Machine,
         "srt" | "vtt" | "ass" | "ssa" | "sub" => Icon::Subtitles,
         "ts2" | "mts" | "mkv" | "mp4" | "webm" | "mov" | "avi" | "m4v" | "flv" | "wmv" | "mpg" | "mpeg" | "ogv" | "m2ts" => Icon::Video,
-        "svg" | "svgz" | "ai" | "eps" | "cdr" | "odg" => Icon::Vector,
-        "xcf" | "psd" | "kra" => Icon::Image,
+        "svg" | "svgz" | "ai" | "eps" | "cdr" | "odg" | "afdesign" | "sketch" | "xd" => Icon::Vector,
+        "xcf" | "psd" | "psb" | "kra" | "krz" | "ora" | "procreate" | "afphoto" | "afpub" | "af" | "qoi" | "ff" | "pam" | "pfm" | "icns" => Icon::Image,
         _ => return None,
     })
 }

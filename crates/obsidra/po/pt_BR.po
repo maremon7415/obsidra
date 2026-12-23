@@ -158,6 +158,7 @@ msgstr ""
 #: crates/obsidra-core/src/cloud.rs
 #: crates/obsidra-core/src/convert.rs
 #: crates/obsidra-core/src/dupes.rs
+#: crates/obsidra-core/src/film.rs
 #: crates/obsidra-core/src/localsend/receive.rs
 #: crates/obsidra-core/src/localsend/send.rs
 #: crates/obsidra-core/src/localsend/wire.rs
@@ -209,6 +210,7 @@ msgid "That password does not open this archive"
 msgstr ""
 
 #: crates/obsidra-core/src/archive.rs
+#: crates/obsidra-core/src/archive/outside.rs
 msgid "The archive is damaged ({what})"
 msgstr ""
 
@@ -217,6 +219,7 @@ msgid "The archive is damaged or incomplete ({e})"
 msgstr ""
 
 #: crates/obsidra-core/src/archive.rs
+#: crates/obsidra-core/src/archive/outside.rs
 msgid "The archive is damaged or of a kind that can't be read"
 msgstr ""
 
@@ -251,7 +254,22 @@ msgid "This is not an archive Obsidra can read"
 msgstr ""
 
 #: crates/obsidra-core/src/archive.rs
+msgid "This is too large to unpack"
+msgstr ""
+
+#: crates/obsidra-core/src/archive.rs
 msgid "{file} is not a file"
+msgstr ""
+
+#: crates/obsidra-core/src/archive/cores.rs
+#: crates/obsidra/src/cloud.rs
+#: crates/obsidra/src/tools/job.rs
+#: crates/obsidra/src/tools/link.rs
+#: crates/obsidra/src/tools/nearby.rs
+#: crates/obsidra/src/transfers/sharing.rs
+#: crates/obsidra/src/transfers/versions.rs
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Obsidra ran into an unexpected problem."
 msgstr ""
 
 #: crates/obsidra-core/src/archive/create.rs
@@ -294,6 +312,7 @@ msgid "This kind of archive can only be read"
 msgstr ""
 
 #: crates/obsidra-core/src/archive/create.rs
+#: crates/obsidra-core/src/archive/zipped.rs
 msgid "{path} can't be put in an archive"
 msgstr ""
 
@@ -418,6 +437,7 @@ msgid "Nothing in this archive is safe to extract"
 msgstr ""
 
 #: crates/obsidra-core/src/archive/extract.rs
+#: crates/obsidra-core/src/archive/outside.rs
 msgid "There is not enough free space here for what is in this archive"
 msgstr ""
 
@@ -427,6 +447,14 @@ msgstr ""
 
 #: crates/obsidra-core/src/archive/extract.rs
 msgid "{name} can't be opened from inside the archive. Extract it first."
+msgstr ""
+
+#: crates/obsidra-core/src/archive/outside.rs
+msgid "Archives of this kind with a password can't be opened"
+msgstr ""
+
+#: crates/obsidra-core/src/archive/outside.rs
+msgid "Install 7-Zip (the program 7z or 7zz) to open this kind of archive"
 msgstr ""
 
 #: crates/obsidra-core/src/archive/parts.rs
@@ -505,6 +533,7 @@ msgstr ""
 
 #: crates/obsidra-core/src/cloud.rs
 #: crates/obsidra-core/src/convert.rs
+#: crates/obsidra-core/src/film.rs
 #: crates/obsidra-core/src/smb.rs
 msgid "it gave no reason"
 msgstr ""
@@ -644,6 +673,7 @@ msgid "Not compressed"
 msgstr ""
 
 #: crates/obsidra-core/src/convert.rs
+#: crates/obsidra-core/src/film.rs
 msgid "Nothing came out"
 msgstr ""
 
@@ -853,6 +883,11 @@ msgstr ""
 msgid "Could not read {folder}"
 msgstr ""
 
+#: crates/obsidra-core/src/film.rs
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Install ffmpeg to take parts out of films"
+msgstr ""
+
 #: crates/obsidra-core/src/format.rs
 msgid "B"
 msgstr ""
@@ -1008,8 +1043,8 @@ msgstr ""
 #: crates/obsidra-core/src/ops/mod.rs
 #: crates/obsidra-core/src/share.rs
 #: crates/obsidra/src/home.rs
-#: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/preview/sum.rs
 #: crates/obsidra/src/shelf.rs
 #: crates/obsidra/src/sidebar.rs
 #: crates/obsidra/src/tools/cleanup.rs
@@ -1748,6 +1783,7 @@ msgstr ""
 #: crates/obsidra-core/src/shot.rs
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Artist"
@@ -2018,6 +2054,98 @@ msgstr ""
 
 #: crates/obsidra-core/src/text.rs
 msgid "Western (Windows-1252, Latin-1)"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A value is missing"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A value is missing here"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A “,” is missing before this"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A “:” is missing here"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A “]” is missing at the end"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "A “}” is missing at the end"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "Nothing follows the comma before this"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "The name of a value belongs here, in “\"”"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This bracket closes nothing"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This is behind the end of the value"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This is nested too deeply"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This is no value"
+msgstr ""
+
+#: crates/obsidra-core/src/text/json.rs
+msgid "This text has no end"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree.rs
+msgid "This is too large to be shown whole"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "An attribute needs a value in quotes"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "There is more than one outermost element"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "There is no element in this file"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "There is text outside of any element"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "This has no end"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "This is no element"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "“{name}” is closed here, but was not opened"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "“{name}” is closed here, but “{wanted}” is still open"
+msgstr ""
+
+#: crates/obsidra-core/src/text/tree/markup.rs
+msgid "“{name}” is opened here and never closed"
 msgstr ""
 
 #: crates/obsidra-core/src/trash.rs
@@ -2371,6 +2499,7 @@ msgstr ""
 #: crates/obsidra/src/transfers/songs.rs
 #: crates/obsidra/src/ui.rs
 #: crates/obsidra/src/viewer/kinds/database.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/mod.rs
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/pdf.rs
@@ -2387,6 +2516,7 @@ msgstr ""
 #: crates/obsidra/src/tools/job.rs
 #: crates/obsidra/src/transfers/mod.rs
 #: crates/obsidra/src/ui.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
 #: crates/obsidra/src/viewer/text/editor.rs
 #: crates/obsidra/src/window/mod.rs
@@ -2450,15 +2580,6 @@ msgstr ""
 
 #: crates/obsidra/src/cloud.rs
 msgid "Obsidra and rclone forget the sign-in to {service}. The files stay where they are."
-msgstr ""
-
-#: crates/obsidra/src/cloud.rs
-#: crates/obsidra/src/tools/job.rs
-#: crates/obsidra/src/tools/link.rs
-#: crates/obsidra/src/tools/nearby.rs
-#: crates/obsidra/src/transfers/sharing.rs
-#: crates/obsidra/src/transfers/versions.rs
-msgid "Obsidra ran into an unexpected problem."
 msgstr ""
 
 #: crates/obsidra/src/cloud.rs
@@ -2756,6 +2877,7 @@ msgstr ""
 #: crates/obsidra/src/commands/page.rs
 #: crates/obsidra/src/finder.rs
 #: crates/obsidra/src/pane/facts.rs
+#: crates/obsidra/src/preview/sum.rs
 #: crates/obsidra/src/sidebar.rs
 #: crates/obsidra/src/tree.rs
 #: crates/obsidra/src/window/mod.rs
@@ -2779,6 +2901,7 @@ msgid "How to run it"
 msgstr ""
 
 #: crates/obsidra/src/commands/page.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "Left out"
 msgstr ""
 
@@ -2874,6 +2997,7 @@ msgstr ""
 #: crates/obsidra/src/commands/page.rs
 #: crates/obsidra/src/searches.rs
 #: crates/obsidra/src/transfers/songs.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/mod.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 #: crates/obsidra/src/workspaces.rs
@@ -3229,6 +3353,8 @@ msgstr ""
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Type"
 msgstr ""
@@ -3258,6 +3384,7 @@ msgstr ""
 #: crates/obsidra/src/viewer/office/pages.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
 #: crates/obsidra/src/viewer/office/slides.rs
+#: crates/obsidra/src/viewer/text/bytes.rs
 #: crates/obsidra/src/viewer/text/paper.rs
 msgid "Copy"
 msgstr ""
@@ -4016,6 +4143,7 @@ msgstr ""
 #: crates/obsidra/src/pages/pdf.rs
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Title"
@@ -4151,6 +4279,7 @@ msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Album"
@@ -4165,6 +4294,7 @@ msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Created"
 msgstr ""
@@ -4180,11 +4310,13 @@ msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 msgid "Dimensions"
 msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 msgid "Duration"
 msgstr ""
 
@@ -4220,6 +4352,7 @@ msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/dates.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Modified"
@@ -4235,6 +4368,7 @@ msgid "Owner"
 msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Permissions"
 msgstr ""
@@ -4249,9 +4383,11 @@ msgstr ""
 #: crates/obsidra/src/pane/miller.rs
 #: crates/obsidra/src/pane/open.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/transfers/properties.rs
 #: crates/obsidra/src/viewer/kinds/package.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/picture.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Size"
@@ -4301,6 +4437,7 @@ msgid "Sorted from low to high"
 msgstr ""
 
 #: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/preview/read.rs
 msgid "Points to"
 msgstr ""
 
@@ -4342,6 +4479,7 @@ msgstr ""
 
 #: crates/obsidra/src/pane/mod.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/window/header.rs
 msgid "Details"
 msgstr ""
@@ -5140,6 +5278,7 @@ msgid "Collects files from several folders, below the sidebar"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "Colours"
 msgstr ""
 
@@ -5597,6 +5736,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/obsidra/src/preview/mod.rs
+msgid "Details (I)"
+msgstr ""
+
+#: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/transfers/versions.rs
 msgid "Next difference"
 msgstr ""
@@ -5606,15 +5749,8 @@ msgid "Next file"
 msgstr ""
 
 #: crates/obsidra/src/preview/mod.rs
+#: crates/obsidra/src/viewer/media.rs
 msgid "No subtitles"
-msgstr ""
-
-#: crates/obsidra/src/preview/mod.rs
-msgid "Picture details"
-msgstr ""
-
-#: crates/obsidra/src/preview/mod.rs
-msgid "Picture details (I)"
 msgstr ""
 
 #: crates/obsidra/src/preview/mod.rs
@@ -5636,10 +5772,6 @@ msgid "Select a file to see it here"
 msgstr ""
 
 #: crates/obsidra/src/preview/mod.rs
-msgid "Select one file to see it here"
-msgstr ""
-
-#: crates/obsidra/src/preview/mod.rs
 #: crates/obsidra/src/viewer/media.rs
 msgid "Subtitles"
 msgstr ""
@@ -5650,11 +5782,6 @@ msgstr ""
 
 #: crates/obsidra/src/preview/mod.rs
 msgid "This file could not be shown"
-msgstr ""
-
-#: crates/obsidra/src/preview/mod.rs
-#: crates/obsidra/src/preview/read.rs
-msgid "This font can't be shown"
 msgstr ""
 
 #: crates/obsidra/src/preview/mod.rs
@@ -5673,7 +5800,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/obsidra/src/preview/mod.rs
-msgid "{what} GStreamer or the codec it needs is missing; your distribution offers them as gst-plugins-good, gst-plugins-bad and gst-libav."
+msgid "{what} The part that reads it may be missing; it comes with the package {package}."
 msgstr ""
 
 #: crates/obsidra/src/preview/pages.rs
@@ -5694,10 +5821,6 @@ msgstr ""
 
 #: crates/obsidra/src/preview/read.rs
 msgid "Special file"
-msgstr ""
-
-#: crates/obsidra/src/preview/read.rs
-msgid "There is no preview for this kind of file"
 msgstr ""
 
 #: crates/obsidra/src/preview/read.rs
@@ -5725,11 +5848,27 @@ msgid "This folder can't be opened"
 msgstr ""
 
 #: crates/obsidra/src/preview/read.rs
+msgid "This font can't be shown"
+msgstr ""
+
+#: crates/obsidra/src/preview/read.rs
 msgid "This is a device or a socket, not a file with contents"
 msgstr ""
 
 #: crates/obsidra/src/preview/read.rs
 msgid "This link points to something that no longer exists"
+msgstr ""
+
+#: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/searches.rs
+msgid "Where"
+msgstr ""
+
+#: crates/obsidra/src/preview/read.rs
+#: crates/obsidra/src/tools/arrange.rs
+#: crates/obsidra/src/transfers/bulk.rs
+#: crates/obsidra/src/transfers/songs.rs
+msgid "Year"
 msgstr ""
 
 #: crates/obsidra/src/preview/read.rs
@@ -5774,10 +5913,6 @@ msgstr ""
 
 #: crates/obsidra/src/searches.rs
 msgid "The home folder"
-msgstr ""
-
-#: crates/obsidra/src/searches.rs
-msgid "Where"
 msgstr ""
 
 #: crates/obsidra/src/searches.rs
@@ -5987,12 +6122,6 @@ msgstr ""
 
 #: crates/obsidra/src/tools/arrange.rs
 msgid "This folder could not be read"
-msgstr ""
-
-#: crates/obsidra/src/tools/arrange.rs
-#: crates/obsidra/src/transfers/bulk.rs
-#: crates/obsidra/src/transfers/songs.rs
-msgid "Year"
 msgstr ""
 
 #: crates/obsidra/src/tools/arrange.rs
@@ -6263,6 +6392,7 @@ msgstr ""
 #: crates/obsidra/src/tools/compress.rs
 #: crates/obsidra/src/tools/convert.rs
 #: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/viewer/text/mod.rs
 msgid "Format"
 msgstr ""
 
@@ -6334,6 +6464,7 @@ msgid "Another size…"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "As it is"
 msgstr ""
 
@@ -6395,6 +6526,7 @@ msgid "Nothing was converted"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "Only the sound"
 msgstr ""
 
@@ -6905,6 +7037,7 @@ msgid "PDFs and pictures"
 msgstr ""
 
 #: crates/obsidra/src/tools/join.rs
+#: crates/obsidra/src/viewer/media/film.rs
 #: crates/obsidra/src/viewer/office/pages.rs
 msgid "Picture"
 msgstr ""
@@ -9367,6 +9500,7 @@ msgstr ""
 #: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/kinds/mod.rs
 #: crates/obsidra/src/viewer/text/mod.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Save as"
 msgstr ""
 
@@ -9382,6 +9516,8 @@ msgstr ""
 #: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/kinds/database.rs
 #: crates/obsidra/src/viewer/kinds/mod.rs
+#: crates/obsidra/src/viewer/media/film.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 #: crates/obsidra/src/workspaces.rs
 msgid "Saved as “{name}”"
 msgstr ""
@@ -9391,8 +9527,21 @@ msgid "Saved “{name}”. The one before is in the trash."
 msgstr ""
 
 #: crates/obsidra/src/viewer/commands.rs
+msgid "Show as text"
+msgstr ""
+
+#: crates/obsidra/src/viewer/commands.rs
+msgid "Show as usual"
+msgstr ""
+
+#: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Show in folder"
+msgstr ""
+
+#: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/viewer/mod.rs
+msgid "Show the bytes"
 msgstr ""
 
 #: crates/obsidra/src/viewer/commands.rs
@@ -9400,6 +9549,7 @@ msgstr ""
 #: crates/obsidra/src/viewer/kinds/mod.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
 #: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/viewer/text/outline.rs
 #: crates/obsidra/src/viewer/text/paper.rs
 msgid "Something went wrong."
 msgstr ""
@@ -9410,6 +9560,7 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/commands.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "The copy was not saved. {why}"
 msgstr ""
 
@@ -9769,6 +9920,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/obsidra/src/viewer/kinds/mod.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Copied “{text}”"
 msgstr ""
 
@@ -9788,12 +9940,6 @@ msgstr[1] ""
 
 #: crates/obsidra/src/viewer/kinds/mod.rs
 msgid "Show all"
-msgstr ""
-
-#: crates/obsidra/src/viewer/kinds/mod.rs
-#: crates/obsidra/src/viewer/office/sheet.rs
-#: crates/obsidra/src/viewer/text/paper.rs
-msgid "Show as text"
 msgstr ""
 
 #: crates/obsidra/src/viewer/kinds/mod.rs
@@ -9887,7 +10033,31 @@ msgid "10 seconds on (L)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
-msgid "A part that reads this format may be missing. Install {packages} and open it again. If you have them, the file is damaged.\n\n{error}"
+msgid "A part that reads this format may be missing. Install {packages} and open it again. If you have it, the file is damaged.\n\n{error}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "About this file"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Add a file…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Begin a part here"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Chapters (N, B)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Copy this picture"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "End the part here"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
@@ -9895,7 +10065,27 @@ msgid "File beside the film"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Fill the window"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Forget the part"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "Full screen (F)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Goes on at {time}. Home plays it from the beginning."
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "One picture back"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "One picture on"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
@@ -9911,6 +10101,10 @@ msgid "Other files of this folder (P)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Pictures and parts of it"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "Play it again and again"
 msgstr ""
 
@@ -9923,10 +10117,31 @@ msgid "Play or pause (Space)"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
-msgid "Position"
+msgid "Quiet parts louder"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Save the part…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Save the sound alone"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Save this picture"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Show them earlier"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Show them later"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+#: crates/obsidra/src/viewer/media/film.rs
 msgid "Sound"
 msgstr ""
 
@@ -9939,7 +10154,35 @@ msgid "Subtitles and sound"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Subtitles as they are"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Subtitles {seconds} s earlier"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Subtitles {seconds} s later"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "The file is damaged, or of a kind that nobody here can read.\n\n{error}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "There are no subtitles"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "There are no subtitles in this file"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "There is neither sound nor a picture in it that can be read."
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "This file could not be read"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
@@ -9955,11 +10198,153 @@ msgid "Track {number}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
+#: crates/obsidra/src/viewer/pdf.rs
+#: crates/obsidra/src/viewer/pdf/change.rs
+#: crates/obsidra/src/viewer/picture.rs
+msgid "Turn right"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "Usual speed"
 msgstr ""
 
 #: crates/obsidra/src/viewer/media.rs
+msgid "Very small window"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
+msgid "Volume {percent} %"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media.rs
 msgid "{name} (in the film)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Another part is still being saved"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "As it is, without the pictures."
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Chapter {number}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Decoded by"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Exactly from there"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Hint"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Makes the pictures anew, which takes longer."
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Mark where the part begins (I) and where it ends (O)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Moving picture (GIF)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Picture copied"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Played by"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Save this part"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Saving"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+#: crates/obsidra/src/viewer/text/mod.rs
+msgid "Show"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Takes a moment and loses nothing. A few players begin up to some seconds earlier."
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "The part begins at {time}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "The part ends at {time}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "This could not be saved"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "This picture could not be copied"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "With mpv installed, films are decoded on the graphics card, which is far smoother."
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "Without sound, for messages and web pages."
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "mono"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "stereo"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "the graphics card ({way})"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "the processor"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{from} to {to}, {length} long"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{number} Mbit/s"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{number} channels"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{number} kbit/s"
+msgstr ""
+
+#: crates/obsidra/src/viewer/media/film.rs
+msgid "{n} picture"
+msgid_plural "{n} pictures"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/obsidra/src/viewer/media/line.rs
+msgid "Position"
 msgstr ""
 
 #: crates/obsidra/src/viewer/mod.rs
@@ -10462,12 +10847,6 @@ msgstr ""
 #: crates/obsidra/src/viewer/pdf/change.rs
 #: crates/obsidra/src/viewer/picture.rs
 msgid "Turn left"
-msgstr ""
-
-#: crates/obsidra/src/viewer/pdf.rs
-#: crates/obsidra/src/viewer/pdf/change.rs
-#: crates/obsidra/src/viewer/picture.rs
-msgid "Turn right"
 msgstr ""
 
 #: crates/obsidra/src/viewer/pdf.rs
@@ -11034,6 +11413,98 @@ msgstr ""
 msgid "Pictures in this folder"
 msgstr ""
 
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "All"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Errors"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Every line"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Filter lines"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Filter lines: words, -without, \"a phrase\", /expression/"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Follow"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "No debug"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "No line fits this filter"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Only errors, and the lines that belong to them"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Stay at the end while more is written"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Warnings"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Warnings and errors"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bar.rs
+msgid "Without lines for debugging"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Big-endian"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Binary"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Character"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Little-endian"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Offset {at}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Offset {at}, {picked} bytes selected"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "The largest byte comes first, as in network data"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "The smallest byte comes first, as on nearly every computer"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Time, 32 bits"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/bytes.rs
+msgid "Time, 64 bits"
+msgstr ""
+
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Another program changed this file. You have changes here that are not saved."
 msgstr ""
@@ -11099,6 +11570,10 @@ msgid "Loading…"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/editor.rs
+msgid "Made compact"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/editor.rs
 msgid "No copy of your unsaved changes can be kept. {why}"
 msgstr ""
 
@@ -11108,6 +11583,10 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Put every value on a line of its own"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/editor.rs
+msgid "Put everything on one line"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/editor.rs
@@ -11128,11 +11607,6 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/text/editor.rs
 msgid "Show as a page"
-msgstr ""
-
-#: crates/obsidra/src/viewer/text/editor.rs
-#: crates/obsidra/src/viewer/text/paper.rs
-msgid "Show the bytes"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/editor.rs
@@ -11178,6 +11652,7 @@ msgid "What the Tab key writes"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Wrap long lines"
 msgstr ""
 
@@ -11211,11 +11686,16 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/text/find.rs
 #: crates/obsidra/src/viewer/text/pages.rs
+#: crates/obsidra/src/viewer/text/sift.rs
 msgid "Not a valid expression"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/find.rs
 msgid "Too complex"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/mod.rs
+msgid "Every value is on a line of its own here. The file itself is as it was."
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/mod.rs
@@ -11231,11 +11711,12 @@ msgid "Line number"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/mod.rs
-msgid "Save or undo your changes first"
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Line {line}, column {column}: {what}"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/mod.rs
-msgid "Show"
+msgid "Save or undo your changes first"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/mod.rs
@@ -11259,6 +11740,14 @@ msgid "This is a device or a socket, not a file with contents."
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/mod.rs
+msgid "This property list is damaged."
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/mod.rs
+msgid "This property list is stored in a form that is no text. This is what it says; it can’t be edited here."
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/mod.rs
 msgid "What you typed was kept. You can save it as a new file."
 msgstr ""
 
@@ -11272,6 +11761,42 @@ msgstr ""
 
 #: crates/obsidra/src/viewer/text/mod.rs
 msgid "“{name}” no longer exists"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Copy the path"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Copy the value"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Fold all"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Mistake in line {line}"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "Structure"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "The path was copied"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "The value was copied"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "There is nothing in this file"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/outline.rs
+msgid "This file is too large to show its structure"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/pages.rs
@@ -11291,11 +11816,71 @@ msgid "Contents of the file"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/paper.rs
+msgid "Copy as Base64"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Copy as C array"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Copy as text"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Go to line"
 msgstr ""
 
 #: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to line or time (Ctrl+G)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to line or time…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to offset"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to offset (Ctrl+G)"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Go to offset…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Line, or a time such as 14:30"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Save the selection…"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Select the bytes to save first"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "Such as 0x1f40, 8000 or +16"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
 msgid "Up to {size} can be copied at once"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "What the bytes at the cursor mean"
+msgstr ""
+
+#: crates/obsidra/src/viewer/text/paper.rs
+msgid "{shown} of {all} lines shown"
 msgstr ""
 
 #: crates/obsidra/src/wallpaper.rs

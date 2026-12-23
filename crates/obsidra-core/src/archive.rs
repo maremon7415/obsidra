@@ -318,6 +318,17 @@ fn unpack(file: &Path, packing: Packing, at: &Arc<AtomicU64>) -> Result<Box<dyn 
     }
 }
 
+/// What is in a compressed file, as a file in `dir` that has no name and is gone when nobody reads it any more.
+pub fn unpacked(file: &Path, dir: &Path, most: u64) -> io::Result<File> {
+    let Ok(Family::Single(packing)) = family(file) else { return Err(io::Error::other(t!("This is not an archive Obsidra can read"))) };
+    let mut from = unpack(file, packing, &Arc::default()).map_err(io::Error::other)?.take(most + 1);
+    let mut to = crate::ops::nameless(dir)?;
+    if io::copy(&mut from, &mut to)? > most {
+        return Err(io::Error::other(t!("This is too large to unpack")));
+    }
+    Ok(to)
+}
+
 pub(crate) fn decode_as(raw: impl BufRead + 'static, name: &str) -> Result<Box<dyn Read>> {
     decode(raw, match name { "gz" | "gzip" => Packing::Gz, "bz2" | "bzip2" => Packing::Bz2, "xz" => Packing::Xz, "lzma" => Packing::Lzma, "zst" | "zstd" => Packing::Zst, "" => Packing::None, _ => bail!(t!("This is not an archive Obsidra can read")) })
 }

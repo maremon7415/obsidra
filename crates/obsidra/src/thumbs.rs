@@ -13,7 +13,7 @@ use crate::viewer::office;
 use gtk::{gdk, gdk_pixbuf::Pixbuf, gio, glib};
 use gtk::prelude::*;
 use obsidra_core::kinds::model;
-use obsidra_core::{Entry, Kind, covers, sort};
+use obsidra_core::{Entry, Kind, covers, raster, sort};
 use sandbox::Desk;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -58,8 +58,8 @@ pub struct Image {
 
 #[derive(Default)]
 struct Queue {
-    /// Per pane, best last.
-    wanted: HashMap<usize, Vec<Want>>,
+    /// Per pane, best last, and whether they are on another computer.
+    wanted: HashMap<usize, (bool, Vec<Want>)>,
     working: HashSet<Want>,
 }
 
@@ -90,6 +90,7 @@ pub fn want(entry: &Entry, px: i32, dark: bool) -> Option<Want> {
     }
     let ext = entry.extension();
     let what = match icons::file_type(entry).icon {
+        _ if raster::knows(&ext) && !entry.is_dir() => What::File,
         _ if entry.is_dir() => (px >= READABLE && settings::get().folder_previews && matches!(icons::of(entry), Icon::Folder(None))).then_some(What::Folder)?,
         Icon::Image | Icon::Vector | Icon::Font => What::File,
         Icon::Video if FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some() => What::File,
@@ -136,8 +137,8 @@ pub fn png(path: &Path, px: i32) -> Option<Vec<u8>> {
     file(path, std::os::unix::fs::MetadataExt::mtime(&about), px)?.save_to_bufferv("png", &[]).ok()
 }
 
-/// Replaces everything `owner` was waiting for. The most wanted comes last.
-pub fn request(owner: usize, mut wants: Vec<Want>) {
+/// Replaces everything `owner` was waiting for. The most wanted comes last. `far`: they are on another computer.
+pub fn request(owner: usize, mut wants: Vec<Want>, far: bool) {
     static START: std::sync::Once = std::sync::Once::new();
     CACHE.with_borrow(|c| wants.retain(|w| !c.failed.contains(w) && !c.ready.contains_key(w)));
     let (queue, bell) = &*QUEUE;
@@ -146,15 +147,16 @@ pub fn request(owner: usize, mut wants: Vec<Want>) {
         queue.wanted.remove(&owner);
         return;
     }
-    queue.wanted.insert(owner, wants);
+    queue.wanted.insert(owner, (far, wants));
     drop(queue);
     bell.notify_all();
     START.call_once(|| {
         let (done, results) = async_channel::unbounded();
         let workers = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4));
-        for _ in 0..workers {
+        // Other computers have one worker for themselves: when they stop answering, only that one waits for them.
+        for far in (0..=workers).map(|i| i == 0) {
             let done = done.clone();
-            std::thread::Builder::new().name("thumbnails".into()).spawn(move || work(&done)).expect("a thread");
+            std::thread::Builder::new().name("thumbnails".into()).spawn(move || work(&done, far)).expect("a thread");
         }
         glib::spawn_future_local(async move {
             while let Ok((want, image)) = results.recv().await {
@@ -194,13 +196,13 @@ fn finished(want: Want, image: Option<Image>) {
     });
 }
 
-fn work(done: &async_channel::Sender<(Want, Option<Image>)>) {
+fn work(done: &async_channel::Sender<(Want, Option<Image>)>, far: bool) {
     let (queue, bell) = &*QUEUE;
     loop {
         let want = {
             let mut q = queue.lock().unwrap();
             loop {
-                let next = q.wanted.values_mut().find_map(|w| w.pop());
+                let next = q.wanted.values_mut().filter(|w| w.0 == far).find_map(|w| w.1.pop());
                 match next {
                     Some(w) if q.working.insert(w.clone()) => break w,
                     Some(_) => {}
@@ -246,7 +248,14 @@ fn inside(dir: &Path) -> Vec<Pixbuf> {
 fn has_picture(name: &std::ffi::OsStr) -> bool {
     let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let (kind, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
-    kind.starts_with("image/") || kind.starts_with("video/") || matches!(pages::Kind::of(&name.to_string_lossy(), &kind), Some(pages::Kind::Pdf | pages::Kind::Comic)) || covers::may_have(&ext) || office::has_page(&ext) || model::ENDS.contains(&ext.as_str())
+    kind.starts_with("image/") || kind.starts_with("video/") || raster::knows(&ext) || matches!(pages::Kind::of(&name.to_string_lossy(), &kind), Some(pages::Kind::Pdf | pages::Kind::Comic)) || covers::may_have(&ext) || office::has_page(&ext) || model::ENDS.contains(&ext.as_str())
+}
+
+/// The largest picture of a file that is there already.
+pub fn known(path: &Path, modified: i64) -> Option<Pixbuf> {
+    let name = format!("{}.png", glib::compute_checksum_for_string(glib::ChecksumType::Md5, gio::File::for_path(path).uri())?);
+    let stamp = modified.to_string();
+    SIZES.iter().rev().find_map(|(_, folder)| Pixbuf::from_file(glib::user_cache_dir().join("thumbnails").join(folder).join(&name)).ok().filter(|p| p.option("tEXt::Thumb::MTime").is_some_and(|m| m == stamp)))
 }
 
 /// The thumbnail of one file, from the shared cache or made now and put there.
@@ -342,6 +351,11 @@ fn picture(path: &Path, px: i32) -> Made {
     {
         return Made::Picture(p);
     }
+    if raster::knows(&ext)
+        && let Some(p) = own("picture", path, px, &desk)
+    {
+        return Made::Picture(p);
+    }
     if model::ENDS.contains(&ext.as_str()) {
         return own("model", path, px, &desk).into();
     }
@@ -367,7 +381,7 @@ fn picture(path: &Path, px: i32) -> Made {
     }
     let kind = gio::content_type_guess(Some(path), Some(&head[..])).0;
     if let Some(pages) = pages::Kind::of(&path.file_name().unwrap_or_default().to_string_lossy(), &kind) {
-        match first_page(path, pages, px, &desk) {
+        match first_page(path, pages.look_at(path), px, &desk) {
             // A thumbnailer of the system, or a loader for pictures, may still know it.
             Made::NoTool => {}
             made => return made,
