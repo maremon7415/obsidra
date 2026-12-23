@@ -290,7 +290,7 @@ impl Board {
         imp.cells.replace(cells);
         // The keyboard stays at its place on the screen when its file goes.
         let last = self.list().n_items().checked_sub(1);
-        let near = |at: &Cell<Option<u32>>| at.set(at.get().and_then(|r| moved(r).or(Some(r))).zip(last).map(|(r, last)| r.min(last)));
+        let near = |at: &Cell<Option<u32>>| at.set(at.get().zip(last).map(|(r, last)| edits.iter().fold(r, |r, e| e.near(r)).min(last)));
         near(&imp.cursor);
         near(&imp.anchor);
         imp.groups.replace(groups);
