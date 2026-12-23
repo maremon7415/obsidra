@@ -97,6 +97,10 @@ pub struct Settings {
     pub song_size: (i32, i32),
     /// The row of small pictures below a picture.
     pub viewer_strip: bool,
+    /// Behind the clear parts of a picture.
+    pub viewer_ground: crate::viewer::picture::Ground,
+    /// How colours are written when they are copied.
+    pub colour_form: obsidra_core::colour::Form,
     /// From 0 to 1.
     pub viewer_volume: f64,
     pub editor: crate::viewer::text::Look,
@@ -179,6 +183,8 @@ impl Default for Settings {
             film_width: 800,
             song_size: (440, 256),
             viewer_strip: true,
+            viewer_ground: Default::default(),
+            colour_form: Default::default(),
             viewer_volume: 1.0,
             editor: Default::default(),
             pack_format: Format::default(),

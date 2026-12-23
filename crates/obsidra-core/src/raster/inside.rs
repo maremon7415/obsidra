@@ -79,7 +79,7 @@ pub fn layers(path: &Path) -> Option<Vec<Layer>> {
     Some(out)
 }
 
-fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&amp;", "&")].iter().fold(text.to_owned(), |t, (from, to)| t.replace(from, to))
 }
 

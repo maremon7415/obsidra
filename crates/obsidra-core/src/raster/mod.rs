@@ -4,6 +4,7 @@
 
 mod dds;
 mod exr;
+mod facts;
 mod flat;
 pub mod icc;
 mod inside;
@@ -12,6 +13,8 @@ mod psd;
 mod raw;
 mod xcf;
 
+pub use facts::facts;
+pub(crate) use inside::plain as unescaped;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -320,7 +323,7 @@ impl Raster {
 // ---- light
 
 /// Light as it is measured, 1 for white, as sRGB counts it.
-fn from_light(v: f32) -> u8 {
+pub(crate) fn from_light(v: f32) -> u8 {
     let v = v.clamp(0.0, 1.0);
     // Not a number: nothing.
     let v = if v.is_nan() { 0.0 } else { v };
@@ -351,9 +354,17 @@ fn half(bits: u16) -> f32 {
     }
 }
 
+/// Lightness up to 100 and two colours around 0, in the light of a printing house.
+pub(crate) fn from_lab(l: f32, a: f32, b: f32) -> [u8; 3] {
+    let y = (l + 16.0) / 116.0;
+    let back = |t: f32| if t > 6.0 / 29.0 { t * t * t } else { (t - 4.0 / 29.0) * 108.0 / 841.0 };
+    let (x, y, z) = (back(y + a / 500.0) * 0.9642, back(y), back(y - b / 200.0) * 0.8249);
+    [3.1339 * x - 1.6169 * y - 0.4906 * z, -0.9785 * x + 1.9160 * y + 0.0333 * z, 0.0720 * x - 0.2290 * y + 1.4057 * z].map(from_light)
+}
+
 /// The inks of a printer as a screen shows them, for files that do not say which printer: the curves that Adobe's usual
 /// profile comes to, the ones PDF readers use. Each from 0 to 1, 1 is all of the ink.
-fn from_inks([c, m, y, k]: [f32; 4]) -> [u8; 3] {
+pub(crate) fn from_inks([c, m, y, k]: [f32; 4]) -> [u8; 3] {
     let r = 255.0 + c * (-4.387_332_4 * c + 54.486_15 * m + 18.822_905 * y + 212.256_62 * k - 285.233_1) + m * (1.714_976_3 * m - 5.609_673_7 * y - 17.873_87 * k - 5.497_006_4) + y * (-2.521_734 * y - 21.248_923 * k + 17.511_927) + k * (-21.861_221 * k - 189.481_8);
     let g = 255.0 + c * (8.841_04 * c + 60.118_03 * m + 6.871_426 * y + 31.159_1 * k - 79.297_08) + m * (-15.310_361 * m + 17.575_25 * y + 131.352_5 * k - 190.945_33) + y * (4.444_339 * y + 9.863_286 * k - 24.867_416) + k * (-20.737_325 * k - 187.804_54);
     let b = 255.0 + c * (0.884_252 * c + 8.078_678 * m + 30.899_78 * y - 0.238_832_4 * k - 14.183_577) + m * (10.495_933 * m + 63.023_785 * y + 50.606_957 * k - 112.238_84) + y * (0.032_960_41 * y + 115.603_84 * k - 193.582_09) + k * (-22.338_168 * k - 180.126_14);

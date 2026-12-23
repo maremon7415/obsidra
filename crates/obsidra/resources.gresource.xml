@@ -207,6 +207,7 @@
     <file alias="icons/scalable/actions/obsidra-history-symbolic.svg">obsidra-history-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-join-parts-symbolic.svg">obsidra-join-parts-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-join-pdf-symbolic.svg">obsidra-join-pdf-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-layer-symbolic.svg">obsidra-layer-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-link-hard-symbolic.svg">obsidra-link-hard-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-link-relative-symbolic.svg">obsidra-link-relative-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-make-pdf-symbolic.svg">obsidra-make-pdf-symbolic.svg</file>

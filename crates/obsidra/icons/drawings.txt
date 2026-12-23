@@ -872,6 +872,10 @@ gesture-swipe-left-symbolic gesture-two-finger-swipe-left-symbolic
 gesture-swipe-right-symbolic gesture-two-finger-swipe-right-symbolic
   mirror gesture-swipe-left-symbolic
 
+obsidra-layer-symbolic
+  line M8 2.5 L14 6 L8 9.5 L2 6 Z M2 10 L8 13.5 L14 10
+  face M8 2.5 L14 6 L8 9.5 L2 6 Z
+
 # ---- changing a picture or a page
 
 obsidra-crop-symbolic
