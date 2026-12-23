@@ -1183,6 +1183,22 @@ msgstr "খোঁজ: {query}"
 msgid "Trash"
 msgstr "ট্র্যাশ"
 
+#: crates/obsidra-core/src/notes.rs
+msgid "The comment is too long"
+msgstr "মন্তব্যটি বেশি বড়"
+
+#: crates/obsidra-core/src/notes.rs
+msgid "The notes of “{name}” were not changed"
+msgstr "“{name}” এর তারা বা মন্তব্য বদলানো যায়নি"
+
+#: crates/obsidra-core/src/notes.rs
+msgid "the drive it is on can’t keep them"
+msgstr "যে ড্রাইভে আছে সেটি এগুলো রাখতে পারে না"
+
+#: crates/obsidra-core/src/notes.rs
+msgid "there is no room for it on this drive"
+msgstr "এই ড্রাইভে এর জন্য জায়গা নেই"
+
 #: crates/obsidra-core/src/ops/copy.rs
 msgid "The copy was read back and is not the same as the original, so it was removed. The drive or its cable may be failing, or the file was being changed."
 msgstr "কপিটি আবার পড়ে দেখা গেছে আসলটির মতো নয়, তাই সরিয়ে ফেলা হয়েছে। ড্রাইভ বা তার কেবল হয়তো নষ্ট হচ্ছে, অথবা ফাইলটি তখন বদলাচ্ছিল।"
@@ -1447,6 +1463,10 @@ msgstr "অজানা ক্যামেরা"
 #: crates/obsidra-core/src/search.rs
 msgid "\"{n}\" is not a size. Try size:>10mb."
 msgstr "\"{n}\" কোনো সাইজ নয়। এভাবে লিখুন: size:>10mb"
+
+#: crates/obsidra-core/src/search.rs
+msgid "\"{v}\" is not a number of stars. Try stars:4 or stars:<3."
+msgstr "\"{v}\" তারার সংখ্যা নয়। stars:4 বা stars:<3 লিখে দেখুন।"
 
 #: crates/obsidra-core/src/search.rs
 msgid "\"{v}\" is not a time. Try modified:today or modified:<7d."
@@ -3983,6 +4003,12 @@ msgstr "অ্যালবাম"
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
 #: crates/obsidra/src/transfers/properties.rs
+msgid "Comment"
+msgstr "মন্তব্য"
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
 msgid "Created"
 msgstr "তৈরি"
 
@@ -4055,6 +4081,12 @@ msgstr "মালিক"
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Permissions"
 msgstr "অনুমতি"
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
+msgid "Rating"
+msgstr "রেটিং"
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
@@ -8717,6 +8749,12 @@ msgstr "ভার্সন"
 #: crates/obsidra/src/transfers/properties.rs
 msgid "When they were modified and last opened"
 msgstr "কখন বদলানো আর শেষ খোলা হয়েছিল"
+
+#: crates/obsidra/src/transfers/properties.rs
+msgid "{n} star"
+msgid_plural "{n} stars"
+msgstr[0] "{n}টি তারা"
+msgstr[1] "{n}টি তারা"
 
 #: crates/obsidra/src/transfers/sharing.rs
 msgid "Add, change and delete. When off, they can only read."

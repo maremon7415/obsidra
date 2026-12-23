@@ -58,6 +58,12 @@ fn named(tags: &[u8]) -> String {
     tags.iter().map(|&t| tr(tags::TAGS[usize::from(t)])).collect::<Vec<_>>().join(", ")
 }
 
+/// "★★★½☆"
+pub fn stars(halves: Option<u8>) -> String {
+    let Some(n) = halves.map(usize::from) else { return String::new() };
+    format!("{}{}{}", "★".repeat(n / 2), if n % 2 == 1 { "½" } else { "" }, "☆".repeat(5 - n.div_ceil(2)))
+}
+
 /// The columns that say the same wherever they are shown.
 fn told(column: Column, entry: &Entry, date: &dyn Fn(i64) -> String) -> String {
     let date = |at: Option<i64>| at.map(date).unwrap_or_default();
@@ -81,6 +87,9 @@ fn told(column: Column, entry: &Entry, date: &dyn Fn(i64) -> String) -> String {
                 Column::Title => words(&m.title),
                 Column::Artist => words(&m.artist),
                 Column::Album => words(&m.album),
+                Column::Rating => stars(m.notes.stars),
+                // A column is one line.
+                Column::Comment => m.notes.comment.as_deref().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" "),
                 _ => String::new(),
             }
         }
@@ -197,6 +206,8 @@ impl Order {
                     SortBy::Title => text(m.title.clone()),
                     SortBy::Artist => text(m.artist.clone()),
                     SortBy::Album => text(m.album.clone()),
+                    SortBy::Rating => number(m.notes.stars.map(Into::into)),
+                    SortBy::Comment => text(m.notes.comment.clone()),
                     _ => None,
                 }
             }

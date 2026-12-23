@@ -2,6 +2,7 @@
 //! a slow share never holds up folder listings.
 
 use crate::t;
+use crate::notes::{self, Notes};
 use crate::{Cancel, Entry, Kind, index, list, words};
 use anyhow::{Context, Result, anyhow, bail};
 use rayon::prelude::*;
@@ -77,6 +78,10 @@ pub(crate) struct Query {
     first: Option<String>,
     /// Goes into hidden folders.
     pub(crate) hidden: bool,
+    /// Halves of a star: from, to.
+    stars: Vec<(u8, u8)>,
+    /// Lower case.
+    comment: Vec<String>,
     needs_stat: bool,
 }
 
@@ -126,7 +131,7 @@ impl Query {
             let lower = word.to_lowercase();
             match lower.split_once(':') {
                 // A filter that is still being typed does nothing yet.
-                Some(("ext" | "type" | "size" | "modified" | "content" | "hidden", "")) => {}
+                Some(("ext" | "type" | "size" | "modified" | "content" | "comment" | "stars" | "hidden", "")) => {}
                 Some(("ext", v)) => q.extensions.extend(v.split([',', '|']).map(|e| e.trim_start_matches('.').to_owned())),
                 Some(("type", v)) => {
                     for kind in v.split([',', '|']).filter(|k| !k.is_empty()) {
@@ -145,6 +150,8 @@ impl Query {
                 }
                 Some(("modified", v)) => q.modified.extend(period(v).with_context(|| t!("\"{v}\" is not a time. Try modified:today or modified:<7d.", v))?),
                 Some(("content", _)) => q.content.push(inside(&source(&word["content:".len()..], how))?),
+                Some(("comment", v)) => q.comment.push(v.into()),
+                Some(("stars", v)) => q.stars.extend(stars(v).with_context(|| t!("\"{v}\" is not a number of stars. Try stars:4 or stars:<3.", v))?),
                 Some(("hidden", v)) => q.hidden = v == "yes",
                 _ if how.regex || how.words && !lower.contains(['*', '?']) => {
                     let source = source(&word, how);
@@ -170,7 +177,7 @@ impl Query {
             }
             q.words.retain(|w| matches!(w, Word::Glob(_)));
         }
-        q.needs_stat = !q.size.is_empty() || !q.modified.is_empty() || !q.content.is_empty();
+        q.needs_stat = !q.size.is_empty() || !q.modified.is_empty() || !q.content.is_empty() || !q.stars.is_empty() || !q.comment.is_empty();
         Ok(q)
     }
 
@@ -198,7 +205,15 @@ impl Query {
     }
 
     fn stat_fits(&self, e: &Entry) -> bool {
-        self.facts_fit(e.size, e.modified)
+        self.facts_fit(e.size, e.modified) && (self.stars.is_empty() && self.comment.is_empty() || self.notes_fit(&notes::of(&e.path())))
+    }
+
+    fn notes_fit(&self, notes: &Notes) -> bool {
+        let stars = notes.stars.unwrap_or(0);
+        self.stars.iter().all(|&(from, to)| (from..=to).contains(&stars)) && (self.comment.is_empty() || notes.comment.as_ref().is_some_and(|c| {
+            let c = c.to_lowercase();
+            self.comment.iter().all(|w| c.contains(&**w))
+        }))
     }
 
     pub(crate) fn facts_fit(&self, size: u64, modified: i64) -> bool {
@@ -226,6 +241,24 @@ fn compare(v: &str, default: Compare) -> (Compare, &str) {
         Some((">", rest)) => (Compare::More, rest.trim_start_matches('=')),
         _ => (default, v),
     }
+}
+
+/// `4` is four or more, `0` not rated; `<3`, `<=3`, `>3` and `=3` say what they mean.
+fn stars(v: &str) -> Option<Option<(u8, u8)>> {
+    let digits = v.trim_start_matches(['<', '>', '=']);
+    if digits.is_empty() {
+        return Some(None);
+    }
+    let n = (digits.parse::<f64>().ok().filter(|n| (0.0..=5.0).contains(n))? * 2.0) as u8;
+    Some(Some(match &v[..v.len() - digits.len()] {
+        "" if n == 0 => (0, 0),
+        "" | ">=" => (n, 10),
+        ">" => (n + 1, 10),
+        "<=" => (0, n),
+        "<" => (0, n.checked_sub(1)?),
+        "=" => (n, n),
+        _ => return None,
+    }))
 }
 
 fn number(v: &str) -> Option<(f64, &str)> {
@@ -483,7 +516,7 @@ impl Run<'_> {
 /// index, and what is close to `root` before the rest. Without an index that is everything in the home folder.
 ///
 /// All words must be in the name, in any case; `*.rs` matches the whole name. Filters: `ext:pdf`,
-/// `type:image`, `size:>10mb`, `modified:<7d`, `modified:today`, `content:word`, `hidden:yes`.
+/// `type:image`, `size:>10mb`, `modified:<7d`, `modified:today`, `content:word`, `stars:4`, `comment:word`, `hidden:yes`.
 /// With `contents` the words are looked for inside text files and documents instead of in names.
 /// Hidden folders are left alone unless a word starts with a dot or `hidden:yes` is given.
 pub fn run(root: &Path, query: &str, contents: bool, how: How, cancel: &Cancel, batch: &(dyn Fn(Vec<Found>) + Sync)) -> Result<()> {
@@ -600,6 +633,21 @@ mod tests {
         let mut all = all.into_inner().unwrap();
         all.sort();
         all
+    }
+
+    #[test]
+    fn stars_and_comments() {
+        assert_eq!(["4", "<3", "<=3", ">3", "=2", "0", "3.5", ">"].map(|v| stars(v)), [Some(Some((8, 10))), Some(Some((0, 5))), Some(Some((0, 6))), Some(Some((7, 10))), Some(Some((4, 4))), Some(Some((0, 0))), Some(Some((7, 10))), Some(None)]);
+        assert_eq!(["six", "6", "<0", "><1"].map(|v| stars(v)), [None; 4]);
+        let t = tree();
+        let f = |q| find(t.path(), q, false);
+        if notes::set_stars(&t.path().join("main.rs"), 9).is_err() {
+            return; // Not every disk has attributes.
+        }
+        notes::set_comment(&t.path().join("photo.JPG"), "At the Harbour").unwrap();
+        assert_eq!(f("stars:4"), ["main.rs"]);
+        assert_eq!(f("comment:harbour"), ["photo.JPG"]);
+        assert!(f("stars:5").is_empty() && f("comment:sea").is_empty() && f("stars:<4 main").is_empty());
     }
 
     #[test]

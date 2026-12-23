@@ -37,6 +37,8 @@
 .ops-failures > row:not(:last-child) { border-bottom: 1px solid @hairline; }
 
 .ops-properties .ops-modes { padding: 14px 16px; }
+.ops-properties .stars button { min-width: 28px; min-height: 28px; padding: 0; color: alpha(currentColor, 0.45); }
+.ops-properties .stars button.on { color: @accent_color; }
 .ops-properties .ops-sum .subtitle { font-family: monospace; font-size: 0.86em; }
 .ops-verdict { padding: 8px 14px 0; font-weight: 600; }
 

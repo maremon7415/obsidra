@@ -25,6 +25,7 @@ pub mod load;
 pub mod localsend;
 pub mod location;
 pub mod meta;
+pub mod notes;
 pub mod ops;
 pub mod picture;
 pub mod recent;

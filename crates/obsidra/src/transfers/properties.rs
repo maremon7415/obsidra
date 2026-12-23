@@ -10,8 +10,8 @@ use gtk::{gio, glib};
 use obsidra_core::ops::info::{self, Sums, Usage};
 use obsidra_core::ops::Control;
 use obsidra_core::versions::{self, Found};
-use obsidra_core::{Entry, format, list};
-use std::cell::RefCell;
+use obsidra_core::{Entry, format, list, meta, notes};
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -84,6 +84,9 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
         if !one.entry.is_dir() && !one.entry.broken {
             general.add(&opens_with(window, &one.entry.display_name(), &one.kind));
         }
+    }
+    if !window.pane().is_admin() && items.iter().any(|i| !i.entry.is_link) {
+        general.add(&notes_of(window, &paths));
     }
     stack.add_titled_with_icon(&general, Some("general"), t!("General"), "document-properties-symbolic");
     if items.iter().any(|i| !i.entry.broken) {
@@ -279,6 +282,83 @@ fn times(one: &Details, change: &gtk::Button) -> adw::PreferencesGroup {
         group.add(&line(t!("Created"), &date(created)));
     }
     group.add(&line(t!("Last opened"), &date(one.accessed)));
+    group
+}
+
+/// Stars and a comment: what all the files share, and a change goes to all of them.
+fn notes_of(window: &Window, paths: &[PathBuf]) -> adw::PreferencesGroup {
+    let paths: Arc<[PathBuf]> = paths.into();
+    let group = adw::PreferencesGroup::new();
+    let row = adw::ActionRow::builder().title(t!("Rating")).build();
+    let line = gtk::Box::builder().valign(gtk::Align::Center).css_classes(["stars"]).build();
+    let halves = Rc::new(Cell::new(0));
+    let stars: Rc<Vec<gtk::Button>> = Rc::new((1..=5).map(|n| crate::ui::icon_button("obsidra-star-off-symbolic", &tn!("{n} star", "{n} stars", n = n))).collect());
+    let show = {
+        let (halves, stars) = (halves.clone(), stars.clone());
+        Rc::new(move |now: u8| {
+            halves.set(now);
+            for (i, star) in stars.iter().enumerate() {
+                let left = usize::from(now).saturating_sub(i * 2);
+                star.set_icon_name(["obsidra-star-off-symbolic", "starred-symbolic", "obsidra-star-on-symbolic"][left.min(2)]);
+                if left > 0 { star.add_css_class("on") } else { star.remove_css_class("on") }
+            }
+        })
+    };
+    let save = {
+        let (window, paths) = (window.downgrade(), paths.clone());
+        Rc::new(move |change: Box<dyn Fn(&Path) -> anyhow::Result<()> + Send>| {
+            let (window, paths) = (window.clone(), paths.clone());
+            async move {
+                let done = gio::spawn_blocking(move || {
+                    let done = paths.iter().try_for_each(|p| change(p));
+                    paths.iter().filter_map(|p| p.parent()).for_each(meta::forget);
+                    done
+                }).await;
+                let Some(window) = window.upgrade() else { return false };
+                window.pane().reload();
+                if let Ok(Err(e)) = &done {
+                    toast(&window, &format!("{e:#}"), None);
+                }
+                matches!(done, Ok(Ok(())))
+            }
+        })
+    };
+    for (i, star) in stars.iter().enumerate() {
+        star.connect_clicked(glib::clone!(#[strong] halves, #[strong] show, #[strong] save, move |_| {
+            let (before, full) = (halves.get(), i as u8 * 2 + 2);
+            // The star that is the last one now takes them all off.
+            let now = if before == full { 0 } else { full };
+            show(now);
+            glib::spawn_future_local(glib::clone!(#[strong] show, #[strong] save, async move {
+                if !save(Box::new(move |p| notes::set_stars(p, now))).await {
+                    show(before);
+                }
+            }));
+        }));
+        line.append(star);
+    }
+    row.add_suffix(&line);
+    group.add(&row);
+    let comment = adw::EntryRow::builder().title(t!("Comment")).build();
+    group.add(&comment);
+    glib::spawn_future_local(glib::clone!(#[weak] comment, async move {
+        let Ok(all) = gio::spawn_blocking(move || paths.iter().map(|p| notes::of(p)).collect::<Vec<_>>()).await else { return };
+        if let Some(first) = all.first() {
+            if all.iter().all(|n| n.stars == first.stars) {
+                show(first.stars.unwrap_or(0));
+            }
+            if all.iter().all(|n| n.comment == first.comment) {
+                comment.set_text(first.comment.as_deref().unwrap_or_default());
+            }
+        }
+        // Only now, so that filling it in is no change.
+        comment.set_show_apply_button(true);
+        comment.connect_apply(move |c| {
+            let text = c.text();
+            let save = save.clone();
+            glib::spawn_future_local(async move { save(Box::new(move |p| notes::set_comment(p, &text))).await });
+        });
+    }));
     group
 }
 

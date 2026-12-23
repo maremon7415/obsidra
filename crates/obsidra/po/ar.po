@@ -1187,6 +1187,22 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
+#: crates/obsidra-core/src/notes.rs
+msgid "The comment is too long"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "The notes of “{name}” were not changed"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "the drive it is on can’t keep them"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "there is no room for it on this drive"
+msgstr ""
+
 #: crates/obsidra-core/src/ops/copy.rs
 msgid "The copy was read back and is not the same as the original, so it was removed. The drive or its cable may be failing, or the file was being changed."
 msgstr ""
@@ -1454,6 +1470,10 @@ msgstr ""
 
 #: crates/obsidra-core/src/search.rs
 msgid "\"{n}\" is not a size. Try size:>10mb."
+msgstr ""
+
+#: crates/obsidra-core/src/search.rs
+msgid "\"{v}\" is not a number of stars. Try stars:4 or stars:<3."
 msgstr ""
 
 #: crates/obsidra-core/src/search.rs
@@ -4031,6 +4051,12 @@ msgstr ""
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
 #: crates/obsidra/src/transfers/properties.rs
+msgid "Comment"
+msgstr ""
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
 msgid "Created"
 msgstr ""
 
@@ -4102,6 +4128,12 @@ msgstr ""
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Permissions"
+msgstr ""
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
+msgid "Rating"
 msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
@@ -9021,6 +9053,16 @@ msgstr ""
 #: crates/obsidra/src/transfers/properties.rs
 msgid "When they were modified and last opened"
 msgstr ""
+
+#: crates/obsidra/src/transfers/properties.rs
+msgid "{n} star"
+msgid_plural "{n} stars"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
 
 #: crates/obsidra/src/transfers/sharing.rs
 msgid "Add, change and delete. When off, they can only read."

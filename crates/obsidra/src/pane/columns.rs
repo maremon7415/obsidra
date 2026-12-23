@@ -34,6 +34,8 @@ pub enum Column {
     Title,
     Artist,
     Album,
+    Rating,
+    Comment,
     /// Where a search inside files found the words. It comes and goes with such a search.
     Line,
 }
@@ -41,7 +43,7 @@ pub enum Column {
 /// Column, title, order, first width, whether it is a number, and what has to be read for it.
 type Facts = (Column, &'static str, Option<SortBy>, i32, bool, Need);
 
-const FACTS: [Facts; 21] = [
+const FACTS: [Facts; 23] = [
     (Column::Folder, mark!("Folder"), Some(SortBy::Folder), 220, false, Need::NOTHING),
     (Column::Modified, mark!("Modified"), Some(SortBy::Modified), 132, false, Need::NOTHING),
     (Column::Kind, mark!("Type"), Some(SortBy::Type), 168, false, Need::NOTHING),
@@ -62,6 +64,8 @@ const FACTS: [Facts; 21] = [
     (Column::Title, mark!("Title"), Some(SortBy::Title), 180, false, Need::MEDIA),
     (Column::Artist, mark!("Artist"), Some(SortBy::Artist), 150, false, Need::MEDIA),
     (Column::Album, mark!("Album"), Some(SortBy::Album), 150, false, Need::MEDIA),
+    (Column::Rating, mark!("Rating"), Some(SortBy::Rating), 96, false, Need::NOTES),
+    (Column::Comment, mark!("Comment"), Some(SortBy::Comment), 220, false, Need::NOTES),
     (Column::Line, mark!("Found line"), None, 300, false, Need::NOTHING),
 ];
 

@@ -344,7 +344,7 @@ impl Strip {
         self.name.set_label(&entry.display_name());
         viewer.show(real.then(|| entry.clone()));
         self.tell_facts(&entry);
-        let need = Need::STAT.and(Need::MEDIA);
+        let need = Need::STAT.and(Need::MEDIA).and(Need::NOTES);
         if !real || meta::known(&entry, need).is_some() {
             return;
         }
@@ -378,6 +378,8 @@ impl Strip {
             (t!("Album"), words(&meta.album)),
             (t!("Taken"), date(meta.taken)),
             (t!("Camera"), words(&meta.camera)),
+            (t!("Rating"), meta.notes.stars.map(|n| super::facts::stars(Some(n)))),
+            (t!("Comment"), words(&meta.notes.comment)),
             (t!("Modified"), date(Some(entry.modified).filter(|&t| t > 0))),
             (t!("Created"), date(entry.created)),
             (t!("Points to"), words(&meta.target)),

@@ -3,10 +3,10 @@
 //! holds the tags of files on disks that have no attributes.
 
 use crate::{mark, t};
-use crate::{Entry, list};
+use crate::{Entry, list, notes};
 use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
-use std::ffi::{CString, OsStr};
+use std::ffi::OsStr;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -103,26 +103,11 @@ fn with<T>(f: impl FnOnce(&mut Index) -> T) -> T {
 }
 
 fn read(path: &Path) -> io::Result<String> {
-    let path = CString::new(path.as_os_str().as_bytes())?;
-    let mut buf = vec![0u8; 4096];
-    // SAFETY: both strings end in NUL and the length is that of `buf`.
-    let n = unsafe { libc::lgetxattr(path.as_ptr(), ATTRIBUTE.as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
-    buf.truncate(usize::try_from(n).map_err(|_| io::Error::last_os_error())?);
-    Ok(String::from_utf8_lossy(&buf).into_owned())
+    notes::attribute(path, ATTRIBUTE)
 }
 
 fn write(path: &Path, text: &str) -> io::Result<()> {
-    let path = CString::new(path.as_os_str().as_bytes())?;
-    // SAFETY: strings end in NUL, and the value is passed with its length.
-    let done = unsafe {
-        if text.is_empty() {
-            libc::lremovexattr(path.as_ptr(), ATTRIBUTE.as_ptr())
-        } else {
-            libc::lsetxattr(path.as_ptr(), ATTRIBUTE.as_ptr(), text.as_ptr().cast(), text.len(), 0)
-        }
-    };
-    let e = io::Error::last_os_error();
-    if done == 0 || (text.is_empty() && e.raw_os_error() == Some(libc::ENODATA)) { Ok(()) } else { Err(e) }
+    notes::set_attribute(path, ATTRIBUTE, text)
 }
 
 fn colour(name: &str) -> Option<u8> {
