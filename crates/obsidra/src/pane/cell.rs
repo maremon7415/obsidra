@@ -555,6 +555,8 @@ impl Cell {
             Icon::Link
         } else if pane.is_locked(entry) {
             Icon::Locked
+        } else if folder && pane.on_disk() && crate::transfers::is_shared(&entry.path()) {
+            Icon::Shared
         } else {
             return;
         };

@@ -139,6 +139,7 @@ impl Sidebar {
         glib::idle_add_local_full(glib::Priority::LOW, glib::clone!(#[weak] side, #[upgrade_or] glib::ControlFlow::Break, move || {
             side.watch();
             cloud::begin();
+            crate::transfers::begin_shares();
             glib::ControlFlow::Break
         }));
         side

@@ -74,6 +74,9 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     if items.iter().any(|i| !i.entry.broken) {
         stack.add_titled_with_icon(&access::page(window, &paths, &items), Some("permissions"), "Permissions", "system-users-symbolic");
     }
+    if let Some(one) = single.filter(|i| i.entry.is_dir() && info::may_change(i.entry.uid)) {
+        stack.add_titled_with_icon(&super::sharing::page(window, &one.entry.path()), Some("sharing"), "Sharing", "obsidra-shared-symbolic");
+    }
     if let Some(one) = single.filter(|i| i.entry.kind == obsidra_core::Kind::File && !i.entry.broken) {
         stack.add_titled_with_icon(&checksums(&one.entry.path(), &control), Some("checksums"), "Checksums", "obsidra-checksum-symbolic");
         let path = one.entry.path();

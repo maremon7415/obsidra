@@ -9,6 +9,7 @@ mod panel;
 mod parts;
 mod properties;
 mod queue;
+mod sharing;
 
 use crate::actions::{self, Action};
 use crate::settings;
@@ -25,6 +26,7 @@ use std::path::{Path, PathBuf};
 pub use panel::{indicator, is_busy};
 pub use properties::show as properties;
 pub use properties::show_on as properties_on;
+pub use sharing::{begin as begin_shares, is_shared};
 pub use admin::{Trouble, forget_copies, rows as rows_as_admin};
 
 pub const ACTIONS: &[Action] = &[

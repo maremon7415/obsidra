@@ -1268,6 +1268,9 @@ impl Pane {
         let mut all: Vec<String> = vec![];
         let state = if entry.broken { Some("The file this link leads to is gone") } else if entry.is_link { Some("Link") } else { self.is_locked(entry).then_some("You are not allowed to read this") };
         all.extend(state.map(Into::into));
+        if entry.is_dir() && self.on_disk() && crate::transfers::is_shared(&entry.path()) {
+            all.push("Shared in the network".into());
+        }
         all.extend(self.mark_of(entry).map(|m| m.says().into()));
         let tags: Vec<&str> = self.tags_of(entry).iter().filter_map(|t| tags::TAGS.get(*t as usize).copied()).collect();
         if !tags.is_empty() {
@@ -1289,6 +1292,10 @@ impl Pane {
 
     pub fn set_marks(&self, marks: HashMap<OsString, crate::compare::Mark>) {
         self.imp().marks.replace(marks);
+        self.cells(|c| c.queue_draw());
+    }
+
+    pub fn redraw(&self) {
         self.cells(|c| c.queue_draw());
     }
 

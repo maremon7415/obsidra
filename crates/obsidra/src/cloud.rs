@@ -47,7 +47,7 @@ fn mounted() -> Vec<String> {
     DRIVES.with(|d| d.as_ref().map(Drives::mounted).unwrap_or_default())
 }
 
-fn windows() -> impl Iterator<Item = Window> {
+pub fn windows() -> impl Iterator<Item = Window> {
     let app = gio::Application::default().and_downcast::<gtk::Application>();
     app.into_iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast().ok())
 }
