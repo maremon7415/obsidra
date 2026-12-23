@@ -5,6 +5,7 @@ mod calendar;
 mod contacts;
 mod database;
 mod letter;
+mod model;
 mod package;
 mod torrent;
 mod tree;
@@ -37,10 +38,11 @@ pub const KINDS: &[Kind] = &[
     // "pkg.tar" stands for all endings of Arch.
     kind(&["deb", "rpm", "apk", "appimage", "flatpakref", "pkg.tar"], &["application/vnd.debian.binary-package", "application/x-rpm", "application/vnd.android.package-archive", "application/vnd.appimage", "application/vnd.flatpak.ref"], |f, _| package::make(Rc::downgrade(f), f.path())),
     kind(&["torrent"], &["application/x-bittorrent"], |f, _| torrent::make(Rc::downgrade(f), f.path())),
+    kind(obsidra_core::kinds::model::ENDS, &["model/stl", "model/3mf", "model/obj", "model/gltf-binary", "model/gltf+json"], |f, _| model::make(Rc::downgrade(f), f.path())),
 ];
 
 /// The same in the same order, for a quick look.
-const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make, package::make, torrent::make];
+const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make, package::make, torrent::make, model::make];
 
 /// Whether one of the readers here shows it.
 pub fn knows(name: &str, mime: &str) -> bool {

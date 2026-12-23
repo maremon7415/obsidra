@@ -5,6 +5,7 @@
 pub mod cards;
 pub mod database;
 pub mod letter;
+pub mod model;
 pub mod package;
 pub mod torrent;
 

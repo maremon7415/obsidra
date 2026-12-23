@@ -12,6 +12,7 @@ use crate::settings;
 use crate::viewer::office;
 use gtk::{gdk, gdk_pixbuf::Pixbuf, gio, glib};
 use gtk::prelude::*;
+use obsidra_core::kinds::model;
 use obsidra_core::{Entry, Kind, covers, sort};
 use sandbox::Desk;
 use std::cell::RefCell;
@@ -94,6 +95,7 @@ pub fn want(entry: &Entry, px: i32, dark: bool) -> Option<Want> {
         Icon::Video if FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some() => What::File,
         _ if pages::Kind::of(&entry.display_name(), &icons::mime(entry)).is_some() => What::File,
         Icon::Program if ext == "desktop" => What::File,
+        Icon::Model if model::ENDS.contains(&ext.as_str()) => What::File,
         _ if office::has_page(&ext) => What::File,
         Icon::Text | Icon::Markdown | Icon::Log | Icon::Config | Icon::Code(_) | Icon::Web | Icon::Script => (px >= READABLE).then_some(What::Text { dark })?,
         _ if covers::may_have(&ext) || system::may_show(&entry.display_name(), &ext) => What::File,
@@ -244,7 +246,7 @@ fn inside(dir: &Path) -> Vec<Pixbuf> {
 fn has_picture(name: &std::ffi::OsStr) -> bool {
     let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let (kind, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
-    kind.starts_with("image/") || kind.starts_with("video/") || matches!(pages::Kind::of(&name.to_string_lossy(), &kind), Some(pages::Kind::Pdf | pages::Kind::Comic)) || covers::may_have(&ext) || office::has_page(&ext)
+    kind.starts_with("image/") || kind.starts_with("video/") || matches!(pages::Kind::of(&name.to_string_lossy(), &kind), Some(pages::Kind::Pdf | pages::Kind::Comic)) || covers::may_have(&ext) || office::has_page(&ext) || model::ENDS.contains(&ext.as_str())
 }
 
 /// The thumbnail of one file, from the shared cache or made now and put there.
@@ -339,6 +341,9 @@ fn picture(path: &Path, px: i32) -> Made {
         && let Some(p) = own("office", path, px, &desk)
     {
         return Made::Picture(p);
+    }
+    if model::ENDS.contains(&ext.as_str()) {
+        return own("model", path, px, &desk).into();
     }
     if covers::may_have(&ext)
         && let Some(cover) = covers::cover(path)
