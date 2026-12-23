@@ -7,10 +7,10 @@ mod chart;
 mod draw;
 mod fonts;
 mod gallery;
-mod pages;
+pub mod pages;
 mod plane;
 mod setter;
-mod sheet;
+pub mod sheet;
 mod slides;
 
 use obsidra_core::t;
@@ -58,12 +58,12 @@ impl Default for Shown {
 }
 
 /// For what can only be read here: a word at the bottom that leads to a program that can change it.
-fn elsewhere() -> Vec<gtk::Widget> {
+pub fn elsewhere() -> Vec<gtk::Widget> {
     vec![gtk::Button::builder().label(t!("Open in another app")).action_name("view.outside").css_classes(["flat", "elsewhere"]).valign(gtk::Align::Center).build().upcast()]
 }
 
 /// Says why there is nothing to see: in the window's own way, or in place of the document in a quick look.
-fn fail(frame: Option<Rc<Frame>>, stage: &gtk::Stack, what: &str, why: doc::Trouble) {
+pub fn fail(frame: Option<Rc<Frame>>, stage: &gtk::Stack, what: &str, why: doc::Trouble) {
     if let Some(frame) = frame {
         return frame.fail(what, &why.to_string());
     }
@@ -98,13 +98,18 @@ pub fn glance(path: &Path) -> (gtk::Widget, Rc<dyn Fn(i32)>) {
         let weak = Rc::downgrade(&pages);
         (pages, Rc::new(move |by| if let Some(p) = weak.upgrade() { p.turn(by) }))
     };
+    (hold(reader), turn)
+}
+
+/// The widget of a reader without a window, which lives as long as its widget has a place.
+pub fn hold(reader: Rc<dyn Reader>) -> gtk::Widget {
     let widget = reader.widget();
     // The keys belong to the list of files.
     widget.set_focusable(false);
     widget.set_can_focus(false);
     let hold = std::cell::RefCell::new(Some(reader));
     widget.connect_parent_notify(move |w| if w.parent().is_none() { hold.take(); });
-    (widget, turn)
+    widget
 }
 
 /// The first page, slide or cells, for a thumbnail. Runs in a process of its own.

@@ -177,6 +177,8 @@ fn front_matter(text: &str) -> (Vec<(String, String)>, &str) {
 pub enum Files {
     Beside(PathBuf),
     Book(Box<pack::Pack>),
+    /// By the names in "cid:name". Nothing on the disk belongs to a letter, whatever it says.
+    Parts(HashMap<String, Arc<[u8]>>),
 }
 
 #[derive(Clone)]
@@ -207,6 +209,8 @@ pub struct Writer {
     margin: f32,
     marker: Option<(String, bool)>,
     names: Vec<String>,
+    /// Pictures that are only on the internet.
+    pub missing: usize,
 }
 
 impl Writer {
@@ -227,6 +231,7 @@ impl Writer {
             margin: 0.0,
             marker: None,
             names: vec![],
+            missing: 0,
         }
     }
 
@@ -634,6 +639,9 @@ impl Writer {
                 let size = picture_size(&b);
                 (Source::Bytes(b.into()), size)
             })
+        } else if let (Files::Parts(parts), Some(id)) = (&self.files, link.strip_prefix("cid:")) {
+            let id = String::from_utf8_lossy(&crate::wire::decode(id.as_bytes())).into_owned();
+            parts.get(&id).map(|b| (Source::Bytes(b.clone()), picture_size(b)))
         } else if let Some(path) = self.local(link) {
             let size = imagesize::size(&path).ok().map(|s| (s.width as f32, s.height as f32)).or_else(|| picture_size(&load(&path, 4 << 20).ok()?));
             Some((Source::File(path), size))
@@ -646,6 +654,10 @@ impl Writer {
             None
         };
         let Some((source, real)) = found else {
+            let dot = |name: &str| node.attr(name).is_some_and(|v| matches!(v.trim(), "0" | "1" | "0px" | "1px"));
+            if ["http:", "https:", "//"].iter().any(|s| link.get(..s.len()).is_some_and(|l| l.eq_ignore_ascii_case(s))) && !(dot("width") && dot("height")) {
+                self.missing += 1;
+            }
             if !alt.is_empty() {
                 let quiet = self.looks.letters(Look { italic: true, colour: Some([110, 120, 118]), ..state.look.clone() });
                 self.now.push(&format!("[{alt}]"), &quiet);

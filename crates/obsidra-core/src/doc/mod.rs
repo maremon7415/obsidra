@@ -9,7 +9,7 @@ mod docx;
 mod epub;
 mod escher;
 pub mod grid;
-mod html;
+pub(crate) mod html;
 mod markup;
 mod msdoc;
 mod msppt;
@@ -462,7 +462,7 @@ impl Doc {
     }
 
     /// Fills in what follows from the rest. Every reader ends with it.
-    fn finish(mut self, file: &Path) -> Self {
+    pub(crate) fn finish(mut self, file: &Path) -> Self {
         self.file = file.into();
         if self.sections.is_empty() {
             self.sections.push(Section::default());
