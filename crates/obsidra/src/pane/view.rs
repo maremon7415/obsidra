@@ -38,8 +38,10 @@ impl Pane {
             let header = header::Header::new(self);
             slab.append(&header);
             imp.header.replace(Some(header));
+            slab.append(&self.watch_swipes());
+        } else {
+            slab.append(&imp.stage);
         }
-        slab.append(&imp.stage);
         slab.append(&self.work_bar().widget);
         slab.append(&imp.filter_bar);
         self.set_child(Some(&slab));
@@ -394,6 +396,23 @@ impl Pane {
             }
         ));
         imp.stage.add_controller(wheel);
+
+        let pinch = gtk::GestureZoom::new();
+        pinch.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let start = std::rc::Rc::new(std::cell::Cell::new(0));
+        pinch.connect_begin(glib::clone!(#[weak(rename_to = pane)] self, #[strong] start, move |pinch, _| {
+            start.set(pane.icon_size());
+            pinch.set_state(if pane.can_zoom() { gtk::EventSequenceState::Claimed } else { gtk::EventSequenceState::Denied });
+        }));
+        pinch.connect_scale_changed(glib::clone!(#[weak(rename_to = pane)] self, move |_, by| {
+            let (least, most) = (super::ICON_SIZES[0], super::ICON_SIZES[super::ICON_SIZES.len() - 1]);
+            pane.pinched(((f64::from(start.get()) * by).round() as i32).clamp(least, most));
+        }));
+        pinch.connect_end(glib::clone!(#[weak(rename_to = pane)] self, move |_, _| {
+            let size = pane.icon_size();
+            settings::update(|s| s.icon_size = size);
+        }));
+        imp.stage.add_controller(pinch);
     }
 
     fn watch_keys(&self) {

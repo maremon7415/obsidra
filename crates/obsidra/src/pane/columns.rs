@@ -25,6 +25,8 @@ pub enum Column {
     Group,
     Extension,
     Tags,
+    Rating,
+    Comment,
     Items,
     Target,
     Dimensions,
@@ -41,7 +43,7 @@ pub enum Column {
 /// Column, title, order, first width, whether it is a number, and what has to be read for it.
 type Facts = (Column, &'static str, Option<SortBy>, i32, bool, Need);
 
-const FACTS: [Facts; 21] = [
+const FACTS: [Facts; 23] = [
     (Column::Folder, mark!("Folder"), Some(SortBy::Folder), 220, false, Need::NOTHING),
     (Column::Modified, mark!("Modified"), Some(SortBy::Modified), 132, false, Need::NOTHING),
     (Column::Kind, mark!("Type"), Some(SortBy::Type), 168, false, Need::NOTHING),
@@ -53,6 +55,8 @@ const FACTS: [Facts; 21] = [
     (Column::Group, mark!("Group"), Some(SortBy::Group), 92, false, Need::NOTHING),
     (Column::Extension, mark!("Extension"), Some(SortBy::Extension), 84, false, Need::NOTHING),
     (Column::Tags, mark!("Tags"), Some(SortBy::Tags), 120, false, Need::NOTHING),
+    (Column::Rating, mark!("Rating"), Some(SortBy::Rating), 96, false, Need::NOTES),
+    (Column::Comment, mark!("Comment"), Some(SortBy::Comment), 220, false, Need::NOTES),
     (Column::Items, mark!("Items"), Some(SortBy::Items), 72, true, Need::ITEMS),
     (Column::Target, mark!("Link target"), Some(SortBy::Target), 200, false, Need::STAT),
     (Column::Dimensions, mark!("Dimensions"), Some(SortBy::Dimensions), 108, true, Need::MEDIA),

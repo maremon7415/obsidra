@@ -2,6 +2,7 @@
 
 use obsidra_core::{lang::tr, mark, t};
 use crate::actions::{self, Action};
+use crate::bundle;
 use crate::chooser::{self, Ask, What};
 use crate::lang;
 use crate::places;
@@ -108,6 +109,9 @@ pub fn present_at(window: &Window, page: &str) {
         default_app().upcast_ref(),
         for_other_apps().upcast_ref(),
     ]));
+    if let Some(image) = bundle::image() {
+        behaviour.add(&group("AppImage", &[in_menu(image).upcast_ref()]));
+    }
     let name = adw::EntryRow::builder().title(t!("Name others see")).text(crate::tools::own_name()).show_apply_button(true).build();
     name.connect_apply(|n| settings::update(|s| s.share_name = n.text().trim().into()));
     behaviour.add(&group(t!("Receiving files"), &[
@@ -267,12 +271,42 @@ fn default_app() -> adw::ActionRow {
     button.connect_clicked(move |button| {
         let done = match gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|i| i == id)) {
             Some(app) => app.set_as_default_for_type(FOLDER).map_err(|e| e.message().to_string()),
+            None if bundle::DIR.is_some() => Err(t!("First switch on “Show in the applications menu” below.").into()),
             None => Err(t!("Install Obsidra first: its launcher file is not in your applications folder.").into()),
         };
         match done {
             Ok(()) => show(),
             Err(why) => if let Some(row) = button.ancestor(adw::ActionRow::static_type()).and_downcast::<adw::ActionRow>() { row.set_subtitle(&why) },
         }
+    });
+    row
+}
+
+/// An AppImage has nobody who installs it.
+fn in_menu(image: std::path::PathBuf) -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder().title(t!("Show in the applications menu")).sensitive(false).build();
+    row.set_subtitle(t!("Also lets you make Obsidra the default file manager. Leave the AppImage where it is, or switch this off and on after moving it."));
+    let quiet = std::rc::Rc::new(std::cell::Cell::new(true));
+    glib::spawn_future_local(glib::clone!(#[weak] row, #[strong] quiet, async move {
+        row.set_active(gio::spawn_blocking(move || bundle::in_menu(&image)).await.unwrap_or_default());
+        row.set_sensitive(true);
+        quiet.set(false);
+    }));
+    row.connect_active_notify(move |row| {
+        if quiet.get() {
+            return;
+        }
+        let on = row.is_active();
+        row.set_sensitive(false);
+        glib::spawn_future_local(glib::clone!(#[weak] row, #[strong] quiet, async move {
+            if let Err(e) = gio::spawn_blocking(move || bundle::set_in_menu(on)).await.unwrap_or_else(|_| Err(anyhow::anyhow!(t!("try again")))) {
+                row.set_subtitle(&t!("This could not be changed: {e}", e = format_args!("{e:#}")));
+                quiet.set(true);
+                row.set_active(!on);
+                quiet.set(false);
+            }
+            row.set_sensitive(true);
+        }));
     });
     row
 }
@@ -288,7 +322,7 @@ fn for_other_apps() -> adw::SwitchRow {
         // What is on can always be switched off.
         row.set_sensitive(on || installed);
         if !installed {
-            row.set_subtitle(t!("This needs the files of an installed Obsidra. It does not work from a build folder."));
+            row.set_subtitle(if bundle::DIR.is_some() { t!("First switch on “Show in the applications menu” below, then open the preferences again.") } else { t!("This needs the files of an installed Obsidra. It does not work from a build folder.") });
         }
         quiet.set(false);
     }));

@@ -710,6 +710,21 @@ fn a_full_drive_loses_nothing() {
 }
 
 #[test]
+fn links_lead_elsewhere_and_back() {
+    let t = dir();
+    let (link, file) = (t.path().join("link"), put(&t.path().join("file"), "x"));
+    std::os::unix::fs::symlink("gone", &link).unwrap();
+    let never = |_: &Conflict| -> Choice { panic!("nothing to ask") };
+    let r = run(&Request::Relink { path: link.clone(), to: "file".into() }, &Control::default(), &never);
+    assert_eq!(fs::read_to_string(&link).unwrap(), "x");
+    undo(&r.undo.unwrap(), &Control::default());
+    assert_eq!(fs::read_link(&link).unwrap(), Path::new("gone"));
+    // A file is no link, and stays what it is.
+    assert_eq!(run(&Request::Relink { path: file.clone(), to: "gone".into() }, &Control::default(), &never).failed.len(), 1);
+    assert_eq!((fs::read_to_string(&file).unwrap().as_str(), fs::read_dir(t.path()).unwrap().count()), ("x", 2));
+}
+
+#[test]
 fn dates_there_and_back() {
     use super::info::When;
     let t = dir();

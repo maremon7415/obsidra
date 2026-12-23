@@ -243,6 +243,8 @@
     <file alias="icons/scalable/actions/obsidra-sort-size-symbolic.svg">obsidra-sort-size-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-sort-type-symbolic.svg">obsidra-sort-type-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-split-file-symbolic.svg">obsidra-split-file-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-star-off-symbolic.svg">obsidra-star-off-symbolic.svg</file>
+    <file alias="icons/scalable/actions/obsidra-star-on-symbolic.svg">obsidra-star-on-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-strike-out-symbolic.svg">obsidra-strike-out-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-strip-details-symbolic.svg">obsidra-strip-details-symbolic.svg</file>
     <file alias="icons/scalable/actions/obsidra-switch-pane-symbolic.svg">obsidra-switch-pane-symbolic.svg</file>

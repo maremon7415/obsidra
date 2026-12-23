@@ -294,6 +294,10 @@ impl Words {
                 let what = what(p);
                 Words { doing: t!("Changing dates of {what}", what), done: t!("Changed dates of {what}", what), stopped: t!("Change dates cancelled"), failed: Box::new(|n, what| tn!("The dates of {what} were not changed", "The dates of {what} were not changed", n = n, what)), places: parent(p) }
             }
+            Request::Relink { path: p, .. } => {
+                let what = what(std::slice::from_ref(p));
+                Words { doing: t!("Changing where {what} leads", what), done: t!("Changed where {what} leads", what), stopped: t!("Change link cancelled"), failed: Box::new(|_, what| t!("The link {what} was not changed", what)), places: parent(std::slice::from_ref(p)) }
+            }
             Request::Songs { files: p, .. } => {
                 let what = what(p);
                 Words { doing: t!("Changing details of {what}", what), done: t!("Changed details of {what}", what), stopped: t!("Change music details cancelled"), failed: Box::new(|n, what| tn!("The details of {what} were not changed", "The details of {what} were not changed", n = n, what)), places: parent(p) }

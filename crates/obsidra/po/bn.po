@@ -1184,6 +1184,22 @@ msgstr "খোঁজ: {query}"
 msgid "Trash"
 msgstr "ট্র্যাশ"
 
+#: crates/obsidra-core/src/notes.rs
+msgid "The comment is too long"
+msgstr "মন্তব্যটি বেশি বড়"
+
+#: crates/obsidra-core/src/notes.rs
+msgid "The notes of “{name}” were not changed"
+msgstr "“{name}” এর তারা বা মন্তব্য বদলানো যায়নি"
+
+#: crates/obsidra-core/src/notes.rs
+msgid "the drive it is on can’t keep them"
+msgstr "যে ড্রাইভে আছে সেটি এগুলো রাখতে পারে না"
+
+#: crates/obsidra-core/src/notes.rs
+msgid "there is no room for it on this drive"
+msgstr "এই ড্রাইভে এর জন্য জায়গা নেই"
+
 #: crates/obsidra-core/src/ops/copy.rs
 msgid "The copy was read back and is not the same as the original, so it was removed. The drive or its cable may be failing, or the file was being changed."
 msgstr "কপিটি আবার পড়ে দেখা গেছে আসলটির মতো নয়, তাই সরিয়ে ফেলা হয়েছে। ড্রাইভ বা তার কেবল হয়তো নষ্ট হচ্ছে, অথবা ফাইলটি তখন বদলাচ্ছিল।"
@@ -1237,6 +1253,10 @@ msgstr "তারিখ বদল: {what}"
 #: crates/obsidra-core/src/ops/mod.rs
 msgid "Change music details of {what}"
 msgstr "গানের তথ্য বদল: {what}"
+
+#: crates/obsidra-core/src/ops/mod.rs
+msgid "Change where {what} leads"
+msgstr "{what} কোথায় নিয়ে যায় তা বদলান"
 
 #: crates/obsidra-core/src/ops/mod.rs
 msgid "Copy {what}"
@@ -1482,6 +1502,10 @@ msgstr ""
 #: crates/obsidra-core/src/search.rs
 msgid "\"{n}\" is not a size. Try size:>10mb."
 msgstr "\"{n}\" কোনো সাইজ নয়। এভাবে লিখুন: size:>10mb"
+
+#: crates/obsidra-core/src/search.rs
+msgid "\"{v}\" is not a number of stars. Try stars:4 or stars:<3."
+msgstr "\"{v}\" তারার সংখ্যা নয়। stars:4 বা stars:<3 লিখে দেখুন।"
 
 #: crates/obsidra-core/src/search.rs
 msgid "\"{v}\" is not a time. Try modified:today or modified:<7d."
@@ -2047,6 +2071,24 @@ msgstr "উইন্ডোজ শেয়ারের জন্য gvfs-smb প
 #: crates/obsidra/src/around.rs
 msgid "{name} does not answer any more."
 msgstr "{name} আর উত্তর দিচ্ছে না।"
+
+#: crates/obsidra/src/bundle.rs
+msgid "another Obsidra is installed in {folder}"
+msgstr "{folder} এ আরেকটি Obsidra ইনস্টল করা আছে"
+
+#: crates/obsidra/src/bundle.rs
+msgid "the name of the AppImage or of its folder has characters that a menu can’t hold"
+msgstr "AppImage বা তার ফোল্ডারের নামে এমন অক্ষর আছে যা মেনুতে রাখা যায় না"
+
+#: crates/obsidra/src/bundle.rs
+#: crates/obsidra/src/portal/config.rs
+msgid "{file} can’t be removed"
+msgstr "{file} সরানো যাচ্ছে না"
+
+#: crates/obsidra/src/bundle.rs
+#: crates/obsidra/src/portal/config.rs
+msgid "{file} can’t be written"
+msgstr "{file} লেখা যাচ্ছে না"
 
 #: crates/obsidra/src/chooser/mod.rs
 msgid "A file with this name is already in “{folder}”. Saving replaces what is in it."
@@ -4045,6 +4087,12 @@ msgstr "অ্যালবাম"
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
 #: crates/obsidra/src/transfers/properties.rs
+msgid "Comment"
+msgstr "মন্তব্য"
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
 msgid "Created"
 msgstr "তৈরি"
 
@@ -4117,6 +4165,12 @@ msgstr "মালিক"
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Permissions"
 msgstr "অনুমতি"
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
+msgid "Rating"
+msgstr "রেটিং"
 
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
@@ -4941,14 +4995,6 @@ msgstr "আগের অবস্থায় ফেরার তথ্য স�
 msgid "{file} can’t be read"
 msgstr "{file} পড়া যাচ্ছে না"
 
-#: crates/obsidra/src/portal/config.rs
-msgid "{file} can’t be removed"
-msgstr "{file} সরানো যাচ্ছে না"
-
-#: crates/obsidra/src/portal/config.rs
-msgid "{file} can’t be written"
-msgstr "{file} লেখা যাচ্ছে না"
-
 #: crates/obsidra/src/prefs.rs
 msgid "A cd in the terminal goes to that folder in the window too"
 msgstr "টার্মিনালে cd করলে উইন্ডোতেও সেই ফোল্ডার খোলে"
@@ -4964,6 +5010,10 @@ msgstr "অ্যাকসেন্ট রঙ"
 #: crates/obsidra/src/prefs.rs
 msgid "All folders as branches that open"
 msgstr "সব ফোল্ডার, গাছের ডালের মতো মেলে দেখা যায়"
+
+#: crates/obsidra/src/prefs.rs
+msgid "Also lets you make Obsidra the default file manager. Leave the AppImage where it is, or switch this off and on after moving it."
+msgstr "এতে Obsidra কে ডিফল্ট ফাইল ম্যানেজারও করা যায়। AppImage টি যেখানে আছে সেখানেই রাখুন, আর সরালে এটি একবার বন্ধ করে আবার চালু করুন।"
 
 #: crates/obsidra/src/prefs.rs
 msgid "Appearance"
@@ -5036,6 +5086,14 @@ msgstr "ডিফল্ট ফাইল ম্যানেজার"
 #: crates/obsidra/src/prefs.rs
 msgid "Desktop's own"
 msgstr "ডেস্কটপের নিজের"
+
+#: crates/obsidra/src/prefs.rs
+msgid "First switch on “Show in the applications menu” below, then open the preferences again."
+msgstr "আগে নিচের “অ্যাপের মেনুতে দেখান” চালু করুন, তারপর সেটিংস আবার খুলুন।"
+
+#: crates/obsidra/src/prefs.rs
+msgid "First switch on “Show in the applications menu” below."
+msgstr "আগে নিচের “অ্যাপের মেনুতে দেখান” চালু করুন।"
 
 #: crates/obsidra/src/prefs.rs
 msgid "Folder sizes"
@@ -5271,6 +5329,10 @@ msgid "Show again"
 msgstr "আবার দেখান"
 
 #: crates/obsidra/src/prefs.rs
+msgid "Show in the applications menu"
+msgstr "অ্যাপের মেনুতে দেখান"
+
+#: crates/obsidra/src/prefs.rs
 msgid "Show what is inside on folders"
 msgstr "ফোল্ডারের আইকনে ভেতরের জিনিস দেখান"
 
@@ -5387,6 +5449,10 @@ msgstr "খোলা ট্যাবগুলো ফিরে আসবে"
 #: crates/obsidra/src/prefs.rs
 msgid "_Pin"
 msgstr "পিন করুন (_P)"
+
+#: crates/obsidra/src/prefs.rs
+msgid "try again"
+msgstr "আবার চেষ্টা করুন"
 
 #: crates/obsidra/src/prefs.rs
 msgid "“{name}” uses these keys now. Setting them here takes them away from it."
@@ -8186,6 +8252,10 @@ msgid "Change dates…"
 msgstr "তারিখ বদলান…"
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Change link cancelled"
+msgstr "লিংক বদলানো বাতিল হয়েছে"
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Change music details cancelled"
 msgstr "গানের তথ্য বদলানো বাতিল হয়েছে"
 
@@ -8198,12 +8268,20 @@ msgid "Changed details of {what}"
 msgstr "তথ্য বদলানো হয়েছে: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Changed where {what} leads"
+msgstr "{what} কোথায় নিয়ে যায় তা বদলানো হয়েছে"
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Changing dates of {what}"
 msgstr "তারিখ বদলানো হচ্ছে: {what}"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changing details of {what}"
 msgstr "তথ্য বদলানো হচ্ছে: {what}"
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "Changing where {what} leads"
+msgstr "{what} কোথায় নিয়ে যায় তা বদলানো হচ্ছে"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Continue"
@@ -8486,6 +8564,10 @@ msgid "The details of {what} were not changed"
 msgid_plural "The details of {what} were not changed"
 msgstr[0] "তথ্য বদলানো যায়নি: {what}"
 msgstr[1] "তথ্য বদলানো যায়নি: {what}"
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "The link {what} was not changed"
+msgstr "লিংক {what} বদলানো যায়নি"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "The unfinished files are removed"
@@ -8855,6 +8937,12 @@ msgstr "ভার্সন"
 #: crates/obsidra/src/transfers/properties.rs
 msgid "When they were modified and last opened"
 msgstr "কখন বদলানো আর শেষ খোলা হয়েছিল"
+
+#: crates/obsidra/src/transfers/properties.rs
+msgid "{n} star"
+msgid_plural "{n} stars"
+msgstr[0] "{n}টি তারা"
+msgstr[1] "{n}টি তারা"
 
 #: crates/obsidra/src/transfers/sharing.rs
 msgid "Add, change and delete. When off, they can only read."

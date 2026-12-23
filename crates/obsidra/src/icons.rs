@@ -292,7 +292,9 @@ thread_local! {
 pub fn only_ours(display: &gdk::Display) {
     let theme = gtk::IconTheme::for_display(display);
     let ours = format!("{}/icons", crate::RESOURCES);
-    let rest = theme.resource_path();
+    // Up to version 4.18 GTK has its icons also as small PNGs, which win over any drawing. All that it shows is among ours.
+    let stubborn = gio::resources_get_info("/org/gtk/libgtk/icons/16x16/actions/list-add-symbolic.symbolic.png", gio::ResourceLookupFlags::NONE).is_ok();
+    let rest = if stubborn { vec![] } else { theme.resource_path() };
     let paths: Vec<&str> = std::iter::once(ours.as_str()).chain(rest.iter().map(|p| p.as_str()).filter(|p| *p != ours)).collect();
     theme.set_resource_path(&paths);
     theme.set_search_path(&[]);

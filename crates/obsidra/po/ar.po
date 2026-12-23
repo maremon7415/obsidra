@@ -1188,6 +1188,22 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
+#: crates/obsidra-core/src/notes.rs
+msgid "The comment is too long"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "The notes of “{name}” were not changed"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "the drive it is on can’t keep them"
+msgstr ""
+
+#: crates/obsidra-core/src/notes.rs
+msgid "there is no room for it on this drive"
+msgstr ""
+
 #: crates/obsidra-core/src/ops/copy.rs
 msgid "The copy was read back and is not the same as the original, so it was removed. The drive or its cable may be failing, or the file was being changed."
 msgstr ""
@@ -1244,6 +1260,10 @@ msgstr ""
 
 #: crates/obsidra-core/src/ops/mod.rs
 msgid "Change music details of {what}"
+msgstr ""
+
+#: crates/obsidra-core/src/ops/mod.rs
+msgid "Change where {what} leads"
 msgstr ""
 
 #: crates/obsidra-core/src/ops/mod.rs
@@ -1489,6 +1509,10 @@ msgstr ""
 
 #: crates/obsidra-core/src/search.rs
 msgid "\"{n}\" is not a size. Try size:>10mb."
+msgstr ""
+
+#: crates/obsidra-core/src/search.rs
+msgid "\"{v}\" is not a number of stars. Try stars:4 or stars:<3."
 msgstr ""
 
 #: crates/obsidra-core/src/search.rs
@@ -2058,6 +2082,24 @@ msgstr ""
 
 #: crates/obsidra/src/around.rs
 msgid "{name} does not answer any more."
+msgstr ""
+
+#: crates/obsidra/src/bundle.rs
+msgid "another Obsidra is installed in {folder}"
+msgstr ""
+
+#: crates/obsidra/src/bundle.rs
+msgid "the name of the AppImage or of its folder has characters that a menu can’t hold"
+msgstr ""
+
+#: crates/obsidra/src/bundle.rs
+#: crates/obsidra/src/portal/config.rs
+msgid "{file} can’t be removed"
+msgstr ""
+
+#: crates/obsidra/src/bundle.rs
+#: crates/obsidra/src/portal/config.rs
+msgid "{file} can’t be written"
 msgstr ""
 
 #: crates/obsidra/src/chooser/mod.rs
@@ -4092,6 +4134,12 @@ msgstr ""
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/pane/miller.rs
 #: crates/obsidra/src/transfers/properties.rs
+msgid "Comment"
+msgstr ""
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
 msgid "Created"
 msgstr ""
 
@@ -4163,6 +4211,12 @@ msgstr ""
 #: crates/obsidra/src/pane/columns.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Permissions"
+msgstr ""
+
+#: crates/obsidra/src/pane/columns.rs
+#: crates/obsidra/src/pane/miller.rs
+#: crates/obsidra/src/transfers/properties.rs
+msgid "Rating"
 msgstr ""
 
 #: crates/obsidra/src/pane/columns.rs
@@ -5004,14 +5058,6 @@ msgstr ""
 msgid "{file} can’t be read"
 msgstr ""
 
-#: crates/obsidra/src/portal/config.rs
-msgid "{file} can’t be removed"
-msgstr ""
-
-#: crates/obsidra/src/portal/config.rs
-msgid "{file} can’t be written"
-msgstr ""
-
 #: crates/obsidra/src/prefs.rs
 msgid "A cd in the terminal goes to that folder in the window too"
 msgstr ""
@@ -5026,6 +5072,10 @@ msgstr ""
 
 #: crates/obsidra/src/prefs.rs
 msgid "All folders as branches that open"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "Also lets you make Obsidra the default file manager. Leave the AppImage where it is, or switch this off and on after moving it."
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
@@ -5098,6 +5148,14 @@ msgstr ""
 
 #: crates/obsidra/src/prefs.rs
 msgid "Desktop's own"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "First switch on “Show in the applications menu” below, then open the preferences again."
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "First switch on “Show in the applications menu” below."
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
@@ -5334,6 +5392,10 @@ msgid "Show again"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
+msgid "Show in the applications menu"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
 msgid "Show what is inside on folders"
 msgstr ""
 
@@ -5449,6 +5511,10 @@ msgstr ""
 
 #: crates/obsidra/src/prefs.rs
 msgid "_Pin"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "try again"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
@@ -8412,6 +8478,10 @@ msgid "Change dates…"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Change link cancelled"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Change music details cancelled"
 msgstr ""
 
@@ -8424,11 +8494,19 @@ msgid "Changed details of {what}"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
+msgid "Changed where {what} leads"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
 msgid "Changing dates of {what}"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Changing details of {what}"
+msgstr ""
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "Changing where {what} leads"
 msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
@@ -8720,6 +8798,10 @@ msgstr[2] ""
 msgstr[3] ""
 msgstr[4] ""
 msgstr[5] ""
+
+#: crates/obsidra/src/transfers/mod.rs
+msgid "The link {what} was not changed"
+msgstr ""
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "The unfinished files are removed"
@@ -9157,6 +9239,16 @@ msgstr ""
 #: crates/obsidra/src/transfers/properties.rs
 msgid "When they were modified and last opened"
 msgstr ""
+
+#: crates/obsidra/src/transfers/properties.rs
+msgid "{n} star"
+msgid_plural "{n} stars"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
 
 #: crates/obsidra/src/transfers/sharing.rs
 msgid "Add, change and delete. When off, they can only read."
