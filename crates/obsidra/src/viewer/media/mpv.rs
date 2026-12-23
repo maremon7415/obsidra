@@ -780,6 +780,8 @@ const OPTIONS: &[(&CStr, &CStr)] = &[
     (c"input-default-bindings", c"no"),
     (c"input-vo-keyboard", c"no"),
     (c"audio-client-name", c"Obsidra"),
+    // Without loudspeakers a film is still worth seeing.
+    (c"audio-fallback-to-null", c"yes"),
     // Covers are shown by ourselves.
     (c"audio-display", c"no"),
     // Subtitles beside the film, with whatever stands behind its name.

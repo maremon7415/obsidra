@@ -251,7 +251,7 @@ impl Player {
     pub(super) fn build_job(self: &Rc<Self>) {
         self.job.append(&gtk::Label::new(Some(t!("Saving"))));
         self.job.append(&self.job_bar);
-        let stop = crate::ui::icon_button("process-stop-symbolic", t!("Cancel"));
+        let stop = crate::ui::icon_button("window-close-symbolic", t!("Cancel"));
         stop.connect_clicked(glib::clone!(#[weak(rename_to = player)] self, move |_| player.job_stop.borrow().cancel()));
         self.job.append(&stop);
     }
@@ -270,6 +270,15 @@ impl Player {
             menu.append_item(&item);
         }
         self.chapters.set_menu_model(Some(&menu));
+    }
+
+    /// The menu shows which one is playing.
+    pub(super) fn point_out_chapter(&self) {
+        let now = self.now();
+        let at = self.engine.borrow().as_ref().and_then(|e| e.chapters().iter().rposition(|c| c.at <= now)).map_or(-1, |i| i as i32);
+        if let Some(action) = self.actions.lookup_action("chapter").and_downcast::<gio::SimpleAction>() {
+            action.set_state(&at.to_variant());
+        }
     }
 
     pub(super) fn go_to_chapter(self: &Rc<Self>, which: i32) {

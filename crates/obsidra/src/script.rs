@@ -80,7 +80,11 @@ pub fn run(window: &Window) {
                 },
                 "enter" => _ = gtk::prelude::GtkWindowExt::focus(&here).inspect(|w| if let Some(t) = w.downcast_ref::<gtk::Text>() { t.emit_activate() } else { _ = w.activate() }),
                 "click" => match find_button(here.upcast_ref(), rest) {
-                    Some(button) if button.is_sensitive() => _ = button.activate(),
+                    Some(button) if button.is_sensitive() => {
+                        // A desktop without a mouse takes a popover that wants to be closed by a click away at once.
+                        button.downcast_ref::<gtk::MenuButton>().and_then(|b| b.popover()).inspect(|p| p.set_autohide(false));
+                        _ = button.activate();
+                    }
                     _ => eprintln!("script: no button {rest}"),
                 },
                 // Opens the menu of a row or button as the Menu key does.

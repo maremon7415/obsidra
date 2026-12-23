@@ -482,6 +482,8 @@ impl Player {
         }
         self.fill_tracks();
         self.fill_chapters();
+        // What can be done with it depends on what plays it.
+        self.tools.set_menu_model(Some(&self.film_menu(!self.has_film())));
         self.moved();
         self.sized();
         if from > 0 {
@@ -692,9 +694,13 @@ impl Player {
         let (sounds, inside) = self.engine.borrow().as_ref().map(|e| e.tracks()).unwrap_or_default();
         let own = self.engine.borrow().as_ref().is_some_and(|e| e.mpv().is_some());
         let film = self.has_film();
+        let path = self.entry.borrow().path();
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let name = |t: &engine::Track, i: usize| {
             let language = t.language.as_deref().filter(|l| !l.is_empty() && *l != "und").map(tongues::name);
-            match (t.title.clone(), language) {
+            // A file beside the film is called like it.
+            let title = t.title.clone().filter(|title| language.is_none() || !title.starts_with(&stem));
+            match (title, language) {
                 (Some(title), Some(language)) if !title.to_lowercase().contains(&language.to_lowercase()) => format!("{language}: {title}"),
                 (Some(one), _) | (None, Some(one)) => one,
                 (None, None) => t!("Track {number}", number = i + 1),
@@ -930,6 +936,9 @@ impl Player {
         switch("even", |p, on| if let Some(mpv) = p.engine.borrow().as_ref().and_then(|e| e.mpv()) {
             mpv.set("af", if on { "lavfi=[dynaudnorm=f=250:g=11:p=0.9:m=8]" } else { "" });
         });
+        self.chapters.connect_active_notify(glib::clone!(#[weak(rename_to = player)] self, move |b| if b.is_active() {
+            player.point_out_chapter();
+        }));
         self.play.set_action_name(Some("read.play"));
         let choose = |name: &str, first: glib::Variant, run: fn(&Rc<Self>, &glib::Variant)| {
             let action = gio::SimpleAction::new_stateful(name, Some(first.type_()), &first);
