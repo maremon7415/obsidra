@@ -8,7 +8,7 @@
 .ops-bar.paused > trough > progress { opacity: 0.45; }
 
 /* The button in the header */
-.ops-indicator > button { padding: 4px 10px; border-radius: 7px; transition: background-color 120ms ease-out; }
+.ops-indicator > button { padding: 0 10px; border-radius: 7px; transition: background-color 120ms ease-out; }
 
 /* The panel behind it */
 .ops-popover > contents { padding: 0; border-radius: 10px; }

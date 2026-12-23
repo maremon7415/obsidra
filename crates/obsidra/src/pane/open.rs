@@ -201,7 +201,7 @@ impl Pane {
 
 /// An order by the name of its column, which is also its name in the "listing.sort" action.
 pub fn sort_name(by: SortBy) -> &'static str {
-    Column::all().find(|c| c.sort() == Some(by)).map_or("Name", |c| c.title(false))
+    if by == SortBy::Match { "Best match" } else { Column::all().find(|c| c.sort() == Some(by)).map_or("Name", |c| c.title(false)) }
 }
 
 pub fn column_action(c: Column) -> String {

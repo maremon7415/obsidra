@@ -81,6 +81,9 @@ impl Order {
     pub fn arrange(&self, shown: &mut Vec<Arc<Entry>>) -> Vec<Group> {
         use SortBy::*;
         match self.sort.by {
+            // The order they came in.
+            Match if self.sort.descending => shown.reverse(),
+            Match => {}
             Name | Modified | Type | Extension | Permissions => sort::sort(shown, self.sort),
             Size if SIZES.lock().unwrap().is_empty() => sort::sort(shown, self.sort),
             _ => sort::sort_with(shown, self.sort, |e| self.value(e)),
@@ -263,6 +266,7 @@ impl Pane {
         let words = |t: &Option<Box<str>>| t.as_deref().unwrap_or_default().to_owned();
         match column {
             Column::Folder => self.folder_label(entry),
+            Column::Line => self.imp().lines.borrow().lock().unwrap().get(&entry.path()).map(|l| l.to_string()).unwrap_or_default(),
             Column::Modified => self.date(entry.modified),
             Column::Kind => icons::file_type(entry).label.to_string(),
             Column::Size => match size_of(entry) {

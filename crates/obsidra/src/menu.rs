@@ -159,9 +159,13 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
         places.append_submenu(Some("Paste as link"), &links);
     }
     pane.refresh_choices();
+    let sorting = gio::Menu::new();
     let by = gio::Menu::new();
     let rest = gio::Menu::new();
     let mixed = pane.lists_many_folders();
+    if pane.is_everywhere() {
+        group(&sorting, None, &["sort-match"]);
+    }
     for name in std::iter::once("Name").chain(Column::all().filter(|c| mixed || *c != Column::Folder).filter_map(Column::sort).map(sort_name)) {
         let usual = [SortBy::Name, SortBy::Modified, SortBy::Type, SortBy::Size].iter().any(|b| sort_name(*b) == name);
         choice(if usual { &by } else { &rest }, name, "listing.sort", name);
@@ -170,7 +174,6 @@ fn for_space(pane: &Pane, menu: &gio::Menu, templates: &[(String, String)], outs
     let order = gio::Menu::new();
     order.append(Some("Reverse order"), Some("listing.descending"));
     order.append(Some("Folders first"), Some("listing.folders-first"));
-    let sorting = gio::Menu::new();
     sorting.append_section(None, &by);
     sorting.append_section(None, &order);
     if pane.view() == ViewMode::Details {

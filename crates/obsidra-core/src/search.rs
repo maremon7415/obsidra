@@ -1,8 +1,10 @@
 //! Search by name, by filters, and inside files. A search has its own threads, so one stuck on
 //! a slow share never holds up folder listings.
 
-use crate::{Cancel, Entry, Kind, list};
-use anyhow::{Context, Result, bail};
+use crate::{Cancel, Entry, Kind, index, list, words};
+use anyhow::{Context, Result, anyhow, bail};
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -30,14 +32,38 @@ pub fn category(extension: &str) -> Option<&'static str> {
     CATEGORIES.iter().find(|(_, list)| list.contains(&extension)).map(|(name, _)| *name)
 }
 
+/// How the words are meant and where they are looked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default)]
+pub struct How {
+    /// In everything the index lists, not only below one folder.
+    pub everywhere: bool,
+    /// Whole words only.
+    pub words: bool,
+    /// Each word is a regular expression.
+    pub regex: bool,
+}
+
+/// The most a search everywhere gives, best first. More than anyone reads, and every row costs memory.
+pub const MOST: usize = 20_000;
+
+/// A file, and for a search inside files the line that has the words.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub entry: Entry,
+    pub line: Option<Box<str>>,
+}
+
 enum Word {
     Part(String),
     /// Has `*` or `?` and must match the whole name.
     Glob(Vec<char>),
+    /// A regular expression or a whole word, and its source.
+    Pattern(regex::Regex, String),
 }
 
 #[derive(Default)]
-struct Query {
+pub(crate) struct Query {
     words: Vec<Word>,
     /// Any of these.
     extensions: Vec<String>,
@@ -45,9 +71,11 @@ struct Query {
     size: Vec<(Compare, u64)>,
     /// Seconds since the epoch: from, up to.
     modified: Vec<(i64, i64)>,
-    content: Vec<regex::bytes::Regex>,
+    pub(crate) content: Vec<regex::bytes::Regex>,
+    /// The first word as it was typed, in lower case: names that begin with it come first.
+    first: Option<String>,
     /// Goes into hidden folders.
-    hidden: bool,
+    pub(crate) hidden: bool,
     needs_stat: bool,
 }
 
@@ -72,12 +100,26 @@ fn split(query: &str) -> Vec<String> {
     out
 }
 
-fn literal(text: &str) -> regex::bytes::Regex {
-    regex::bytes::RegexBuilder::new(&regex::escape(text)).case_insensitive(true).size_limit(50 << 20).build().expect("an escaped text is a valid pattern")
+/// The regular expression that finds a word the way it is meant.
+fn source(word: &str, how: How) -> String {
+    let word = if how.regex { format!("(?:{word})") } else { regex::escape(word) };
+    // Not \b, for which "my_report" is one word.
+    if how.words { format!(r"(?:^|[^\pL\pN]){word}(?:$|[^\pL\pN])") } else { word }
+}
+
+fn mistake(e: regex::Error) -> anyhow::Error {
+    match e {
+        regex::Error::Syntax(why) => anyhow!("The regular expression has a mistake: {}.", why.rsplit("error: ").next().unwrap_or(&why).trim()),
+        _ => anyhow!("The regular expression is too large."),
+    }
+}
+
+fn inside(source: &str) -> Result<regex::bytes::Regex> {
+    regex::bytes::RegexBuilder::new(source).case_insensitive(true).multi_line(true).size_limit(10 << 20).build().map_err(mistake)
 }
 
 impl Query {
-    fn parse(text: &str, contents: bool) -> Result<Query> {
+    pub(crate) fn parse(text: &str, contents: bool, how: How) -> Result<Query> {
         let mut q = Query::default();
         for word in split(text) {
             let lower = word.to_lowercase();
@@ -101,16 +143,30 @@ impl Query {
                     }
                 }
                 Some(("modified", v)) => q.modified.extend(period(v).with_context(|| format!("\"{v}\" is not a time. Try modified:today or modified:<7d."))?),
-                Some(("content", _)) => q.content.push(literal(&word["content:".len()..])),
+                Some(("content", _)) => q.content.push(inside(&source(&word["content:".len()..], how))?),
                 Some(("hidden", v)) => q.hidden = v == "yes",
+                _ if how.regex || how.words && !lower.contains(['*', '?']) => {
+                    let source = source(&word, how);
+                    q.words.push(Word::Pattern(regex::RegexBuilder::new(&source).case_insensitive(true).size_limit(10 << 20).build().map_err(mistake)?, source));
+                    q.first.get_or_insert(lower);
+                }
                 _ if lower.contains(['*', '?']) => q.words.push(Word::Glob(lower.chars().collect())),
-                _ => q.words.push(Word::Part(lower)),
+                _ => {
+                    q.first.get_or_insert_with(|| lower.clone());
+                    q.words.push(Word::Part(lower));
+                }
             }
         }
         // Someone who types a dot looks for hidden things.
-        q.hidden |= q.words.iter().any(|w| matches!(w, Word::Part(p) if p.starts_with('.') && p.len() > 1));
+        q.hidden |= !how.regex && q.first.as_ref().is_some_and(|p| p.starts_with('.') && p.len() > 1) || q.words.iter().any(|w| matches!(w, Word::Part(p) if p.starts_with('.') && p.len() > 1));
         if contents {
-            q.content.extend(q.words.iter().filter_map(|w| if let Word::Part(p) = w { Some(literal(p)) } else { None }));
+            for word in &q.words {
+                match word {
+                    Word::Part(p) => q.content.push(inside(&source(p, how))?),
+                    Word::Pattern(_, source) => q.content.push(inside(source)?),
+                    Word::Glob(_) => {}
+                }
+            }
             q.words.retain(|w| matches!(w, Word::Glob(_)));
         }
         q.needs_stat = !q.size.is_empty() || !q.modified.is_empty() || !q.content.is_empty();
@@ -122,7 +178,7 @@ impl Query {
     }
 
     /// What the name alone can tell. `name` is lower case.
-    fn name_fits(&self, name: &str, is_dir: bool) -> bool {
+    pub(crate) fn name_fits(&self, name: &str, is_dir: bool) -> bool {
         if is_dir && (!self.content.is_empty() || !self.size.is_empty()) {
             return false;
         }
@@ -130,6 +186,7 @@ impl Query {
         self.words.iter().all(|w| match w {
             Word::Part(p) => name.contains(&**p),
             Word::Glob(g) => glob(g, name),
+            Word::Pattern(p, _) => p.is_match(name),
         }) && (self.extensions.is_empty() || (!is_dir && self.extensions.iter().any(|e| e == extension)))
             && (self.kinds.is_empty()
                 || self.kinds.iter().any(|k| match k.as_str() {
@@ -140,10 +197,25 @@ impl Query {
     }
 
     fn stat_fits(&self, e: &Entry) -> bool {
+        self.facts_fit(e.size, e.modified)
+    }
+
+    pub(crate) fn facts_fit(&self, size: u64, modified: i64) -> bool {
         self.size.iter().all(|&(how, n)| match how {
-            Compare::Less => e.size < n,
-            Compare::More => e.size > n,
-        }) && self.modified.iter().all(|(from, to)| (*from..*to).contains(&e.modified))
+            Compare::Less => size < n,
+            Compare::More => size > n,
+        }) && self.modified.iter().all(|(from, to)| (*from..*to).contains(&modified))
+    }
+
+    /// Less is better: the name itself, names that start with the first word, then words in them that do.
+    pub(crate) fn class(&self, name: &str) -> u32 {
+        let Some(first) = &self.first else { return 3 };
+        match name.strip_prefix(&**first) {
+            Some(rest) if rest.is_empty() || rest.starts_with('.') => 0,
+            Some(_) => 1,
+            None if name.match_indices(&**first).any(|(at, _)| name[..at].ends_with(|c: char| !c.is_alphanumeric())) => 2,
+            None => 3,
+        }
     }
 }
 
@@ -236,37 +308,62 @@ pub fn glob(pattern: &[char], name: &str) -> bool {
 /// Files past this are not looked into.
 const CONTENT_MAX: u64 = 64 << 20;
 
-fn has_content(path: &Path, wanted: &[regex::bytes::Regex], cancel: &Cancel, buf: &mut Vec<u8>) -> bool {
+/// The line with the first of the wanted words, when all are in the file. Text files, and documents that `words` can read.
+fn has_content(path: &Path, wanted: &[regex::bytes::Regex], cancel: &Cancel, buf: &mut Vec<u8>) -> Option<Box<str>> {
+    if let Some(ext) = words::kind(path) {
+        return look_for(words::of(path, ext, cancel)?.as_bytes(), wanted);
+    }
     buf.clear();
-    let Ok(file) = std::fs::File::open(path) else { return false };
-    let mut file = file.take(CONTENT_MAX);
+    let mut file = std::fs::File::open(path).ok()?.take(CONTENT_MAX);
     // A zero byte near the start means it is not text.
     if (&mut file).take(8192).read_to_end(buf).is_err() || memchr::memchr(0, buf).is_some() {
-        return false;
+        return None;
     }
-    loop {
-        if cancel.is_cancelled() {
-            return false;
-        }
-        match (&mut file).take(1 << 20).read_to_end(buf) {
-            Ok(0) => break,
-            Ok(_) => {}
-            Err(_) => return false,
+    while !cancel.is_cancelled() {
+        if (&mut file).take(1 << 20).read_to_end(buf).ok()? == 0 {
+            return look_for(buf, wanted);
         }
     }
-    wanted.iter().all(|w| w.is_match(buf))
+    None
+}
+
+fn look_for(text: &[u8], wanted: &[regex::bytes::Regex]) -> Option<Box<str>> {
+    let (first, rest) = wanted.split_first()?;
+    let at = first.find(text)?;
+    rest.iter().all(|w| w.is_match(text)).then(|| line_at(text, at.start(), at.end()))
+}
+
+/// The line around a find, without its indent, and shortened at both ends when it is long.
+fn line_at(text: &[u8], start: usize, end: usize) -> Box<str> {
+    const BEFORE: usize = 60;
+    const AFTER: usize = 200;
+    // A find may begin with the end of the line before.
+    let start = start + text[start..end].iter().take_while(|b| b.is_ascii_whitespace()).count();
+    let from = memchr::memrchr(b'\n', &text[..start]).map_or(0, |i| i + 1);
+    let to = memchr::memchr(b'\n', &text[start..]).map_or(text.len(), |i| start + i);
+    let (mut cut, mut stop) = (from.max(start.saturating_sub(BEFORE)), to.min(start.saturating_add(AFTER)));
+    let inside = |i: usize| text.get(i).is_some_and(|b| b & 0xC0 == 0x80);
+    while cut < start && inside(cut) {
+        cut += 1;
+    }
+    while stop > start && inside(stop) {
+        stop -= 1;
+    }
+    let line = String::from_utf8_lossy(&text[cut..stop]);
+    let line: Vec<&str> = line.split_whitespace().collect();
+    format!("{}{}{}", if cut > from { "\u{2026}" } else { "" }, line.join(" "), if stop < to { "\u{2026}" } else { "" }).into()
 }
 
 /// Hands results on in batches: the first at once, later ones every 50 ms.
 struct Out<'a> {
     #[allow(clippy::type_complexity)]
-    waiting: Mutex<(Vec<(u32, Entry)>, Option<Instant>)>,
+    waiting: Mutex<(Vec<(u32, Found)>, Option<Instant>)>,
     any: AtomicBool,
-    batch: &'a (dyn Fn(Vec<Entry>) + Sync),
+    batch: &'a (dyn Fn(Vec<Found>) + Sync),
 }
 
 impl Out<'_> {
-    fn add(&self, found: Vec<(u32, Entry)>) {
+    fn add(&self, found: Vec<(u32, Found)>) {
         if !found.is_empty() {
             self.waiting.lock().unwrap().0.extend(found);
             self.any.store(true, Relaxed);
@@ -284,7 +381,7 @@ impl Out<'_> {
         waiting.1 = Some(Instant::now());
         self.any.store(false, Relaxed);
         let mut found = std::mem::take(&mut waiting.0);
-        found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| crate::sort::compare(&a.1, &b.1, Default::default())));
+        found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| crate::sort::compare(&a.1.entry, &b.1.entry, Default::default())));
         (self.batch)(found.into_iter().map(|(_, e)| e).collect());
     }
 }
@@ -319,7 +416,7 @@ impl Run<'_> {
             if self.query.name_fits(&lower, kind.is_dir()) && (self.query.content.is_empty() || kind.is_file()) {
                 if self.query.content.is_empty() {
                     if let Some(e) = list::entry_for(&item.path()).filter(|e| self.query.stat_fits(e)) {
-                        found.push((self.rank(&lower, depth), e));
+                        found.push((self.rank(&lower, depth), Found { entry: e, line: None }));
                     }
                 } else {
                     let path = item.path();
@@ -345,39 +442,89 @@ impl Run<'_> {
             return;
         }
         let entry = list::entry_for(path).filter(|e| e.kind == Kind::File && e.size <= CONTENT_MAX && self.query.stat_fits(e));
-        let hit = entry.filter(|_| BUF.with_borrow_mut(|buf| has_content(path, &self.query.content, self.cancel, buf)));
-        self.out.add(hit.map(|e| (rank, e)).into_iter().collect());
+        let hit = entry.and_then(|entry| {
+            let line = BUF.with_borrow_mut(|buf| has_content(path, &self.query.content, self.cancel, buf))?;
+            Some((rank, Found { entry, line: Some(line) }))
+        });
+        self.out.add(hit.into_iter().collect());
     }
 
-    /// Lower is better: the name itself, then names that start with the query, then the shallow ones.
+    /// Lower is better: by the name, then the shallow ones.
     fn rank(&self, name: &str, depth: u32) -> u32 {
-        let start = match self.query.words.first() {
-            Some(Word::Part(p)) if name == p || name.strip_prefix(&**p).is_some_and(|r| r.starts_with('.')) => 0,
-            Some(Word::Part(p)) if name.starts_with(&**p) => 1,
-            _ => 2,
-        };
-        start * 1000 + depth.min(999)
+        self.query.class(name) * 1000 + depth.min(999)
+    }
+
+    /// Finds in the index, and looks at the disk only for what is found. What is gone by now is left out.
+    fn listed(&self, index: &index::Index, near: &Path, pool: &rayon::ThreadPool) {
+        let hits = index.find(&self.query, near, &[], self.cancel);
+        if !self.query.content.is_empty() {
+            let at = std::sync::atomic::AtomicU32::new(0);
+            return pool.install(|| hits.par_iter().with_max_len(1).for_each(|hit| self.look_inside(&index.path(hit), at.fetch_add(1, Relaxed))));
+        }
+        let (mut left, mut rest, mut size) = (MOST, &hits[..], 200);
+        while left > 0 && !rest.is_empty() && !self.cancel.is_cancelled() {
+            let (now, later) = rest.split_at(size.min(rest.len()));
+            let mut found: Vec<Found> = pool.install(|| {
+                now.par_iter().filter_map(|hit| list::entry_for(&index.path(hit)).filter(|e| self.query.stat_fits(e)).map(|entry| Found { entry, line: None })).collect()
+            });
+            found.truncate(left);
+            left -= found.len();
+            if !found.is_empty() {
+                (self.out.batch)(found);
+            }
+            // The first screenful at once, then in larger steps.
+            (rest, size) = (later, 4000);
+        }
     }
 }
 
-/// Streams everything below `root` that matches, best first within a batch.
+/// Streams everything below `root` that matches, best first within a batch; with `how.everywhere` everything in the
+/// index, and what is close to `root` before the rest. Without an index that is everything in the home folder.
 ///
 /// All words must be in the name, in any case; `*.rs` matches the whole name. Filters: `ext:pdf`,
 /// `type:image`, `size:>10mb`, `modified:<7d`, `modified:today`, `content:word`, `hidden:yes`.
-/// With `contents` the words are looked for inside text files instead of in names.
+/// With `contents` the words are looked for inside text files and documents instead of in names.
 /// Hidden folders are left alone unless a word starts with a dot or `hidden:yes` is given.
-pub fn run(root: &Path, query: &str, contents: bool, cancel: &Cancel, batch: &(dyn Fn(Vec<Entry>) + Sync)) -> Result<()> {
-    let query = Query::parse(query, contents)?;
+pub fn run(root: &Path, query: &str, contents: bool, how: How, cancel: &Cancel, batch: &(dyn Fn(Vec<Found>) + Sync)) -> Result<()> {
+    let query = Query::parse(query, contents, how)?;
     if query.is_empty() {
         return Ok(());
     }
-    std::fs::read_dir(root).with_context(|| format!("Could not search {}", root.display()))?;
     let run = Run { query, cancel, out: Out { waiting: Mutex::default(), any: AtomicBool::new(false), batch } };
-    walkers()?.scope_fifo(|scope| run.folder(scope, root.into(), 0));
+    let pool = walkers()?;
+    if let Some(index) = how.everywhere.then(index::open).flatten() {
+        run.listed(&index, root, &pool);
+    } else {
+        let home = index::home();
+        let root = if how.everywhere { &home } else { root };
+        std::fs::read_dir(root).with_context(|| format!("Could not search {}", root.display()))?;
+        pool.scope_fifo(|scope| run.folder(scope, root.into(), 0));
+    }
     if !cancel.is_cancelled() {
         run.out.flush(true);
     }
     Ok(())
+}
+
+/// The best few names in the index, for the palette. None without an index.
+pub fn best(query: &str, near: &Path, recent: &[PathBuf], count: usize, cancel: &Cancel) -> Option<Vec<Entry>> {
+    let index = index::open()?;
+    let query = Query::parse(query, false, How { everywhere: true, ..How::default() }).ok().filter(|q| !q.is_empty() && q.content.is_empty())?;
+    let hits = index.find(&query, near, recent, cancel);
+    Some(hits.iter().take(count * 20).filter_map(|h| list::entry_for(&index.path(h)).filter(|e| query.stat_fits(e))).take(count).collect())
+}
+
+/// Puts rows in the order a search over everything has: those from the index are in it, those from the disk are not yet.
+pub fn best_first<T: std::ops::Deref<Target = Entry>>(query: &str, how: How, rows: &mut [T]) {
+    if let Ok(query) = Query::parse(query, false, how) {
+        rows.sort_by_cached_key(|e| query.class(&e.display_name().to_lowercase()));
+    }
+}
+
+/// How many names in the index fit, for measuring.
+#[doc(hidden)]
+pub fn count(index: &index::Index, query: &str, near: &Path) -> usize {
+    Query::parse(query, false, How::default()).map_or(0, |q| index.find(&q, near, &[], &Cancel::default()).len())
 }
 
 /// Threads for one walk over the disk. Waiting for the disk is most of the work, so a few more than cores.
@@ -448,7 +595,7 @@ mod tests {
 
     fn find(root: &Path, query: &str, contents: bool) -> Vec<String> {
         let all = Mutex::new(vec![]);
-        run(root, query, contents, &Cancel::default(), &|b| all.lock().unwrap().extend(b.into_iter().map(|e| e.name.into_string().unwrap()))).unwrap();
+        run(root, query, contents, How::default(), &Cancel::default(), &|b| all.lock().unwrap().extend(b.into_iter().map(|f| f.entry.name.into_string().unwrap()))).unwrap();
         let mut all = all.into_inner().unwrap();
         all.sort();
         all
@@ -478,7 +625,7 @@ mod tests {
         assert_eq!(f("report hidden:yes"), ["Report 2024.pdf", "Reports", "my report.txt", "report"]);
         assert_eq!(f("  "), Vec::<String>::new());
         assert_eq!(f("ext:"), Vec::<String>::new());
-        let fails = |q| run(t.path(), q, false, &Cancel::default(), &|_| {}).is_err();
+        let fails = |q| run(t.path(), q, false, How::default(), &Cancel::default(), &|_| {}).is_err();
         assert!(fails("size:>big") && fails("type:thing") && fails("modified:<1fortnight"));
     }
 
@@ -491,14 +638,44 @@ mod tests {
     }
 
     #[test]
-    fn best_first() {
+    fn patterns_and_whole_words() {
+        let t = tree();
+        fs::write(t.path().join("my_report.txt"), "x").unwrap();
+        fs::write(t.path().join("reporter.txt"), "a\n   the foxes and a quick  fox ran \nb").unwrap();
+        let f = |q: &str, contents, words, regex| {
+            let all = Mutex::new(vec![]);
+            run(t.path(), q, contents, How { words, regex, everywhere: false }, &Cancel::default(), &|b| all.lock().unwrap().extend(b)).map(|()| {
+                let mut all: Vec<_> = all.into_inner().unwrap().into_iter().map(|f| (f.entry.name.into_string().unwrap(), f.line.unwrap_or_default().into_string())).collect();
+                all.sort();
+                all
+            })
+        };
+        let names = |q, words, regex| f(q, false, words, regex).unwrap().into_iter().map(|x| x.0).collect::<Vec<_>>();
+        assert_eq!(names("report", true, false), ["Report 2024.pdf", "my report.txt", "my_report.txt"]);
+        assert_eq!(names(r"^re.*\d{4} type:file", false, true), ["Report 2024.pdf"]);
+        assert_eq!(names(r"port|\.rs$ size:<1kb", false, true), ["main.rs", "my report.txt", "my_report.txt", "reporter.txt"]);
+        assert_eq!(names("report|main", true, true), ["Report 2024.pdf", "main.rs", "my report.txt", "my_report.txt"]);
+        assert_eq!(f("fox ext:txt", true, true, false).unwrap(), [("my report.txt".into(), "brown FOX".into()), ("reporter.txt".to_string(), "the foxes and a quick fox ran".to_string())]);
+        assert_eq!(f("^b", true, false, true).unwrap()[0].1, "brown FOX");
+        assert_eq!(f("(", false, false, true).unwrap_err().to_string(), "The regular expression has a mistake: unclosed group.");
+    }
+
+    #[test]
+    fn long_lines_are_cut_around_the_find() {
+        let text = format!("one\n{}needle{}\ntwo", "é".repeat(100), "é".repeat(300));
+        let line = look_for(text.as_bytes(), &[inside("needle").unwrap()]).unwrap();
+        assert!(line.starts_with("\u{2026}é") && line.contains("needle") && line.ends_with("é\u{2026}") && !line.contains('\u{FFFD}'), "{line}");
+    }
+
+    #[test]
+    fn ranks() {
         let t = tempfile::tempdir().unwrap();
         for name in ["a report.txt", "zreport", "reports.txt", "report.txt"] {
             fs::write(t.path().join(name), "").unwrap();
         }
         let first = Mutex::new(vec![]);
-        run(t.path(), "report", false, &Cancel::default(), &|b| first.lock().unwrap().extend(b)).unwrap();
-        let names: Vec<_> = first.into_inner().unwrap().into_iter().map(|e| e.name).collect();
+        run(t.path(), "report", false, How::default(), &Cancel::default(), &|b| first.lock().unwrap().extend(b)).unwrap();
+        let names: Vec<_> = first.into_inner().unwrap().into_iter().map(|f| f.entry.name).collect();
         assert_eq!(names, ["report.txt", "reports.txt", "a report.txt", "zreport"]);
     }
 
@@ -514,14 +691,14 @@ mod tests {
         }
         let cancel = Cancel::default();
         let stopped = Mutex::new(None);
-        run(t.path(), "content:nowhere", false, &cancel, &|_| {}).unwrap();
+        run(t.path(), "content:nowhere", false, How::default(), &cancel, &|_| {}).unwrap();
         std::thread::scope(|s| {
             s.spawn(|| {
                 std::thread::sleep(Duration::from_millis(3));
                 cancel.cancel();
                 *stopped.lock().unwrap() = Some(Instant::now());
             });
-            run(t.path(), "content:nowhere", false, &cancel, &|_| {}).unwrap();
+            run(t.path(), "content:nowhere", false, How::default(), &cancel, &|_| {}).unwrap();
             if let Some(at) = *stopped.lock().unwrap() {
                 assert!(at.elapsed() < Duration::from_millis(100), "{:?}", at.elapsed());
             }

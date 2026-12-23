@@ -6,6 +6,7 @@ use gtk::glib::{self, ffi::GList, gobject_ffi, translate::*};
 use gtk::prelude::*;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub struct Engine(glib::Object);
 
@@ -55,6 +56,32 @@ static LIBRARY: LazyLock<Option<Library>> = LazyLock::new(|| {
         })
     }
 });
+
+static READY: AtomicBool = AtomicBool::new(false);
+
+pub fn ready() -> bool {
+    READY.load(Ordering::Acquire)
+}
+
+/// GStreamer lists all its plug-ins when it starts for the first time, and again after each update of them. That takes
+/// seconds, so it is done before GTK would do it on the main thread.
+pub fn prepare() {
+    if ready() {
+        return;
+    }
+    type Init = unsafe extern "C" fn(*mut c_int, *mut c_void, *mut *mut glib::ffi::GError) -> glib::ffi::gboolean;
+    // SAFETY: loads the library GTK is about to use, and calls a function that may be called from any thread, any number of times.
+    unsafe {
+        let lib = libc::dlopen(c"libgstreamer-1.0.so.0".as_ptr(), libc::RTLD_NOW);
+        if !lib.is_null() {
+            let init = libc::dlsym(lib, c"gst_init_check".as_ptr());
+            if !init.is_null() {
+                std::mem::transmute::<*mut c_void, Init>(init)(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            }
+        }
+    }
+    READY.store(true, Ordering::Release);
+}
 
 /// Reads one word of our own memory. None when nothing is mapped there, where following the address would crash.
 fn peek(at: usize) -> Option<usize> {

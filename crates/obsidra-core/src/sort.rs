@@ -29,6 +29,8 @@ pub enum SortBy {
     Album,
     /// The folder a file is in; only in listings that mix folders.
     Folder,
+    /// As a search over everything found them. Whoever has the rows keeps them in that order.
+    Match,
 }
 
 impl SortBy {

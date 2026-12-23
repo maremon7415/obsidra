@@ -44,3 +44,5 @@ OBSIDRA_NEW_INSTANCE=1 OBSIDRA_CONFIG_DIR=/tmp/cfg GDK_BACKEND=broadway BROADWAY
 ```
 
 Set `OBSIDRA_TRASH_DIR` to a scratch folder as well: it is then the only trash the app knows, so nothing real is touched.
+
+A debug build lists no files for "Search everywhere" until `OBSIDRA_INDEX_HOME` names a folder that plays your home folder; more folders after a colon play local drives. `OBSIDRA_POWER_SAVER=1` pretends that the battery saver is on.

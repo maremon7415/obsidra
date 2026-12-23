@@ -3,7 +3,7 @@
 //! OBSIDRA_SCRIPT="wait 500; shot /tmp/a.png; act palette; wait 300; shot /tmp/b.png; quit"
 //!
 //! act GROUP.NAME [VALUE]   any action from the focus, with a value as text, like "act read.speed 2.0"
-//! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS
+//! act NAME      activate win.NAME          go PLACE      navigate the active pane: a path, home, trash, zip FILE, find WORDS, everywhere WORDS
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
@@ -34,7 +34,7 @@
 //! audit          print every control and mark of all open windows that shows only an icon and does not say what it is,
 //!                and every icon that is not from our set
 //! icons FILE     draw the sheet of all icons
-//! time PATH     navigate and print how long until the rows are in and drawn
+//! time PLACE    navigate as "go" does and print how long until the rows are in and drawn
 
 use crate::window::{PaneExt, Window};
 use adw::prelude::*;
@@ -217,7 +217,7 @@ pub fn run(window: &Window) {
                         let _ = done.try_send(start.elapsed());
                         None
                     });
-                    pane.navigate(&rest.strip_prefix("below ").map_or(Location::Path(rest.into()), |p| Location::Below(p.into())));
+                    pane.navigate(&place(rest));
                     let rows = loaded.recv().await;
                     pane.disconnect(id);
                     glib::idle_add_local_full(glib::Priority::LOW, move || {
@@ -306,7 +306,8 @@ fn place(name: &str) -> Location {
         ("trash", _) => Location::Trash,
         ("zip", file) => Location::Archive { file: file.into(), inner: "".into() },
         ("below", _) => Location::Below(here),
-        ("find", words) => Location::Search { root: here, query: words.into(), contents: false },
+        ("find", words) => Location::Search { root: here, query: words.into(), contents: false, how: Default::default() },
+        ("everywhere", words) => Location::Search { root: here, query: words.into(), contents: false, how: obsidra_core::search::How { everywhere: true, ..Default::default() } },
         _ => Location::Path(name.into()),
     }
 }

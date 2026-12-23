@@ -1,3 +1,4 @@
+use crate::search::How;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,14 @@ pub enum Location {
     Below(PathBuf),
     /// A folder inside an archive; `inner` is empty at the archive's root.
     Archive { file: PathBuf, inner: PathBuf },
-    Search { root: PathBuf, query: String, contents: bool },
+    /// `root` is where the search began, also when it goes everywhere.
+    Search {
+        root: PathBuf,
+        query: String,
+        contents: bool,
+        #[serde(default)]
+        how: How,
+    },
     Tag(String),
     Recent,
     Trash,

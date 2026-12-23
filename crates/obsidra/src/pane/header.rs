@@ -12,6 +12,11 @@ const GRAB: f64 = 7.0;
 /// The margin and the edge of the rows below.
 const EDGE: i32 = 1;
 
+/// How wide a row is below a header `width` wide.
+fn row(pane: &Pane, width: i32) -> i32 {
+    width.max(pane.least_width() - 16) - 2 * EDGE
+}
+
 mod imp {
     use super::*;
 
@@ -161,9 +166,8 @@ impl Header {
     /// The columns as they stand on the screen, moved along with the rows.
     fn places(&self, width: i32) -> Vec<(Column, i32, i32)> {
         let Some(pane) = self.imp().pane.upgrade() else { return vec![] };
-        let whole = width.max(pane.least_width() - 16) - 2 * EDGE;
         let shift = EDGE - self.slid();
-        pane.columns_at(whole).into_iter().map(|(c, x, w)| (c, x + shift, w)).collect()
+        pane.columns_at(row(&pane, width)).into_iter().map(|(c, x, w)| (c, x + shift, w)).collect()
     }
 
     /// The column a title dropped at `x` would stand before; None is the end.
@@ -222,7 +226,7 @@ impl Header {
             move |g, dx, _| {
                 let imp = header.imp();
                 if let Some((column, was)) = imp.dragging.get() {
-                    return pane.set_column_width(column, was - dx as i32, false);
+                    return pane.set_column_width(column, was - dx as i32, row(&pane, header.width()), false);
                 }
                 let Some((from, _)) = g.start_point() else { return };
                 // A click that shakes a little still sorts.
@@ -249,7 +253,7 @@ impl Header {
             pane,
             move |_, dx, _| {
                 if let Some((column, was)) = header.imp().dragging.take() {
-                    pane.set_column_width(column, was - dx as i32, true);
+                    pane.set_column_width(column, was - dx as i32, row(&pane, header.width()), true);
                 }
                 if let Some((column, x)) = header.imp().moving.take() {
                     pane.move_column(column, header.before(x));
