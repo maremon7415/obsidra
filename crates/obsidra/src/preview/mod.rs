@@ -324,6 +324,11 @@ impl Viewer {
         let media = engine::open(&entry.path(), None, 0);
         let show = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).build();
         if video {
+            engine::wait_with(&media, crate::thumbs::at_hand(entry));
+            if self.autoplay {
+                // Before GTK does it, which shows the sign for a film that stands until then.
+                media.play();
+            }
             let film = gtk::Video::builder().media_stream(&media).autoplay(self.autoplay).hexpand(true).vexpand(true).build();
             let film = if said.is_empty() { film.upcast::<gtk::Widget>() } else { with_subtitles(&film, &media, said) };
             if self.autoplay {

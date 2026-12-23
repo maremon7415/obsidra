@@ -5,7 +5,7 @@
 use super::engine::{Chapter, Track};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, gio, glib, graphene};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
@@ -307,6 +307,8 @@ mod imp {
         pub(super) idle: RefCell<Vec<Canvas>>,
         pub(super) back: Back,
         pub(super) image: RefCell<Option<gdk::Texture>>,
+        /// The small picture of the film, until its first one is there.
+        pub(super) poster: RefCell<Option<gdk::Texture>>,
         /// The size the film wants to be shown in, and the one it is shown in, in pixels of the screen.
         pub(super) size: Cell<(i32, i32)>,
         pub(super) shown: Cell<(i32, i32)>,
@@ -419,6 +421,14 @@ mod imp {
             }
             if let Some(image) = &*self.image.borrow() {
                 image.snapshot(snapshot, width, height);
+            } else if let Some(poster) = &*self.poster.borrow() {
+                let (w, h) = (f64::from(poster.width()), f64::from(poster.height()));
+                let by = (width / w).min(height / h);
+                let (w, h) = (w * by, h * by);
+                snapshot.save();
+                snapshot.translate(&graphene::Point::new(((width - w) / 2.0) as f32, ((height - h) / 2.0) as f32));
+                poster.snapshot(snapshot, w, h);
+                snapshot.restore();
             }
         }
     }
@@ -637,6 +647,14 @@ impl Stream {
         }
     }
 
+    /// Shows `poster` until the film's first picture is there.
+    pub fn wait_with(&self, poster: gdk::Texture) {
+        if self.imp().image.borrow().is_none() {
+            self.imp().poster.replace(Some(poster));
+            self.invalidate_contents();
+        }
+    }
+
     /// Calls `f` when tracks, chapters or the size have changed.
     pub fn on_news(&self, f: impl Fn() + 'static) {
         self.imp().heard.replace(Some(Box::new(f)));
@@ -733,6 +751,7 @@ impl Stream {
         };
         drop(idle);
         imp.image.replace(Some(image));
+        imp.poster.take();
         self.invalidate_contents();
     }
 
