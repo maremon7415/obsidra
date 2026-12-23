@@ -33,6 +33,8 @@ mod imp {
         /// The name layout holds this entry's text.
         pub written: Slot<bool>,
         pub thumb: RefCell<Option<gdk::Texture>>,
+        /// It is only a first impression.
+        pub rough: Slot<bool>,
         /// Frame time the picture appeared; 0 when it was there from the start.
         pub thumb_since: Slot<i64>,
         pub fresh_since: Slot<i64>,
@@ -168,7 +170,8 @@ impl Cell {
         imp.entry.replace(Some(entry.clone()));
         imp.written.set(false);
         imp.thumb.take();
-        if let Some(ready) = self.want().and_then(|w| thumbs::cached(&w)) {
+        if let Some(want) = self.want() && let Some(ready) = thumbs::glimpse(&want) {
+            imp.rough.set(thumbs::cached(&want).is_none());
             imp.thumb.replace(Some(ready));
             imp.thumb_since.set(0);
         }
@@ -177,7 +180,7 @@ impl Cell {
 
     /// The picture this cell could show and does not have yet.
     pub fn missing(&self) -> Option<thumbs::Want> {
-        if self.imp().thumb.borrow().is_some() { None } else { self.want() }
+        if self.imp().thumb.borrow().is_some() && !self.imp().rough.get() { None } else { self.want() }
     }
 
     fn want(&self) -> Option<thumbs::Want> {
@@ -194,8 +197,10 @@ impl Cell {
         if !ours || self.missing().as_ref() != Some(want) {
             return;
         }
-        self.imp().thumb.replace(Some(picture.clone()));
-        self.imp().thumb_since.set(self.frame_time());
+        self.imp().rough.set(thumbs::cached(want).is_none());
+        if self.imp().thumb.replace(Some(picture.clone())).is_none() {
+            self.imp().thumb_since.set(self.frame_time());
+        }
         self.animate();
         self.queue_draw();
     }
