@@ -164,7 +164,7 @@ fn ask(window: &Window) -> Option<Ask> {
     let folder = pane.location().folder().map(Path::to_owned).or_else(|| files.first()?.parent().map(Path::to_owned))?;
     let other = window.tab().other().and_then(|p| Some((p.location().folder()?.to_owned(), selected(&p))));
     let s = settings::get();
-    Some(Ask { files, folder, other, own: s.commands, foreign: s.foreign_commands, geometry: format!("{}x{}+0+0", window.width(), window.height()) })
+    Some(Ask { files, folder, other, own: s.commands.clone(), foreign: s.foreign_commands, geometry: format!("{}x{}+0+0", window.width(), window.height()) })
 }
 
 /// Reads the disk.
@@ -242,7 +242,7 @@ pub fn install(window: &Window) {
 
 /// The keys of the user's own commands.
 pub fn register(app: &adw::Application) {
-    let own = settings::get().commands;
+    let own = settings::get().commands.clone();
     for i in 0..KEYS.replace(own.len()).max(own.len()) {
         let key = own.get(i).map_or("", |o| &o.key);
         let keys = [key];

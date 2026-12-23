@@ -177,15 +177,13 @@ impl Window {
 
     /// `chooser` turns it into a window for choosing files.
     pub fn make(app: &adw::Application, chooser: Option<Rc<Chooser>>) -> Self {
-        let mut s = settings::get();
-        if let Some(chooser) = &chooser {
-            (s.window_size, s.maximized) = (chooser.size(), false);
-        }
+        let s = settings::get();
+        let (size, maximized) = chooser.as_ref().map_or((s.window_size, s.maximized), |c| (c.size(), false));
         let window: Self = glib::Object::builder()
             .property("application", app)
-            .property("default-width", s.window_size.0)
-            .property("default-height", s.window_size.1)
-            .property("maximized", s.maximized)
+            .property("default-width", size.0)
+            .property("default-height", size.1)
+            .property("maximized", maximized)
             .property("width-request", 360)
             .property("height-request", 320)
             .property("title", "Obsidra")
@@ -425,7 +423,7 @@ impl Window {
         if self.chooser().is_some() && tabs.n_pages() > 0 {
             return saved.panes.first().into_iter().for_each(|at| self.go(at));
         }
-        let tab = Tab::new(saved);
+        let tab = Tab::new(saved, !select);
         tab.stack_halves(self.has_css_class("small"));
         let page = if saved.pinned { tabs.append_pinned(&tab) } else { tabs.append(&tab) };
         page.set_title(&tab.pane().location().title());
@@ -473,10 +471,7 @@ impl Window {
         for tab in &saved.tabs {
             self.open_saved(tab, false);
         }
-        let tabs = &self.imp().tabs;
-        if saved.selected < tabs.n_pages() as usize {
-            tabs.set_selected_page(&tabs.nth_page(saved.selected as i32));
-        }
+        self.select_tab(saved.selected);
     }
 
     pub fn select_tab(&self, index: usize) {

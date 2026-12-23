@@ -99,7 +99,7 @@ fn kind_of(name: &str, mime: &str) -> Option<&'static Kind> {
 
 /// The group a file opens in here, when the user wants that.
 pub fn opens(name: &str, mime: &str) -> Option<Group> {
-    let here = settings::get().open_here;
+    let here = settings::get().open_here.clone();
     let said = |list: &[String]| list.iter().any(|m| m == mime);
     kind_of(name, mime).map(|k| k.group).filter(|g| !said(&here.outside) && (here.has(*g) || said(&here.inside)))
 }

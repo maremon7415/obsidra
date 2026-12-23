@@ -42,7 +42,7 @@ pub fn choices() -> Vec<&'static Language> {
 
 /// Takes the language of the settings, or the desktop's. Before the first text, and before GTK and any thread.
 pub fn begin() {
-    let _ = STARTED.set(settings::get().language);
+    let _ = STARTED.set(settings::get().language.clone());
     if std::env::var_os(AGAIN).is_some() {
         IS_BACK.store(true, Ordering::Relaxed);
         // SAFETY: nothing else runs yet.
@@ -50,7 +50,7 @@ pub fn begin() {
     }
     let known = choices();
     let find = |wanted: &str| for_locale(wanted).filter(|l| known.iter().any(|k| k.code == l.code));
-    let asked = std::env::var("OBSIDRA_LANG").ok().filter(|l| !l.is_empty()).or_else(|| Some(settings::get().language).filter(|l| !l.is_empty()));
+    let asked = std::env::var("OBSIDRA_LANG").ok().filter(|l| !l.is_empty()).or_else(|| Some(settings::get().language.clone()).filter(|l| !l.is_empty()));
     let system = of_system();
     // The first one we have; the ones after it are what the person likes less.
     let of_desktop = system.iter().find_map(|l| find(l)).unwrap_or(&LANGUAGES[0]);

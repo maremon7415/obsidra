@@ -166,7 +166,7 @@ impl Service {
         }
         settings::refresh();
         let (now, query, busy) = (settings::get(), query.to_owned(), self.busy.clone());
-        let work = gio::spawn_blocking(move || find(&query, now.bookmarks, session::folders_on_disk(), now.servers));
+        let work = gio::spawn_blocking(move || find(&query, now.bookmarks.clone(), session::folders_on_disk(), now.servers.clone()));
         let (send, found) = async_channel::bounded(1);
         glib::spawn_future_local(async move {
             let found = work.await;

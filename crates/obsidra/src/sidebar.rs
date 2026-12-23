@@ -74,7 +74,7 @@ impl Sidebar {
             monitor: OnceCell::new(),
             trash_watch: OnceCell::new(),
             refill: Cell::default(),
-            labels: RefCell::new(settings::get().labels),
+            labels: RefCell::new(settings::get().labels.clone()),
         });
         side.widget.append(&gtk::ScrolledWindow::builder().child(&column).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).css_classes(["sidebar-scroll"]).build());
         let shelf = Shelf::new(window);
@@ -109,9 +109,9 @@ impl Sidebar {
         side.fill_searches();
         side.fill_tags();
         side.show_sections(&settings::get(), &branches);
-        let hidden = RefCell::new(settings::get().hidden_places);
-        let servers = RefCell::new(settings::get().servers);
-        let saved = RefCell::new(settings::get().searches);
+        let hidden = RefCell::new(settings::get().hidden_places.clone());
+        let servers = RefCell::new(settings::get().servers.clone());
+        let saved = RefCell::new(settings::get().searches.clone());
         settings::on_change(glib::clone!(
             #[weak]
             side,
@@ -236,7 +236,7 @@ impl Sidebar {
     fn fill_pins(&self) {
         ui::clear(&self.pins.list);
         self.pins.rows.borrow_mut().clear();
-        let pins = settings::get().bookmarks;
+        let pins = settings::get().bookmarks.clone();
         for (index, path) in pins.iter().enumerate() {
             let icon = gtk::Image::from_icon_name(places::icon(&Location::Path(path.clone())));
             let (row, ..) = self.row(&self.pins, &icon, &places::label(path), Target::Pin(path.clone()));
@@ -253,7 +253,7 @@ impl Sidebar {
     fn fill_searches(&self) {
         ui::clear(&self.searches.list);
         self.searches.rows.borrow_mut().clear();
-        for saved in settings::get().searches {
+        for saved in settings::get().searches.clone() {
             let icon = gtk::Image::from_icon_name(places::icon(&saved.at));
             let (row, ..) = self.row(&self.searches, &icon, &saved.name, Target::Search(saved.clone()));
             if let Location::Search { query, root, how, .. } = &saved.at {
@@ -407,7 +407,7 @@ impl Sidebar {
             section.rows.borrow_mut().clear();
         }
         let drives = places::read_drives(self.monitor.get());
-        let saved = settings::get().servers;
+        let saved = settings::get().servers.clone();
         for drive in drives.iter().filter(|d| !is_hidden(&Target::Drive((*d).clone()))) {
             let section = if drive.network { &self.servers } else { &self.drives };
             let (row, line, text) = self.row(section, &gtk::Image::from_gicon(&drive.icon), &drive.name, Target::Drive(drive.clone()));

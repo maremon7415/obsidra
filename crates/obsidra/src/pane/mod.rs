@@ -149,9 +149,11 @@ mod imp {
         pub filter: RefCell<String>,
         pub icon_size: Cell<i32>,
         pub thumbnails: Cell<bool>,
-        pub shows_hidden: Cell<bool>,
-        /// The view and order from the preferences, to notice when they change.
-        pub defaults: Cell<(ViewMode, Sort, GroupBy)>,
+        /// The preferences these rows were last shown with.
+        pub prefs: RefCell<Arc<settings::Settings>>,
+        /// Out of sight nothing is done: the preferences have changed, from these, or the disk has.
+        pub behind: RefCell<Option<Arc<settings::Settings>>>,
+        pub stale: Cell<bool>,
         pub check_boxes: Cell<bool>,
         pub line: Cell<i32>,
         /// And from its top to the foot of its letters.
@@ -225,13 +227,14 @@ mod imp {
                 view: Cell::new(prefs.view),
                 sort: Cell::new(prefs.sort),
                 group: Cell::new(prefs.group),
-                columns: RefCell::new(prefs.columns),
+                columns: RefCell::new(prefs.columns.clone()),
                 filter: RefCell::default(),
                 icon_size: Cell::new(prefs.icon_size),
                 thumbnails: Cell::new(prefs.thumbnails),
-                shows_hidden: Cell::new(prefs.show_hidden),
-                defaults: Cell::new((prefs.view, prefs.sort, prefs.group)),
                 check_boxes: Cell::new(prefs.check_boxes),
+                prefs: RefCell::new(prefs),
+                behind: RefCell::default(),
+                stale: Cell::default(),
                 line: Cell::new(18),
                 base: Cell::new(14),
                 board: OnceCell::new(),
@@ -305,6 +308,7 @@ mod imp {
 
         fn map(&self) {
             self.parent_map();
+            self.obj().catch_up();
             self.obj().wake_thumbnails();
         }
     }
@@ -317,16 +321,29 @@ glib::wrapper! {
 
 /// Places and history.
 impl Pane {
-    pub fn new(at: &Location) -> Self {
+    /// `later`: nothing is read before it is on the screen.
+    pub fn new(at: &Location, later: bool) -> Self {
         let pane: Self = glib::Object::new();
         pane.imp().at.replace(at.clone());
         pane.take_look();
         pane.build();
         pane.imp().arriving.set(Some(Way::In));
-        if !pane.open_strip(vec![]) {
+        if later {
+            pane.imp().stale.set(true);
+        } else if !pane.open_strip(vec![]) {
             pane.load();
         }
         pane
+    }
+
+    /// It is on the screen: does what was put off while it was not.
+    fn catch_up(&self) {
+        let imp = self.imp();
+        self.follow_preferences();
+        // The columns look after themselves.
+        if imp.stale.take() && imp.strip.borrow().is_none() && (imp.arriving.get().is_none() || !self.open_strip(vec![])) {
+            self.load();
+        }
     }
 
     /// One column of the columns view: it stays with its folder, and going elsewhere is up to `host`.
@@ -587,8 +604,8 @@ impl Pane {
 
     /// There is a newer list of all files. Searches inside files take too long to begin again.
     pub fn list_renewed(&self) {
-        if self.is_mapped() && self.is_everywhere() && !matches!(&*self.imp().at.borrow(), Location::Search { contents: true, .. }) {
-            self.load();
+        if self.is_everywhere() && !matches!(&*self.imp().at.borrow(), Location::Search { contents: true, .. }) {
+            if self.is_mapped() { self.load() } else { self.imp().stale.set(true) }
         }
     }
 
@@ -605,6 +622,7 @@ impl Pane {
     fn load(&self) {
         let imp = self.imp();
         let cancel = Cancel::default();
+        imp.stale.set(false);
         imp.loading.replace(cancel.clone()).cancel();
         if let Some(timer) = imp.live.take() {
             timer.remove();
@@ -769,7 +787,7 @@ impl Pane {
 
     fn sort_out(&self, known: bool) {
         let imp = self.imp();
-        if imp.busy.get() && imp.all.borrow().is_empty() {
+        if (imp.busy.get() || imp.stale.get()) && imp.all.borrow().is_empty() {
             return; // The load under way will do it.
         }
         let turn = imp.generation.get() + 1;
@@ -929,6 +947,9 @@ impl Pane {
     /// Many changes in a row become one reload; a folder that is slow to read gets more rest.
     fn changed_on_disk(&self) {
         let imp = self.imp();
+        if !self.is_mapped() {
+            return imp.stale.set(true);
+        }
         if imp.live.borrow().is_some() {
             return;
         }
@@ -1303,13 +1324,14 @@ impl Pane {
     pub fn look(&self) -> Look {
         let pane = self.root_pane();
         let imp = pane.imp();
+        pane.follow_preferences();
         Look { view: Some(pane.view()), sort: Some(pane.sort()), group: Some(imp.group.get()), columns: Some(imp.columns.borrow().clone()) }
     }
 
     fn take_look(&self) {
         let (look, prefs) = (look::get(&self.location()), settings::get());
         self.imp().group.set(look.group.unwrap_or(prefs.group));
-        self.imp().columns.replace(look.columns.unwrap_or(prefs.columns));
+        self.imp().columns.replace(look.columns.unwrap_or_else(|| prefs.columns.clone()));
         self.use_sort(look::sort(&self.location()));
         // The columns view is moved in and out of as a whole.
         if self.imp().host.upgrade().is_none() && self.imp().strip.borrow().is_none() {
@@ -1317,38 +1339,59 @@ impl Pane {
         }
     }
 
-    fn preferences_changed(&self, now: &settings::Settings) {
+    fn preferences_changed(&self) {
+        let (imp, now) = (self.imp(), settings::get());
+        let was = imp.prefs.replace(now.clone());
+        // Most changes are about other things: the width of the sidebar, the size of a window.
+        let seen = |s: &settings::Settings| (s.view, s.sort, s.group, s.columns.clone(), s.icon_size, s.thumbnails, s.check_boxes, s.show_hidden, (s.folder_sizes, s.folder_previews, s.theme, s.accent));
+        if seen(&was) == seen(&now) {
+            return;
+        }
+        if !self.is_mapped() {
+            imp.behind.borrow_mut().get_or_insert(was);
+            return;
+        }
+        // A new choice counts for what is on screen, even in a folder that had a look of its own.
+        if was.view != now.view && imp.host.upgrade().is_none() {
+            self.set_view(now.view);
+        }
+        if was.sort != now.sort {
+            self.set_sort(now.sort);
+        }
+        if was.group != now.group {
+            self.set_group(now.group);
+        }
+        self.use_preferences(&was, &now);
+    }
+
+    fn follow_preferences(&self) {
+        let was = self.imp().behind.take();
+        if let Some(was) = was {
+            self.use_preferences(&was, &settings::get());
+        }
+    }
+
+    fn use_preferences(&self, was: &settings::Settings, now: &settings::Settings) {
         let imp = self.imp();
         if imp.icon_size.replace(now.icon_size) != now.icon_size || imp.thumbnails.replace(now.thumbnails) != now.thumbnails || imp.check_boxes.replace(now.check_boxes) != now.check_boxes {
             self.resized();
             self.columns_changed();
         }
-        // A new choice counts for what is on screen, even in a folder that had a look of its own.
-        let (view, sort, group) = imp.defaults.replace((now.view, now.sort, now.group));
-        if self.is_mapped() && view != now.view && imp.host.upgrade().is_none() {
-            self.set_view(now.view);
-        }
-        if self.is_mapped() && sort != now.sort {
-            self.set_sort(now.sort);
-        }
-        if self.is_mapped() && group != now.group {
-            self.set_group(now.group);
-        }
         if imp.strip.borrow().is_some() {
             return; // Each column hears of the change itself.
         }
-        let view = self.view();
+        let old = (self.view(), self.sort(), self.group());
         self.take_look();
-        if view != ViewMode::Columns && self.open_strip(vec![]) {
+        if old.0 != ViewMode::Columns && self.open_strip(vec![]) {
             return;
         }
         self.columns_changed();
         self.cells(|c| c.restyle());
         // A search only looks into hidden folders when told to.
-        if imp.shows_hidden.replace(now.show_hidden) != now.show_hidden && matches!(self.location(), Location::Search { .. } | Location::Below(_)) {
+        if was.show_hidden != now.show_hidden && matches!(self.location(), Location::Search { .. } | Location::Below(_)) {
             self.load();
         }
-        self.publish();
+        if was.show_hidden != now.show_hidden || old != (self.view(), self.sort(), self.group()) { self.publish() } else { self.wake_thumbnails() }
     }
 
     fn zoom(&self, by: i32) {
@@ -1358,7 +1401,10 @@ impl Pane {
             1 => ICON_SIZES.into_iter().find(|&s| s > now).unwrap_or(now),
             _ => ICON_SIZES.into_iter().rev().find(|&s| s < now).unwrap_or(now),
         };
-        settings::update(|s| s.icon_size = new);
+        match self.window() {
+            Some(window) => size_icons(&window, new),
+            None => settings::update(|s| s.icon_size = new),
+        }
     }
 
     /// While fingers pinch: here and at once, saved when they lift.
@@ -1513,6 +1559,12 @@ impl Pane {
             _ => {}
         }
     }
+}
+
+/// At once in the panes on the screen, everywhere else when it has come to rest.
+pub fn size_icons(window: &crate::window::Window, size: i32) {
+    window.panes().iter().for_each(|p| p.pinched(size));
+    settings::icon_size_soon(size);
 }
 
 /// How a row is told from the others: by name, or by the whole path where many folders are mixed.

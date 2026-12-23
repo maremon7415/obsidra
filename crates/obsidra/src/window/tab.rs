@@ -44,7 +44,8 @@ glib::wrapper! {
 }
 
 impl Tab {
-    pub fn new(saved: &session::Tab) -> Self {
+    /// `later`: its folders are read when it is first shown.
+    pub fn new(saved: &session::Tab, later: bool) -> Self {
         let tab: Self = glib::Object::new();
         let halves = &tab.imp().halves;
         halves.set_resize_start_child(true);
@@ -58,10 +59,10 @@ impl Tab {
         column.append(halves);
         tab.set_child(Some(column));
         for at in saved.panes.iter().take(2) {
-            tab.add(at);
+            tab.add(at, later);
         }
         if tab.imp().panes.borrow().is_empty() {
-            tab.add(&Location::Home);
+            tab.add(&Location::Home, later);
         }
         tab.activate_half(saved.active);
         tab
@@ -71,8 +72,8 @@ impl Tab {
         session::Tab { panes: self.imp().panes.borrow().iter().map(|(p, _)| p.location().lasting()).collect(), active: self.imp().active.get(), pinned }
     }
 
-    fn add(&self, at: &Location) {
-        let pane = Pane::new(at);
+    fn add(&self, at: &Location, later: bool) {
+        let pane = Pane::new(at, later);
         let slab = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(160).css_classes(["slab"]).overflow(gtk::Overflow::Hidden).width_request(200).build();
         slab.add_named(&pane, Some("list"));
         // The tab can move to another window, so the window is looked up every time.
@@ -163,7 +164,7 @@ impl Tab {
         let halves = self.imp().halves.clone();
         if self.other().is_none() {
             let size = if halves.orientation() == gtk::Orientation::Horizontal { self.width() } else { self.height() };
-            self.add(at);
+            self.add(at, false);
             self.activate_half(1);
             // The new half slides in from the edge.
             let to = size / 2;

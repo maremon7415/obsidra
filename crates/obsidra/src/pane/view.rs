@@ -75,7 +75,7 @@ impl Pane {
             }
         ))));
         let weak = self.downgrade();
-        settings::on_change(move |now| weak.upgrade().map(|p| p.preferences_changed(now)).is_some());
+        settings::on_change(move |_| weak.upgrade().map(|p| p.preferences_changed()).is_some());
         let weak = self.downgrade();
         thumbs::on_ready(move |want, picture| weak.upgrade().map(|p| p.cells(|c| c.arrived(want, picture))).is_some());
         let dark = adw::StyleManager::default().connect_dark_notify(glib::clone!(
