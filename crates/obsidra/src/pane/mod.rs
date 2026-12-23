@@ -851,8 +851,11 @@ impl Pane {
         if focused {
             let at = cursor.and_then(|p| imp.list.entries().iter().position(|e| e.path() == p));
             match at {
+                // It kept its cell and the focus. Going there would take away what is being looked at.
+                Some(at) if self.cursor() == Some(at as u32) => {}
                 Some(at) => self.scroll_to(at as u32, true),
-                None if lost || arriving.is_some() => self.focus_list(),
+                // Its file went: the next one has its place now.
+                None if arriving.is_some() || (lost && !self.board().grab_focus()) => self.focus_list(),
                 None => {}
             }
         }
