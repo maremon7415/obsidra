@@ -63,7 +63,7 @@ pub fn open(window: &Window) {
         one.append(&gtk::Label::builder().label(tr(name)).css_classes(["soft", "caption"]).build());
         legend.append(&one);
     }
-    let under = gtk::Box::builder().spacing(18).margin_top(10).build();
+    let under = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_top(8).build();
     under.append(&hint);
     under.append(&legend);
     let left = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
