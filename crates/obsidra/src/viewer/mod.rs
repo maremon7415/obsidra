@@ -10,6 +10,7 @@ pub mod picture;
 pub mod syntax;
 pub mod text;
 
+use obsidra_core::t;
 use crate::pane::content_type;
 use crate::settings;
 use crate::ui;
@@ -357,12 +358,12 @@ impl Frame {
             button.update_property(&[gtk::accessible::Property::Label(name)]);
             button
         };
-        let find = gtk::ToggleButton::builder().icon_name("edit-find-symbolic").tooltip_text("Find (Ctrl+F)").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
-        find.update_property(&[gtk::accessible::Property::Label("Find")]);
-        let replace = gtk::ToggleButton::builder().icon_name("edit-find-replace-symbolic").tooltip_text("Replace (Ctrl+H)").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
-        replace.update_property(&[gtk::accessible::Property::Label("Replace")]);
-        let menu = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("More (F10)").primary(true).css_classes(["flat"]).valign(gtk::Align::Center).build();
-        menu.update_property(&[gtk::accessible::Property::Label("More")]);
+        let find = gtk::ToggleButton::builder().icon_name("edit-find-symbolic").tooltip_text(t!("Find (Ctrl+F)")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
+        find.update_property(&[gtk::accessible::Property::Label(t!("Find"))]);
+        let replace = gtk::ToggleButton::builder().icon_name("edit-find-replace-symbolic").tooltip_text(t!("Replace (Ctrl+H)")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
+        replace.update_property(&[gtk::accessible::Property::Label(t!("Replace"))]);
+        let menu = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text(t!("More (F10)")).primary(true).css_classes(["flat"]).valign(gtk::Align::Center).build();
+        menu.update_property(&[gtk::accessible::Property::Label(t!("More"))]);
         let look = settings::get();
         let (wide, high) = look.viewer_size;
         let frame = Rc::new(Frame {
@@ -384,20 +385,20 @@ impl Frame {
             notices: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
             tools: gtk::Box::builder().spacing(2).build(),
             foot: gtk::Box::builder().spacing(8).build(),
-            before: button("go-previous-symbolic", "Previous file (Alt+Left)", "view.before"),
-            after: button("go-next-symbolic", "Next file (Alt+Right)", "view.after"),
+            before: button("go-previous-symbolic", t!("Previous file (Alt+Left)"), "view.before"),
+            after: button("go-next-symbolic", t!("Next file (Alt+Right)"), "view.after"),
             find,
-            save: button("document-save-symbolic", "Save (Ctrl+S)", "view.save"),
-            print: button("document-print-symbolic", "Print (Ctrl+P)", "view.print"),
+            save: button("document-save-symbolic", t!("Save (Ctrl+S)"), "view.save"),
+            print: button("document-print-symbolic", t!("Print (Ctrl+P)"), "view.print"),
             menu,
             zooms: gtk::Box::builder().spacing(2).build(),
             bar: gtk::SearchBar::builder().build(),
-            words: gtk::SearchEntry::builder().placeholder_text("Find in this file").hexpand(true).search_delay(120).build(),
+            words: gtk::SearchEntry::builder().placeholder_text(t!("Find in this file")).hexpand(true).search_delay(120).build(),
             count: gtk::Label::builder().css_classes(["soft", "caption"]).width_chars(12).xalign(0.0).build(),
-            ways: [toggle("Aa", "Upper and lower case matter"), toggle("“W”", "Whole words only"), toggle(".*", "Regular expression")],
+            ways: [toggle("Aa", t!("Upper and lower case matter")), toggle("“W”", t!("Whole words only")), toggle(".*", t!("Regular expression"))],
             replacing: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideDown).transition_duration(150).build(),
             replace,
-            with: gtk::Entry::builder().placeholder_text("Replace with").hexpand(true).build(),
+            with: gtk::Entry::builder().placeholder_text(t!("Replace with")).hexpand(true).build(),
             facts: gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).xalign(0.0).hexpand(true).css_classes(["soft", "caption"]).build(),
             toasts: adw::ToastOverlay::new(),
             toast: glib::WeakRef::new(),
@@ -424,13 +425,13 @@ impl Frame {
         let line = gtk::Box::builder().spacing(4).build();
         line.append(&self.words);
         self.ways.iter().for_each(|w| line.append(w));
-        line.append(&button("go-up-symbolic", "Previous match (Shift+Enter)", "view.match-before"));
-        line.append(&button("go-down-symbolic", "Next match (Enter)", "view.match-after"));
+        line.append(&button("go-up-symbolic", t!("Previous match (Shift+Enter)"), "view.match-before"));
+        line.append(&button("go-down-symbolic", t!("Next match (Enter)"), "view.match-after"));
         line.append(&self.replace);
         line.append(&self.count);
         let second = gtk::Box::builder().spacing(4).css_classes(["find-replace"]).build();
         second.append(&self.with);
-        for (label, action) in [("Replace", "view.replace-one"), ("Replace all", "view.replace-all")] {
+        for (label, action) in [(t!("Replace"), "view.replace-one"), (t!("Replace all"), "view.replace-all")] {
             second.append(&gtk::Button::builder().label(label).action_name(action).build());
         }
         self.replacing.set_child(Some(&second));
@@ -441,9 +442,9 @@ impl Frame {
         self.bar.set_child(Some(&adw::Clamp::builder().maximum_size(640).child(&both).build()));
         self.bar.connect_entry(&self.words);
 
-        self.zooms.append(&button("zoom-out-symbolic", "Smaller (Ctrl+-)", "view.zoom-out"));
-        self.zooms.append(&button("zoom-original-symbolic", "Original size (Ctrl+0)", "view.zoom-reset"));
-        self.zooms.append(&button("zoom-in-symbolic", "Larger (Ctrl++)", "view.zoom-in"));
+        self.zooms.append(&button("zoom-out-symbolic", t!("Smaller (Ctrl+-)"), "view.zoom-out"));
+        self.zooms.append(&button("zoom-original-symbolic", t!("Original size (Ctrl+0)"), "view.zoom-reset"));
+        self.zooms.append(&button("zoom-in-symbolic", t!("Larger (Ctrl++)"), "view.zoom-in"));
         let foot = gtk::Box::builder().spacing(8).css_classes(["viewer-foot"]).build();
         foot.append(&self.facts);
         foot.append(&self.foot);
@@ -687,7 +688,7 @@ impl Frame {
                 } else {
                     reader.gone();
                     frame.unnotice("changed");
-                    frame.notice("gone", "This file was deleted or moved away.", vec![("Save as…", Box::new(|f: &Rc<Frame>| f.save_as()))]);
+                    frame.notice("gone", t!("This file was deleted or moved away."), vec![(t!("Save as…"), Box::new(|f: &Rc<Frame>| f.save_as()))]);
                 }
             });
         }));
@@ -849,9 +850,9 @@ impl Frame {
     }
 
     fn ask_to_leave(self: &Rc<Self>, then: impl FnOnce(&Rc<Frame>) + 'static) {
-        let heading = format!("Save the changes to “{}”?", self.entry.borrow().display_name());
-        let dialog = adw::AlertDialog::new(Some(&heading), Some("What you changed is lost if you don’t save it."));
-        dialog.add_responses(&[("cancel", "Cancel"), ("drop", "Don’t save"), ("save", "Save")]);
+        let heading = t!("Save the changes to “{name}”?", name = self.entry.borrow().display_name());
+        let dialog = adw::AlertDialog::new(Some(&heading), Some(t!("What you changed is lost if you don’t save it.")));
+        dialog.add_responses(&[("cancel", t!("Cancel")), ("drop", t!("Don’t save")), ("save", t!("Save"))]);
         dialog.set_response_appearance("drop", adw::ResponseAppearance::Destructive);
         dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("save"));
@@ -897,8 +898,8 @@ impl Frame {
     pub fn found(&self, now: usize, all: usize) {
         self.count.set_label(&match (self.words.text().is_empty(), all) {
             (true, _) => String::new(),
-            (_, 0) => "Nothing found".into(),
-            _ => format!("{now} of {all}"),
+            (_, 0) => t!("Nothing found").into(),
+            _ => t!("{now} of {all}", now, all),
         });
     }
 
@@ -911,7 +912,7 @@ impl Frame {
     /// Puts a message in place of the file.
     pub fn fail(&self, title: &str, why: &str) {
         let page = adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(glib::markup_escape_text(title)).description(glib::markup_escape_text(why)).build();
-        let other = gtk::Button::builder().label("Open in another app").action_name("view.outside").halign(gtk::Align::Center).css_classes(["pill"]).build();
+        let other = gtk::Button::builder().label(t!("Open in another app")).action_name("view.outside").halign(gtk::Align::Center).css_classes(["pill"]).build();
         page.set_child(Some(&other));
         self.put_page(&page);
     }
@@ -943,7 +944,7 @@ impl Frame {
             app.uninhibit(old);
         }
         if on {
-            self.awake.set(app.inhibit(Some(&self.window), gtk::ApplicationInhibitFlags::IDLE, Some("Playing")));
+            self.awake.set(app.inhibit(Some(&self.window), gtk::ApplicationInhibitFlags::IDLE, Some(t!("Playing"))));
         }
     }
 

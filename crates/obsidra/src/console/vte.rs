@@ -130,10 +130,16 @@ impl Terminal {
         let (Ok(program), Ok(dir)) = (CString::new(program.as_bytes()), CString::new(dir.as_os_str().as_bytes())) else { return };
         let argv = [program.as_ptr(), std::ptr::null()];
         let done: Box<Done> = Box::new(Box::new(done));
-        // SAFETY: argv ends in NULL and is copied before the call returns; no child setup is given.
-        // The environment is ours, to which VTE adds TERM and its own version.
+        // The environment is ours, to which VTE adds TERM and its own version; only the language is the desktop's again.
+        let set: Option<Vec<CString>> = crate::lang::outside().map(|(name, value)| {
+            let others = std::env::vars_os().filter(|v| v.0 != name).chain([(name.into(), value.into())]);
+            others.filter_map(|(k, v)| CString::new([k.as_bytes(), b"=", v.as_bytes()].concat()).ok()).collect()
+        });
+        let mut set: Option<Vec<*const c_char>> = set.as_ref().map(|s| s.iter().map(|v| v.as_ptr()).chain([std::ptr::null()]).collect());
+        let set = set.as_mut().map_or(std::ptr::null_mut(), |s| s.as_mut_ptr());
+        // SAFETY: argv and the environment end in NULL and are copied before the call returns; no child setup is given.
         unsafe {
-            (self.lib.spawn_async)(self.raw(), 0, dir.as_ptr(), argv.as_ptr(), std::ptr::null(), 0, None, std::ptr::null_mut(), None, -1, std::ptr::null_mut(), Some(spawned), Box::into_raw(done).cast());
+            (self.lib.spawn_async)(self.raw(), 0, dir.as_ptr(), argv.as_ptr(), set.cast(), 0, None, std::ptr::null_mut(), None, -1, std::ptr::null_mut(), Some(spawned), Box::into_raw(done).cast());
         }
     }
 

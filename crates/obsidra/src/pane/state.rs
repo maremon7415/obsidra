@@ -1,5 +1,6 @@
 //! What a pane shows when it has no rows to show.
 
+use obsidra_core::{lang::tr, t, tn};
 use super::Pane;
 use crate::icons::{self, Icon};
 use crate::settings::ViewMode;
@@ -34,24 +35,24 @@ impl Failure {
         let locked = error.is::<obsidra_core::archive::Locked>();
         let (icon, title, text) = match kind {
             // What is wrong with the words is all there is to say.
-            None if matches!(at, Location::Search { .. }) => (Icon::Hollow, "This search can’t be done".into(), format!("{error:#}")),
-            _ if locked => (Icon::Locked, format!("“{}” is locked", at.title()), "Its password shows what is inside.".into()),
+            None if matches!(at, Location::Search { .. }) => (Icon::Hollow, t!("This search can’t be done").into(), format!("{error:#}")),
+            _ if locked => (Icon::Locked, t!("“{name}” is locked", name = at.title()), t!("Its password shows what is inside.").into()),
             Some(std::io::ErrorKind::PermissionDenied) => {
-                (Icon::Locked, "You can’t look inside this folder".into(), "It belongs to someone else, or its permissions keep you out. Its owner can give you access.".into())
+                (Icon::Locked, t!("You can’t look inside this folder").into(), t!("It belongs to someone else, or its permissions keep you out. Its owner can give you access.").into())
             }
-            Some(std::io::ErrorKind::NotFound) => (Icon::Broken, "This folder is gone".into(), "It was moved, renamed or deleted, or the drive it is on is not connected.".into()),
-            Some(std::io::ErrorKind::NotADirectory) => (Icon::Unknown, "This is not a folder".into(), "Open the folder it is in to get to it.".into()),
-            _ => (Icon::Broken, format!("“{}” can’t be opened", at.title()), format!("{error:#}")),
+            Some(std::io::ErrorKind::NotFound) => (Icon::Broken, t!("This folder is gone").into(), t!("It was moved, renamed or deleted, or the drive it is on is not connected.").into()),
+            Some(std::io::ErrorKind::NotADirectory) => (Icon::Unknown, t!("This is not a folder").into(), t!("Open the folder it is in to get to it.").into()),
+            _ => (Icon::Broken, t!("“{name}” can’t be opened", name = at.title()), format!("{error:#}")),
         };
         Failure { icon, title, text, missing: kind == Some(std::io::ErrorKind::NotFound), locked, denied: kind == Some(std::io::ErrorKind::PermissionDenied) && at.folder().is_some(), parent }
     }
 
     pub fn crash() -> Self {
-        Failure { icon: Icon::Broken, title: "This place can’t be shown".into(), text: "Reading it failed unexpectedly. Try again.".into(), missing: false, locked: false, denied: false, parent: None }
+        Failure { icon: Icon::Broken, title: t!("This place can’t be shown").into(), text: t!("Reading it failed unexpectedly. Try again.").into(), missing: false, locked: false, denied: false, parent: None }
     }
 
     pub fn helper(at: &Location, why: String) -> Self {
-        Failure { icon: Icon::Locked, title: format!("“{}” can’t be opened as administrator", at.title()), text: why, missing: false, locked: false, denied: true, parent: None }
+        Failure { icon: Icon::Locked, title: t!("“{name}” can’t be opened as administrator", name = at.title()), text: why, missing: false, locked: false, denied: true, parent: None }
     }
 }
 
@@ -89,62 +90,62 @@ impl Pane {
         let at = self.location();
         let (icon, title, text) = if let Some(f) = &*imp.failure.borrow() {
             if f.locked {
-                buttons.push(("Enter password", true, Box::new(|p| p.unlock())));
+                buttons.push((t!("Enter password"), true, Box::new(|p| p.unlock())));
             } else if let (true, false, Some(dir)) = (f.denied, self.is_choosing(), at.folder().map(Path::to_owned)) {
-                buttons.push(("Open as administrator", true, Box::new(move |p| p.navigate_as_admin(&dir))));
+                buttons.push((t!("Open as administrator"), true, Box::new(move |p| p.navigate_as_admin(&dir))));
             // Words with a mistake stay wrong however often they are tried.
             } else if f.missing || !matches!(at, Location::Search { .. }) {
-                buttons.push(("Try again", true, Box::new(|p| p.reload())));
+                buttons.push((t!("Try again"), true, Box::new(|p| p.reload())));
             }
             if let Some(parent) = f.parent.clone() {
-                buttons.push(("Go to the folder above", false, Box::new(move |p| p.navigate(&Location::Path(parent.clone())))));
+                buttons.push((t!("Go to the folder above"), false, Box::new(move |p| p.navigate(&Location::Path(parent.clone())))));
             }
             (f.icon, f.title.clone(), f.text.clone())
         } else if !imp.filter.borrow().is_empty() {
-            buttons.push(("Clear the filter", true, Box::new(|p| p.set_filter(""))));
-            (Icon::Hollow, format!("No name here contains “{}”", imp.filter.borrow()), "The filter only looks at this folder.".into())
+            buttons.push((t!("Clear the filter"), true, Box::new(|p| p.set_filter(""))));
+            (Icon::Hollow, t!("No name here contains “{text}”", text = imp.filter.borrow()), t!("The filter only looks at this folder.").into())
         } else {
             match &at {
                 Location::Home => return None,
                 Location::Search { query, contents, root, how } => {
                     if !contents {
                         let deeper = Location::Search { root: root.clone(), query: query.clone(), contents: true, how: *how };
-                        buttons.push(("Look inside files too", true, Box::new(move |p| p.navigate(&deeper))));
+                        buttons.push((t!("Look inside files too"), true, Box::new(move |p| p.navigate(&deeper))));
                     }
                     if !how.everywhere {
                         let wider = Location::Search { root: root.clone(), query: query.clone(), contents: *contents, how: How { everywhere: true, ..*how } };
-                        buttons.push(("Search everywhere", *contents, Box::new(move |p| p.navigate(&wider))));
+                        buttons.push((t!("Search everywhere"), *contents, Box::new(move |p| p.navigate(&wider))));
                     }
-                    let text = if *contents { "No text file or document here has these words in it." } else { "Try fewer letters, or search inside the files." };
-                    (Icon::Hollow, format!("Nothing found for “{query}”"), text.into())
+                    let text = if *contents { t!("No text file or document here has these words in it.") } else { t!("Try fewer letters, or search inside the files.") };
+                    (Icon::Hollow, t!("Nothing found for “{query}”", query), text.into())
                 }
-                Location::Trash => (Icon::Hollow, "The trash is empty".into(), "Files you delete wait here until you empty it.".into()),
+                Location::Trash => (Icon::Hollow, t!("The trash is empty").into(), t!("Files you delete wait here until you empty it.").into()),
                 Location::Tag(tag) => {
-                    let name = if tags::TAGS.contains(&tag.as_str()) { tag.to_lowercase() } else { format!("“{tag}”") };
-                    (Icon::Hollow, format!("Nothing is tagged {name}"), "Right-click a file and pick a colour to find it here.".into())
+                    let name = if tags::TAGS.contains(&tag.as_str()) { tr(tag).to_lowercase() } else { format!("“{tag}”") };
+                    (Icon::Hollow, t!("Nothing is tagged {name}", name), t!("Right-click a file and pick a colour to find it here.").into())
                 }
-                Location::Recent => (Icon::Hollow, "Nothing opened lately".into(), "Files you open show up here.".into()),
+                Location::Recent => (Icon::Hollow, t!("Nothing opened lately").into(), t!("Files you open show up here.").into()),
                 Location::Path(_) if self.view() != ViewMode::Photos && let Some((title, text)) = self.window().and_then(|w| w.chooser()?.nothing(imp.all.borrow().iter().any(|e| !e.is_hidden()))) => (Icon::Hollow, title, text),
                 Location::Path(_) | Location::Below(_) if self.view() == ViewMode::Photos => {
-                    buttons.push(("Show all files", true, Box::new(|p| p.set_view(ViewMode::Details))));
-                    (Icon::Image, "No photos or videos here".into(), "This view shows pictures and films by the day they were taken.".into())
+                    buttons.push((t!("Show all files"), true, Box::new(|p| p.set_view(ViewMode::Details))));
+                    (Icon::Image, t!("No photos or videos here").into(), t!("This view shows pictures and films by the day they were taken.").into())
                 }
-                Location::Below(_) => (Icon::Hollow, "No files below here".into(), "Neither this folder nor any folder in it has files to show.".into()),
-                Location::Archive { .. } => (Icon::Hollow, "Nothing in here".into(), "This part of the archive has no files.".into()),
+                Location::Below(_) => (Icon::Hollow, t!("No files below here").into(), t!("Neither this folder nor any folder in it has files to show.").into()),
+                Location::Archive { .. } => (Icon::Hollow, t!("Nothing in here").into(), t!("This part of the archive has no files.").into()),
                 Location::Path(_) => {
                     let hidden = imp.all.borrow().len();
                     if hidden > 0 {
-                        buttons.push(("Show hidden files", true, Box::new(|p| p.act("toggle-hidden"))));
-                        let what = obsidra_core::format::count(hidden, "hidden file", "hidden files");
-                        (Icon::Hollow, "Only hidden files here".into(), format!("This folder holds {what}."))
+                        buttons.push((t!("Show hidden files"), true, Box::new(|p| p.act("toggle-hidden"))));
+                        let what = tn!("{n} hidden file", "{n} hidden files", n = hidden);
+                        (Icon::Hollow, t!("Only hidden files here").into(), t!("This folder holds {what}.", what))
                     } else {
                         if self.knows("new-folder") {
-                            buttons.push(("New folder", false, Box::new(|p| p.act("new-folder"))));
+                            buttons.push((t!("New folder"), false, Box::new(|p| p.act("new-folder"))));
                         }
                         if crate::clipboard::can_paste() {
-                            buttons.push(("Paste here", false, Box::new(|p| p.act("paste"))));
+                            buttons.push((t!("Paste here"), false, Box::new(|p| p.act("paste"))));
                         }
-                        (Icon::Hollow, "Nothing here yet".into(), "Drop files in, or start something new.".into())
+                        (Icon::Hollow, t!("Nothing here yet").into(), t!("Drop files in, or start something new.").into())
                     }
                 }
             }
@@ -196,7 +197,7 @@ pub fn skeleton() -> gtk::Widget {
     // An endless animation keeps the whole window awake, seen or not.
     page.connect_map(|page| page.add_css_class("alive"));
     page.connect_unmap(|page| page.remove_css_class("alive"));
-    page.update_property(&[gtk::accessible::Property::Label("Loading")]);
+    page.update_property(&[gtk::accessible::Property::Label(t!("Loading"))]);
     for width in [180, 260, 140, 220, 300, 170, 240, 130, 200, 280] {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row.append(&gtk::Box::builder().width_request(24).height_request(22).css_classes(["bone"]).build());

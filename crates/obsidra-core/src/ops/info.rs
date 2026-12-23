@@ -1,5 +1,6 @@
 //! What the properties window needs: sizes, permissions, checksums.
 
+use crate::{t, tn};
 use super::{Control, Failure, Report, Step, Undo, copy, sys};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -138,7 +139,7 @@ pub fn change(paths: &[PathBuf], what: &Change, ctl: &Control) -> Report {
             Err(e) => report.failed.push(Failure::new(path.clone(), &e)),
         }
     }
-    report.undo = (!steps.is_empty()).then(|| Undo { label: format!("Change permissions of {}", what_of(paths)), steps });
+    report.undo = (!steps.is_empty()).then(|| Undo { label: t!("Change permissions of {what}", what = what_of(paths)), steps });
     report
 }
 
@@ -182,7 +183,7 @@ pub(super) fn set_dates(path: &Path, modified: Option<When>, opened: Option<When
 pub fn what_of(paths: &[PathBuf]) -> String {
     match paths {
         [one] => format!("\u{201c}{}\u{201d}", sys::name(one).to_string_lossy()),
-        many => crate::format::count(many.len(), "item", "items"),
+        many => crate::tn!("{n} item", "{n} items", n = many.len()),
     }
 }
 
@@ -220,7 +221,7 @@ fn acl_tool(tool: &str, args: &[&str], path: &Path, input: &str) -> io::Result<S
     let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
     Err(match () {
         _ if why.contains("Operation not permitted") || why.contains("Permission denied") => io::Error::from_raw_os_error(libc::EPERM),
-        _ if why.contains("not supported") => io::Error::other("This drive does not keep access lists."),
+        _ if why.contains("not supported") => io::Error::other(t!("This drive does not keep access lists.")),
         _ => io::Error::other(why),
     })
 }
@@ -292,7 +293,7 @@ pub fn attributes(path: &Path) -> io::Result<Vec<(String, String)>> {
             Ok(t) if !t.chars().any(|c| c.is_control() && c != '\n' && c != '\t') => t.chars().take(2000).collect(),
             _ => {
                 let hex: Vec<String> = value.iter().take(64).map(|b| format!("{b:02x}")).collect();
-                format!("{}{} ({})", hex.join(" "), if value.len() > 64 { " \u{2026}" } else { "" }, crate::format::count(value.len(), "byte", "bytes"))
+                format!("{}{} ({})", hex.join(" "), if value.len() > 64 { " \u{2026}" } else { "" }, crate::tn!("{n} byte", "{n} bytes", n = value.len()))
             }
         }
     };

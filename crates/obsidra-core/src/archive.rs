@@ -41,8 +41,8 @@ pub enum Locked {
 impl std::fmt::Display for Locked {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Locked::Needed => "This archive needs a password",
-            Locked::Wrong => "That password does not open this archive",
+            Locked::Needed => t!("This archive needs a password"),
+            Locked::Wrong => t!("That password does not open this archive"),
         })
     }
 }
@@ -87,7 +87,7 @@ pub fn is_archive(name: &str) -> bool {
 
 /// "photos.tar.gz" -> "photos", "disc.part1.rar" -> "disc".
 pub fn stem(file: &Path) -> OsString {
-    let whole = file.file_name().unwrap_or(OsStr::new("Archive")).as_bytes();
+    let whole = file.file_name().unwrap_or(OsStr::new(t!("Archive"))).as_bytes();
     let mut name = whole;
     let cut = |name: &mut &[u8], end: &str| {
         let at = name.len().saturating_sub(end.len());
@@ -113,9 +113,9 @@ pub fn stem(file: &Path) -> OsString {
 
 /// What the bytes say, whatever the name claims.
 fn family(file: &Path) -> Result<Family> {
-    let mut f = File::open(file).with_context(|| format!("Could not open {}", file.display()))?;
+    let mut f = File::open(file).with_context(|| t!("Could not open {file}", file = file.display()))?;
     if !f.metadata()?.is_file() {
-        bail!("{} is not a file", file.display());
+        bail!(t!("{file} is not a file", file = file.display()));
     }
     let mut head = Vec::new();
     (&mut f).take(512).read_to_end(&mut head)?;
@@ -140,7 +140,7 @@ fn family(file: &Path) -> Result<Family> {
         let other = [&b"\x04\x22\x4d\x18"[..], b"MSCF", b"\xed\xab\xee\xdb", b"070701", b"070702", b"070707"].iter().any(|m| starts(m));
         if is_iso || other {
             if !has_bsdtar() {
-                bail!("Install bsdtar (libarchive) to open this kind of archive");
+                bail!(t!("Install bsdtar (libarchive) to open this kind of archive"));
             }
             return Ok(Family::Tar(Packing::Bsdtar));
         }
@@ -193,7 +193,7 @@ impl Read for Piped {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = self.0.stdout.as_mut().expect("piped").read(buf)?;
         if n == 0 && !buf.is_empty() && !self.0.wait()?.success() {
-            return Err(io::Error::other("The archive is damaged or of a kind that can't be read"));
+            return Err(io::Error::other(t!("The archive is damaged or of a kind that can't be read")));
         }
         Ok(n)
     }
@@ -256,7 +256,7 @@ impl Read for TarSource<'_> {
         self.at += n as u64;
         let left = self.budget.get();
         if left != u64::MAX {
-            self.budget.set(left.checked_sub(n as u64).ok_or_else(|| io::Error::other("This archive is damaged: a name in it is far too long"))?);
+            self.budget.set(left.checked_sub(n as u64).ok_or_else(|| io::Error::other(t!("This archive is damaged: a name in it is far too long")))?);
         }
         Ok(n)
     }
@@ -307,7 +307,7 @@ struct Stopped;
 
 impl std::fmt::Display for Stopped {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Cancelled")
+        f.write_str(t!("Cancelled"))
     }
 }
 
@@ -315,7 +315,7 @@ impl std::error::Error for Stopped {}
 
 fn damaged(e: io::Error) -> anyhow::Error {
     match e.kind() {
-        io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput => anyhow::anyhow!("The archive is damaged or incomplete ({e})"),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput => anyhow::anyhow!(t!("The archive is damaged or incomplete ({e})", e)),
         _ => e.into(),
     }
 }
@@ -326,11 +326,11 @@ fn explain(e: rarchive::Error) -> anyhow::Error {
         E::Io(e) => e.into(),
         E::NeedPassword => Locked::Needed.into(),
         E::BadPassword => Locked::Wrong.into(),
-        E::NotArchive => anyhow::anyhow!("This is not an archive Obsidra can read"),
-        E::OldFormat => anyhow::anyhow!("RAR 1.3 and 1.4 archives are too old to read"),
-        E::Unsupported(what) => anyhow::anyhow!("This archive uses something Obsidra can't read: {what}"),
-        E::Corrupt(what) => anyhow::anyhow!("The archive is damaged ({what})"),
-        E::BadChecksum(name) => anyhow::anyhow!("The archive is damaged: {name} does not match its checksum"),
+        E::NotArchive => anyhow::anyhow!(t!("This is not an archive Obsidra can read")),
+        E::OldFormat => anyhow::anyhow!(t!("RAR 1.3 and 1.4 archives are too old to read")),
+        E::Unsupported(what) => anyhow::anyhow!(t!("This archive uses something Obsidra can't read: {what}", what)),
+        E::Corrupt(what) => anyhow::anyhow!(t!("The archive is damaged ({what})", what)),
+        E::BadChecksum(name) => anyhow::anyhow!(t!("The archive is damaged: {name} does not match its checksum", name)),
     }
 }
 
@@ -417,7 +417,7 @@ struct Row {
 impl Index {
     fn add(&mut self, file: &Path, path: &Path, row: Row) -> Result<()> {
         if self.rows.len() >= MEMBERS_MAX {
-            bail!("This archive lists more than {MEMBERS_MAX} files, which is not something Obsidra opens");
+            bail!(t!("This archive lists more than {members_max} files, which is not something Obsidra opens", members_max = MEMBERS_MAX));
         }
         let parent = path.parent().expect("clean paths have a name");
         if !parent.as_os_str().is_empty() && !self.folders.contains_key(parent) {
@@ -515,7 +515,7 @@ type Stamp = (PathBuf, SystemTime, u64);
 
 fn index(file: &Path) -> Result<Arc<Index>> {
     static RECENT: Mutex<Vec<(Stamp, Arc<Index>)>> = Mutex::new(vec![]);
-    let meta = std::fs::metadata(file).with_context(|| format!("Could not open {}", file.display()))?;
+    let meta = std::fs::metadata(file).with_context(|| t!("Could not open {file}", file = file.display()))?;
     let stamp: Stamp = (file.into(), meta.modified()?, meta.len());
     if let Some((_, found)) = RECENT.lock().unwrap().iter().find(|(s, _)| *s == stamp) {
         return Ok(found.clone());
@@ -531,7 +531,7 @@ fn index(file: &Path) -> Result<Arc<Index>> {
 /// The direct children of `inner` inside the archive. `Entry::dir` is `<archive>/<inner>`.
 /// Fails with `Locked` when even the names are encrypted.
 pub fn entries(file: &Path, inner: &Path) -> Result<Vec<Entry>> {
-    index(file)?.folders.get(inner).cloned().with_context(|| format!("There is no folder {} in this archive", inner.display()))
+    index(file)?.folders.get(inner).cloned().with_context(|| t!("There is no folder {path} in this archive", path = inner.display()))
 }
 
 /// How far a job is. `total` is 0 when nothing can tell.
@@ -584,7 +584,7 @@ impl Scratch {
             let path = dir.join(format!(".obsidra-{}-{}", std::process::id(), COUNT.fetch_add(1, Relaxed)));
             match std::fs::DirBuilder::new().mode(0o700).create(&path) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                made => return made.with_context(|| format!("Could not write in {}", dir.display())).map(|()| Scratch(path)),
+                made => return made.with_context(|| t!("Could not write in {folder}", folder = dir.display())).map(|()| Scratch(path)),
             }
         }
     }
@@ -598,7 +598,7 @@ impl Drop for Scratch {
 
 /// New contents for `file`, in a hidden folder beside it.
 pub(crate) fn create_part(file: &Path, bytes: &[u8]) -> Result<(Scratch, PathBuf)> {
-    let scratch = Scratch::new(file.parent().context("Pick a file")?)?;
+    let scratch = Scratch::new(file.parent().context(t!("Pick a file"))?)?;
     let part = scratch.0.join("part");
     std::fs::write(&part, bytes)?;
     Ok((scratch, part))
@@ -626,7 +626,7 @@ pub(crate) fn place(from: &Path, dir: &Path, name: &OsStr) -> Result<PathBuf> {
                     return Ok(to);
                 }
             }
-            _ => return Err(e).with_context(|| format!("Could not write {}", to.display())),
+            _ => return Err(e).with_context(|| t!("Could not write {name}", name = to.display())),
         }
     }
     unreachable!("some number is free")

@@ -1,5 +1,6 @@
 //! Places down the left side: the fixed ones, pins, drives, servers and tags.
 
+use obsidra_core::{lang::tr, mark, t, tn};
 use crate::cloud;
 use crate::places::{self, Drive};
 use crate::searches::{self, Saved};
@@ -32,7 +33,7 @@ struct Section {
 }
 
 /// The headings, in the order they are shown.
-pub const SECTIONS: [&str; 6] = ["Pinned", "Searches", "Folders", "Drives", "Network", "Tags"];
+pub const SECTIONS: [&str; 6] = [mark!("Pinned"), mark!("Searches"), mark!("Folders"), mark!("Drives"), mark!("Network"), mark!("Tags")];
 
 pub struct Sidebar {
     window: glib::WeakRef<Window>,
@@ -100,7 +101,7 @@ impl Sidebar {
         column.append(&side.section("Tags", &side.tags).0);
 
         for section in [&side.fixed, &side.pins, &side.searches, &side.drives, &side.servers] {
-            section.list.update_property(&[gtk::accessible::Property::Label("Places")]);
+            section.list.update_property(&[gtk::accessible::Property::Label(t!("Places"))]);
             section.list.connect_row_activated(glib::clone!(#[weak] side, move |list, row| side.activate(list, row.index() as usize, false)));
         }
         side.fill_fixed();
@@ -151,7 +152,7 @@ impl Sidebar {
         let open = !settings::get().folded.iter().any(|f| f == title);
         let arrow = gtk::Image::from_icon_name("pan-down-symbolic");
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        line.append(&gtk::Label::builder().label(title).xalign(0.0).hexpand(true).build());
+        line.append(&gtk::Label::builder().label(tr(title)).xalign(0.0).hexpand(true).build());
         line.append(&arrow);
         let head = gtk::Button::builder().child(&line).css_classes(["flat", "section-head"]).build();
         let body = gtk::Revealer::builder().child(content).reveal_child(open).transition_duration(220).build();
@@ -172,9 +173,9 @@ impl Sidebar {
             });
         }));
         ui::on_context(&head, glib::clone!(#[weak(rename_to = window)] self.window.upgrade().unwrap(), #[weak] head, move |at| {
-            let mut items: Vec<MenuItem> = vec![("Hide this section", Box::new(move || settings::update(|s| hide_section(s, title))))];
+            let mut items: Vec<MenuItem> = vec![(t!("Hide this section"), Box::new(move || settings::update(|s| hide_section(s, title))))];
             if window.chooser().is_none() {
-                items.push(("Choose what the sidebar shows…", Box::new(glib::clone!(#[weak] window, move || crate::prefs::present_at(&window, "panels")))));
+                items.push((t!("Choose what the sidebar shows…"), Box::new(glib::clone!(#[weak] window, move || crate::prefs::present_at(&window, "panels")))));
             }
             ui::popup(&head, at, items);
         }));
@@ -243,7 +244,7 @@ impl Sidebar {
             self.pin_drag(&row, index, path);
         }
         if pins.is_empty() {
-            let hint = gtk::Label::builder().label("Drop a folder on the heading to keep it here").wrap(true).xalign(0.0).css_classes(["soft", "caption", "side-hint"]).build();
+            let hint = gtk::Label::builder().label(t!("Drop a folder on the heading to keep it here")).wrap(true).xalign(0.0).css_classes(["soft", "caption", "side-hint"]).build();
             self.pins.list.append(&gtk::ListBoxRow::builder().child(&hint).activatable(false).selectable(false).build());
         }
         self.follow();
@@ -256,7 +257,7 @@ impl Sidebar {
             let icon = gtk::Image::from_icon_name(places::icon(&saved.at));
             let (row, ..) = self.row(&self.searches, &icon, &saved.name, Target::Search(saved.clone()));
             if let Location::Search { query, root, how, .. } = &saved.at {
-                row.set_tooltip_text(Some(&if how.everywhere { format!("Searches everywhere for “{query}”") } else { format!("Searches {} for “{query}”", places::short(root)) }));
+                row.set_tooltip_text(Some(&if how.everywhere { t!("Searches everywhere for “{query}”", query) } else { t!("Searches {folder} for “{query}”", folder = places::short(root), query) }));
             }
         }
         self.follow();
@@ -315,9 +316,9 @@ impl Sidebar {
 
     fn fill_tags(&self) {
         for tag in tags::TAGS {
-            let dot = gtk::Button::builder().css_classes(["flat", "tag-dot", &format!("tag-{}", tag.to_lowercase())]).tooltip_text(tag).halign(gtk::Align::Center).build();
+            let dot = gtk::Button::builder().css_classes(["flat", "tag-dot", &format!("tag-{}", tag.to_lowercase())]).tooltip_text(tr(tag)).halign(gtk::Align::Center).build();
             dot.set_child(Some(&adw::Bin::new()));
-            dot.update_property(&[gtk::accessible::Property::Label(&format!("{tag} tag"))]);
+            dot.update_property(&[gtk::accessible::Property::Label(&t!("{colour} tag", colour = tr(tag)))]);
             dot.connect_clicked(glib::clone!(#[weak(rename_to = window)] self.window.upgrade().unwrap(), move |_| window.go(&Location::Tag(tag.into()))));
             let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::MOVE);
             drop.connect_drop(glib::clone!(#[weak(rename_to = window)] self.window.upgrade().unwrap(), #[upgrade_or] false, move |_, value, _, _| {
@@ -325,7 +326,7 @@ impl Sidebar {
                 let paths: Vec<PathBuf> = files.files().iter().filter_map(|f| f.path()).collect();
                 let index = tags::TAGS.iter().position(|t| *t == tag).unwrap_or_default() as u8;
                 glib::spawn_future_local(async move {
-                    let many = format::count(paths.len(), "item", "items");
+                    let many = tn!("{n} item", "{n} items", n = paths.len());
                     let done = gio::spawn_blocking(move || {
                         paths.iter().try_for_each(|p| {
                             let mut now = tags::of(p);
@@ -337,8 +338,8 @@ impl Sidebar {
                     })
                     .await;
                     match done {
-                        Ok(Ok(())) => window.toast(&format!("Tagged {many} {tag}")),
-                        _ => window.toast("This drive can't keep tags"),
+                        Ok(Ok(())) => window.toast(&t!("Tagged {many} {tag}", many, tag = tr(tag))),
+                        _ => window.toast(t!("This drive can't keep tags")),
                     }
                     window.pane().reload();
                 });
@@ -412,14 +413,14 @@ impl Sidebar {
             let (row, line, text) = self.row(section, &gtk::Image::from_gicon(&drive.icon), &drive.name, Target::Drive(drive.clone()));
             let Some(path) = drive.path.clone() else {
                 row.add_css_class("unmounted");
-                row.set_tooltip_text(Some("Not mounted. Click to open."));
+                row.set_tooltip_text(Some(t!("Not mounted. Click to open.")));
                 continue;
             };
             let to = path.clone();
             places::accept_files(&row, move || Some(Location::Path(to.clone())));
             let removable = drive.network || drive.mount.as_ref().is_some_and(|m| m.can_eject()) || drive.volume.as_ref().is_some_and(|v| v.can_eject());
             if drive.image.is_some() || drive.cloud.is_some() || drive.mount.is_some() && removable {
-                let eject = ui::icon_button("media-eject-symbolic", &if drive.network { format!("Disconnect from {}", drive.name) } else { format!("Eject {}", drive.name) });
+                let eject = ui::icon_button("media-eject-symbolic", &if drive.network { t!("Disconnect from {name}", name = drive.name) } else { t!("Eject {name}", name = drive.name) });
                 eject.add_css_class("eject");
                 eject.connect_clicked(glib::clone!(#[weak(rename_to = window)] self.window.upgrade().unwrap(), #[strong] drive, move |_| {
                     glib::spawn_future_local(glib::clone!(#[strong] drive, async move { places::eject(&window, &drive).await }));
@@ -433,7 +434,7 @@ impl Sidebar {
                     meter.set(space.used());
                     meter.set_hexpand(true);
                     text.append(&meter);
-                    row.set_tooltip_text(Some(&format!("{} free of {}", format::size(space.free), format::size(space.total))));
+                    row.set_tooltip_text(Some(&t!("{free} free of {total}", free = format::size(space.free), total = format::size(space.total))));
                 }));
             }
         }
@@ -451,10 +452,10 @@ impl Sidebar {
             if !open && !is_hidden(&Target::Cloud(remote.clone())) {
                 let (row, ..) = self.row(&self.servers, &gtk::Image::from_icon_name("obsidra-cloud-symbolic"), &remote.name, Target::Cloud(remote.clone()));
                 row.add_css_class("unmounted");
-                row.set_tooltip_text(Some(&format!("{}, not open now. Click to open.", remote.service())));
+                row.set_tooltip_text(Some(&t!("{service}, not open now. Click to open.", service = remote.service())));
             }
         }
-        let (row, ..) = self.row(&self.servers, &gtk::Image::from_icon_name("list-add-symbolic"), "Connect to server", Target::Connect);
+        let (row, ..) = self.row(&self.servers, &gtk::Image::from_icon_name("list-add-symbolic"), t!("Connect to server"), Target::Connect);
         row.add_css_class("unmounted");
         self.follow();
     }
@@ -522,61 +523,61 @@ impl Sidebar {
             return;
         }
         let act = |new_tab: bool| -> Box<dyn Fn()> { Box::new(glib::clone!(#[weak] window, #[weak] list, move || window.sidebar().activate(&list, index, new_tab))) };
-        let mut items: Vec<MenuItem> = vec![("Open", act(false))];
+        let mut items: Vec<MenuItem> = vec![(t!("Open"), act(false))];
         if window.chooser().is_none() {
-            items.push(("Open in new tab", act(true)));
+            items.push((t!("Open in new tab"), act(true)));
         }
         match target {
-            Target::Go(Location::Trash) => items.push(("Empty trash…", Box::new(glib::clone!(#[weak] window, move || window.empty_trash())))),
+            Target::Go(Location::Trash) => items.push((t!("Empty trash…"), Box::new(glib::clone!(#[weak] window, move || window.empty_trash())))),
             Target::Pin(path) => {
                 let (old, gone) = (path.clone(), path.clone());
-                items.push(("Rename label…", Box::new(glib::clone!(#[weak] window, move || {
+                items.push((t!("Rename label…"), Box::new(glib::clone!(#[weak] window, move || {
                     glib::spawn_future_local(glib::clone!(#[strong] old, async move {
-                        let Some(name) = ui::ask_text(&window, "Name in the sidebar", &places::label(&old), "Rename").await else { return };
+                        let Some(name) = ui::ask_text(&window, t!("Name in the sidebar"), &places::label(&old), t!("Rename")).await else { return };
                         settings::update(|s| {
                             // Typing the folder's own name again drops the label.
                             if name == Location::Path(old.clone()).title() { s.labels.remove(&old) } else { s.labels.insert(old, name) };
                         });
                     }));
                 }))));
-                items.push(("Unpin", Box::new(move || settings::update(|s| {
+                items.push((t!("Unpin"), Box::new(move || settings::update(|s| {
                     s.bookmarks.retain(|b| *b != gone);
                     s.labels.remove(&gone);
                 }))));
             }
             Target::Drive(drive) if drive.mount.is_some() || drive.image.is_some() || drive.cloud.is_some() => {
                 let d = drive.clone();
-                items.push((if d.network { "Disconnect" } else { "Unmount and eject" }, Box::new(glib::clone!(#[weak] window, move || {
+                items.push((if d.network { t!("Disconnect") } else { t!("Unmount and eject") }, Box::new(glib::clone!(#[weak] window, move || {
                     glib::spawn_future_local(glib::clone!(#[strong] d, async move { places::eject(&window, &d).await }));
                 }))));
                 if let Some(m) = drive.mount.as_ref().filter(|m| m.root().path().is_none() || drive.network) {
                     let server = Server { name: drive.name.clone(), uri: m.root().uri().into() };
                     if !settings::get().servers.contains(&server) {
-                        items.push(("Keep in sidebar", Box::new(move || settings::update(|s| s.servers.push(server.clone())))));
+                        items.push((t!("Keep in sidebar"), Box::new(move || settings::update(|s| s.servers.push(server.clone())))));
                     }
                 }
             }
             Target::Search(saved) => {
                 let (old, gone) = (saved.clone(), saved.clone());
-                items.push(("Edit…", Box::new(glib::clone!(#[weak] window, move || searches::edit(&window, &old)))));
-                items.push(("Remove", Box::new(move || settings::update(|s| s.searches.retain(|s| *s != gone)))));
+                items.push((t!("Edit…"), Box::new(glib::clone!(#[weak] window, move || searches::edit(&window, &old)))));
+                items.push((t!("Remove"), Box::new(move || settings::update(|s| s.searches.retain(|s| *s != gone)))));
             }
             Target::Cloud(remote) => {
                 let gone = remote.clone();
-                items.push(("Remove this cloud drive…", Box::new(glib::clone!(#[weak] window, move || {
+                items.push((t!("Remove this cloud drive…"), Box::new(glib::clone!(#[weak] window, move || {
                     glib::spawn_future_local(glib::clone!(#[strong] gone, async move { cloud::forget(&window, &gone).await }));
                 }))));
             }
             Target::Server(server) => {
                 let gone = server.clone();
-                items.push(("Forget this server", Box::new(move || settings::update(|s| s.servers.retain(|s| *s != gone)))));
+                items.push((t!("Forget this server"), Box::new(move || settings::update(|s| s.servers.retain(|s| *s != gone)))));
             }
             _ => {}
         }
         if let Some((key, name)) = key_of(target) {
             items.push(ui::gap());
-            items.push(("Hide from the sidebar", Box::new(glib::clone!(#[weak] window, move || {
-                window.toast(&format!("{name} is hidden. Preferences, Panels brings it back."));
+            items.push((t!("Hide from the sidebar"), Box::new(glib::clone!(#[weak] window, move || {
+                window.toast(&t!("{name} is hidden. Preferences, Panels brings it back.", name));
                 settings::update(|s| _ = s.hidden_places.insert(key.clone(), name.clone()));
             }))));
         }
@@ -616,7 +617,7 @@ pub fn show_section(s: &mut Settings, title: &str) {
 /// Connects in the background and opens the folder.
 pub fn connect(window: &Window, uri: String, new_tab: bool) {
     let (window, stop) = (window.clone(), gio::Cancellable::new());
-    let toast = cloud::waiting(&window, "Connecting…", glib::clone!(#[strong] stop, move || stop.cancel()));
+    let toast = cloud::waiting(&window, t!("Connecting…"), glib::clone!(#[strong] stop, move || stop.cancel()));
     glib::spawn_future_local(async move {
         let done = gio::CancellableFuture::new(places::connect(&window, &uri), stop).await;
         toast.dismiss();

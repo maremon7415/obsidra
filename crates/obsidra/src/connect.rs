@@ -1,5 +1,6 @@
 //! The "Connect to server" dialog.
 
+use obsidra_core::{lang::tr, mark, t};
 use crate::settings::{self, Server};
 use crate::sidebar;
 use crate::window::Window;
@@ -9,12 +10,12 @@ use std::rc::Rc;
 
 /// Label, URI scheme, default port, and what the folder field means there.
 const KINDS: [(&str, &str, u16, &str); 6] = [
-    ("SSH (sftp)", "sftp", 22, "Folder"),
-    ("Windows share (smb)", "smb", 445, "Share name"),
-    ("FTP", "ftp", 21, "Folder"),
-    ("WebDAV", "davs", 443, "Folder"),
-    ("WebDAV without encryption", "dav", 80, "Folder"),
-    ("NFS", "nfs", 2049, "Exported folder"),
+    ("SSH (sftp)", "sftp", 22, mark!("Folder")),
+    (mark!("Windows share (smb)"), "smb", 445, mark!("Share name")),
+    ("FTP", "ftp", 21, mark!("Folder")),
+    ("WebDAV", "davs", 443, mark!("Folder")),
+    (mark!("WebDAV without encryption"), "dav", 80, mark!("Folder")),
+    ("NFS", "nfs", 2049, mark!("Exported folder")),
 ];
 
 /// Whether an address like this is a place we can connect to.
@@ -25,19 +26,19 @@ pub fn knows(scheme: &str) -> bool {
 /// Three ways to a place on another computer, a tab for each.
 pub fn present(window: &Window) {
     let pages = adw::NavigationView::new();
-    let dialog = adw::Dialog::builder().title("Connect to server").child(&pages).content_width(500).content_height(630).build();
+    let dialog = adw::Dialog::builder().title(t!("Connect to server")).child(&pages).content_width(500).content_height(630).build();
     let leave: Rc<dyn Fn()> = Rc::new(glib::clone!(#[weak] dialog, move || _ = dialog.close()));
     let (nearby, stop) = crate::around::page(window, &pages, leave.clone());
     dialog.connect_closed(move |_| stop());
     let tabs = adw::ViewStack::new();
     for (name, title, icon, page) in [
-        ("nearby", "Nearby", "network-wireless-symbolic", nearby),
-        ("cloud", "Cloud drives", "obsidra-cloud-symbolic", crate::cloud::page(window, leave.clone())),
-        ("address", "Address", "network-server-symbolic", address(window, &dialog, leave)),
+        ("nearby", t!("Nearby"), "network-wireless-symbolic", nearby),
+        ("cloud", t!("Cloud drives"), "obsidra-cloud-symbolic", crate::cloud::page(window, leave.clone())),
+        ("address", t!("Address"), "network-server-symbolic", address(window, &dialog, leave)),
     ] {
         tabs.add_titled_with_icon(&crate::ui::column(&page), Some(name), title, icon);
     }
-    let sheet = crate::ui::sheet("Connect to server", &tabs);
+    let sheet = crate::ui::sheet(t!("Connect to server"), &tabs);
     if let Some(view) = sheet.child().and_downcast::<adw::ToolbarView>() {
         let switch = adw::ViewSwitcher::builder().stack(&tabs).policy(adw::ViewSwitcherPolicy::Narrow).halign(gtk::Align::Center).margin_bottom(6).build();
         view.add_top_bar(&switch);
@@ -47,23 +48,23 @@ pub fn present(window: &Window) {
 }
 
 fn address(window: &Window, dialog: &adw::Dialog, leave: Rc<dyn Fn()>) -> gtk::Widget {
-    let kind = adw::ComboRow::builder().title("Type").model(&gtk::StringList::new(&KINDS.map(|k| k.0))).build();
-    let host = adw::EntryRow::builder().title("Server address").build();
-    let user = adw::EntryRow::builder().title("User name (optional)").build();
-    let folder = adw::EntryRow::builder().title("Folder (optional)").build();
-    let port = adw::SpinRow::builder().title("Port").adjustment(&gtk::Adjustment::new(22.0, 1.0, 65535.0, 1.0, 10.0, 0.0)).build();
-    let keep = adw::SwitchRow::builder().title("Keep in the sidebar").active(true).build();
+    let kind = adw::ComboRow::builder().title(t!("Type")).model(&gtk::StringList::new(&KINDS.map(|k| tr(k.0)))).build();
+    let host = adw::EntryRow::builder().title(t!("Server address")).build();
+    let user = adw::EntryRow::builder().title(t!("User name (optional)")).build();
+    let folder = adw::EntryRow::builder().title(t!("Folder (optional)")).build();
+    let port = adw::SpinRow::builder().title(t!("Port")).adjustment(&gtk::Adjustment::new(22.0, 1.0, 65535.0, 1.0, 10.0, 0.0)).build();
+    let keep = adw::SwitchRow::builder().title(t!("Keep in the sidebar")).active(true).build();
     kind.connect_selected_notify(glib::clone!(#[weak] port, #[weak] folder, move |k| {
         let (_, _, number, title) = KINDS[k.selected() as usize];
         port.set_value(number.into());
         folder.set_title(&format!("{title} (optional)"));
     }));
 
-    let form = adw::PreferencesGroup::builder().description("You can also paste an address like sftp://host/folder straight into the path bar.").build();
+    let form = adw::PreferencesGroup::builder().description(t!("You can also paste an address like sftp://host/folder straight into the path bar.")).build();
     for row in [kind.upcast_ref::<gtk::Widget>(), host.upcast_ref(), folder.upcast_ref(), user.upcast_ref(), port.upcast_ref(), keep.upcast_ref()] {
         form.add(row);
     }
-    let go = gtk::Button::builder().label("Connect").css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).sensitive(false).build();
+    let go = gtk::Button::builder().label(t!("Connect")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).sensitive(false).build();
     // The key belongs to this page only.
     go.connect_map(glib::clone!(#[weak] dialog, #[weak] host, move |go| {
         dialog.set_default_widget(Some(go));

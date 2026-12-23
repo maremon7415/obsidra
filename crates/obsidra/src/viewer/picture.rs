@@ -4,6 +4,7 @@ mod canvas;
 pub mod load;
 mod strip;
 
+use obsidra_core::t;
 use super::{Can, Frame, Group, Kind, Reader, Zoom, kind_of, text};
 use crate::{settings, ui, wallpaper};
 use adw::prelude::*;
@@ -167,7 +168,7 @@ impl Picture {
             match read {
                 Ok(Ok(loaded)) => picture.show(loaded),
                 Ok(Err(why)) => picture.fail(&why),
-                Err(_) => picture.fail("Something went wrong while it was read."),
+                Err(_) => picture.fail(t!("Something went wrong while it was read.")),
             }
             picture.ahead(turn);
         }));
@@ -199,7 +200,7 @@ impl Picture {
     fn fail(&self, why: &str) {
         self.shown.take();
         if let Some(page) = self.stage.child_by_name("why").and_downcast::<adw::StatusPage>() {
-            page.set_title("No picture to show");
+            page.set_title(t!("No picture to show"));
             page.set_description(Some(&glib::markup_escape_text(why)));
         }
         self.stage.set_visible_child_name("why");
@@ -292,11 +293,11 @@ impl Picture {
             while let Some(old) = picture.details.first_child() {
                 picture.details.remove(&old);
             }
-            let mut all = vec![("Name", entry.display_name().into_owned())];
+            let mut all = vec![(t!("Name"), entry.display_name().into_owned())];
             if let Some(shown) = &*picture.shown.borrow() {
-                all.push(("Size", format!("{} × {}", shown.size.0, shown.size.1)));
+                all.push((t!("Size"), format!("{} × {}", shown.size.0, shown.size.1)));
             }
-            all.push(("On the drive", format::size(entry.size)));
+            all.push((t!("On the drive"), format::size(entry.size)));
             all.extend(told);
             for (row, (name, value)) in (0..).zip(&all) {
                 picture.details.attach(&gtk::Label::builder().label(*name).xalign(0.0).yalign(0.0).css_classes(["soft"]).build(), 0, row, 1, 1);
@@ -360,11 +361,11 @@ impl Picture {
                 Box::new(move || _ = canvas.activate_action(action, None))
             };
             type Item = (&'static str, Box<dyn Fn()>);
-            let mut items: Vec<Item> = vec![("Copy picture", run("read.copy")), ("Turn right", run("read.right")), ("Turn left", run("read.left"))];
+            let mut items: Vec<Item> = vec![(t!("Copy picture"), run("read.copy")), (t!("Turn right"), run("read.right")), (t!("Turn left"), run("read.left"))];
             if wallpaper::known() {
-                items.push(("Set as wallpaper", run("read.wallpaper")));
+                items.push((t!("Set as wallpaper"), run("read.wallpaper")));
             }
-            items.extend([ui::gap(), ("Show in folder", run("view.folder")), ("Move to trash", run("view.trash"))]);
+            items.extend([ui::gap(), (t!("Show in folder"), run("view.folder")), (t!("Move to trash"), run("view.trash"))]);
             ui::popup(&picture.canvas, at, items);
         }));
         if let Some(frame) = self.frame() {
@@ -416,9 +417,9 @@ impl Picture {
                 (0..count).try_for_each(|_| file::turn(&from, clockwise, &Cancel::default()).map(|_| ()))
             }).await;
             match done {
-                Ok(Ok(())) => frame.toast("The picture is saved the way you turned it"),
-                Ok(Err(e)) => frame.toast(&format!("The picture was not changed. {e}")),
-                Err(_) => frame.toast("The picture was not changed"),
+                Ok(Ok(())) => frame.toast(t!("The picture is saved the way you turned it")),
+                Ok(Err(e)) => frame.toast(&t!("The picture was not changed. {e}", e)),
+                Err(_) => frame.toast(t!("The picture was not changed")),
             }
             if picture.entry.borrow().path() == path {
                 picture.changed();
@@ -438,8 +439,8 @@ impl Picture {
             let files = gdk::FileList::from_array(&[gio::File::for_path(&path)]);
             let both = gdk::ContentProvider::new_union(&[gdk::ContentProvider::for_value(&texture.to_value()), gdk::ContentProvider::for_value(&files.to_value())]);
             match clipboard.set_content(Some(&both)) {
-                Ok(()) => frame.toast("Copied the picture"),
-                Err(_) => frame.toast("The picture could not be copied"),
+                Ok(()) => frame.toast(t!("Copied the picture")),
+                Err(_) => frame.toast(t!("The picture could not be copied")),
             }
         });
     }
@@ -447,7 +448,7 @@ impl Picture {
     fn start_slides(self: &Rc<Self>) {
         let Some(frame) = self.frame() else { return };
         if frame.neighbours().0.len() < 2 {
-            return frame.toast("There is only one picture in this folder");
+            return frame.toast(t!("There is only one picture in this folder"));
         }
         frame.window.set_fullscreened(true);
         let id = glib::timeout_add_seconds_local(SLIDE, glib::clone!(#[weak(rename_to = picture)] self, #[upgrade_or] glib::ControlFlow::Break, move || {
@@ -483,7 +484,7 @@ impl Reader for Picture {
             button.set_action_name(Some(action));
             button.upcast()
         };
-        vec![button("object-rotate-right-symbolic", "Turn right (R)", "read.right"), button("media-playback-start-symbolic", "Slide show (F5)", "read.slides"), button("dialog-information-symbolic", "About this picture (I)", "read.info")]
+        vec![button("object-rotate-right-symbolic", t!("Turn right (R)"), "read.right"), button("media-playback-start-symbolic", t!("Slide show (F5)"), "read.slides"), button("dialog-information-symbolic", t!("About this picture (I)"), "read.info")]
     }
 
     fn facts(&self) -> String {
@@ -504,22 +505,22 @@ impl Reader for Picture {
 
     fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
         let menu = gio::Menu::new();
-        menu.append(Some("Copy picture"), Some("read.copy"));
+        menu.append(Some(t!("Copy picture")), Some("read.copy"));
         if wallpaper::known() {
-            menu.append(Some("Set as wallpaper"), Some("read.wallpaper"));
+            menu.append(Some(t!("Set as wallpaper")), Some("read.wallpaper"));
         }
         let turn = gio::Menu::new();
-        turn.append(Some("Turn left"), Some("read.left"));
-        turn.append(Some("Turn right"), Some("read.right"));
+        turn.append(Some(t!("Turn left")), Some("read.left"));
+        turn.append(Some(t!("Turn right")), Some("read.right"));
         if self.canvas.turned() != 0 && file::can_turn(&self.entry.borrow().display_name()) {
-            turn.append(Some("Save it turned"), Some("read.save-turned"));
+            turn.append(Some(t!("Save it turned")), Some("read.save-turned"));
         }
         let look = gio::Menu::new();
-        look.append(Some("Show all of it"), Some("read.fit"));
-        look.append(Some("Real size"), Some("read.real"));
-        look.append(Some("Row of small pictures"), Some("read.strip"));
+        look.append(Some(t!("Show all of it")), Some("read.fit"));
+        look.append(Some(t!("Real size")), Some("read.real"));
+        look.append(Some(t!("Row of small pictures")), Some("read.strip"));
         if self.entry.borrow().extension() == "svg" {
-            look.append(Some("Edit the source"), Some("read.source"));
+            look.append(Some(t!("Edit the source")), Some("read.source"));
         }
         let all = gio::Menu::new();
         for part in [&menu, &turn, &look] {

@@ -1,5 +1,6 @@
 //! Archive work in the transfers panel.
 
+use obsidra_core::t;
 use crate::transfers;
 use crate::window::Window;
 use adw::prelude::*;
@@ -41,11 +42,11 @@ pub fn start_with<T: Send + 'static>(window: &Window, title: String, places: Str
     };
     transfers::run_job(window, title, places, false, run, move |window, report| {
         if report.cancelled {
-            return window.toast("Cancelled");
+            return window.toast(t!("Cancelled"));
         }
         // Empty only when the work panicked.
         let out = result.lock().ok().and_then(|mut r| r.take());
-        done(window, out.unwrap_or_else(|| Err(anyhow::anyhow!("Obsidra ran into an unexpected problem."))));
+        done(window, out.unwrap_or_else(|| Err(anyhow::anyhow!(t!("Obsidra ran into an unexpected problem.")))));
     });
 }
 
@@ -56,6 +57,6 @@ pub fn made(window: &Window, label: String, items: &[PathBuf]) {
 
 pub fn failed(window: &Window, heading: &str, error: &anyhow::Error) {
     let dialog = adw::AlertDialog::new(Some(heading), Some(&format!("{error:#}")));
-    dialog.add_response("close", "Close");
+    dialog.add_response("close", t!("Close"));
     dialog.present(Some(window));
 }

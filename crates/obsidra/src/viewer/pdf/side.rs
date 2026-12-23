@@ -1,5 +1,6 @@
 //! Beside the pages: all of them small, and the contents.
 
+use obsidra_core::t;
 use crate::pages::view::{Sheets, Told};
 use crate::pages::{Mark, More};
 use adw::prelude::*;
@@ -26,9 +27,9 @@ impl Side {
     pub fn new(small: Sheets) -> Self {
         let stack = gtk::Stack::builder().vexpand(true).build();
         let list = gtk::ListView::builder().single_click_activate(true).css_classes(["navigation-sidebar", "contents"]).build();
-        list.update_property(&[gtk::accessible::Property::Label("Contents")]);
-        stack.add_titled(&gtk::ScrolledWindow::builder().child(&small).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("pages"), "Pages");
-        stack.add_titled(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("contents"), "Contents");
+        list.update_property(&[gtk::accessible::Property::Label(t!("Contents"))]);
+        stack.add_titled(&gtk::ScrolledWindow::builder().child(&small).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("pages"), t!("Pages"));
+        stack.add_titled(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("contents"), t!("Contents"));
         let switch = gtk::StackSwitcher::builder().stack(&stack).halign(gtk::Align::Center).visible(false).css_classes(["side-switch"]).build();
         let widget = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["pages-side"]).build();
         widget.append(&switch);

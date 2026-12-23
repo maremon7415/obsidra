@@ -4,6 +4,7 @@
 //! new file of the user's repeats what the desktop has set, or all its other portals would be lost. What was there
 //! before is kept in our own folder: switching off puts exactly that back, unless someone else changed the file since.
 
+use obsidra_core::t;
 use anyhow::{Context, Result};
 use crate::settings;
 use gtk::glib;
@@ -146,7 +147,7 @@ fn record() -> Option<Record> {
 /// Beside and renamed. A link stays a link, as people keep such files in a repository of their own.
 fn write(file: &Path, text: &[u8]) -> Result<()> {
     let real = file.canonicalize().unwrap_or_else(|_| file.into());
-    let folder = real.parent().context("it has no folder")?;
+    let folder = real.parent().context(t!("it has no folder"))?;
     std::fs::create_dir_all(folder)?;
     let part = folder.join(format!(".obsidra-{}.part", std::process::id()));
     let done = std::fs::write(&part, text).and_then(|()| {
@@ -158,7 +159,7 @@ fn write(file: &Path, text: &[u8]) -> Result<()> {
     if done.is_err() {
         let _ = std::fs::remove_file(&part);
     }
-    done.with_context(|| format!("{} can’t be written", real.display()))
+    done.with_context(|| t!("{file} can’t be written", file = real.display()))
 }
 
 /// Whether the packages put the two files in place that the portal needs to find us.
@@ -184,7 +185,7 @@ pub fn switch_on() -> Result<()> {
     let before = match std::fs::read(&file) {
         Ok(text) => Some(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e).with_context(|| format!("{} can’t be read", file.display())),
+        Err(e) => return Err(e).with_context(|| t!("{file} can’t be read", file = file.display())),
     };
     let below = below();
     let wrote = match (&old, &before) {
@@ -197,7 +198,7 @@ pub fn switch_on() -> Result<()> {
     };
     // First how to get back, then the change.
     let record = Record { file, before, wrote };
-    settings::write_atomic(RECORD, &serde_json::to_vec(&record)?).context("its way back can’t be saved")?;
+    settings::write_atomic(RECORD, &serde_json::to_vec(&record)?).context(t!("its way back can’t be saved"))?;
     write(&record.file, &record.wrote)
 }
 
@@ -211,7 +212,7 @@ pub fn switch_off() -> Result<()> {
             Some(text) if text != now => write(&file, &text)?,
             Some(_) => {}
             None => {
-                std::fs::remove_file(&file).with_context(|| format!("{} can’t be removed", file.display()))?;
+                std::fs::remove_file(&file).with_context(|| t!("{file} can’t be removed", file = file.display()))?;
                 // Only goes when nothing else is in it.
                 let _ = std::fs::remove_dir(folder());
             }

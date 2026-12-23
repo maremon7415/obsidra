@@ -1,5 +1,6 @@
 //! Runs another program with a time limit, a limit on what it may say, and a way to stop it.
 
+use crate::t;
 use crate::Cancel;
 use std::io::{self, BufRead, BufReader, Read};
 use std::os::unix::process::CommandExt;
@@ -43,7 +44,7 @@ pub fn run(command: &mut Command, limit: Duration, most: u64, cancel: &Cancel, m
     let (mut out, mut err) = (vec![], String::new());
     let stopped = loop {
         match parts.recv_timeout(Duration::from_millis(50)) {
-            Ok(Part::Out(Ok(all))) if all.len() as u64 > most => break Some(io::Error::other("it said more than expected")),
+            Ok(Part::Out(Ok(all))) if all.len() as u64 > most => break Some(io::Error::other(t!("it said more than expected"))),
             Ok(Part::Out(all)) => out = all?,
             Ok(Part::Err(line)) => {
                 hear(&line);

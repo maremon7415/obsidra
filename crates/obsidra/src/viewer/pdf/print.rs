@@ -1,5 +1,6 @@
 //! Prints pages, drawn by the same processes as on the screen.
 
+use obsidra_core::t;
 use super::Paged;
 use crate::pages::{Answer, Ask, Put};
 use adw::prelude::*;
@@ -57,11 +58,11 @@ pub fn start(reader: &Rc<Paged>, how: gtk::PrintOperationAction, file: Option<&s
     let toast = Rc::downgrade(&frame);
     print.connect_done(move |print, result| if result == gtk::PrintOperationResult::Error && let Some(frame) = toast.upgrade() {
         let why = print.error().map(|e| e.to_string()).unwrap_or_default();
-        frame.toast(&format!("The file was not printed. {why}"));
+        frame.toast(&t!("The file was not printed. {why}", why));
     });
     // It runs a main loop of its own, in which futures only go on when it was not started by one.
     glib::idle_add_local_once(move || if let Err(e) = print.run(how, Some(&frame.window)) {
-        frame.toast(&format!("The file was not printed. {e}"));
+        frame.toast(&t!("The file was not printed. {e}", e));
     });
 }
 

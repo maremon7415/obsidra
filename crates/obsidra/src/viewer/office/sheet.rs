@@ -1,6 +1,7 @@
 //! Sheets: a grid that draws only the cells that are seen, with everything a sheet needs to be read, and
 //! tables kept as text, whose cells can be changed.
 
+use obsidra_core::{t, tn};
 use super::draw::{Area, Canvas, named, rgba};
 use super::fonts::Fonts;
 use super::gallery::Gallery;
@@ -205,12 +206,12 @@ impl Sheets {
     pub fn new(frame: Weak<Frame>, path: PathBuf) -> Rc<Self> {
         let plane = Plane::new();
         plane.add_css_class("cells");
-        plane.update_property(&[gtk::accessible::Property::Label("Cells")]);
+        plane.update_property(&[gtk::accessible::Property::Label(t!("Cells"))]);
         let scroll = gtk::ScrolledWindow::builder().child(&plane).build();
         let over = gtk::Overlay::builder().child(&scroll).vexpand(true).build();
         let name = gtk::Label::builder().width_chars(9).xalign(0.5).css_classes(["cell-name"]).build();
         let says = gtk::Entry::builder().hexpand(true).has_frame(false).editable(false).css_classes(["cell-says"]).build();
-        says.update_property(&[gtk::accessible::Property::Label("Contents of the cell")]);
+        says.update_property(&[gtk::accessible::Property::Label(t!("Contents of the cell"))]);
         let line = gtk::Box::builder().spacing(4).css_classes(["cell-line"]).build();
         line.append(&name);
         line.append(&gtk::Separator::new(gtk::Orientation::Vertical));
@@ -230,8 +231,8 @@ impl Sheets {
         let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         outer.append(&banner);
         outer.append(&stage);
-        let sort = gtk::MenuButton::builder().icon_name("view-sort-ascending-symbolic").tooltip_text("Sort by the column of the selected cell").css_classes(["flat"]).valign(gtk::Align::Center).build();
-        sort.update_property(&[gtk::accessible::Property::Label("Sort")]);
+        let sort = gtk::MenuButton::builder().icon_name("view-sort-ascending-symbolic").tooltip_text(t!("Sort by the column of the selected cell")).css_classes(["flat"]).valign(gtk::Align::Center).build();
+        sort.update_property(&[gtk::accessible::Property::Label(t!("Sort"))]);
         let context = context();
         let fonts = Fonts::new(&context.font_map().expect("made with one"));
         let sheets = Rc::new(Sheets {
@@ -355,7 +356,7 @@ impl Sheets {
 
     fn fail(&self, why: doc::Trouble) {
         if self.table.borrow().is_none() {
-            super::fail(self.frame.upgrade(), &self.stage, "This table can’t be shown", why);
+            super::fail(self.frame.upgrade(), &self.stage, t!("This table can’t be shown"), why);
         }
     }
 
@@ -364,7 +365,7 @@ impl Sheets {
         // Words over numbers, or at least nothing but different words.
         self.headed.set(t.tall() > 1 && first.len() > 1 && first.iter().all(|c| !c.trim().is_empty() && !is_number(c)));
         self.says.set_editable(t.whole && t.writable);
-        self.banner.set_title(if t.whole { "" } else { "Only the beginning of this file is shown, or it holds signs that are no text. It can’t be changed here." });
+        self.banner.set_title(if t.whole { "" } else { t!("Only the beginning of this file is shown, or it holds signs that are no text. It can’t be changed here.") });
         self.banner.set_revealed(!t.whole);
         self.undo.borrow_mut().clear();
         self.redo.borrow_mut().clear();
@@ -1212,7 +1213,7 @@ impl Sheets {
                 (count, numbers, sum)
             }).await else { return };
             let Some(s) = me.upgrade().filter(|_| !stop.is_cancelled()) else { return };
-            let text = if numbers > 0 { format!("Sum {}  ·  Average {}  ·  Count {}", say(sum), say(sum / numbers as f64), say(count as f64)) } else { format!("Count {}", say(count as f64)) };
+            let text = if numbers > 0 { t!("Sum {sum}  ·  Average {average}  ·  Count {count}", sum = say(sum), average = say(sum / numbers as f64), count = say(count as f64)) } else { t!("Count {count}", count = say(count as f64)) };
             s.sums.borrow_mut().0 = text;
             s.told();
         });
@@ -1229,7 +1230,7 @@ impl Sheets {
         let r = job.range;
         if (r.bottom.saturating_sub(r.top) as u64 + 1) * (r.right.saturating_sub(r.left) as u64 + 1) > MOST_COPIED {
             if let Some(frame) = self.frame.upgrade() {
-                frame.toast("That is too much for the clipboard. Select fewer cells.");
+                frame.toast(t!("That is too much for the clipboard. Select fewer cells."));
             }
             return;
         }
@@ -1374,7 +1375,7 @@ impl Sheets {
         self.end_edit(true);
         if !self.may_change() {
             if matches!(&*self.table.borrow(), Some(Table::Grid(_))) && let Some(frame) = self.frame.upgrade() {
-                frame.toast("This table is shown for reading. Open it in another app to change it.");
+                frame.toast(t!("This table is shown for reading. Open it in another app to change it."));
             }
             return;
         }
@@ -1383,7 +1384,7 @@ impl Sheets {
         self.reveal((row, column));
         let (x, y, w, h) = self.area(Range { top: row, bottom: row, left: column, right: column });
         let entry = gtk::Entry::builder().halign(gtk::Align::Start).valign(gtk::Align::Start).margin_start((x - 1.0).max(0.0) as i32).margin_top((y - 1.0).max(0.0) as i32).width_request(w.max(120.0) as i32 + 1).height_request(h as i32 + 1).css_classes(["cell-edit"]).build();
-        entry.update_property(&[gtk::accessible::Property::Label("Contents of the cell")]);
+        entry.update_property(&[gtk::accessible::Property::Label(t!("Contents of the cell"))]);
         entry.set_text(typed.unwrap_or(&self.contents(self.real(row), column)));
         self.over.add_overlay(&entry);
         entry.grab_focus_without_selecting();
@@ -1485,7 +1486,7 @@ impl Sheets {
     fn split_at(self: &Rc<Self>, mark: u8) {
         if self.unsaved() {
             if let Some(frame) = self.frame.upgrade() {
-                frame.toast("Save your changes first");
+                frame.toast(t!("Save your changes first"));
             }
             return;
         }
@@ -1560,12 +1561,12 @@ impl Sheets {
                 true
             }
             Ok(Err(Refused::Changed)) => {
-                let yes = ui::confirm(&frame.window, &format!("“{name}” has changed on the disk"), "Another program wrote to it since you opened it. Saving replaces what it wrote.", "Replace").await;
+                let yes = ui::confirm(&frame.window, &t!("“{name}” has changed on the disk", name), t!("Another program wrote to it since you opened it. Saving replaces what it wrote."), t!("Replace")).await;
                 if yes { Box::pin(self.write_file(true)).await } else { false }
             }
             Ok(Err(Refused::Failed(e))) => {
-                let dialog = adw::AlertDialog::new(Some(&format!("“{name}” was not saved")), Some(&format!("{} Your changes are still here.", ops::explain(&e))));
-                dialog.add_response("close", "Close");
+                let dialog = adw::AlertDialog::new(Some(&t!("“{name}” was not saved", name)), Some(&t!("{why} Your changes are still here.", why = ops::explain(&e))));
+                dialog.add_response("close", t!("Close"));
                 dialog.choose_future(Some(&frame.window)).await;
                 false
             }
@@ -1648,7 +1649,7 @@ impl Sheets {
         self.says.add_controller(focus);
 
         let menu = gio::Menu::new();
-        for (label, name) in [("Smallest first", "up"), ("Largest first", "down"), ("Order of the file", "none")] {
+        for (label, name) in [(t!("Smallest first"), "up"), (t!("Largest first"), "down"), (t!("Order of the file"), "none")] {
             menu.append(Some(label), Some(&format!("sort.{name}")));
         }
         self.sort.set_menu_model(Some(&menu));
@@ -1800,23 +1801,23 @@ impl Sheets {
             let me = me.clone();
             Box::new(move || if let Some(s) = me.upgrade() { run(&s) })
         };
-        let mut items = vec![("Copy", act(|s| s.copy()))];
+        let mut items = vec![(t!("Copy"), act(|s| s.copy()))];
         if self.may_change() {
-            items.push(("Cut", act(|s| {
+            items.push((t!("Cut"), act(|s| {
                 s.copy();
                 s.clear_cells();
             })));
-            items.push(("Paste", act(|s| s.paste())));
-            items.push(("Clear", act(|s| s.clear_cells())));
+            items.push((t!("Paste"), act(|s| s.paste())));
+            items.push((t!("Clear"), act(|s| s.clear_cells())));
         }
         items.push(ui::gap());
-        items.push(("Smallest first", act(|s| s.sort_by(Some(true)))));
-        items.push(("Largest first", act(|s| s.sort_by(Some(false)))));
+        items.push((t!("Smallest first"), act(|s| s.sort_by(Some(true)))));
+        items.push((t!("Largest first"), act(|s| s.sort_by(Some(false)))));
         if self.order.borrow().is_some() {
-            items.push(("Order of the file", act(|s| s.sort_by(None))));
+            items.push((t!("Order of the file"), act(|s| s.sort_by(None))));
         }
         items.push(ui::gap());
-        items.push(("Fit the width", act(|s| {
+        items.push((t!("Fit the width"), act(|s| {
             let r = s.range();
             (r.left..=r.right.min(r.left + 200)).for_each(|c| s.fit(c));
         })));
@@ -2022,24 +2023,24 @@ impl Reader for Sheets {
             action.connect_activate(move |_, _| if let Some(s) = me.upgrade() { run(&s) });
             actions.add_action(&action);
         };
-        menu.append(Some("First row has the names"), Some("read.headed"));
+        menu.append(Some(t!("First row has the names")), Some("read.headed"));
         // The menu is made anew each time it opens, so that the mark is true.
         let headed = gio::SimpleAction::new_stateful("headed", None, &self.headed.get().to_variant());
         let me = self.me();
         headed.connect_activate(move |_, _| if let Some(s) = me.upgrade() { s.turn_head() });
         actions.add_action(&headed);
-        add(&menu, "Show as text", "source", Box::new(|s| if let Some(frame) = s.frame.upgrade() {
+        add(&menu, t!("Show as text"), "source", Box::new(|s| if let Some(frame) = s.frame.upgrade() {
             // With changes that are not saved the window asks first.
             if s.unsaved() { frame.ask_to_leave(|f| f.show_as(crate::viewer::text::make)) } else { frame.show_as(crate::viewer::text::make) }
         }));
         let marks = gio::Menu::new();
         let now = t.try_read().map_or(b',', |t| t.mark);
-        for (label, name, mark) in [("Commas", "commas", b','), ("Semicolons", "semicolons", b';'), ("Tabs", "tabs", b'\t'), ("Bars", "bars", b'|')] {
+        for (label, name, mark) in [(t!("Commas"), "commas", b','), (t!("Semicolons"), "semicolons", b';'), (t!("Tabs"), "tabs", b'\t'), (t!("Bars"), "bars", b'|')] {
             if mark != now {
                 add(&marks, label, name, Box::new(move |s| s.split_at(mark)));
             }
         }
-        menu.append_submenu(Some("Split at"), &marks);
+        menu.append_submenu(Some(t!("Split at")), &marks);
         Some((menu, actions))
     }
 
@@ -2053,11 +2054,11 @@ impl Reader for Sheets {
             return sums;
         }
         let (tall, wide) = self.used();
-        let size = format!("{}, {}", format::count(tall as usize, "row", "rows"), format::count(wide as usize, "column", "columns"));
+        let size = format!("{}, {}", tn!("{n} row", "{n} rows", n = tall), tn!("{n} column", "{n} columns", n = wide));
         match &*self.table.borrow() {
             Some(Table::Grid(_)) => {
                 let done = self.sheet().is_none_or(|s| s.body().done);
-                if done { format!("{size} · for viewing only") } else { format!("{size} so far…") }
+                if done { t!("{size} · for viewing only", size) } else { t!("{size} so far…", size) }
             }
             Some(Table::Text(t)) => {
                 let t = t.read().unwrap_or_else(|e| e.into_inner());
@@ -2145,11 +2146,11 @@ impl Reader for Sheets {
         glib::spawn_future_local(async move {
             let saved = gio::spawn_blocking(move || {
                 let bytes = t.read().unwrap_or_else(|e| e.into_inner()).bytes()?;
-                obsidra_core::text::save(&to, &bytes, None, &|| Ok(())).map_err(|e| match e { Refused::Failed(e) => e, Refused::Changed => std::io::Error::other("The file changed meanwhile.") })
+                obsidra_core::text::save(&to, &bytes, None, &|| Ok(())).map_err(|e| match e { Refused::Failed(e) => e, Refused::Changed => std::io::Error::other(t!("The file changed meanwhile.")) })
             }).await;
-            let why = match saved { Ok(Ok(_)) => return done(true), Ok(Err(e)) => ops::explain(&e), Err(_) => "Something went wrong.".into() };
+            let why = match saved { Ok(Ok(_)) => return done(true), Ok(Err(e)) => ops::explain(&e), Err(_) => t!("Something went wrong.").into() };
             if let Some(frame) = me.frame.upgrade() {
-                frame.toast(&format!("The copy was not saved. {why}"));
+                frame.toast(&t!("The copy was not saved. {why}", why));
             }
             done(false);
         });

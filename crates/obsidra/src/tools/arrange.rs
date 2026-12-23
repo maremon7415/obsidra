@@ -1,5 +1,6 @@
 //! Sort into folders: a messy folder's files go into subfolders, and the tree that comes of it is shown first.
 
+use obsidra_core::{lang::{self, tr}, mark, t, tn};
 use super::{folder, short};
 use crate::icons;
 use crate::pane::kind;
@@ -30,12 +31,12 @@ enum By {
 
 /// How to sort, its name, and what else there is to know about it.
 const CHOICES: [(By, &str, &str); 6] = [
-    (By::Kind, "Kind", "Pictures, documents, music and so on"),
-    (By::Year, "Year", "By the last change, photos by the day they were taken"),
-    (By::Month, "Month", "By the last change, photos by the day they were taken"),
-    (By::Letter, "First letter", "Names that start with a digit or a sign share a folder"),
-    (By::Extension, "Extension", "Files without one stay where they are"),
-    (By::Tag, "Tag", "By the first tag, files without one stay where they are"),
+    (By::Kind, mark!("Kind"), mark!("Pictures, documents, music and so on")),
+    (By::Year, mark!("Year"), mark!("By the last change, photos by the day they were taken")),
+    (By::Month, mark!("Month"), mark!("By the last change, photos by the day they were taken")),
+    (By::Letter, mark!("First letter"), mark!("Names that start with a digit or a sign share a folder")),
+    (By::Extension, mark!("Extension"), mark!("Files without one stay where they are")),
+    (By::Tag, mark!("Tag"), mark!("By the first tag, files without one stay where they are")),
 ];
 
 /// Files of one folder that are named before the rest is only counted.
@@ -60,7 +61,7 @@ fn place(e: &Entry, by: By) -> Option<(i64, String)> {
         By::Month => Some((0, format!("{:04}-{:02}", day().tm_year + 1900, day().tm_mon + 1))),
         By::Letter => Some(group::letter(&e.display_name())),
         By::Extension => Some(e.extension()).filter(|x| !x.is_empty()).map(|x| (0, x)),
-        By::Tag => tags::of(&e.path()).first().map(|&t| (t.into(), tags::TAGS[usize::from(t)].into())),
+        By::Tag => tags::of(&e.path()).first().map(|&t| (t.into(), tr(tags::TAGS[usize::from(t)]).into())),
     }
 }
 
@@ -77,7 +78,7 @@ fn plan(all: &[Arc<Entry>], files: &[Arc<Entry>], by: By) -> Vec<Shelf> {
     let shelf = |((_, mut name), files): ((i64, String), Vec<Arc<Entry>>)| {
         // A file can have the very name the folder would get.
         while others.contains(&OsString::from(&name)) {
-            name += " files";
+            name = t!("{name} files", name);
         }
         Shelf { old: folders.contains(&OsString::from(&name)), name, files }
     };
@@ -113,14 +114,14 @@ pub fn open(window: &Window) {
     head.append(&choices);
     head.append(&note);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["arrange-list"]).build();
-    list.update_property(&[gtk::accessible::Property::Label("The folders this makes")]);
+    list.update_property(&[gtk::accessible::Property::Label(t!("The folders this makes"))]);
     let nothing = adw::StatusPage::builder().icon_name("obsidra-arrange-symbolic").css_classes(["compact"]).build();
     let stack = gtk::Stack::builder().vexpand(true).build();
     stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("wait"));
     stack.add_named(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("tree"));
     stack.add_named(&nothing, Some("nothing"));
     let sum = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).css_classes(["soft"]).build();
-    let go = gtk::Button::builder().label("Sort").css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).sensitive(false).build();
+    let go = gtk::Button::builder().label(t!("Sort")).css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).sensitive(false).build();
     let foot = gtk::Box::builder().spacing(12).css_classes(["tool-foot"]).build();
     foot.append(&sum);
     foot.append(&go);
@@ -128,9 +129,9 @@ pub fn open(window: &Window) {
     whole.append(&head);
     whole.append(&stack);
     let page = adw::ToolbarView::builder().content(&whole).build();
-    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Sort into folders", &short(&root))).build());
+    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Sort into folders"), &short(&root))).build());
     page.add_bottom_bar(&foot);
-    let dialog = adw::Dialog::builder().title("Sort into folders").content_width(620).content_height(620).child(&page).default_widget(&go).build();
+    let dialog = adw::Dialog::builder().title(t!("Sort into folders")).content_width(620).content_height(620).child(&page).default_widget(&go).build();
     let cancel = Cancel::default();
     dialog.connect_closed(glib::clone!(#[strong] cancel, move |_| cancel.cancel()));
 
@@ -138,7 +139,7 @@ pub fn open(window: &Window) {
     let pairs: Rc<RefCell<Vec<(PathBuf, PathBuf)>>> = Rc::default();
     let (by, turn) = (Rc::new(Cell::new(By::Kind)), Rc::new(Cell::new(0)));
     let show = Rc::new(glib::clone!(#[strong] by, #[strong] turn, #[strong] pairs, #[strong] read_in, #[strong] root, #[strong] cancel, #[weak] note, #[weak] list, #[weak] stack, #[weak] nothing, #[weak] sum, #[weak] go, move || {
-        note.set_label(CHOICES.iter().find(|c| c.0 == by.get()).expect("every way has a note").2);
+        note.set_label(tr(CHOICES.iter().find(|c| c.0 == by.get()).expect("every way has a note").2));
         turn.set(turn.get() + 1);
         let (mine, by) = (turn.get(), by.get());
         let Some(files) = read_in.borrow().clone() else { return };
@@ -158,25 +159,25 @@ pub fn open(window: &Window) {
             list.remove_all();
             shelves.iter().take(SHOWN).for_each(|s| list.append(&row(s)));
             if shelves.len() > SHOWN {
-                list.append(&words(&format!("and {} more", format::count(shelves.len() - SHOWN, "folder", "folders"))));
+                list.append(&words(&tn!("and {n} folder more", "and {n} folders more", n = shelves.len() - SHOWN)));
             }
             pairs.replace(shelves.iter().flat_map(|s| s.files.iter().map(|f| (f.path(), root.join(&s.name).join(&f.name)))).collect());
-            let (title, text) = if files.1.is_empty() { ("No files to sort", "Folders, links and hidden files stay where they are.") } else { ("Nothing would move", "None of these files has what it takes to be sorted this way.") };
+            let (title, text) = if files.1.is_empty() { (t!("No files to sort"), t!("Folders, links and hidden files stay where they are.")) } else { (t!("Nothing would move"), t!("None of these files has what it takes to be sorted this way.")) };
             nothing.set_title(title);
             nothing.set_description(Some(text));
             stack.set_visible_child_name(if moved > 0 { "tree" } else { "nothing" });
-            let into = format::count(shelves.len(), "folder", "folders");
+            let folders = tn!("{n} folder", "{n} folders", n = shelves.len());
             sum.set_label(&match (moved, stay) {
                 (0, _) => String::new(),
-                (n, 0) => format!("{} into {into}", format::count(n, "file goes", "files go")),
-                (n, s) => format!("{} into {into}, {}", format::count(n, "file goes", "files go"), format::count(s, "stays", "stay")),
+                (n, 0) => tn!("{n} file goes into {folders}", "{n} files go into {folders}", n = n, folders),
+                (n, s) => tn!("{n} file goes into {folders}, {stay} stay", "{n} files go into {folders}, {stay} stay", n = n, folders, stay = lang::number(s as u64)),
             });
             go.set_sensitive(moved > 0);
         }));
     }));
     let mut first: Option<gtk::ToggleButton> = None;
     for (way, name, _) in CHOICES {
-        let button = gtk::ToggleButton::builder().label(name).active(way == By::Kind).build();
+        let button = gtk::ToggleButton::builder().label(tr(name)).active(way == By::Kind).build();
         button.set_group(first.as_ref());
         first.get_or_insert(button.clone());
         choices.append(&button);
@@ -199,7 +200,7 @@ pub fn open(window: &Window) {
                 show();
             }
             Ok(Err(e)) => {
-                nothing.set_title("This folder could not be read");
+                nothing.set_title(t!("This folder could not be read"));
                 nothing.set_description(Some(&format!("{e:#}")));
                 stack.set_visible_child_name("nothing");
             }
@@ -215,13 +216,13 @@ fn words(text: &str) -> gtk::Label {
 /// A folder and the first files in it, as a small tree.
 fn row(shelf: &Shelf) -> gtk::ListBoxRow {
     let name = gtk::Label::builder().label(&shelf.name).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["heading"]).build();
-    let count = gtk::Label::builder().label(format::count(shelf.files.len(), "file", "files")).hexpand(true).xalign(0.0).css_classes(["soft"]).build();
+    let count = gtk::Label::builder().label(tn!("{n} file", "{n} files", n = shelf.files.len())).hexpand(true).xalign(0.0).css_classes(["soft"]).build();
     let head = gtk::Box::builder().spacing(10).build();
     head.append(&icons::image(icons::Icon::Folder(None), 24));
     head.append(&name);
     head.append(&count);
     if !shelf.old {
-        head.append(&gtk::Label::builder().label("New folder").css_classes(["badge"]).valign(gtk::Align::Center).build());
+        head.append(&gtk::Label::builder().label(t!("New folder")).css_classes(["badge"]).valign(gtk::Align::Center).build());
     }
     let tree = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["arrange-files"]).build();
     // One more name takes no more room than "and 1 more".
@@ -233,7 +234,7 @@ fn row(shelf: &Shelf) -> gtk::ListBoxRow {
         tree.append(&line);
     }
     if shelf.files.len() > named {
-        tree.append(&words(&format!("and {} more", format::count(shelf.files.len() - named, "", "").trim_end())));
+        tree.append(&words(&t!("and {more} more", more = lang::number((shelf.files.len() - named) as u64))));
     }
     let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
     all.append(&head);

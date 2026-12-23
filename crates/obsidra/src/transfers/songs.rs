@@ -1,5 +1,6 @@
 //! What music files say about themselves, for one file or many at once.
 
+use obsidra_core::{lang::tr, mark, t};
 use super::{start, what};
 use crate::window::Window;
 use adw::prelude::*;
@@ -10,7 +11,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-const NAMES: [&str; 7] = ["Title", "Artist", "Album", "Album artist", "Genre", "Track", "Year"];
+const NAMES: [&str; 7] = [mark!("Title"), mark!("Artist"), mark!("Album"), mark!("Album artist"), mark!("Genre"), mark!("Track"), mark!("Year")];
 /// More files than this are changed without asking each what it says now.
 const ASKED: usize = 500;
 
@@ -30,9 +31,9 @@ fn texture(bytes: &[u8]) -> Option<gdk::Texture> {
 }
 
 fn read_cover(path: &Path) -> Result<(Vec<u8>, gdk::Texture), String> {
-    let (bytes, _) = obsidra_core::text::read(path, COVER).map_err(|e| if e.raw_os_error() == Some(27) { "This picture is too big for a cover. Take one of up to 10 MB.".to_owned() } else { ops::explain(&e) })?;
+    let (bytes, _) = obsidra_core::text::read(path, COVER).map_err(|e| if e.raw_os_error() == Some(27) { t!("This picture is too big for a cover. Take one of up to 10 MB.").to_owned() } else { ops::explain(&e) })?;
     let picture = texture(&bytes).filter(|_| bytes.starts_with(b"\xff\xd8") || bytes.starts_with(b"\x89PNG"));
-    picture.map(|p| (bytes, p)).ok_or_else(|| "This picture can not be a cover. Take a JPEG or PNG file.".into())
+    picture.map(|p| (bytes, p)).ok_or_else(|| t!("This picture can not be a cover. Take a JPEG or PNG file.").into())
 }
 
 pub fn can_edit(w: &Window) -> bool {
@@ -52,8 +53,8 @@ pub fn show(window: &Window, paths: Vec<PathBuf>) {
             std::io::Result::Ok((common(&all), alike, all[0].cover.is_some(), picture))
         }).await;
         match read {
-            Ok(Ok((fields, alike, has, picture))) => build(&window, paths, fields, picture, if !alike { "Several covers" } else if has { "Cover" } else { "No cover" }),
-            Ok(Err(e)) => window.toast(&format!("The details of {} could not be read: {}", what(&paths), ops::explain(&e))),
+            Ok(Ok((fields, alike, has, picture))) => build(&window, paths, fields, picture, if !alike { t!("Several covers") } else if has { t!("Cover") } else { t!("No cover") }),
+            Ok(Err(e)) => window.toast(&t!("The details of {what} could not be read: {why}", what = what(&paths), why = ops::explain(&e))),
             Err(_) => {}
         }
     }));
@@ -62,15 +63,15 @@ pub fn show(window: &Window, paths: Vec<PathBuf>) {
 fn build(window: &Window, paths: Vec<PathBuf>, old: [Option<String>; 7], picture: Option<gdk::Texture>, cover_says: &str) {
     let many = paths.len() > 1;
     let art = gtk::Picture::builder().paintable(&picture.map_or_else(|| gdk::Paintable::new_empty(1, 1), |t| t.upcast())).content_fit(gtk::ContentFit::Cover).build();
-    let says = gtk::Label::builder().label(cover_says).css_classes(["soft"]).visible(cover_says != "Cover").build();
+    let says = gtk::Label::builder().label(cover_says).css_classes(["soft"]).visible(cover_says != t!("Cover")).build();
     let face = gtk::Overlay::builder().child(&gtk::Box::builder().build()).width_request(168).height_request(168).overflow(gtk::Overflow::Hidden).css_classes(["ops-slab", "song-cover"]).halign(gtk::Align::Center).build();
     // Laid over, not inside: a big picture must not make the dialog big.
     face.add_overlay(&art);
     face.add_overlay(&says);
-    let choose = gtk::Button::builder().label("Choose…").build();
-    choose.update_property(&[gtk::accessible::Property::Label("Choose a picture for the cover")]);
-    let remove = gtk::Button::builder().label("Remove").sensitive(cover_says != "No cover").build();
-    remove.update_property(&[gtk::accessible::Property::Label("Remove the cover")]);
+    let choose = gtk::Button::builder().label(t!("Choose…")).build();
+    choose.update_property(&[gtk::accessible::Property::Label(t!("Choose a picture for the cover"))]);
+    let remove = gtk::Button::builder().label(t!("Remove")).sensitive(cover_says != t!("No cover")).build();
+    remove.update_property(&[gtk::accessible::Property::Label(t!("Remove the cover"))]);
     let buttons = gtk::Box::builder().spacing(8).homogeneous(true).build();
     buttons.append(&choose);
     buttons.append(&remove);
@@ -85,9 +86,9 @@ fn build(window: &Window, paths: Vec<PathBuf>, old: [Option<String>; 7], picture
     let entries: Rc<Vec<(usize, gtk::Entry)>> = Rc::new(shown.iter().enumerate().map(|(y, &i)| {
         let entry = gtk::Entry::builder().hexpand(true).activates_default(true).text(old[i].as_deref().unwrap_or_default()).build();
         if old[i].is_none() {
-            entry.set_placeholder_text(Some("Several, they stay as they are"));
+            entry.set_placeholder_text(Some(t!("Several, they stay as they are")));
         }
-        grid.attach(&gtk::Label::builder().label(NAMES[i]).xalign(1.0).css_classes(["soft"]).mnemonic_widget(&entry).build(), 0, y as i32, 1, 1);
+        grid.attach(&gtk::Label::builder().label(tr(NAMES[i])).xalign(1.0).css_classes(["soft"]).mnemonic_widget(&entry).build(), 0, y as i32, 1, 1);
         grid.attach(&entry, 1, y as i32, 1, 1);
         (i, entry)
     }).collect());
@@ -98,18 +99,18 @@ fn build(window: &Window, paths: Vec<PathBuf>, old: [Option<String>; 7], picture
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).css_classes(["ops-bulk"]).build();
     body.append(&sides);
     body.append(&status);
-    let apply = gtk::Button::builder().label("Save").css_classes(["suggested-action"]).sensitive(false).build();
-    let cancel = gtk::Button::with_label("Cancel");
+    let apply = gtk::Button::builder().label(t!("Save")).css_classes(["suggested-action"]).sensitive(false).build();
+    let cancel = gtk::Button::with_label(t!("Cancel"));
     let title = match &paths[..] {
         [one] => ops::name_of(one).to_string_lossy().into_owned(),
-        all => format!("Music details of {}", what(all)),
+        all => t!("Music details of {what}", what = what(all)),
     };
     let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).title_widget(&adw::WindowTitle::new(&title, "")).build();
     header.pack_start(&cancel);
     header.pack_end(&apply);
     let page = adw::ToolbarView::builder().content(&body).build();
     page.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title("Music details").content_width(600).child(&page).default_widget(&apply).focus_widget(&entries[0].1).build();
+    let dialog = adw::Dialog::builder().title(t!("Music details")).content_width(600).child(&page).default_widget(&apply).focus_widget(&entries[0].1).build();
     cancel.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
 
     let cover: Rc<RefCell<Option<Cover>>> = Rc::default();
@@ -124,7 +125,7 @@ fn build(window: &Window, paths: Vec<PathBuf>, old: [Option<String>; 7], picture
             if why.is_some() { entry.add_css_class("error") } else { entry.remove_css_class("error") }
             wrong = wrong.or(why);
         }
-        status.set_label(wrong.unwrap_or("The music stays the same. The files as they were go to the trash."));
+        status.set_label(wrong.unwrap_or(t!("The music stays the same. The files as they were go to the trash.")));
         apply.set_sensitive(wrong.is_none() && change() != Change::default());
     }));
     entries.iter().for_each(|(_, e)| _ = e.connect_changed(glib::clone!(#[strong] refresh, move |_| refresh())));
@@ -133,7 +134,7 @@ fn build(window: &Window, paths: Vec<PathBuf>, old: [Option<String>; 7], picture
     remove.connect_clicked(glib::clone!(#[strong] cover, #[strong] refresh, #[weak] art, #[weak] says, move |b| {
         cover.replace(Some(Cover::Remove));
         art.set_paintable(Some(&gdk::Paintable::new_empty(1, 1)));
-        says.set_label("No cover");
+        says.set_label(t!("No cover"));
         says.set_visible(true);
         b.set_sensitive(false);
         refresh();
@@ -141,10 +142,10 @@ fn build(window: &Window, paths: Vec<PathBuf>, old: [Option<String>; 7], picture
     let folder = paths[0].parent().map(Path::to_owned);
     choose.connect_clicked(glib::clone!(#[weak] window, #[weak] status, #[weak] remove, move |_| {
         let filter = gtk::FileFilter::new();
-        filter.set_name(Some("Pictures"));
+        filter.set_name(Some(t!("Pictures")));
         filter.add_mime_type("image/jpeg");
         filter.add_mime_type("image/png");
-        let ask = gtk::FileDialog::builder().title("Choose a picture for the cover").default_filter(&filter).modal(true).build();
+        let ask = gtk::FileDialog::builder().title(t!("Choose a picture for the cover")).default_filter(&filter).modal(true).build();
         ask.set_initial_folder(folder.as_ref().map(gio::File::for_path).as_ref());
         glib::spawn_future_local(glib::clone!(#[strong] cover, #[strong] refresh, #[weak] art, #[weak] says, async move {
             let Ok(chosen) = ask.open_future(Some(&window)).await else { return };

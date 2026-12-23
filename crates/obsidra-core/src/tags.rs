@@ -2,6 +2,7 @@
 //! them too, so they follow a file when it moves. An index of tagged paths makes them listable, and
 //! holds the tags of files on disks that have no attributes.
 
+use crate::{mark, t};
 use crate::{Entry, list};
 use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
@@ -12,7 +13,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub const TAGS: [&str; 7] = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"];
+pub const TAGS: [&str; 7] = [mark!("Red"), mark!("Orange"), mark!("Yellow"), mark!("Green"), mark!("Blue"), mark!("Purple"), mark!("Gray")];
 
 const ATTRIBUTE: &std::ffi::CStr = c"user.xdg.tags";
 
@@ -151,9 +152,9 @@ pub fn of(path: &Path) -> Vec<u8> {
 /// Replaces the colour tags. Tags other programs put there stay.
 pub fn set(path: &Path, tags: &[u8]) -> Result<()> {
     if tags.iter().any(|&t| usize::from(t) >= TAGS.len()) {
-        bail!("There is no such tag");
+        bail!(t!("There is no such tag"));
     }
-    path.symlink_metadata().with_context(|| format!("Could not tag {}", path.display()))?;
+    path.symlink_metadata().with_context(|| t!("Could not tag {path}", path = path.display()))?;
     let old = read(path).unwrap_or_default();
     let others = old.split(',').map(str::trim).filter(|t| !t.is_empty() && colour(t).is_none());
     let names: Vec<&str> = others.chain(tags.iter().map(|&t| TAGS[usize::from(t)])).collect();
@@ -162,7 +163,7 @@ pub fn set(path: &Path, tags: &[u8]) -> Result<()> {
         index.put(path, tags, only_here);
         index.save()
     })
-    .context("Could not save the tag")
+    .context(t!("Could not save the tag"))
 }
 
 /// Tell the index about a move or rename made here, so files on disks without attributes keep their tags.
@@ -186,7 +187,7 @@ pub fn moved(from: &Path, to: &Path) {
 /// Every file known to have this tag. Files that were renamed in their folder are found again;
 /// missing ones are left out but remembered, since their disk may only be unplugged.
 pub fn entries(tag: &str) -> Result<Vec<Entry>> {
-    let wanted = colour(tag).with_context(|| format!("There is no tag {tag}"))?;
+    let wanted = colour(tag).with_context(|| t!("There is no tag {tag}", tag))?;
     let known = with(|index| index.records.clone());
     let mut found = BTreeMap::new();
     for (old, record) in known {
@@ -211,7 +212,7 @@ pub fn entries(tag: &str) -> Result<Vec<Entry>> {
             found.insert(path, entry);
         }
     }
-    with(Index::save).context("Could not save the tags")?;
+    with(Index::save).context(t!("Could not save the tags"))?;
     Ok(found.into_values().collect())
 }
 

@@ -1,6 +1,7 @@
 //! What a listing knows beyond names and dates: the text of the columns, the order and groups that
 //! follow from it, and the sizes of folders. Everything slow happens on worker threads.
 
+use obsidra_core::{lang::tr, t, tn};
 use super::{Column, Pane, columns, folder_name};
 use crate::icons::{self, Icon};
 use crate::settings::{self, ViewMode};
@@ -54,7 +55,7 @@ fn permissions(mode: u32) -> String {
 }
 
 fn named(tags: &[u8]) -> String {
-    tags.iter().map(|&t| tags::TAGS[usize::from(t)]).collect::<Vec<_>>().join(", ")
+    tags.iter().map(|&t| tr(tags::TAGS[usize::from(t)])).collect::<Vec<_>>().join(", ")
 }
 
 /// The columns that say the same wherever they are shown.
@@ -150,8 +151,8 @@ impl Order {
             GroupBy::Name => group::letter(&e.display_name()),
             GroupBy::Kind => kind(e),
             GroupBy::Date => calendar.group(self.date(e)),
-            GroupBy::Size => size_of(e).map_or((-1, "Folders".into()), group::size),
-            GroupBy::Tag => tags::of(&e.path()).first().map_or((99, "Not tagged".into()), |&t| (t.into(), tags::TAGS[usize::from(t)].into())),
+            GroupBy::Size => size_of(e).map_or((-1, t!("Folders").into()), group::size),
+            GroupBy::Tag => tags::of(&e.path()).first().map_or((99, t!("Not tagged").into()), |&t| (t.into(), tr(tags::TAGS[usize::from(t)]).into())),
             GroupBy::Folder => (0, folder_name(&e.dir, self.root.as_deref())),
             GroupBy::Nothing => unreachable!("handled above"),
         })
@@ -205,7 +206,7 @@ impl Order {
 
 /// What sort of file it is, in the order the kinds are shown.
 pub fn kind(e: &Entry) -> (i64, String) {
-    let titles = ["Folders", "Pictures", "Videos", "Music and sound", "Documents", "Code and text", "Archives", "Programs", "Fonts and disk images", "Everything else"];
+    let titles = [t!("Folders"), t!("Pictures"), t!("Videos"), t!("Music and sound"), t!("Documents"), t!("Code and text"), t!("Archives"), t!("Programs"), t!("Fonts and disk images"), t!("Everything else")];
     let at = match icons::file_type(e).icon {
         Icon::Folder(_) => 0,
         Icon::Image | Icon::Vector => 1,
@@ -232,7 +233,7 @@ impl WorkBar {
     pub fn new() -> std::rc::Rc<Self> {
         let line = gtk::Box::builder().spacing(10).css_classes(["work-bar"]).build();
         let label = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["soft"]).build();
-        let stop = gtk::Button::builder().label("Stop").css_classes(["flat"]).build();
+        let stop = gtk::Button::builder().label(t!("Stop")).css_classes(["flat"]).build();
         let spinner = gtk::Spinner::builder().spinning(true).build();
         line.append(&spinner);
         line.append(&label);
@@ -362,8 +363,8 @@ impl Pane {
         let order = self.order();
         let cancel = Cancel::default();
         self.imp().sorting.replace(cancel.clone()).cancel();
-        let what = format::count(entries.len(), "file", "files");
-        self.work_bar().show(&format!("Looking into {what} to put them in order"), &cancel);
+        let what = tn!("{n} file", "{n} files", n = entries.len());
+        self.work_bar().show(&t!("Looking into {what} to put them in order", what), &cancel);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
             self,
@@ -411,8 +412,8 @@ impl Pane {
         }
         let cancel = Cancel::default();
         self.imp().measuring.replace(Some(cancel.clone()));
-        let what = format::count(dates.len(), "folder", "folders");
-        self.work_bar().show(&format!("Measuring {what}"), &cancel);
+        let what = tn!("{n} folder", "{n} folders", n = dates.len());
+        self.work_bar().show(&t!("Measuring {what}", what), &cancel);
         self.cells(|c| c.queue_draw());
         let (send, sizes) = async_channel::unbounded();
         let (folders, stop) = (dates.keys().cloned().collect::<Vec<_>>(), cancel.clone());

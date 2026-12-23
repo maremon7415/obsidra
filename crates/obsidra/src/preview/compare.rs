@@ -1,6 +1,7 @@
 //! Two files beside each other: texts with their differences marked, pictures under one slider,
 //! and for anything else whether the bytes are the same.
 
+use obsidra_core::{t, tn};
 use super::{Turn, read};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -27,9 +28,9 @@ pub enum Both {
 /// Reads both on a worker thread. The second value goes under them.
 pub fn compare(a: &Entry, b: &Entry, cancel: &Cancel) -> (Both, Vec<String>) {
     let same = same_bytes(a, b, cancel);
-    let Ok(same) = same else { return (Both::Told("One of these files can't be read. You may not have permission.".into(), false), vec![]) };
+    let Ok(same) = same else { return (Both::Told(t!("One of these files can't be read. You may not have permission.").into(), false), vec![]) };
     if same {
-        return (Both::Told("These two files are the same, byte for byte".into(), true), vec![format::size(a.size)]);
+        return (Both::Told(t!("These two files are the same, byte for byte").into(), true), vec![format::size(a.size)]);
     }
     if let (Some(one), Some(two)) = (read::still(a), read::still(b)) {
         let size = |t: &gdk::Texture| format!("{} \u{d7} {}", t.width(), t.height());
@@ -42,20 +43,20 @@ pub fn compare(a: &Entry, b: &Entry, cancel: &Cancel) -> (Both, Vec<String>) {
         let (changed, gone, new) = (count(|r| matches!(r, Row::Changed(..))), count(|r| matches!(r, Row::Gone(_))), count(|r| matches!(r, Row::New(_))));
         let mut facts = vec![];
         if changed + gone + new == 0 {
-            facts.push("Only the line endings differ".into());
+            facts.push(t!("Only the line endings differ").into());
         }
         if changed > 0 {
-            facts.push(format::count(changed, "line changed", "lines changed"));
+            facts.push(tn!("{n} line changed", "{n} lines changed", n = changed));
         }
         if gone > 0 {
-            facts.push(format::count(gone, "line only on the left", "lines only on the left"));
+            facts.push(tn!("{n} line only on the left", "{n} lines only on the left", n = gone));
         }
         if new > 0 {
-            facts.push(format::count(new, "line only on the right", "lines only on the right"));
+            facts.push(tn!("{n} line only on the right", "{n} lines only on the right", n = new));
         }
         return (Both::Texts { a: one, b: two, rows }, facts);
     }
-    let text = if a.size == b.size { "These two files have the same size, but not the same contents" } else { "These two files are different" };
+    let text = if a.size == b.size { t!("These two files have the same size, but not the same contents") } else { t!("These two files are different") };
     (Both::Told(text.into(), false), vec![format::size(a.size), format::size(b.size)])
 }
 
@@ -179,7 +180,7 @@ fn texts(a: Vec<String>, b: Vec<String>, rows: Vec<Row>, names: [&str; 2]) -> (g
         let (a, b, rows) = &*texts;
         let row = match what {
             Item::Fold(from, to) => {
-                let text = format!("{}, select to show", format::count(to - from, "equal line", "equal lines"));
+                let text = tn!("{n} equal line, select to show", "{n} equal lines, select to show", n = to - from);
                 folded.set_label(&text);
                 item.set_accessible_label(&text);
                 return;
@@ -227,12 +228,12 @@ fn texts(a: Vec<String>, b: Vec<String>, rows: Vec<Row>, names: [&str; 2]) -> (g
         }
         let say = |n: Option<usize>, t: &[String]| n.map_or("nothing".to_owned(), |n| t[n].clone());
         item.set_accessible_label(&match row {
-            Row::Same(x, _) => format!("Same: {}", say(Some(x), a)),
-            _ => format!("Left: {}. Right: {}", say(left, a), say(right, b)),
+            Row::Same(x, _) => t!("Same: {value}", value = say(Some(x), a)),
+            _ => t!("Left: {left}. Right: {right}", left = say(left, a), right = say(right, b)),
         });
     }));
     let list = gtk::ListView::builder().model(&gtk::NoSelection::new(Some(store.clone()))).factory(&factory).single_click_activate(true).css_classes(["diff", "monospace"]).build();
-    list.update_property(&[gtk::accessible::Property::Label("Differences")]);
+    list.update_property(&[gtk::accessible::Property::Label(t!("Differences"))]);
     list.connect_activate(glib::clone!(#[weak] store, move |_, at| {
         let what = store.item(at).and_downcast::<glib::BoxedAnyObject>().map(|o| *o.borrow::<Item>());
         if let Some(Item::Fold(from, to)) = what {
@@ -347,7 +348,7 @@ impl Slider {
         let slider: Self = glib::Object::builder().property("hexpand", true).property("vexpand", true).build();
         slider.set_cursor_from_name(Some("ew-resize"));
         slider.imp().pictures.replace(Some((a, b)));
-        slider.update_property(&[gtk::accessible::Property::Label("How much of the left picture shows"), gtk::accessible::Property::ValueMin(0.0), gtk::accessible::Property::ValueMax(100.0)]);
+        slider.update_property(&[gtk::accessible::Property::Label(t!("How much of the left picture shows")), gtk::accessible::Property::ValueMin(0.0), gtk::accessible::Property::ValueMax(100.0)]);
         slider.move_to(0.5);
         let drag = gtk::GestureDrag::new();
         let place = |s: &Self, x: f64| {

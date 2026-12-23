@@ -1,5 +1,6 @@
 //! Every file under a folder as one list, for the flat view.
 
+use crate::t;
 use crate::search::{is_virtual, walkers};
 use crate::{Cancel, Entry, list};
 use anyhow::{Context, Result};
@@ -60,7 +61,7 @@ fn up_to(most: usize, root: &Path, hidden: bool, cancel: &Cancel, batch: &(dyn F
     // The error itself, so that the caller can tell a missing folder from a locked one.
     std::fs::read_dir(root)?;
     let run = Run { hidden, most, cancel, found: AtomicUsize::new(0), folders: Mutex::default(), batch };
-    walkers().context("No threads left to read the folders")?.scope_fifo(|scope| run.folder(scope, root.into()));
+    walkers().context(t!("No threads left to read the folders"))?.scope_fifo(|scope| run.folder(scope, root.into()));
     Ok(Walked { cut: run.found.into_inner() > most, folders: run.folders.into_inner().unwrap() })
 }
 

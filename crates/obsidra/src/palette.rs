@@ -1,5 +1,6 @@
 //! One field that finds every command, place, tab, folder and file.
 
+use obsidra_core::{lang::tr, t};
 use crate::actions;
 use crate::icons;
 use crate::index;
@@ -37,6 +38,8 @@ struct Item {
     what: Do,
     icon: gio::Icon,
     title: String,
+    /// The English name of a command, which finds it in every language.
+    english: &'static str,
     /// What kind of thing it is, or where it lives.
     note: String,
     keys: Option<String>,
@@ -50,16 +53,16 @@ fn themed(name: &str) -> gio::Icon {
 
 fn items(window: &Window) -> Vec<Item> {
     let mut all = vec![];
-    let go = |at: Location, title: String, note: String, rank| Item { icon: themed(places::icon(&at)), what: Do::Go(at), title, note, keys: None, rank };
+    let go = |at: Location, title: String, note: String, rank| Item { icon: themed(places::icon(&at)), what: Do::Go(at), title, note, english: "", keys: None, rank };
     let tabs = window.tabs();
     if tabs.tabs.len() > 1 {
         for (i, tab) in tabs.tabs.iter().enumerate().filter(|(i, _)| *i != tabs.selected) {
             let at = &tab.panes[tab.active.min(tab.panes.len() - 1)];
-            all.push(Item { what: Do::Tab(i), icon: themed("obsidra-tab-symbolic"), title: at.title(), note: "Open tab".into(), keys: None, rank: 6 });
+            all.push(Item { what: Do::Tab(i), icon: themed("obsidra-tab-symbolic"), title: at.title(), note: t!("Open tab").into(), english: "", keys: None, rank: 6 });
         }
     }
     for name in crate::workspaces::names() {
-        all.push(Item { what: Do::Workspace(name.clone()), icon: themed("obsidra-workspace-symbolic"), title: name, note: "Workspace".into(), keys: None, rank: 5 });
+        all.push(Item { what: Do::Workspace(name.clone()), icon: themed("obsidra-workspace-symbolic"), title: name, note: t!("Workspace").into(), english: "", keys: None, rank: 5 });
     }
     for folder in session::folders() {
         if window.pane().location().folder() != Some(&folder) {
@@ -72,34 +75,34 @@ fn items(window: &Window) -> Vec<Item> {
         all.push(go(Location::Path(path.clone()), label, places::short(&path), 5));
     }
     for saved in settings::get().searches {
-        all.push(go(saved.at, saved.name, "Saved search".into(), 4));
+        all.push(go(saved.at, saved.name, t!("Saved search").into(), 4));
     }
     // The home page is among the actions below, with its shortcut.
     for at in [Location::Recent, Location::Trash] {
         let title = at.title();
-        all.push(go(at, title, "Place".into(), 3));
+        all.push(go(at, title, t!("Place").into(), 3));
     }
-    all.push(go(Location::Path(glib::home_dir()), "Home folder".into(), "~".into(), 3));
+    all.push(go(Location::Path(glib::home_dir()), t!("Home folder").into(), "~".into(), 3));
     for drive in places::known_drives() {
         if let Some(path) = drive.path {
-            all.push(Item { what: Do::Go(Location::Path(path.clone())), icon: drive.icon, title: drive.name, note: places::short(&path), keys: None, rank: 3 });
+            all.push(Item { what: Do::Go(Location::Path(path.clone())), icon: drive.icon, title: drive.name, note: places::short(&path), english: "", keys: None, rank: 3 });
         }
     }
     for tag in tags::TAGS {
-        all.push(go(Location::Tag(tag.into()), format!("{tag} tag"), "Tagged files".into(), 1));
+        all.push(go(Location::Tag(tag.into()), t!("{colour} tag", colour = tr(tag)), t!("Tagged files").into(), 1));
     }
     for action in actions::all().filter(|a| a.name != "palette" && a.enabled.is_none_or(|on| on(window))) {
-        all.push(Item { what: Do::Action(action.name), icon: themed(action.icon), title: action.label.into(), note: action.group.into(), keys: action.key_label(), rank: 2 });
+        all.push(Item { what: Do::Action(action.name), icon: themed(action.icon), title: action.title().into(), english: action.label, note: tr(action.group).into(), keys: action.key_label(), rank: 2 });
     }
     for (i, own) in settings::get().commands.into_iter().enumerate() {
         let keys = gtk::accelerator_parse(&own.key).map(|(k, m)| actions::key_label(k, m));
-        all.push(Item { what: Do::Own(i), icon: themed(own.icon()), title: own.name, note: "My command".into(), keys, rank: 2 });
+        all.push(Item { what: Do::Own(i), icon: themed(own.icon()), title: own.name, note: t!("My command").into(), english: "", keys, rank: 2 });
     }
     all
 }
 
 fn file_item(entry: &Arc<Entry>) -> Item {
-    Item { what: Do::File(entry.clone()), icon: themed("folder-symbolic"), title: entry.display_name().into(), note: places::short(&entry.dir), keys: None, rank: 0 }
+    Item { what: Do::File(entry.clone()), icon: themed("folder-symbolic"), title: entry.display_name().into(), note: places::short(&entry.dir), english: "", keys: None, rank: 0 }
 }
 
 /// The letters of the words in a file's name.
@@ -175,8 +178,8 @@ fn row(item: &Item, hits: &[usize]) -> gtk::ListBoxRow {
 }
 
 pub fn present(window: &Window) {
-    let entry = gtk::Entry::builder().placeholder_text("Find a command, folder or file").primary_icon_name("system-search-symbolic").primary_icon_activatable(false).css_classes(["palette-entry"]).build();
-    entry.update_property(&[gtk::accessible::Property::Label("Find a command, folder or file")]);
+    let entry = gtk::Entry::builder().placeholder_text(t!("Find a command, folder or file")).primary_icon_name("system-search-symbolic").primary_icon_activatable(false).css_classes(["palette-entry"]).build();
+    entry.update_property(&[gtk::accessible::Property::Label(t!("Find a command, folder or file"))]);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["places", "palette-list"]).build();
     let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -188,7 +191,7 @@ pub fn present(window: &Window) {
     foot.append(&ui::keycaps("Ctrl+Enter"));
     foot.append(&other);
     column.append(&foot);
-    let dialog = adw::Dialog::builder().title("Find a command or place").child(&column).content_width(620).content_height(460).focus_widget(&entry).css_classes(["palette"]).build();
+    let dialog = adw::Dialog::builder().title(t!("Find a command or place")).child(&column).content_width(620).content_height(460).focus_widget(&entry).css_classes(["palette"]).build();
 
     let all = Rc::new(items(window));
     let shown: Rc<RefCell<Vec<Do>>> = Rc::default();
@@ -198,7 +201,7 @@ pub fn present(window: &Window) {
             all.iter().map(|i| (i.rank, vec![], i)).collect()
         } else {
             all.iter().filter_map(|i| {
-                let (score, hits) = fuzzy(query, &i.title).or_else(|| fuzzy(query, &i.note).map(|(s, _)| (s - 14, vec![])))?;
+                let (score, hits) = fuzzy(query, &i.title).or_else(|| fuzzy(query, i.english).map(|(s, _)| (s, vec![]))).or_else(|| fuzzy(query, &i.note).map(|(s, _)| (s - 14, vec![])))?;
                 Some((score * 10 + i.rank, hits, i))
             }).collect()
         };
@@ -214,7 +217,7 @@ pub fn present(window: &Window) {
         let mut doing: Vec<Do> = vec![];
         if query.starts_with(['/', '~', '$']) {
             let path = places::expand(query, &glib::home_dir());
-            list.append(&row(&Item { icon: themed("folder-open-symbolic"), title: format!("Go to {}", places::short(&path)), note: "Path".into(), keys: None, rank: 0, what: Do::Path(path.clone()) }, &[]));
+            list.append(&row(&Item { icon: themed("folder-open-symbolic"), title: t!("Go to {path}", path = places::short(&path)), note: t!("Path").into(), english: "", keys: None, rank: 0, what: Do::Path(path.clone()) }, &[]));
             doing.push(Do::Path(path));
         }
         for (_, hits, item) in found {
@@ -222,7 +225,7 @@ pub fn present(window: &Window) {
             doing.push(item.what.clone());
         }
         if doing.is_empty() {
-            list.append(&gtk::ListBoxRow::builder().activatable(false).selectable(false).child(&gtk::Label::builder().label("Nothing by that name. Press Ctrl+Shift+F to search everywhere.").wrap(true).margin_top(28).margin_bottom(28).css_classes(["soft"]).build()).build());
+            list.append(&gtk::ListBoxRow::builder().activatable(false).selectable(false).child(&gtk::Label::builder().label(t!("Nothing by that name. Press Ctrl+Shift+F to search everywhere.")).wrap(true).margin_top(28).margin_bottom(28).css_classes(["soft"]).build()).build());
         }
         let row = chosen.and_then(|c| doing.iter().position(|d| same(d, &c))).unwrap_or(0);
         shown.replace(doing);
@@ -233,8 +236,8 @@ pub fn present(window: &Window) {
     });
     list.connect_row_selected(glib::clone!(#[strong] shown, #[weak] foot, #[weak] other, move |_, row| {
         let text = match row.and_then(|r| shown.borrow().get(r.index() as usize).cloned()) {
-            Some(Do::File(_)) => "Show in its folder",
-            Some(Do::Go(_)) => "Open in new tab",
+            Some(Do::File(_)) => t!("Show in its folder"),
+            Some(Do::Go(_)) => t!("Open in new tab"),
             _ => "",
         };
         other.set_label(text);
@@ -293,7 +296,7 @@ pub fn present(window: &Window) {
                 Do::Path(path) => {
                     glib::spawn_future_local(async move {
                         if !window.go_path(&path).await {
-                            window.toast(&format!("There is nothing at {}", places::short(&path)));
+                            window.toast(&t!("There is nothing at {path}", path = places::short(&path)));
                         }
                     });
                 }

@@ -1,5 +1,6 @@
 //! Receiving: one offer at a time, and nothing is written before someone here said yes.
 
+use crate::t;
 use super::{API, Device, Event, Info, Shared, random, tidy, wire};
 use crate::Cancel;
 use crate::archive::{self, OnProgress, Progress, Scratch};
@@ -119,13 +120,13 @@ impl Offer {
             (inner.scratch, inner.heard) = (Some(scratch), Instant::now());
         }
         if self.withdrawn() || self.answer.send(true).is_err() {
-            bail!("The sender gave up waiting.");
+            bail!(t!("The sender gave up waiting."));
         }
         loop {
             if cancel.is_cancelled() {
                 session.cancel.cancel();
                 session.inner.lock().unwrap().over = true;
-                bail!("Cancelled");
+                bail!(t!("Cancelled"));
             }
             let inner = session.inner.lock().unwrap();
             let progress = Progress { done: inner.done.min(session.total), total: session.total, name: inner.current.clone() };
@@ -139,7 +140,7 @@ impl Offer {
         let mut inner = session.inner.lock().unwrap();
         let expected = inner.files.len();
         let files = inner.files.values().filter(|f| f.state == State::Here).count();
-        let scratch = inner.scratch.take().context("The files are gone")?;
+        let scratch = inner.scratch.take().context(t!("The files are gone"))?;
         // Half a file is worth nothing.
         for lost in inner.files.values().filter(|f| f.state == State::Coming || f.state == State::Lost) {
             let _ = std::fs::remove_file(scratch.0.join(&lost.name));
@@ -179,7 +180,7 @@ pub(crate) fn safe(name: &str) -> PathBuf {
         }
         out.push(part);
     }
-    if out.as_os_str().is_empty() { "File".into() } else { out }
+    if out.as_os_str().is_empty() { t!("File").into() } else { out }
 }
 
 /// Makes the names in one offer differ from each other, so that no file takes the place of another.
@@ -357,13 +358,13 @@ fn item_name(path: &Path) -> String {
 
 /// Writes one file, which has to be exactly as long as it was said to be. False when its checksum is wrong.
 fn store(session: &Session, mut body: impl Read, target: &Path, size: u64, sha256: Option<&str>) -> Result<bool> {
-    std::fs::create_dir_all(target.parent().context("No folder")?)?;
+    std::fs::create_dir_all(target.parent().context(t!("No folder"))?)?;
     // Never follows or replaces anything: the folder is ours, and so is every name in it.
     let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(target)?;
     let (mut got, mut buf, mut sum) = (0u64, vec![0; 256 << 10], Sha256::new());
     loop {
         if session.cancel.is_cancelled() {
-            bail!("Cancelled");
+            bail!(t!("Cancelled"));
         }
         let n = body.read(&mut buf)?;
         if n == 0 {
@@ -371,7 +372,7 @@ fn store(session: &Session, mut body: impl Read, target: &Path, size: u64, sha25
         }
         got += n as u64;
         if got > size {
-            bail!("The file is longer than it was said to be");
+            bail!(t!("The file is longer than it was said to be"));
         }
         out.write_all(&buf[..n])?;
         if sha256.is_some() {
@@ -382,7 +383,7 @@ fn store(session: &Session, mut body: impl Read, target: &Path, size: u64, sha25
         inner.heard = Instant::now();
     }
     if got != size {
-        bail!("The file is shorter than it was said to be");
+        bail!(t!("The file is shorter than it was said to be"));
     }
     let hex: String = sum.finalize().iter().map(|b| format!("{b:02x}")).collect();
     Ok(sha256.is_none_or(|s| s.eq_ignore_ascii_case(&hex)))

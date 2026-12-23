@@ -1,5 +1,6 @@
 //! Rich Text Format: braces, words behind backslashes, and text in the code page of the font.
 
+use crate::t;
 use super::rows::{Levels, Line, MOST_CELLS, Plan};
 use super::shape::{self, At, Beside, From, Place};
 use super::{Align, Block, Border, Caps, Doc, Fill, Frame, LINE, Look, Looks, Marker, Numbers, Para, ParaLook, Read, Rgb, Rise, Section, Shape, Source, Spacing, Stand, Stroke, Tab, Thing, Trouble, Under, html, symbols};
@@ -350,7 +351,7 @@ impl Reader {
             }
         }
         if at >= bytes.len() && !self.groups.is_empty() {
-            self.doc.trouble = Some("The end of this file is missing");
+            self.doc.trouble = Some(t!("The end of this file is missing"));
         }
         self.flush();
         while !self.groups.is_empty() {

@@ -7,6 +7,7 @@
 //! select N..    select rows by position
 //! text WORDS    type into the focused text  size W H      resize the window
 //! dark | light  force the colour scheme    shot FILE      save the window as a PNG
+//! rtl | ltr     lay everything out from the right, as for Arabic, or from the left
 //! enter         press Enter in it
 //! key ACCEL     do what the key does
 //! click LABEL   press the button or row that shows, or is called, LABEL
@@ -117,6 +118,8 @@ pub fn run(window: &Window) {
                     };
                     crate::transfers::run_job(&window, "Copying 1,204 items".into(), "Photos \u{2192} Backup".into(), false, work, |_, _| {});
                 }
+                "rtl" => gtk::Widget::set_default_direction(gtk::TextDirection::Rtl),
+                "ltr" => gtk::Widget::set_default_direction(gtk::TextDirection::Ltr),
                 "size" => {
                     let (w, h) = rest.split_once(' ').expect("W H");
                     here.set_default_size(w.parse().unwrap(), h.parse().unwrap());

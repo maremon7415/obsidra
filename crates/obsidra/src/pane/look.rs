@@ -1,5 +1,6 @@
 //! How each folder was last looked at. Anything not in here uses the preferences.
 
+use obsidra_core::t;
 use super::columns::Columns;
 use crate::settings::{self, ViewMode};
 use obsidra_core::Location;

@@ -1,5 +1,6 @@
 //! Encrypted connections, and as much HTTP/1.1 as LocalSend needs.
 
+use crate::t;
 use super::{Identity, fingerprint};
 use crate::Cancel;
 use anyhow::{Context, Result, bail};
@@ -88,12 +89,12 @@ impl Patient {
         let start = Instant::now();
         loop {
             if self.cancel.is_cancelled() {
-                return Err(io::Error::other("Cancelled"));
+                return Err(io::Error::other(t!("Cancelled")));
             }
             match once() {
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                     if start.elapsed() > self.patience.get() {
-                        return Err(io::Error::new(ErrorKind::TimedOut, "The other device stopped answering"));
+                        return Err(io::Error::new(ErrorKind::TimedOut, t!("The other device stopped answering")));
                     }
                 }
                 done => return done,
@@ -122,12 +123,12 @@ pub type Client = StreamOwned<ClientConnection, Patient>;
 pub type Server = StreamOwned<ServerConnection, Patient>;
 
 pub fn connect(me: &Identity, to: SocketAddr, expected: &str, cancel: &Cancel) -> Result<Client> {
-    let tcp = TcpStream::connect_timeout(&to, Duration::from_secs(6)).context("The device can't be reached. Check that both are on the same network, and that no firewall is in between.")?;
+    let tcp = TcpStream::connect_timeout(&to, Duration::from_secs(6)).context(t!("The device can't be reached. Check that both are on the same network, and that no firewall is in between."))?;
     let name = ServerName::IpAddress(to.ip().into());
     let tls = ClientConnection::new(Arc::new(me.client(expected)?), name)?;
     let mut stream = StreamOwned::new(tls, Patient::new(tcp, cancel)?);
     while stream.conn.is_handshaking() {
-        stream.conn.complete_io(&mut stream.sock).context("The device did not prove to be the one that was picked")?;
+        stream.conn.complete_io(&mut stream.sock).context(t!("The device did not prove to be the one that was picked"))?;
     }
     Ok(stream)
 }
@@ -154,29 +155,29 @@ pub fn read_head(from: &mut impl Read) -> Result<Head> {
     // One at a time, so that nothing of the body is taken along. The bytes are decrypted already.
     while !raw.ends_with(b"\r\n\r\n") {
         if raw.len() >= HEAD || from.read(&mut byte)? == 0 {
-            bail!("The other device sent something that is not LocalSend");
+            bail!(t!("The other device sent something that is not LocalSend"));
         }
         raw.push(byte[0]);
     }
-    parse_head(std::str::from_utf8(&raw).context("The other device sent something that is not LocalSend")?)
+    parse_head(std::str::from_utf8(&raw).context(t!("The other device sent something that is not LocalSend"))?)
 }
 
 fn parse_head(text: &str) -> Result<Head> {
     let mut lines = text.split("\r\n");
     let mut head = Head { first: lines.next().unwrap_or_default().into(), ..Head::default() };
     for line in lines.take_while(|l| !l.is_empty()) {
-        let (name, value) = line.split_once(':').context("Bad header")?;
+        let (name, value) = line.split_once(':').context(t!("Bad header"))?;
         let value = value.trim();
         match name.to_ascii_lowercase().as_str() {
             "content-length" => {
                 // "+5" is a number for Rust, and two lengths are a trick.
                 if head.length.is_some() || !value.bytes().all(|b| b.is_ascii_digit()) {
-                    bail!("Bad length");
+                    bail!(t!("Bad length"));
                 }
                 head.length = Some(value.parse()?);
             }
             "transfer-encoding" if value.eq_ignore_ascii_case("chunked") => head.chunked = true,
-            "transfer-encoding" => bail!("Unknown encoding"),
+            "transfer-encoding" => bail!(t!("Unknown encoding")),
             "user-agent" => head.agent = value.into(),
             "range" => head.range = value.into(),
             "expect" => head.expects = value.eq_ignore_ascii_case("100-continue"),
@@ -217,7 +218,7 @@ impl<'a, R: Read> Body<'a, R> {
         let mut out = vec![];
         (&mut self).take(most + 1).read_to_end(&mut out)?;
         if out.len() as u64 > most {
-            bail!("The other device sent too much");
+            bail!(t!("The other device sent too much"));
         }
         Ok(out)
     }
@@ -263,7 +264,7 @@ pub fn answer(from: &mut Client, most: u64) -> Result<(u16, Vec<u8>)> {
             break head;
         }
     };
-    let status = head.first.strip_prefix("HTTP/1.").and_then(|r| r.split(' ').nth(1)).and_then(|s| s.parse().ok()).context("The other device sent something that is not LocalSend")?;
+    let status = head.first.strip_prefix("HTTP/1.").and_then(|r| r.split(' ').nth(1)).and_then(|s| s.parse().ok()).context(t!("The other device sent something that is not LocalSend"))?;
     // A 204 never has a body.
     let body = if status == 204 { vec![] } else { Body::new(from, &head).whole(most)? };
     Ok((status, body))

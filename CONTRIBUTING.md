@@ -33,6 +33,22 @@ A file manager for Linux in Rust, GTK 4 and libadwaita. Fast, complete, and good
 - `crates/obsidra`: the app. `window` (shell), `pane` (listing), `transfers` (operations), `tools` (archives, usage, duplicates),
   `model` (lazy list model), `settings`, `actions`.
 
+## Languages
+
+The English text in the source is the key: `t!("Moved {name}", name)`, `tn!("{n} item", "{n} items", n = count)` where a number decides,
+`tc!("short month", "May")` where one word means two things, and `mark!("Undo")` in a table of constants, with `tr(text)` where it is shown.
+Give translators whole sentences: never glue words together, and never compare a shown text to decide something.
+Names of settings, actions, files and D-Bus stay as they are.
+
+- After changing a text run `scripts/texts.py`. It writes `crates/obsidra/po/obsidra.pot`, brings every `po/*.po` up to date, says what is
+  missing (`-v` lists it), lists the languages that are ready (nine texts of ten) in `resources.gresource.xml`, and translates the files in `data/`.
+  A test fails until this is done.
+- To translate, fill in the `msgstr` lines of `po/CODE.po` with any editor for `.po` files, and keep the names in braces. A text marked
+  `fuzzy` was guessed from an older one: check it and take the mark away. For a new language add a line to `LANGUAGES` in
+  `obsidra-core/src/lang.rs` and a file with the same head as the others.
+- A debug build speaks English, so that scripts find their buttons. `OBSIDRA_LANG=bn` asks for another language, and the script verb `rtl`
+  shows the layout for Arabic.
+
 ## Seeing it without a display
 
 Debug builds run a script (`src/script.rs`) and can draw themselves to a PNG:

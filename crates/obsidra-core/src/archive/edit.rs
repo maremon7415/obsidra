@@ -1,6 +1,7 @@
 //! Changing archives. The new archive is written beside the old one and read back; only then does
 //! it take the old one's place, and the old one goes to the trash. What did not change is copied as it is packed.
 
+use crate::t;
 use super::extract::whole;
 use super::create::{self, Item, SevenZ, Squeezer, ZipLock};
 use super::*;
@@ -88,17 +89,17 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
 
     let password = password(file);
     // A link stays a link: what it points to is replaced.
-    let real = file.canonicalize().with_context(|| format!("Could not open {}", file.display()))?;
+    let real = file.canonicalize().with_context(|| t!("Could not open {file}", file = file.display()))?;
     let file = real.as_path();
     let (family, before) = (family(file)?, std::fs::metadata(file)?);
     refuse(file, family, password.as_deref())?;
     let index = Index::read(file, password.as_deref())?;
-    let scratch = Scratch::new(file.parent().context("The archive has no folder")?)?;
+    let scratch = Scratch::new(file.parent().context(t!("The archive has no folder"))?)?;
     let (plan, items) = plan(&index, change, family, &scratch, cancel)?;
 
     let (packed, added) = (before.len(), create::total(&items));
     if packed.saturating_add(added).saturating_add(extract::KEEP_FREE) > extract::free_space(&scratch.0)? {
-        bail!("There is not enough free space to write the changed archive. It is written anew before the old one goes.");
+        bail!(t!("There is not enough free space to write the changed archive. It is written anew before the old one goes."));
     }
     let meter = Meter::new(packed + added, cancel, tell);
     let part = scratch.0.join("part");
@@ -117,7 +118,7 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
     let part = create::nth(&part, 1);
     if !matches!(family, Family::Single(_)) {
         fresh.extend(items.iter().map(|i| i.name.clone()));
-        verify(file, &part, &plan, &items, &fresh, secret, cancel).context("The changed archive did not pass its check, so the old one was kept")?;
+        verify(file, &part, &plan, &items, &fresh, secret, cancel).context(t!("The changed archive did not pass its check, so the old one was kept"))?;
     }
     put_in_place(&part, file, &before)
 }
@@ -125,18 +126,18 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
 /// Kinds that can't be written, or not without losing something.
 fn refuse(file: &Path, family: Family, password: Option<&str>) -> Result<()> {
     if is_rar(file) {
-        bail!("Rar archives can only be read. Convert it to zip or 7z to change it.");
+        bail!(t!("Rar archives can only be read. Convert it to zip or 7z to change it."));
     }
     if family == Family::Tar(Packing::Bsdtar) {
-        bail!("This kind of archive can only be read. Convert it to zip or 7z to change it.");
+        bail!(t!("This kind of archive can only be read. Convert it to zip or 7z to change it."));
     }
     if file.extension().is_some_and(|e| e.len() >= 3 && e.as_bytes().iter().all(u8::is_ascii_digit)) {
-        bail!("This archive is split into parts. Extract it and compress it again to change it.");
+        bail!(t!("This archive is split into parts. Extract it and compress it again to change it."));
     }
     if family == Family::Packed && !starts_with(file, b"PK") && !starts_with(file, b"7z\xbc\xaf\x27\x1c") {
         // Or it is no archive at all, and the reader says that better.
         Index::read(file, password)?;
-        bail!("This archive has a program in front of it, which would stop working. Extract it and compress it again.");
+        bail!(t!("This archive has a program in front of it, which would stop working. Extract it and compress it again."));
     }
     Ok(())
 }
@@ -149,11 +150,11 @@ fn starts_with(file: &Path, magic: &[u8]) -> bool {
 fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cancel: &Cancel) -> Result<(Plan, Vec<Item>)> {
     let mut plan = Plan::default();
     let kind = |path: &Path| index.row(path).map(|e| e.is_dir() && !e.is_link);
-    let must = |path: &Path| kind(path).with_context(|| format!("\u{201c}{}\u{201d} is no longer in the archive", path.display()));
-    let taken = |path: &Path| anyhow::anyhow!("\u{201c}{}\u{201d} is already in this archive", path.file_name().unwrap_or_default().to_string_lossy());
-    let is_folder = |path: &Path| if index.folders.contains_key(path) { Ok(()) } else { Err(anyhow::anyhow!("There is no folder {} in this archive", path.display())) };
+    let must = |path: &Path| kind(path).with_context(|| t!("“{path}” is no longer in the archive", path = path.display()));
+    let taken = |path: &Path| anyhow::anyhow!(t!("“{name}” is already in this archive", name = path.file_name().unwrap_or_default().to_string_lossy()));
+    let is_folder = |path: &Path| if index.folders.contains_key(path) { Ok(()) } else { Err(anyhow::anyhow!(t!("There is no folder {path} in this archive", path = path.display()))) };
     if matches!(family, Family::Single(_)) && !matches!(change, Change::Update { .. }) {
-        bail!("This is one compressed file, not an archive of several. Extract it and make a zip or 7z to add more.");
+        bail!(t!("This is one compressed file, not an archive of several. Extract it and make a zip or 7z to add more."));
     }
     let mut items = vec![];
     match change {
@@ -166,10 +167,10 @@ fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cance
         Change::Rename(pairs) => {
             for (from, to) in pairs {
                 must(from)?;
-                let to = clean(to.as_os_str().as_bytes()).filter(|t| t == to).context("That name can't be used")?;
+                let to = clean(to.as_os_str().as_bytes()).filter(|t| t == to).context(t!("That name can't be used"))?;
                 is_folder(to.parent().expect("clean paths have a name"))?;
                 if to.starts_with(from) && to != *from {
-                    bail!("A folder can not be put inside itself.");
+                    bail!(t!("A folder can not be put inside itself."));
                 }
                 // Two that swap their names are fine.
                 let in_the_way = kind(&to).is_some() && !pairs.iter().any(|(other, _)| *other == to);
@@ -180,7 +181,7 @@ fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cance
             }
         }
         Change::NewFolder(path) => {
-            let path = clean(path.as_os_str().as_bytes()).filter(|p| p == path).context("That name can't be used")?;
+            let path = clean(path.as_os_str().as_bytes()).filter(|p| p == path).context(t!("That name can't be used"))?;
             is_folder(path.parent().expect("clean paths have a name"))?;
             if kind(&path).is_some() {
                 return Err(taken(&path));
@@ -193,9 +194,9 @@ fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cance
         }
         Change::Update { member, with } => {
             if must(member)? {
-                bail!("\u{201c}{}\u{201d} is a folder", member.display());
+                bail!(t!("“{path}” is a folder", path = member.display()));
             }
-            let meta = std::fs::metadata(with).with_context(|| format!("Could not read {}", with.display()))?;
+            let meta = std::fs::metadata(with).with_context(|| t!("Could not read {path}", path = with.display()))?;
             let mode = libc::S_IFREG | index.row(member).map_or(0o644, |e| e.mode & 0o777);
             plan.drop.insert(member.clone());
             items.push(Item { path: with.clone(), name: member.clone(), meta, mode });
@@ -244,13 +245,13 @@ fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cance
 fn edit_zip(file: &Path, out: create::Stoppable, plan: &Plan, items: &[Item], password: Option<&str>, meter: &Meter) -> Result<()> {
     let known = rarchive::Archive::open_with_password(file, password).map_err(explain)?;
     if known.is_volume() {
-        bail!("This archive is split into parts. Extract it and compress it again to change it.");
+        bail!(t!("This archive is split into parts. Extract it and compress it again to change it."));
     }
     let mut old = zip::ZipArchive::new(BufReader::new(File::open(file)?))?;
     // Names are read by rarchive everywhere else. The two must agree on which member is which.
     let names = known.entries();
     if names.len() != old.len() || (0..old.len()).any(|i| old.by_index_raw(i).is_ok_and(|m| m.name_raw() != names[i].raw_name)) {
-        bail!("Several files in this archive have the same name, and changing it would lose some of them. Extract it and compress it again.");
+        bail!(t!("Several files in this archive have the same name, and changing it would lose some of them. Extract it and compress it again."));
     }
     signed(file, &mut old)?;
     let mut new = zip::ZipWriter::new(out).set_auto_large_file();
@@ -284,24 +285,24 @@ fn edit_zip(file: &Path, out: create::Stoppable, plan: &Plan, items: &[Item], pa
 
 /// Signatures cover the archive as it is; a change would make them worthless without a word.
 fn signed(file: &Path, zip: &mut zip::ZipArchive<BufReader<File>>) -> Result<()> {
-    const WHY: &str = "This archive is signed, and any change would break the signature. Extract it and compress it again.";
+    let why = t!("This archive is signed, and any change would break the signature. Extract it and compress it again.");
     let named = |n: &[u8]| {
         let name = String::from_utf8_lossy(n).to_uppercase();
         let in_meta = name.strip_prefix("META-INF/").is_some_and(|n| !n.contains('/') && [".SF", ".RSA", ".DSA", ".EC"].iter().any(|e| n.ends_with(e)));
         in_meta || name == "META-INF/DOCUMENTSIGNATURES.XML" || name.starts_with("_XMLSIGNATURES/")
     };
     if zip.file_names_raw().any(named) {
-        bail!(WHY);
+        bail!(why);
     }
     let first = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().map(|m| m.header_start())).min();
     if zip.offset() != 0 || first.is_some_and(|at| at != 0) {
-        bail!("This archive has a program in front of it, which would stop working. Extract it and compress it again.");
+        bail!(t!("This archive has a program in front of it, which would stop working. Extract it and compress it again."));
     }
     let (start, mut f) = (zip.central_directory_start(), File::open(file)?);
     let mut magic = [0; 16];
     // Android signs in a block between the files and their directory.
     if start >= 16 && f.seek(SeekFrom::Start(start - 16)).is_ok() && f.read_exact(&mut magic).is_ok() && &magic == b"APK Sig Block 42" {
-        bail!(WHY);
+        bail!(why);
     }
     // The format's own signature sits right behind the directory.
     f.seek(SeekFrom::Start(start))?;
@@ -313,7 +314,7 @@ fn signed(file: &Path, zip: &mut zip::ZipArchive<BufReader<File>>) -> Result<()>
         rest.seek_relative(skip)?;
     }
     if &head[..4] == b"PK\x05\x05" {
-        bail!(WHY);
+        bail!(why);
     }
     Ok(())
 }
@@ -329,7 +330,7 @@ fn edit_7z(file: &Path, out: create::Stoppable, plan: &Plan, items: &[Item], pas
     let mut source = BufReader::new(File::open(file)?);
     let old = sevenz_rust2::Archive::read_with_memory_limit(&mut source, &secret, MEMORY_KB)?;
     if old.files.iter().any(|e| e.is_anti_item) {
-        bail!("This is an update archive for 7-Zip. Obsidra can only read it.");
+        bail!(t!("This is an update archive for 7-Zip. Obsidra can only read it."));
     }
     let rounds = old.blocks.iter().flat_map(|b| &b.coders).filter(|c| c.encoder_method_id() == sevenz_rust2::EncoderMethod::AES256_SHA256.id()).filter_map(|c| c.properties().first()).map(|p| p & 0x3f).max();
     let members = |block: usize| old.files.iter().zip(&old.stream_map.file_block_index).filter(move |(e, b)| e.has_stream && **b == Some(block)).map(|(e, _)| e);
@@ -402,7 +403,7 @@ fn repack(file: &Path, old: &sevenz_rust2::Archive, block: usize, secret: &Passw
         drop(rx);
         let packed = new.block(entries, pieces);
         // Its reason comes first: the packing side only sees that the data stopped.
-        unpacking.join().map_err(|_| anyhow::anyhow!("Unpacking failed"))??;
+        unpacking.join().map_err(|_| anyhow::anyhow!(t!("Unpacking failed")))??;
         packed
     })
 }
@@ -450,7 +451,7 @@ fn block(from: &mut dyn Read, into: &mut [u8; 512]) -> Result<bool> {
 }
 
 fn body(from: &mut dyn Read, size: u64, mut to: impl Write, meter: &Meter) -> Result<()> {
-    let mut left = size.checked_next_multiple_of(512).context("The archive is damaged")?;
+    let mut left = size.checked_next_multiple_of(512).context(t!("The archive is damaged"))?;
     let mut buf = vec![0; 256 << 10];
     while left > 0 {
         let most = buf.len().min(usize::try_from(left).unwrap_or(usize::MAX));
@@ -477,20 +478,20 @@ fn copy_tar(from: &mut dyn Read, to: &mut dyn Write, plan: &Plan, meter: &Meter)
             // Zeros up to the end, or it is two archives glued together and one would get lost.
             while block(from, &mut head)? {
                 if head != [0; 512] {
-                    bail!("There is more data behind the end of this archive, and changing it would lose that. Extract it and compress it again.");
+                    bail!(t!("There is more data behind the end of this archive, and changing it would lose that. Extract it and compress it again."));
                 }
                 meter.add(0, String::new)?;
             }
             return Ok(());
         }
         if !is_tar_header(&head) {
-            bail!("The archive is damaged: a header does not match its checksum");
+            bail!(t!("The archive is damaged: a header does not match its checksum"));
         }
         let header = tar::Header::from_byte_slice(&head).clone();
         let (kind, mut size) = (header.entry_type(), header.entry_size().map_err(damaged)?);
         if matches!(kind, T::XHeader | T::GNULongName | T::GNULongLink) {
             if size > HEADERS_MAX || before.len() > 8 {
-                bail!("This archive is damaged: a name in it is far too long");
+                bail!(t!("This archive is damaged: a name in it is far too long"));
             }
             let mut whole = head.to_vec();
             body(from, size, &mut whole, meter)?;
@@ -509,7 +510,7 @@ fn copy_tar(from: &mut dyn Read, to: &mut dyn Write, plan: &Plan, meter: &Meter)
             text.split(|&c| c == 0).next().unwrap_or_default().to_vec()
         });
         if let Some(real) = record(b"size") {
-            size = std::str::from_utf8(&real).ok().and_then(|t| t.parse().ok()).context("The archive is damaged: a size in it is not a number")?;
+            size = std::str::from_utf8(&real).ok().and_then(|t| t.parse().ok()).context(t!("The archive is damaged: a size in it is not a number"))?;
         }
         let mut sparse = vec![];
         if kind.is_gnu_sparse() && head[482] == 1 {
@@ -517,7 +518,7 @@ fn copy_tar(from: &mut dyn Read, to: &mut dyn Write, plan: &Plan, meter: &Meter)
             loop {
                 let mut more = [0; 512];
                 if !block(from, &mut more)? || sparse.len() as u64 > HEADERS_MAX {
-                    bail!("The archive is damaged: the map of a sparse file has no end");
+                    bail!(t!("The archive is damaged: the map of a sparse file has no end"));
                 }
                 sparse.extend(more);
                 if more[504] != 1 {
@@ -540,7 +541,7 @@ fn copy_tar(from: &mut dyn Read, to: &mut dyn Write, plan: &Plan, meter: &Meter)
         let mut new_link = None;
         if let Some(target) = link.as_ref().filter(|_| kind.is_hard_link()).and_then(|l| clean(l)) {
             let Some(moved) = plan.fate(&target) else {
-                bail!("\u{201c}{}\u{201d} has no contents of its own in this archive: it is a second name for \u{201c}{}\u{201d}. Change or remove both.", path.unwrap_or_default().display(), target.display());
+                bail!(t!("“{path}” has no contents of its own in this archive: it is a second name for “{target}”. Change or remove both.", path = path.unwrap_or_default().display(), target = target.display()));
             };
             new_link = (moved != target).then_some(moved);
         }
@@ -575,7 +576,7 @@ fn pax(whole: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
             let equals = line.iter().position(|&b| b == b'=')?;
             Some((length, line[..equals].to_vec(), line[equals + 1..].to_vec()))
         };
-        let (length, key, value) = parse().context("The archive is damaged: an extended header makes no sense")?;
+        let (length, key, value) = parse().context(t!("The archive is damaged: an extended header makes no sense"))?;
         out.push((key, value));
         rest = &rest[length..];
     }
@@ -628,7 +629,7 @@ fn renamed(mut header: tar::Header, name: &[u8], link: Option<&[u8]>, mut record
 }
 
 fn edit_single(packing: Packing, out: create::Stoppable, items: &[Item], meter: &Meter) -> Result<()> {
-    let [item] = items else { bail!("This is one compressed file, not an archive of several") };
+    let [item] = items else { bail!(t!("This is one compressed file, not an archive of several")) };
     let mut to = Squeezer::new(out, packing, Level::Normal, meter.cancel)?;
     io::copy(&mut create::Source::new(item, meter), &mut to)?;
     to.finish()?.finish()?;
@@ -668,11 +669,11 @@ fn verify(old: &Path, new: &Path, plan: &Plan, items: &[Item], fresh: &HashSet<P
     }
     for (path, seen) in want {
         if have.remove(&path).as_ref() != Some(&seen) {
-            bail!("\u{201c}{}\u{201d} is missing or different in it", path.display());
+            bail!(t!("“{path}” is missing or different in it", path = path.display()));
         }
     }
     if let Some(path) = have.into_keys().next() {
-        bail!("\u{201c}{}\u{201d} should not be in it", path.display());
+        bail!(t!("“{path}” should not be in it", path = path.display()));
     }
     if !tar && !fresh.is_empty() {
         let archive = rarchive::Archive::open_with_password(new, password).map_err(explain)?;
@@ -717,14 +718,14 @@ pub(crate) fn put_in_place(part: &Path, file: &Path, before: &std::fs::Metadata)
     if (mine.uid(), mine.gid()) != (before.uid(), before.gid())
         && std::os::unix::fs::fchown(&new, Some(before.uid()), Some(before.gid())).is_err()
     {
-        bail!("This file belongs to {}, and the changed one would belong to you. Copy it first, then change the copy.", ops::info::owner_name(before.uid(), false));
+        bail!(t!("This file belongs to {owner}, and the changed one would belong to you. Copy it first, then change the copy.", owner = ops::info::owner_name(before.uid(), false)));
     }
     sys::copy_xattrs(&old, &new);
     new.set_permissions(PermissionsExt::from_mode(before.mode() & 0o7777))?;
     new.sync_all()?;
     let now = std::fs::metadata(file)?;
     if (now.modified()?, now.len(), now.ino()) != (before.modified()?, before.len(), before.ino()) {
-        bail!("The file changed while it was being updated. Try again.");
+        bail!(t!("The file changed while it was being updated. Try again."));
     }
     Ok(ops::replace(part, file, &Control::default())?)
 }
@@ -803,7 +804,7 @@ pub(super) fn repack_tar(file: &Path, to: &Path, how: &Options, cancel: &Cancel,
     if from == Packing::Bsdtar {
         return Ok(None);
     }
-    let (dir, name) = (to.parent().context("Pick a folder for the archive")?, to.file_name().context("Give the archive a name")?);
+    let (dir, name) = (to.parent().context(t!("Pick a folder for the archive"))?, to.file_name().context(t!("Give the archive a name"))?);
     let scratch = Scratch::new(dir)?;
     let part = scratch.0.join("part");
     let meter = Meter::new(std::fs::metadata(file)?.len(), cancel, tell);

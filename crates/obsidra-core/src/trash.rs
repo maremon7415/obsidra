@@ -1,6 +1,7 @@
 //! The FreeDesktop trash: one can in the home folder and one on every other drive.
 //! https://specifications.freedesktop.org/trash-spec/latest/
 
+use crate::t;
 use crate::Entry;
 use crate::ops::{names, sys};
 use crate::wire::{decode, encode};
@@ -25,7 +26,7 @@ pub struct NoTrash;
 
 impl std::fmt::Display for NoTrash {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("This drive has no trash. It can only be deleted permanently.")
+        f.write_str(t!("This drive has no trash. It can only be deleted permanently."))
     }
 }
 impl std::error::Error for NoTrash {}
@@ -51,7 +52,7 @@ fn home_can() -> io::Result<PathBuf> {
     }
     let set = |name| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let data = set("XDG_DATA_HOME").or_else(|| Some(set("HOME")?.join(".local/share")));
-    Ok(data.ok_or_else(|| io::Error::other("The home folder is not known."))?.join("Trash"))
+    Ok(data.ok_or_else(|| io::Error::other(t!("The home folder is not known.")))?.join("Trash"))
 }
 
 /// Network drives can stall a listing for minutes, and the rest are not drives at all.
@@ -126,20 +127,20 @@ pub(crate) fn real(path: &Path) -> io::Result<PathBuf> {
 pub(crate) fn put(item: &Path, original: &Path, relocate: &dyn Fn(&Path, &Path) -> io::Result<()>) -> io::Result<PathBuf> {
     let (item, original) = (real(item)?, real(original)?);
     if sys::is_mount_point(&item) {
-        return Err(io::Error::other("This is a drive. Unmount it instead."));
+        return Err(io::Error::other(t!("This is a drive. Unmount it instead.")));
     }
     let can = can_for(&item)?;
     let dir = can.dir.canonicalize()?;
     if item.starts_with(&dir) {
-        return Err(io::Error::other("This is already in the trash."));
+        return Err(io::Error::other(t!("This is already in the trash.")));
     }
     if dir.starts_with(&item) {
-        return Err(io::Error::other("The trash itself is inside this folder."));
+        return Err(io::Error::other(t!("The trash itself is inside this folder.")));
     }
     let (files, infos) = (can.dir.join("files"), can.dir.join("info"));
     for dir in [&files, &infos] {
         if !make_dir(dir) {
-            return Err(io::Error::other(format!("The trash folder {} can not be used.", dir.display())));
+            return Err(io::Error::other(t!("The trash folder {folder} can not be used.", folder = dir.display())));
         }
     }
     let shown = can.top.as_deref().and_then(|top| original.strip_prefix(top).ok()).unwrap_or(&original);

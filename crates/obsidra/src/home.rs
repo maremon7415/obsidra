@@ -1,5 +1,6 @@
 //! The start page: the user's folders, what they worked on last, and their drives.
 
+use obsidra_core::{t, tn};
 use crate::icons;
 use crate::places;
 use crate::preview::open_file;
@@ -67,9 +68,9 @@ fn folders() -> gtk::Box {
         glib::spawn_future_local(async move {
             let count = gio::spawn_blocking(move || list::list_dir(&path).map(|l| l.iter().filter(|e| !e.is_hidden()).count())).await;
             under.set_label(&match count {
-                Ok(Ok(0)) => "Empty".into(),
-                Ok(Ok(n)) => format::count(n, "item", "items"),
-                _ => "Can't be opened".into(),
+                Ok(Ok(0)) => t!("Empty").into(),
+                Ok(Ok(n)) => tn!("{n} item", "{n} items", n = n),
+                _ => t!("Can't be opened").into(),
             });
         });
     }
@@ -88,11 +89,11 @@ fn go_on_click(button: &gtk::Button, at: Location) {
 /// Files used lately, under the day they were used.
 fn files() -> gtk::Box {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).width_request(300).css_classes(["home-files"]).build();
-    column.append(&text("Where you left off", &["home-title"]));
+    column.append(&text(t!("Where you left off"), &["home-title"]));
     glib::spawn_future_local(glib::clone!(#[weak] column, async move {
         let used = gio::spawn_blocking(|| recent::files(FILES)).await.unwrap_or_default();
         if used.is_empty() {
-            column.append(&gtk::Label::builder().label("Files you open will be listed here, newest first.").xalign(0.0).wrap(true).css_classes(["soft"]).build());
+            column.append(&gtk::Label::builder().label(t!("Files you open will be listed here, newest first.")).xalign(0.0).wrap(true).css_classes(["soft"]).build());
             return;
         }
         let now = glib::DateTime::now_local().map(|d| d.to_unix()).unwrap_or_default();
@@ -125,7 +126,7 @@ fn file_row(entry: Entry, at: i64) -> gtk::ListBoxRow {
     words.append(&gtk::Label::builder().label(&name).xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).build());
     words.append(&text(&places::short(&entry.dir), &["soft", "caption"]));
     line.append(&words);
-    let time = glib::DateTime::from_unix_local(at).and_then(|d| d.format("%H:%M")).unwrap_or_default();
+    let time = crate::lang::moment(at, "%H:%M");
     line.append(&text(&time, &["soft", "caption"]));
     let row = gtk::ListBoxRow::builder().child(&line).build();
     row.update_property(&[gtk::accessible::Property::Label(&name)]);
@@ -138,8 +139,8 @@ fn file_row(entry: Entry, at: i64) -> gtk::ListBoxRow {
     ui::on_context(&row, glib::clone!(#[weak] row, move |at| {
         let show = folder.clone();
         ui::popup(&row, at, vec![
-            ("Open", Box::new(glib::clone!(#[weak] row, move || _ = row.activate_action("file.open", None)))),
-            ("Show in its folder", Box::new(glib::clone!(#[weak] row, move || if let Some(w) = window_of(&row) { show_file(&w, show.clone()) }))),
+            (t!("Open"), Box::new(glib::clone!(#[weak] row, move || _ = row.activate_action("file.open", None)))),
+            (t!("Show in its folder"), Box::new(glib::clone!(#[weak] row, move || if let Some(w) = window_of(&row) { show_file(&w, show.clone()) }))),
         ]);
     }));
     row
@@ -156,17 +157,17 @@ fn day(at: i64, now: i64) -> String {
     let (Some(then), Some(today)) = (local(at), local(now)) else { return String::new() };
     let midnight = |d: &glib::DateTime| glib::DateTime::from_local(d.year(), d.month(), d.day_of_month(), 12, 0, 0.0).map(|d| d.to_unix()).unwrap_or_default();
     match (midnight(&today) - midnight(&then) + 7200) / 86400 {
-        ..=0 => "Today".into(),
-        1 => "Yesterday".into(),
-        2..=6 => then.format("%A").unwrap_or_default().into(),
-        _ => then.format(if then.year() == today.year() { "%-d %B" } else { "%-d %B %Y" }).unwrap_or_default().into(),
+        ..=0 => t!("Today").into(),
+        1 => t!("Yesterday").into(),
+        2..=6 => crate::lang::date(&then, "%A"),
+        _ => crate::lang::date(&then, if then.year() == today.year() { t!("%-d %B") } else { t!("%-d %B %Y") }),
     }
 }
 
 /// Drives with how full they are, then the folders visited last.
 fn rest() -> gtk::Box {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).width_request(260).build();
-    column.append(&text("Drives", &["home-title"]));
+    column.append(&text(t!("Drives"), &["home-title"]));
     let drives = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
     column.append(&drives);
     // The first window shows before the drives are known; they arrive a moment later.
@@ -184,7 +185,7 @@ fn rest() -> gtk::Box {
     let pins = settings::get().bookmarks;
     let visited: Vec<PathBuf> = session::folders().into_iter().filter(|f| !pins.contains(f) && *f != glib::home_dir() && f.parent().is_some()).take(6).collect();
     if !visited.is_empty() {
-        column.append(&text("Folders you were in", &["home-title", "second"]));
+        column.append(&text(t!("Folders you were in"), &["home-title", "second"]));
         for folder in visited {
             column.append(&folder_row(&folder));
         }
@@ -215,7 +216,7 @@ fn drive_row(drive: places::Drive) -> gtk::Button {
         let meter = Meter::new(120);
         meter.set(space.used());
         words.append(&meter);
-        free.set_label(&format!("{} free of {}", format::size(space.free), format::size(space.total)));
+        free.set_label(&t!("{free} free of {total}", free = format::size(space.free), total = format::size(space.total)));
     });
     button
 }

@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=Obsidra
 Comment=Finds recent files, pinned folders and servers
+Comment[bn]=সাম্প্রতিক ফাইল, পিন করা ফোল্ডার আর সার্ভার খুঁজে দেয়
 X-KDE-ServiceTypes=Plasma/Runner
 Type=Service
 Icon=io.github.maremon7415.Obsidra

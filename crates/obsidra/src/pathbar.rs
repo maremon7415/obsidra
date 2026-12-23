@@ -1,5 +1,6 @@
 //! Where you are: breadcrumbs, a typed path with completion, and the search field, in one place.
 
+use obsidra_core::{lang::tr, mark, t, tn};
 use crate::places;
 use crate::settings;
 use crate::ui;
@@ -17,15 +18,15 @@ use std::time::Duration;
 
 /// Search words offered as buttons, in the syntax the search understands.
 const CHIPS: [(&str, &str); 9] = [
-    ("Images", "type:image"),
-    ("Video", "type:video"),
-    ("Audio", "type:audio"),
-    ("Documents", "type:document"),
-    ("Archives", "type:archive"),
+    (mark!("Images"), "type:image"),
+    (mark!("Video"), "type:video"),
+    (mark!("Audio"), "type:audio"),
+    (mark!("Documents"), "type:document"),
+    (mark!("Archives"), "type:archive"),
     ("PDF", "ext:pdf"),
-    ("Over 10 MB", "size:>10mb"),
-    ("Last 7 days", "modified:<7d"),
-    ("Last 30 days", "modified:<30d"),
+    (mark!("Over 10 MB"), "size:>10mb"),
+    (mark!("Last 7 days"), "modified:<7d"),
+    (mark!("Last 30 days"), "modified:<30d"),
 ];
 
 mod imp {
@@ -134,7 +135,7 @@ fn steps(at: &Location, drives: &[places::Drive]) -> Vec<Crumb> {
             if path.starts_with(&home) && best.as_ref().is_none_or(|(p, ..)| !p.starts_with(&home)) {
                 best = Some((home.clone(), Location::Path(home).title(), themed("user-home-symbolic")));
             }
-            let (root, label, icon) = best.unwrap_or_else(|| ("/".into(), "System".into(), themed("drive-harddisk-system-symbolic")));
+            let (root, label, icon) = best.unwrap_or_else(|| ("/".into(), t!("System").into(), themed("drive-harddisk-system-symbolic")));
             let mut crumbs = vec![Crumb { label, icon, to: Location::Path(root.clone()) }];
             let mut now = root.clone();
             for part in path.strip_prefix(&root).unwrap_or(path).components() {
@@ -145,7 +146,7 @@ fn steps(at: &Location, drives: &[places::Drive]) -> Vec<Crumb> {
         }
         Location::Below(folder) => {
             let mut crumbs = steps(&Location::Path(folder.clone()), drives);
-            crumbs.push(Crumb { label: "Everything below".into(), icon: themed(places::icon(at)), to: at.clone() });
+            crumbs.push(Crumb { label: t!("Everything below").into(), icon: themed(places::icon(at)), to: at.clone() });
             crumbs
         }
         Location::Archive { file, inner } => {
@@ -210,12 +211,12 @@ impl PathBar {
             popover: gtk::Popover::builder().autohide(false).has_arrow(false).position(gtk::PositionType::Bottom).halign(gtk::Align::Start).can_focus(false).css_classes(["complete"]).build(),
             found: gtk::ListBox::builder().css_classes(["places"]).build(),
             asked: Cell::default(),
-            search: gtk::Entry::builder().hexpand(true).primary_icon_name("system-search-symbolic").primary_icon_activatable(false).placeholder_text("Search by name").build(),
-            everywhere: toggle("Everywhere"),
-            here: toggle("This folder"),
-            contents: toggle("Inside files"),
-            words: mark("obsidra-whole-words-symbolic", "Whole words only"),
-            regex: mark("obsidra-regex-symbolic", "Regular expressions"),
+            search: gtk::Entry::builder().hexpand(true).primary_icon_name("system-search-symbolic").primary_icon_activatable(false).placeholder_text(t!("Search by name")).build(),
+            everywhere: toggle(t!("Everywhere")),
+            here: toggle(t!("This folder")),
+            contents: toggle(t!("Inside files")),
+            words: mark("obsidra-whole-words-symbolic", t!("Whole words only")),
+            regex: mark("obsidra-regex-symbolic", t!("Regular expressions")),
             note: gtk::Box::builder().spacing(8).visible(false).css_classes(["search-note"]).build(),
             recalled: Cell::default(),
             own_words: RefCell::default(),
@@ -223,9 +224,9 @@ impl PathBar {
             typing: Cell::default(),
             quiet: Cell::default(),
         });
-        bar.entry.update_property(&[gtk::accessible::Property::Label("Path")]);
-        bar.search.update_property(&[gtk::accessible::Property::Label("Search")]);
-        let more = ui::icon_button("view-more-horizontal-symbolic", "Folders above");
+        bar.entry.update_property(&[gtk::accessible::Property::Label(t!("Path"))]);
+        bar.search.update_property(&[gtk::accessible::Property::Label(t!("Search"))]);
+        let more = ui::icon_button("view-more-horizontal-symbolic", t!("Folders above"));
         more.set_parent(&bar.crumbs);
         more.connect_clicked(glib::clone!(#[weak] bar, move |b| bar.show_hidden(b)));
         bar.crumbs.imp().more.replace(Some(more.upcast()));
@@ -310,7 +311,7 @@ impl PathBar {
             let folder = folder.clone();
             places::accept_files(&button, glib::clone!(#[strong] folder, move || Some(Location::Path(folder.clone()))));
             if let Some(next) = next {
-                let arrow = ui::icon_button("pan-end-symbolic", &format!("Folders in {}", crumb.label));
+                let arrow = ui::icon_button("pan-end-symbolic", &t!("Folders in {folder}", folder = crumb.label));
                 arrow.add_css_class("crumb-arrow");
                 arrow.connect_clicked(glib::clone!(#[weak(rename_to = bar)] self, move |b| bar.show_folders(b, &folder, &next)));
                 both.append(&arrow);
@@ -334,7 +335,7 @@ impl PathBar {
             }
         }
         if items.is_empty() {
-            list.append(&gtk::ListBoxRow::builder().child(&gtk::Label::builder().label("No other folders").css_classes(["soft"]).build()).activatable(false).build());
+            list.append(&gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(t!("No other folders")).css_classes(["soft"]).build()).activatable(false).build());
         }
         let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).propagate_natural_width(true).max_content_height(380).min_content_width(200).build();
         let popover = gtk::Popover::builder().child(&scroll).has_arrow(false).css_classes(["complete"]).build();
@@ -525,7 +526,7 @@ impl PathBar {
                 bar.leave();
             } else {
                 bar.entry.add_css_class("error");
-                window.toast(&format!("There is nothing at {}", places::short(&path)));
+                window.toast(&t!("There is nothing at {path}", path = places::short(&path)));
             }
         }));
     }
@@ -533,8 +534,8 @@ impl PathBar {
     // ---- searching
 
     fn build_search(self: &Rc<Self>) {
-        self.everywhere.set_tooltip_text(Some("Your home folder and the drives chosen in the preferences"));
-        self.contents.set_tooltip_text(Some("Look for the words inside files, not only in their names"));
+        self.everywhere.set_tooltip_text(Some(t!("Your home folder and the drives chosen in the preferences")));
+        self.contents.set_tooltip_text(Some(t!("Look for the words inside files, not only in their names")));
         self.everywhere.set_group(Some(&self.here));
         self.here.set_active(true);
         let line = gtk::Box::builder().spacing(4).css_classes(["filters"]).build();
@@ -545,7 +546,7 @@ impl PathBar {
         line.append(&self.contents);
         line.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         for (label, word) in CHIPS {
-            let chip = gtk::ToggleButton::builder().label(label).tooltip_text(word).css_classes(["flat", "chip"]).build();
+            let chip = gtk::ToggleButton::builder().label(tr(label)).tooltip_text(word).css_classes(["flat", "chip"]).build();
             chip.connect_toggled(glib::clone!(#[weak(rename_to = bar)] self, move |c| if !bar.quiet.get() {
                 bar.search.set_text(&with_word(&bar.search.text(), word, c.is_active()));
                 bar.search.grab_focus_without_selecting();
@@ -564,7 +565,7 @@ impl PathBar {
         }));
         for toggle in [&self.everywhere, &self.contents, &self.words, &self.regex] {
             toggle.connect_toggled(glib::clone!(#[weak(rename_to = bar)] self, move |_| {
-                bar.search.set_placeholder_text(Some(if bar.contents.is_active() { "Search inside files" } else { "Search by name" }));
+                bar.search.set_placeholder_text(Some(if bar.contents.is_active() { t!("Search inside files") } else { t!("Search by name") }));
                 bar.show_note();
                 bar.typed();
             }));
@@ -629,7 +630,7 @@ impl PathBar {
     }
 
     fn name_here(&self, root: &Path) {
-        self.here.set_tooltip_text(Some(&format!("{} and the folders in it", places::short(root))));
+        self.here.set_tooltip_text(Some(&t!("{folder} and the folders in it", folder = places::short(root))));
     }
 
     /// What there is to know about a search over everything, when it is not just the finds.
@@ -645,12 +646,12 @@ impl PathBar {
         let now = index::state();
         let known = now.about.as_ref().map(|a| index::ago(a.at));
         let (text, button): (String, Option<(&str, Press)>) = match (known, now.working) {
-            _ if now.off => ("There is no list of your files, so this reads the disk and only looks in your home folder.".into(), Some(("Keep a list", || settings::update(|s| s.index = true)))),
-            (None, Some(count)) => (format!("Listing your files, {} so far. Until that is done, a search reads the disk and takes longer.", format::count(count as usize, "name", "names")), None),
-            (_, None) if now.trouble.is_some() => (now.trouble.unwrap_or_default(), Some(("Try again", || index::refresh(index::Want::Now)))),
-            (Some(ago), None) if now.saving => (format!("The battery saver is on, so this goes by the list from {ago}."), Some(("Bring it up to date", || index::refresh(index::Want::Now)))),
-            (None, None) if now.saving => ("The battery saver is on, so there is no list of your files yet and a search reads the disk.".into(), Some(("Make the list now", || index::refresh(index::Want::Now)))),
-            _ if self.window.upgrade().and_then(|w| w.try_pane()).is_some_and(|p| p.entry_count() >= MOST) => (format!("These are the {}. More words or a filter narrow them down.", format::count(MOST, "best match", "best matches")), None),
+            _ if now.off => (t!("There is no list of your files, so this reads the disk and only looks in your home folder.").into(), Some((t!("Keep a list"), || settings::update(|s| s.index = true)))),
+            (None, Some(count)) => (tn!("Listing your files, {n} name so far. Until that is done, a search reads the disk and takes longer.", "Listing your files, {n} names so far. Until that is done, a search reads the disk and takes longer.", n = count), None),
+            (_, None) if now.trouble.is_some() => (now.trouble.unwrap_or_default(), Some((t!("Try again"), || index::refresh(index::Want::Now)))),
+            (Some(ago), None) if now.saving => (t!("The battery saver is on, so this goes by the list from {ago}.", ago), Some((t!("Bring it up to date"), || index::refresh(index::Want::Now)))),
+            (None, None) if now.saving => (t!("The battery saver is on, so there is no list of your files yet and a search reads the disk.").into(), Some((t!("Make the list now"), || index::refresh(index::Want::Now)))),
+            _ if self.window.upgrade().and_then(|w| w.try_pane()).is_some_and(|p| p.entry_count() >= MOST) => (tn!("These are the {n} best match. More words or a filter narrow them down.", "These are the {n} best matches. More words or a filter narrow them down.", n = MOST), None),
             _ => return,
         };
         self.note.append(&gtk::Label::builder().label(&text).wrap(true).xalign(0.0).css_classes(["soft", "caption"]).build());

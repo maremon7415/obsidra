@@ -1,5 +1,6 @@
 //! Lists of files to take elsewhere: the names on the clipboard, or a table in a file.
 
+use obsidra_core::{lang::{self, tr}, mark, t, tn};
 use crate::pane::{Column, Order, written};
 use crate::transfers;
 use crate::window::Window;
@@ -15,14 +16,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-const FORMS: [(Form, &str, &str); 3] = [(Form::Text, "Text", "txt"), (Form::Csv, "Spreadsheet (CSV)", "csv"), (Form::Html, "Web page", "html")];
+const FORMS: [(Form, &str, &str); 3] = [(Form::Text, mark!("Text"), "txt"), (Form::Csv, mark!("Spreadsheet (CSV)"), "csv"), (Form::Html, mark!("Web page"), "html")];
 /// Rows of the preview.
 const SHOWN: usize = 7;
 
 pub fn copy_names(window: &Window) {
     let names: Vec<_> = window.pane().selected().iter().map(|e| e.display_name().into_owned()).collect();
     crate::clipboard::set_text(&names.join("\n"));
-    window.toast(&if names.len() == 1 { "Name copied".into() } else { format!("{} copied", format::count(names.len(), "name", "names")) });
+    window.toast(&if names.len() == 1 { t!("Name copied").into() } else { tn!("{n} name copied", "{n} names copied", n = names.len()) });
 }
 
 type Rows = Arc<Vec<Arc<Entry>>>;
@@ -70,7 +71,7 @@ impl Job {
     }
 
     fn head(&self) -> Vec<&'static str> {
-        std::iter::once("Name").chain(self.columns.iter().map(|c| c.title(false))).collect()
+        std::iter::once(t!("Name")).chain(self.columns.iter().map(|c| c.title(false))).collect()
     }
 
     fn row(&self, e: &Entry, exact: bool) -> Vec<String> {
@@ -105,8 +106,8 @@ pub fn open(window: &Window) {
     let has_folders = job.entries.iter().any(|e| e.is_dir() && !e.is_link);
 
     let forms = gtk::Box::builder().css_classes(["linked", "levels"]).homogeneous(true).build();
-    let details = gtk::CheckButton::builder().label("With the columns on screen").active(true).build();
-    let deep = gtk::CheckButton::builder().label("All files in the folders").visible(has_folders).build();
+    let details = gtk::CheckButton::builder().label(t!("With the columns on screen")).active(true).build();
+    let deep = gtk::CheckButton::builder().label(t!("All files in the folders")).visible(has_folders).build();
     let head = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).css_classes(["cleanup-head"]).build();
     head.append(&forms);
     let checks = gtk::Box::builder().spacing(18).build();
@@ -114,10 +115,10 @@ pub fn open(window: &Window) {
     checks.append(&deep);
     head.append(&checks);
     let table = gtk::Grid::builder().column_spacing(20).row_spacing(6).css_classes(["list-preview"]).build();
-    table.update_property(&[gtk::accessible::Property::Label("The first lines of the list")]);
+    table.update_property(&[gtk::accessible::Property::Label(t!("The first lines of the list"))]);
     let scroll = gtk::ScrolledWindow::builder().child(&table).vexpand(true).css_classes(["ops-slab", "list-slab"]).build();
     let sum = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).css_classes(["soft"]).build();
-    let go = gtk::Button::builder().label("Save…").css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).sensitive(false).build();
+    let go = gtk::Button::builder().label(t!("Save…")).css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).sensitive(false).build();
     let foot = gtk::Box::builder().spacing(12).css_classes(["tool-foot"]).build();
     foot.append(&sum);
     foot.append(&go);
@@ -125,14 +126,14 @@ pub fn open(window: &Window) {
     whole.append(&head);
     whole.append(&scroll);
     let page = adw::ToolbarView::builder().content(&whole).build();
-    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Save list of files", &title)).build());
+    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Save list of files"), &title)).build());
     page.add_bottom_bar(&foot);
-    let dialog = adw::Dialog::builder().title("Save list of files").content_width(640).content_height(480).child(&page).default_widget(&go).build();
+    let dialog = adw::Dialog::builder().title(t!("Save list of files")).content_width(640).content_height(480).child(&page).default_widget(&go).build();
 
     let form = Rc::new(Cell::new(0usize));
     let mut first: Option<gtk::ToggleButton> = None;
     for (i, (_, name, _)) in FORMS.iter().enumerate() {
-        let button = gtk::ToggleButton::builder().label(*name).active(i == 0).build();
+        let button = gtk::ToggleButton::builder().label(tr(name)).active(i == 0).build();
         button.set_group(first.as_ref());
         first.get_or_insert(button.clone());
         button.connect_toggled(glib::clone!(#[strong] form, move |b| if b.is_active() { form.set(i) }));
@@ -174,9 +175,9 @@ pub fn open(window: &Window) {
             }
             let more = all.len().saturating_sub(SHOWN);
             if more > 0 {
-                table.attach(&gtk::Label::builder().label(format!("and {} more", format::count(more, "", "").trim_end())).xalign(0.0).css_classes(["soft", "caption"]).build(), 0, SHOWN as i32 + 1, 1, 1);
+                table.attach(&gtk::Label::builder().label(t!("and {more} more", more = lang::number(more as u64))).xalign(0.0).css_classes(["soft", "caption"]).build(), 0, SHOWN as i32 + 1, 1, 1);
             }
-            sum.set_label(&format::count(all.len(), "line", "lines"));
+            sum.set_label(&tn!("{n} line", "{n} lines", n = all.len()));
             go.set_sensitive(!all.is_empty());
             ready.replace(Some((job, Arc::new(all))));
         }));
@@ -191,14 +192,14 @@ pub fn open(window: &Window) {
         let (kind, _, ending) = FORMS[form.get()];
         let Some((job, all)) = ready.borrow().clone() else { return };
         let title = title.clone();
-        let ask = gtk::FileDialog::builder().title("Save list of files").initial_name(format!("{}.{ending}", title.replace('/', "-"))).modal(true).build();
+        let ask = gtk::FileDialog::builder().title(t!("Save list of files")).initial_name(format!("{}.{ending}", title.replace('/', "-"))).modal(true).build();
         if let Some(dir) = folder.as_ref().filter(|d| text::may_write(d)) {
             ask.set_initial_folder(Some(&gio::File::for_path(dir)));
         }
         glib::spawn_future_local(glib::clone!(#[weak] window, #[weak] dialog, async move {
             let Ok(chosen) = ask.save_future(Some(&window)).await else { return };
             dialog.close();
-            let Some(to) = chosen.path() else { return window.toast("Files can only be saved in folders of this computer") };
+            let Some(to) = chosen.path() else { return window.toast(t!("Files can only be saved in folders of this computer")) };
             finish(&window, job, all, kind, title, to).await;
         }));
     }));
@@ -214,9 +215,9 @@ async fn finish(window: &Window, job: Job, all: Rows, form: Form, title: String,
         save(&to, &listing::write(form, &title, &job.head(), &rows))
     }).await;
     match done {
-        Ok(Ok(steps)) => transfers::told(window, &format!("Saved \u{201c}{name}\u{201d}"), Undo { label: format!("Save \u{201c}{name}\u{201d}"), steps }),
-        Ok(Err(e)) => window.toast(&format!("The list was not saved: {}", ops::explain(&e))),
-        Err(_) => window.toast("The list was not saved"),
+        Ok(Ok(steps)) => transfers::told(window, &t!("Saved “{name}”", name), Undo { label: t!("Save “{name}”", name), steps }),
+        Ok(Err(e)) => window.toast(&t!("The list was not saved: {why}", why = ops::explain(&e))),
+        Err(_) => window.toast(t!("The list was not saved")),
     }
 }
 
@@ -229,7 +230,7 @@ pub fn save_now(window: &Window, to: PathBuf) {
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let work = job.clone();
         let Ok(all) = gio::spawn_blocking(move || work.gather(true, &Cancel::default())).await else { return };
-        finish(&window, job, Arc::new(all), form, "List".into(), to).await;
+        finish(&window, job, Arc::new(all), form, t!("List").into(), to).await;
     }));
 }
 

@@ -28,6 +28,7 @@ mod symbols;
 mod xls;
 mod xlsx;
 
+use crate::t;
 pub use dml::{Theme, from_hsl, to_hsl};
 pub use shape::{Fill, Frame, Seg, Shape, Stroke};
 
@@ -424,7 +425,7 @@ impl Doc {
             para.push("", &Arc::default());
         }
         if self.paras.len() >= MOST_PARAS {
-            self.trouble = Some("This document is too long to be shown whole");
+            self.trouble = Some(t!("This document is too long to be shown whole"));
             return Block::Para(self.paras.len() as u32 - 1);
         }
         para.text.shrink_to_fit();
@@ -665,12 +666,12 @@ pub enum Trouble {
 impl std::fmt::Display for Trouble {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Trouble::Missing => "The file can’t be read. It may be gone, or you may not have permission.",
-            Trouble::Damaged => "The file is damaged, or it is not what its name says.",
-            Trouble::Locked => "The file is protected with a password, which Obsidra can’t open yet.",
-            Trouble::Empty => "There is nothing in this file.",
-            Trouble::Unknown => "Obsidra can’t read this kind of file.",
-            Trouble::TooLarge => "The file is too large to be opened here.",
+            Trouble::Missing => t!("The file can’t be read. It may be gone, or you may not have permission."),
+            Trouble::Damaged => t!("The file is damaged, or it is not what its name says."),
+            Trouble::Locked => t!("The file is protected with a password, which Obsidra can’t open yet."),
+            Trouble::Empty => t!("There is nothing in this file."),
+            Trouble::Unknown => t!("Obsidra can’t read this kind of file."),
+            Trouble::TooLarge => t!("The file is too large to be opened here."),
         })
     }
 }

@@ -1,6 +1,7 @@
 //! The column titles over the details view: click to sort, drag an edge to resize, drag a title to move
 //! the column, right-click to choose columns.
 
+use obsidra_core::t;
 use super::{Column, Pane};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -128,7 +129,7 @@ impl Header {
         }
         self.imp().titles.take().iter().for_each(|(_, b, _)| b.unparent());
         for column in wanted {
-            let label = gtk::Label::builder().label("Name").ellipsize(gtk::pango::EllipsizeMode::End).build();
+            let label = gtk::Label::builder().label(t!("Name")).ellipsize(gtk::pango::EllipsizeMode::End).build();
             let arrow = gtk::Image::from_icon_name("pan-up-symbolic");
             let title = gtk::Box::new(gtk::Orientation::Horizontal, 2);
             if column.is_some_and(Column::is_number) {
@@ -189,7 +190,7 @@ impl Header {
             set("sorted", on);
             set("down", on && sort.descending);
             button.update_state(&[gtk::accessible::State::Pressed(if on { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
-            button.set_tooltip_text(on.then_some(if sort.descending { "Sorted from high to low" } else { "Sorted from low to high" }));
+            button.set_tooltip_text(on.then_some(if sort.descending { t!("Sorted from high to low") } else { t!("Sorted from low to high") }));
         }
     }
 

@@ -1,5 +1,6 @@
 //! PowerPoint's old slides (97 to 2003).
 
+use crate::t;
 use super::escher::{self, Art, first, plain_colour, records};
 use super::ole::{Ole, cut, i16_at, i32_at, u16_at, u32_at};
 use super::pptx::words;
@@ -384,7 +385,7 @@ impl<'a> Reader<'a> {
             self.deck.slides.push(out);
         }
         if lost {
-            self.deck.doc.trouble = Some("This file is damaged. Some slides are missing.");
+            self.deck.doc.trouble = Some(t!("This file is damaged. Some slides are missing."));
         }
     }
 

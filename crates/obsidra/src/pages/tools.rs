@@ -1,6 +1,7 @@
 //! Other programs that draw pages, where they are installed: `pdftoppm` for what our own way can't draw, `ddjvu` for DjVu,
 //! Ghostscript, MuPDF or libgxps for PostScript and XPS.
 
+use obsidra_core::mark;
 use super::{Kind, Opened, Picture, Put};
 use crate::thumbs::sandbox::Desk;
 use gtk::glib;
@@ -36,7 +37,7 @@ pub fn pdf_sizes(desk: &Desk, file: &Path, gone: Gone) -> Opened {
 
 pub fn djvu_sizes(desk: &Desk, file: &Path, gone: Gone) -> Opened {
     let (Some(tool), Some(_)) = (glib::find_program_in_path("djvused"), glib::find_program_in_path("ddjvu")) else {
-        return Opened::Missing("Install djvulibre (djvulibre-bin on Debian and Ubuntu) to read DjVu files here.".into());
+        return Opened::Missing(mark!("Install djvulibre (djvulibre-bin on Debian and Ubuntu) to read DjVu files here.").into());
     };
     if !desk.run(&tool, &["-e".into(), "n".into(), file.into()], file, gone) {
         return Opened::Broken;
@@ -73,10 +74,10 @@ pub fn to_pdf(desk: &Desk, file: &Path, first: bool, gone: Gone) -> Result<PathB
             args.extend([file.into(), made.into()]);
             desk.run(&tool, &args, file, gone)
         } else {
-            return Err(Opened::Missing("Install MuPDF’s tools (mupdf-tools) or libgxps to read XPS files here.".into()));
+            return Err(Opened::Missing(mark!("Install MuPDF’s tools (mupdf-tools) or libgxps to read XPS files here.").into()));
         }
     } else {
-        let Some(tool) = glib::find_program_in_path("gs") else { return Err(Opened::Missing("Install Ghostscript to read PostScript files here.".into())) };
+        let Some(tool) = glib::find_program_in_path("gs") else { return Err(Opened::Missing(mark!("Install Ghostscript to read PostScript files here.").into())) };
         let mut out = OsString::from("-sOutputFile=");
         out.push(&made);
         let mut args: Vec<OsString> = ["-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite"].map(Into::into).into();

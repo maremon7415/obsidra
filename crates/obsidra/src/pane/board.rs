@@ -2,6 +2,7 @@
 //! only for what is on screen. GTK's own list and grid can't show titles between tiles, fold a
 //! group, or lay out pictures of different widths, and one surface means one way to click and type.
 
+use obsidra_core::t;
 use super::Pane;
 use super::cell::Cell as FileCell;
 use super::layout::{HEAD, Kind, Layout, Step};
@@ -211,7 +212,7 @@ impl Board {
             board,
             move || board.show_selection()
         ));
-        board.update_property(&[gtk::accessible::Property::Label("Files")]);
+        board.update_property(&[gtk::accessible::Property::Label(t!("Files"))]);
         board.watch_pointer();
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
@@ -457,7 +458,7 @@ impl Board {
         widget.append(&title);
         widget.append(&count);
         widget.append(&gtk::Box::builder().css_classes(["group-line"]).hexpand(true).valign(gtk::Align::Center).build());
-        widget.set_tooltip_text(Some("Click to fold, right-click for more"));
+        widget.set_tooltip_text(Some(t!("Click to fold, right-click for more")));
         widget.set_parent(self);
         let group = std::rc::Rc::new(Cell::new(0));
         let click = gtk::GestureClick::builder().button(gdk::BUTTON_PRIMARY).build();
@@ -480,11 +481,11 @@ impl Board {
                 let g = group.get();
                 let run = |f: fn(&Board, usize)| -> Box<dyn Fn()> { Box::new(glib::clone!(#[weak] board, move || f(&board, g))) };
                 ui::popup(&widget, at, vec![
-                    ("Select this group", run(|b, g| b.pick_group(g, false))),
-                    ("Add this group to the selection", run(|b, g| b.pick_group(g, true))),
-                    ("Fold or unfold this group", run(|b, g| b.fold(g))),
-                    ("Fold all groups", run(|b, _| b.fold_all(true))),
-                    ("Unfold all groups", run(|b, _| b.fold_all(false))),
+                    (t!("Select this group"), run(|b, g| b.pick_group(g, false))),
+                    (t!("Add this group to the selection"), run(|b, g| b.pick_group(g, true))),
+                    (t!("Fold or unfold this group"), run(|b, g| b.fold(g))),
+                    (t!("Fold all groups"), run(|b, _| b.fold_all(true))),
+                    (t!("Unfold all groups"), run(|b, _| b.fold_all(false))),
                 ]);
             }
         ));

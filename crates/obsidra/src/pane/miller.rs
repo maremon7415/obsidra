@@ -3,6 +3,7 @@
 //! filtering, tags and git marks need nothing special. The pane that holds them (the host) keeps the
 //! history and stands for the column in use wherever the window asks for its place.
 
+use obsidra_core::t;
 use super::{Pane, Way};
 use crate::icons;
 use crate::preview::Viewer;
@@ -368,18 +369,18 @@ impl Strip {
         let date = |t: Option<i64>| t.map(|t| pane.date(t));
         let words = |t: &Option<Box<str>>| t.as_deref().map(str::to_owned);
         let lines = [
-            ("Type", Some(icons::file_type(entry).label.to_string())),
-            ("Size", (!entry.is_dir()).then(|| format::size(entry.size))),
-            ("Dimensions", meta.pixels.map(|(w, h)| format!("{w} \u{d7} {h}"))),
-            ("Duration", meta.seconds.map(meta::length)),
-            ("Title", words(&meta.title)),
-            ("Artist", words(&meta.artist)),
-            ("Album", words(&meta.album)),
-            ("Taken", date(meta.taken)),
-            ("Camera", words(&meta.camera)),
-            ("Modified", date(Some(entry.modified).filter(|&t| t > 0))),
-            ("Created", date(entry.created)),
-            ("Points to", words(&meta.target)),
+            (t!("Type"), Some(icons::file_type(entry).label.to_string())),
+            (t!("Size"), (!entry.is_dir()).then(|| format::size(entry.size))),
+            (t!("Dimensions"), meta.pixels.map(|(w, h)| format!("{w} \u{d7} {h}"))),
+            (t!("Duration"), meta.seconds.map(meta::length)),
+            (t!("Title"), words(&meta.title)),
+            (t!("Artist"), words(&meta.artist)),
+            (t!("Album"), words(&meta.album)),
+            (t!("Taken"), date(meta.taken)),
+            (t!("Camera"), words(&meta.camera)),
+            (t!("Modified"), date(Some(entry.modified).filter(|&t| t > 0))),
+            (t!("Created"), date(entry.created)),
+            (t!("Points to"), words(&meta.target)),
         ];
         for (row, (what, value)) in lines.into_iter().filter_map(|(w, v)| Some((w, v?))).enumerate() {
             self.facts.attach(&gtk::Label::builder().label(what).xalign(1.0).yalign(0.0).css_classes(["soft"]).build(), 0, row as i32, 1, 1);

@@ -1,5 +1,6 @@
 //! OpenDocument's sheets.
 
+use crate::t;
 use super::grid::{Across, Body, Cell, Columns, Drawn, Formats, Grid, MOST_COLUMNS, MOST_ROWS, Over, Range, Sheet, Style, Tell, Value, needed};
 use super::markup::{Markup, Node, Token};
 use super::odf::{self, Odf, Styles, borders, length};
@@ -181,7 +182,7 @@ fn whole(path: &Path, mut markup: Markup, mut styles: Styles, views: HashMap<Str
         return Err(Trouble::Damaged);
     }
     if !ended {
-        grid.warn("This file is damaged. Its end is missing.");
+        grid.warn(t!("This file is damaged. Its end is missing."));
     }
     Ok((styles, over))
 }

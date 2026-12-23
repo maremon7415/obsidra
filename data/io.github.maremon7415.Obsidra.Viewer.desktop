@@ -2,7 +2,9 @@
 Type=Application
 Name=Obsidra
 GenericName=File viewer and editor
+GenericName[bn]=ফাইল দেখা আর এডিট
 Comment=Read, edit, look at and play files
+Comment[bn]=ফাইল পড়ুন, এডিট করুন, দেখুন আর চালান
 Exec=obsidra --view %F
 Icon=io.github.maremon7415.Obsidra
 Terminal=false

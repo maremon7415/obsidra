@@ -13,6 +13,7 @@ mod setter;
 mod sheet;
 mod slides;
 
+use obsidra_core::t;
 use super::{Frame, Group, Kind, Reader};
 use gtk::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -58,7 +59,7 @@ impl Default for Shown {
 
 /// For what can only be read here: a word at the bottom that leads to a program that can change it.
 fn elsewhere() -> Vec<gtk::Widget> {
-    vec![gtk::Button::builder().label("Open in another app").action_name("view.outside").css_classes(["flat", "elsewhere"]).valign(gtk::Align::Center).build().upcast()]
+    vec![gtk::Button::builder().label(t!("Open in another app")).action_name("view.outside").css_classes(["flat", "elsewhere"]).valign(gtk::Align::Center).build().upcast()]
 }
 
 /// Says why there is nothing to see: in the window's own way, or in place of the document in a quick look.

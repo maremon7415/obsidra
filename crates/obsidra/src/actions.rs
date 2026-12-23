@@ -24,6 +24,11 @@ pub fn all() -> impl Iterator<Item = &'static Action> {
 
 impl Action {
     /// The user's keys when they changed them, the built-in ones otherwise.
+    /// The name in the language in use.
+    pub fn title(&self) -> &'static str {
+        obsidra_core::lang::tr(self.label)
+    }
+
     pub fn keys_now(&self) -> Vec<String> {
         crate::settings::get().keys.get(self.name).cloned().unwrap_or_else(|| self.keys.iter().map(|k| k.to_string()).collect())
     }

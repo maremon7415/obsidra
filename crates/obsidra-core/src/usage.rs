@@ -1,5 +1,6 @@
 //! What takes the space: folder sizes as the disk counts them, with hard links counted once.
 
+use crate::{t, tn};
 use crate::{Cancel, format, search};
 use anyhow::{Context, Result};
 use rayon::prelude::*;
@@ -32,7 +33,7 @@ pub struct Rest {
 
 impl Node {
     pub fn label(&self) -> String {
-        format!("{} in {}", format::size(self.size), format::count(self.files as usize, "file", "files"))
+        tn!("{size} in {n} file", "{size} in {n} files", n = self.files, size = format::size(self.size))
     }
 
     /// The folder at `path` below this one.
@@ -124,8 +125,8 @@ pub struct Usage {
 /// Measures `root` without leaving its file system. `partial` gets the top level as far as it is
 /// known, about eight times a second.
 pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Result<Usage> {
-    let meta = std::fs::metadata(root).with_context(|| format!("Could not read {}", root.display()))?;
-    let items = std::fs::read_dir(root).with_context(|| format!("Could not read {}", root.display()))?;
+    let meta = std::fs::metadata(root).with_context(|| t!("Could not read {folder}", folder = root.display()))?;
+    let items = std::fs::read_dir(root).with_context(|| t!("Could not read {folder}", folder = root.display()))?;
     let scan = Scan { device: meta.dev(), seen: Mutex::default(), cancel, unreadable: AtomicU64::new(0) };
     // The top level is walked here, so that each of its folders has a sum to show while it grows.
     let mut top = Node { name: root.file_name().unwrap_or(root.as_os_str()).into(), size: meta.blocks() * 512, is_dir: true, ..Node::default() };
@@ -180,7 +181,7 @@ pub fn scan(root: &Path, cancel: &Cancel, partial: &(dyn Fn(Node) + Sync)) -> Re
         inside
     });
     if cancel.is_cancelled() {
-        anyhow::bail!("Cancelled");
+        anyhow::bail!(t!("Cancelled"));
     }
     Ok(Usage { root: with(inside), unreadable: scan.unreadable.into_inner() })
 }

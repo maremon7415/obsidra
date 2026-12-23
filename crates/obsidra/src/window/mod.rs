@@ -4,6 +4,7 @@ mod header;
 mod pane_ext;
 mod tab;
 
+use obsidra_core::{mark, t, tn};
 pub use pane_ext::PaneExt;
 pub use tab::Tab;
 
@@ -28,45 +29,45 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 pub const ACTIONS: &[Action] = &[
-    Action { name: "home", label: "Home", group: "Go", icon: "user-home-symbolic", keys: &["<Alt>Home"], run: |w| w.go(&Location::Home), enabled: None },
-    Action { name: "edit-path", label: "Type a path", group: "Go", icon: "obsidra-path-symbolic", keys: &["<Ctrl>l"], run: |w| w.pathbar().edit(), enabled: None },
-    Action { name: "search", label: "Search", group: "Go", icon: "system-search-symbolic", keys: &["<Ctrl>f"], run: |w| w.pathbar().toggle_search(), enabled: None },
-    Action { name: "search-everywhere", label: "Search everywhere", group: "Go", icon: "obsidra-search-everywhere-symbolic", keys: &["<Ctrl><Shift>f"], run: |w| w.pathbar().search_everywhere(), enabled: None },
-    Action { name: "palette", label: "Find a command or place", group: "Go", icon: "obsidra-palette-symbolic", keys: &["<Ctrl>k", "<Ctrl><Shift>p"], run: crate::palette::present, enabled: None },
-    Action { name: "connect", label: "Connect to server", group: "Go", icon: "network-server-symbolic", keys: &[], run: crate::connect::present, enabled: None },
-    Action { name: "new-window", label: "New window", group: "Tabs and windows", icon: "window-new-symbolic", keys: &["<Ctrl>n"], run: |w| w.new_window(), enabled: None },
-    Action { name: "new-tab", label: "New tab", group: "Tabs and windows", icon: "tab-new-symbolic", keys: &["<Ctrl>t"], run: |w| w.open_tab(&w.pane().location()), enabled: None },
-    Action { name: "close-tab", label: "Close tab", group: "Tabs and windows", icon: "obsidra-tab-close-symbolic", keys: &["<Ctrl>w"], run: |w| w.with_page(|tabs, page| tabs.close_page(page)), enabled: None },
-    Action { name: "close-other-tabs", label: "Close other tabs", group: "Tabs and windows", icon: "obsidra-tab-close-others-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.close_other_pages(page)), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
-    Action { name: "reopen-tab", label: "Reopen closed tab", group: "Tabs and windows", icon: "obsidra-tab-reopen-symbolic", keys: &["<Ctrl><Shift>t"], run: |w| w.reopen_tab(), enabled: Some(|w| !w.imp().closed.borrow().is_empty()) },
-    Action { name: "duplicate-tab", label: "Duplicate tab", group: "Tabs and windows", icon: "obsidra-tab-duplicate-symbolic", keys: &[], run: |w| w.duplicate_tab(), enabled: None },
-    Action { name: "pin-tab", label: "Pin or unpin tab", group: "Tabs and windows", icon: "obsidra-tab-pin-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.set_page_pinned(page, !page.is_pinned())), enabled: None },
-    Action { name: "tab-to-window", label: "Move tab to a new window", group: "Tabs and windows", icon: "obsidra-tab-to-window-symbolic", keys: &[], run: |w| w.tab_to_window(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
-    Action { name: "split", label: "Split view", group: "Two panes", icon: "view-dual-symbolic", keys: &["F3"], run: |w| w.split(), enabled: None },
-    Action { name: "switch-pane", label: "Switch to the other pane", group: "Two panes", icon: "obsidra-switch-pane-symbolic", keys: &["F6"], run: |w| { w.tab().switch(); w.arrived() }, enabled: Some(|w| w.other_folder().is_some() || w.tab().other().is_some()) },
-    Action { name: "copy-across", label: "Copy to the other pane", group: "Two panes", icon: "obsidra-copy-across-symbolic", keys: &["<Shift>F5"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
-    Action { name: "move-across", label: "Move to the other pane", group: "Two panes", icon: "obsidra-move-across-symbolic", keys: &["<Shift>F6", "F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
-    Action { name: "compare-panes", label: "Compare panes", group: "Two panes", icon: "obsidra-compare-panes-symbolic", keys: &["<Ctrl><Alt>m"], run: |w| w.tab().toggle_compare(), enabled: Some(crate::compare::possible) },
-    Action { name: "preview", label: "Quick look", group: "View", icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
-    Action { name: "compare", label: "Compare the two files", group: "View", icon: "obsidra-compare-files-symbolic", keys: &["<Ctrl><Alt>b"], run: |w| w.quick().compare(), enabled: Some(|w| w.pane().on_disk() && crate::preview::compare::can(&w.pane().selected())) },
-    Action { name: "side-preview", label: "Preview pane", group: "View", icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
-    Action { name: "sidebar", label: "Sidebar", group: "View", icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
-    Action { name: "terminal", label: "Terminal panel", group: "View", icon: "utilities-terminal-symbolic", keys: &["F4"], run: |w| w.tab().toggle_console(), enabled: None },
-    Action { name: "focus-terminal", label: "Switch between files and terminal", group: "View", icon: "obsidra-terminal-focus-symbolic", keys: &["<Ctrl><Shift>F4"], run: |w| w.focus_terminal(), enabled: Some(|w| w.tab().console().is_some_and(|c| c.is_open())) },
-    Action { name: "folder-tree", label: "Folder tree", group: "View", icon: "obsidra-tree-symbolic", keys: &["F7"], run: |w| w.toggle_tree(), enabled: None },
-    Action { name: "shelf", label: "Shelf", group: "View", icon: "obsidra-shelf-symbolic", keys: &[], run: |w| w.toggle_shelf(), enabled: None },
-    Action { name: "add-to-shelf", label: "Put on the shelf", group: "Files", icon: "obsidra-shelf-add-symbolic", keys: &["<Ctrl><Shift>s"], run: |w| {
+    Action { name: "home", label: mark!("Home"), group: mark!("Go"), icon: "user-home-symbolic", keys: &["<Alt>Home"], run: |w| w.go(&Location::Home), enabled: None },
+    Action { name: "edit-path", label: mark!("Type a path"), group: mark!("Go"), icon: "obsidra-path-symbolic", keys: &["<Ctrl>l"], run: |w| w.pathbar().edit(), enabled: None },
+    Action { name: "search", label: mark!("Search"), group: mark!("Go"), icon: "system-search-symbolic", keys: &["<Ctrl>f"], run: |w| w.pathbar().toggle_search(), enabled: None },
+    Action { name: "search-everywhere", label: mark!("Search everywhere"), group: mark!("Go"), icon: "obsidra-search-everywhere-symbolic", keys: &["<Ctrl><Shift>f"], run: |w| w.pathbar().search_everywhere(), enabled: None },
+    Action { name: "palette", label: mark!("Find a command or place"), group: mark!("Go"), icon: "obsidra-palette-symbolic", keys: &["<Ctrl>k", "<Ctrl><Shift>p"], run: crate::palette::present, enabled: None },
+    Action { name: "connect", label: mark!("Connect to server"), group: mark!("Go"), icon: "network-server-symbolic", keys: &[], run: crate::connect::present, enabled: None },
+    Action { name: "new-window", label: mark!("New window"), group: mark!("Tabs and windows"), icon: "window-new-symbolic", keys: &["<Ctrl>n"], run: |w| w.new_window(), enabled: None },
+    Action { name: "new-tab", label: mark!("New tab"), group: mark!("Tabs and windows"), icon: "tab-new-symbolic", keys: &["<Ctrl>t"], run: |w| w.open_tab(&w.pane().location()), enabled: None },
+    Action { name: "close-tab", label: mark!("Close tab"), group: mark!("Tabs and windows"), icon: "obsidra-tab-close-symbolic", keys: &["<Ctrl>w"], run: |w| w.with_page(|tabs, page| tabs.close_page(page)), enabled: None },
+    Action { name: "close-other-tabs", label: mark!("Close other tabs"), group: mark!("Tabs and windows"), icon: "obsidra-tab-close-others-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.close_other_pages(page)), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
+    Action { name: "reopen-tab", label: mark!("Reopen closed tab"), group: mark!("Tabs and windows"), icon: "obsidra-tab-reopen-symbolic", keys: &["<Ctrl><Shift>t"], run: |w| w.reopen_tab(), enabled: Some(|w| !w.imp().closed.borrow().is_empty()) },
+    Action { name: "duplicate-tab", label: mark!("Duplicate tab"), group: mark!("Tabs and windows"), icon: "obsidra-tab-duplicate-symbolic", keys: &[], run: |w| w.duplicate_tab(), enabled: None },
+    Action { name: "pin-tab", label: mark!("Pin or unpin tab"), group: mark!("Tabs and windows"), icon: "obsidra-tab-pin-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.set_page_pinned(page, !page.is_pinned())), enabled: None },
+    Action { name: "tab-to-window", label: mark!("Move tab to a new window"), group: mark!("Tabs and windows"), icon: "obsidra-tab-to-window-symbolic", keys: &[], run: |w| w.tab_to_window(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
+    Action { name: "split", label: mark!("Split view"), group: mark!("Two panes"), icon: "view-dual-symbolic", keys: &["F3"], run: |w| w.split(), enabled: None },
+    Action { name: "switch-pane", label: mark!("Switch to the other pane"), group: mark!("Two panes"), icon: "obsidra-switch-pane-symbolic", keys: &["F6"], run: |w| { w.tab().switch(); w.arrived() }, enabled: Some(|w| w.other_folder().is_some() || w.tab().other().is_some()) },
+    Action { name: "copy-across", label: mark!("Copy to the other pane"), group: mark!("Two panes"), icon: "obsidra-copy-across-symbolic", keys: &["<Shift>F5"], run: |w| w.across(|sources, to| Request::Copy { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "move-across", label: mark!("Move to the other pane"), group: mark!("Two panes"), icon: "obsidra-move-across-symbolic", keys: &["<Shift>F6", "F8"], run: |w| w.across(|sources, to| Request::Move { sources, to }), enabled: Some(Window::can_cross) },
+    Action { name: "compare-panes", label: mark!("Compare panes"), group: mark!("Two panes"), icon: "obsidra-compare-panes-symbolic", keys: &["<Ctrl><Alt>m"], run: |w| w.tab().toggle_compare(), enabled: Some(crate::compare::possible) },
+    Action { name: "preview", label: mark!("Quick look"), group: mark!("View"), icon: "view-reveal-symbolic", keys: &["space"], run: |w| w.quick().toggle(), enabled: Some(|w| w.quick().is_open() || !w.pane().selected().is_empty()) },
+    Action { name: "compare", label: mark!("Compare the two files"), group: mark!("View"), icon: "obsidra-compare-files-symbolic", keys: &["<Ctrl><Alt>b"], run: |w| w.quick().compare(), enabled: Some(|w| w.pane().on_disk() && crate::preview::compare::can(&w.pane().selected())) },
+    Action { name: "side-preview", label: mark!("Preview pane"), group: mark!("View"), icon: "sidebar-show-right-symbolic", keys: &["<Alt>p"], run: |_| settings::update(|s| s.show_preview = !s.show_preview), enabled: None },
+    Action { name: "sidebar", label: mark!("Sidebar"), group: mark!("View"), icon: "sidebar-show-symbolic", keys: &["F9"], run: |w| w.toggle_sidebar(), enabled: None },
+    Action { name: "terminal", label: mark!("Terminal panel"), group: mark!("View"), icon: "utilities-terminal-symbolic", keys: &["F4"], run: |w| w.tab().toggle_console(), enabled: None },
+    Action { name: "focus-terminal", label: mark!("Switch between files and terminal"), group: mark!("View"), icon: "obsidra-terminal-focus-symbolic", keys: &["<Ctrl><Shift>F4"], run: |w| w.focus_terminal(), enabled: Some(|w| w.tab().console().is_some_and(|c| c.is_open())) },
+    Action { name: "folder-tree", label: mark!("Folder tree"), group: mark!("View"), icon: "obsidra-tree-symbolic", keys: &["F7"], run: |w| w.toggle_tree(), enabled: None },
+    Action { name: "shelf", label: mark!("Shelf"), group: mark!("View"), icon: "obsidra-shelf-symbolic", keys: &[], run: |w| w.toggle_shelf(), enabled: None },
+    Action { name: "add-to-shelf", label: mark!("Put on the shelf"), group: mark!("Files"), icon: "obsidra-shelf-add-symbolic", keys: &["<Ctrl><Shift>s"], run: |w| {
         shelf::add(w.pane().selected().iter().map(|e| e.path()).collect());
         w.uncover_sidebar();
     }, enabled: Some(|w| w.pane().on_disk() && w.pane().location() != Location::Trash && !w.pane().selected().is_empty()) },
-    Action { name: "folder-icon", label: "Folder icon and colour…", group: "Folders", icon: "obsidra-folder-look-symbolic", keys: &[], run: crate::folder_look::choose, enabled: Some(crate::folder_look::possible) },
-    Action { name: "wallpaper", label: "Set as wallpaper", group: "Files", icon: "preferences-desktop-wallpaper-symbolic", keys: &[], run: crate::wallpaper::set, enabled: Some(crate::wallpaper::possible) },
-    Action { name: "fullscreen", label: "Full screen", group: "View", icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
-    Action { name: "pin-folder", label: "Pin this folder to the sidebar", group: "Folders", icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
-    Action { name: "preferences", label: "Preferences", group: "Obsidra", icon: "emblem-system-symbolic", keys: &["<Ctrl>comma"], run: crate::prefs::present, enabled: None },
-    Action { name: "shortcuts", label: "Keyboard shortcuts", group: "Obsidra", icon: "preferences-desktop-keyboard-shortcuts-symbolic", keys: &["<Ctrl>question"], run: crate::prefs::shortcuts, enabled: None },
-    Action { name: "about", label: "About Obsidra", group: "Obsidra", icon: "help-about-symbolic", keys: &[], run: crate::prefs::about, enabled: None },
-    Action { name: "quit", label: "Quit", group: "Obsidra", icon: "application-exit-symbolic", keys: &["<Ctrl>q"], run: |w| w.quit(), enabled: None },
+    Action { name: "folder-icon", label: mark!("Folder icon and colour…"), group: mark!("Folders"), icon: "obsidra-folder-look-symbolic", keys: &[], run: crate::folder_look::choose, enabled: Some(crate::folder_look::possible) },
+    Action { name: "wallpaper", label: mark!("Set as wallpaper"), group: mark!("Files"), icon: "preferences-desktop-wallpaper-symbolic", keys: &[], run: crate::wallpaper::set, enabled: Some(crate::wallpaper::possible) },
+    Action { name: "fullscreen", label: mark!("Full screen"), group: mark!("View"), icon: "view-fullscreen-symbolic", keys: &["F11"], run: |w| w.set_fullscreened(!w.is_fullscreen()), enabled: None },
+    Action { name: "pin-folder", label: mark!("Pin this folder to the sidebar"), group: mark!("Folders"), icon: "view-pin-symbolic", keys: &["<Ctrl>b"], run: |w| w.pin_folder(), enabled: Some(|w| w.pane().location().folder().is_some()) },
+    Action { name: "preferences", label: mark!("Preferences"), group: "Obsidra", icon: "emblem-system-symbolic", keys: &["<Ctrl>comma"], run: crate::prefs::present, enabled: None },
+    Action { name: "shortcuts", label: mark!("Keyboard shortcuts"), group: "Obsidra", icon: "preferences-desktop-keyboard-shortcuts-symbolic", keys: &["<Ctrl>question"], run: crate::prefs::shortcuts, enabled: None },
+    Action { name: "about", label: mark!("About Obsidra"), group: "Obsidra", icon: "help-about-symbolic", keys: &[], run: crate::prefs::about, enabled: None },
+    Action { name: "quit", label: mark!("Quit"), group: "Obsidra", icon: "application-exit-symbolic", keys: &["<Ctrl>q"], run: |w| w.quit(), enabled: None },
 ];
 
 #[derive(Default)]
@@ -132,7 +133,7 @@ mod imp {
             let running = window.programs();
             if !running.is_empty() && !self.ending.get() {
                 glib::spawn_future_local(glib::clone!(#[weak] window, async move {
-                    if window.end_programs(&running, "Close this window?", "Close window").await {
+                    if window.end_programs(&running, t!("Close this window?"), t!("Close window")).await {
                         window.imp().ending.set(true);
                         window.close();
                     }
@@ -357,7 +358,7 @@ impl Window {
             let part = gio::Menu::new();
             for name in names {
                 let action = actions::all().find(|a| a.name == *name).unwrap();
-                part.append(Some(action.label), Some(&format!("win.{name}")));
+                part.append(Some(action.title()), Some(&format!("win.{name}")));
             }
             menu.append_section(None, &part);
         }
@@ -374,7 +375,7 @@ impl Window {
             let program = page.child().downcast_ref::<Tab>().and_then(|t| t.console()?.program());
             if let Some(program) = program.filter(|_| tabs.n_pages() > 1) {
                 glib::spawn_future_local(glib::clone!(#[weak] window, #[strong] tabs, #[strong] page, async move {
-                    let sure = window.end_programs(&[program], "Close this tab?", "Close tab").await;
+                    let sure = window.end_programs(&[program], t!("Close this tab?"), t!("Close tab")).await;
                     if let Some(tab) = page.child().downcast_ref::<Tab>().filter(|_| sure) {
                         window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
                     }
@@ -520,10 +521,22 @@ impl Window {
     }
 
     fn quit(&self) {
+        self.leave(false);
+    }
+
+    /// Ends Obsidra and starts it again with the same tabs.
+    pub fn restart(&self) {
+        self.leave(true);
+    }
+
+    fn leave(&self, come_back: bool) {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = window)] self, async move {
             let programs: Vec<String> = window.application().iter().flat_map(all).flat_map(|w| w.programs()).collect();
-            if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, "Quit Obsidra?", "Quit").await) && crate::viewer::may_quit().await && crate::cloud::may_quit(&window).await {
+            if (!transfers::is_busy() || window.stop_transfers().await) && (programs.is_empty() || window.end_programs(&programs, t!("Quit Obsidra?"), t!("Quit")).await) && crate::viewer::may_quit().await && crate::cloud::may_quit(&window).await {
                 session::save();
+                if come_back {
+                    crate::lang::come_back();
+                }
                 if let Some(app) = window.application() {
                     app.quit();
                 }
@@ -532,7 +545,7 @@ impl Window {
     }
 
     async fn stop_transfers(&self) -> bool {
-        ui::confirm(self, "Quit while files are being transferred?", "What is not finished yet stays undone.", "Quit").await
+        ui::confirm(self, t!("Quit while files are being transferred?"), t!("What is not finished yet stays undone."), t!("Quit")).await
     }
 
     /// What runs in the terminals of this window.
@@ -542,8 +555,8 @@ impl Window {
 
     async fn end_programs(&self, programs: &[String], question: &str, yes: &str) -> bool {
         let body = match programs {
-            [one] => format!("\u{201c}{one}\u{201d} is still running in the terminal and will be ended."),
-            many => format!("{} programs are still running in the terminals and will be ended.", many.len()),
+            [one] => t!("“{one}” is still running in the terminal and will be ended.", one),
+            many => t!("{count} programs are still running in the terminals and will be ended.", count = many.len()),
         };
         ui::confirm(self, question, &body, yes).await
     }
@@ -711,12 +724,12 @@ impl Window {
     fn pin_folder(&self) {
         let Some(folder) = self.pane().location().folder().map(Path::to_owned) else { return };
         if folder.to_str().is_none() {
-            return self.toast("This folder's name can't be saved because it is not valid text");
+            return self.toast(t!("This folder's name can't be saved because it is not valid text"));
         }
         if settings::get().bookmarks.contains(&folder) {
-            return self.toast("Already pinned");
+            return self.toast(t!("Already pinned"));
         }
-        self.toast(&format!("Pinned {}", places::label(&folder)));
+        self.toast(&t!("Pinned {folder}", folder = places::label(&folder)));
         settings::update(|s| s.bookmarks.push(folder));
     }
 
@@ -737,7 +750,7 @@ impl Window {
             _ => at.title().into(),
         });
         if self.chooser().is_none() {
-            self.set_title(Some(&format!("{} - Obsidra", at.title())));
+            self.set_title(Some(&t!("{name} - Obsidra", name = at.title())));
         }
         self.pathbar().follow();
         self.sidebar().follow();
@@ -783,12 +796,12 @@ impl Window {
         let text = if pane.location() == Location::Home {
             String::new()
         } else if picked.is_empty() {
-            format::count(pane.entry_count(), "item", "items")
+            tn!("{n} item", "{n} items", n = pane.entry_count())
         } else {
             let size: u64 = picked.iter().map(|e| e.size).sum();
             let what = match &picked[..] {
-                [one] => format!("\u{201c}{}\u{201d} selected", one.display_name()),
-                many => format!("{} selected", format::count(many.len(), "item", "items")),
+                [one] => t!("“{name}” selected", name = one.display_name()),
+                many => tn!("{n} item selected", "{n} items selected", n = many.len()),
             };
             if size > 0 { format!("{what}, {}", format::size(size)) } else { what }
         };
@@ -819,8 +832,8 @@ impl Window {
             status.right.set_visible(space.is_some());
             if let Some(space) = space {
                 meter.set(space.used());
-                meter.set_tooltip_text(Some(&format!("{} free of {}", format::size(space.free), format::size(space.total))));
-                status.right.set_label(&format!("{} free", format::size(space.free)));
+                meter.set_tooltip_text(Some(&t!("{free} free of {total}", free = format::size(space.free), total = format::size(space.total))));
+                status.right.set_label(&t!("{size} free", size = format::size(space.free)));
             }
         }));
     }
@@ -832,7 +845,7 @@ pub fn all(app: &impl IsA<gtk::Application>) -> Vec<Window> {
 }
 
 fn root_warning() -> adw::Banner {
-    let banner = adw::Banner::builder().title("You are working as root: every file of this system can be changed or deleted here.").button_label("Close").revealed(true).build();
+    let banner = adw::Banner::builder().title(t!("You are working as root: every file of this system can be changed or deleted here.")).button_label(t!("Close")).revealed(true).build();
     banner.connect_button_clicked(|b| b.set_revealed(false));
     banner
 }

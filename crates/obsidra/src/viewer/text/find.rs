@@ -1,5 +1,6 @@
 //! Looking for words in a text, and putting others in their place.
 
+use obsidra_core::t;
 use crate::viewer::How;
 use regex::{Captures, Regex, RegexBuilder};
 
@@ -10,8 +11,8 @@ pub fn pattern(how: &How) -> Result<Regex, String> {
     let words = if how.regex { how.words.clone() } else { regex::escape(&how.words) };
     let made = RegexBuilder::new(&words).case_insensitive(!how.case).multi_line(true).crlf(true).size_limit(4 << 20).build();
     made.map_err(|e| match e {
-        regex::Error::CompiledTooBig(_) => "Too complex".into(),
-        _ => "Not a valid expression".into(),
+        regex::Error::CompiledTooBig(_) => t!("Too complex").into(),
+        _ => t!("Not a valid expression").into(),
     })
 }
 

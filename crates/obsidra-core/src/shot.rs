@@ -1,5 +1,6 @@
 //! What a camera wrote into a picture, as lines for a person to read.
 
+use crate::t;
 use exif::{In, Tag, Value};
 use std::io::BufReader;
 use std::path::Path;
@@ -28,20 +29,20 @@ pub fn details(path: &Path) -> Vec<(&'static str, String)> {
     };
     let mut out = vec![];
     let mut add = |name, value: Option<String>| out.extend(value.map(|v| (name, v)));
-    add("Taken", text(Tag::DateTimeOriginal).or_else(|| text(Tag::DateTime)).map(|t| day(&t)));
+    add(t!("Taken"), text(Tag::DateTimeOriginal).or_else(|| text(Tag::DateTime)).map(|t| day(&t)));
     let (make, model) = (text(Tag::Make), text(Tag::Model));
-    add("Camera", match (make, model) {
+    add(t!("Camera"), match (make, model) {
         // Most models already begin with the name of the maker.
         (Some(make), Some(model)) if !model.to_lowercase().starts_with(&make.split(' ').next().unwrap_or_default().to_lowercase()) => Some(format!("{make} {model}")),
         (make, model) => model.or(make),
     });
-    add("Lens", text(Tag::LensModel));
-    add("Exposure", number(Tag::ExposureTime).filter(|t| *t > 0.0).map(|t| if t < 0.3 { format!("1/{:.0} s", 1.0 / t) } else { format!("{} s", short(t)) }));
-    add("Aperture", number(Tag::FNumber).filter(|f| *f > 0.0).map(|f| format!("f/{}", short(f))));
+    add(t!("Lens"), text(Tag::LensModel));
+    add(t!("Exposure"), number(Tag::ExposureTime).filter(|t| *t > 0.0).map(|t| if t < 0.3 { format!("1/{:.0} s", 1.0 / t) } else { format!("{} s", short(t)) }));
+    add(t!("Aperture"), number(Tag::FNumber).filter(|f| *f > 0.0).map(|f| format!("f/{}", short(f))));
     add("ISO", number(Tag::PhotographicSensitivity).map(short));
-    add("Focal length", number(Tag::FocalLength).filter(|f| *f > 0.0).map(|f| format!("{} mm", short(f))));
-    add("Artist", text(Tag::Artist));
-    add("Copyright", text(Tag::Copyright));
+    add(t!("Focal length"), number(Tag::FocalLength).filter(|f| *f > 0.0).map(|f| format!("{} mm", short(f))));
+    add(t!("Artist"), text(Tag::Artist));
+    add(t!("Copyright"), text(Tag::Copyright));
     let place = |tag, sign, minus: &str| {
         let Value::Rational(v) = &all.get_field(tag, In::PRIMARY)?.value else { return None };
         let [d, m, s] = v.get(..3)?.iter().map(|r| if r.denom == 0 { 0.0 } else { r.to_f64() }).collect::<Vec<_>>()[..] else { return None };
@@ -49,7 +50,7 @@ pub fn details(path: &Path) -> Vec<(&'static str, String)> {
         Some(if text(sign).is_some_and(|s| s.starts_with(minus)) { -all } else { all })
     };
     if let (Some(north), Some(east)) = (place(Tag::GPSLatitude, Tag::GPSLatitudeRef, "S"), place(Tag::GPSLongitude, Tag::GPSLongitudeRef, "W")) {
-        add("Place", Some(format!("{north:.5}, {east:.5}")));
+        add(t!("Place"), Some(format!("{north:.5}, {east:.5}")));
     }
     out
 }

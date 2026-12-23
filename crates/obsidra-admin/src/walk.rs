@@ -1,6 +1,7 @@
 //! Folders held open. A path is walked once, name by name; from then on names are looked up in the folder
 //! itself, so nobody can move the ground under a job.
 
+use obsidra_core::mark;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
 use std::io::{self, ErrorKind};
@@ -103,7 +104,7 @@ impl Held {
     /// A plain file for reading; anything else is refused, and a pipe does not make us wait.
     pub fn read(&self, name: &OsStr) -> io::Result<File> {
         let file = File::from(self.open(name, libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOCTTY, 0)?);
-        if file.metadata()?.is_file() { Ok(file) } else { Err(other("This is not a plain file.")) }
+        if file.metadata()?.is_file() { Ok(file) } else { Err(other(mark!("This is not a plain file."))) }
     }
 
     pub fn create(&self, name: &OsStr) -> io::Result<File> {
@@ -146,7 +147,7 @@ impl Held {
         // In someone's folder it can be exchanged between the two calls. One of theirs is not ours to fill.
         let st = made.stat()?;
         if st.0.st_uid != me || st.mode() & 0o777 != 0o700 || !made.names()?.is_empty() {
-            return Err(other("Someone else is changing this folder at the same time."));
+            return Err(other(mark!("Someone else is changing this folder at the same time.")));
         }
         Ok(made)
     }
@@ -226,7 +227,7 @@ pub struct Place {
 /// Walks to the folder that holds `path`. With `follow` a link at the end is followed as well, under the
 /// same condition as the ones before it.
 pub fn locate(path: &Path, follow: bool) -> io::Result<Place> {
-    let name = path.file_name().ok_or_else(|| other("The root folder itself can not be changed."))?.to_owned();
+    let name = path.file_name().ok_or_else(|| other(mark!("The root folder itself can not be changed.")))?.to_owned();
     let (mut dirs, mut at) = walk(path.parent().unwrap_or(path))?;
     let dir = dirs.pop().expect("the root is always there");
     if follow && dir.stat_at(&name)?.is_link() {
@@ -234,7 +235,7 @@ pub fn locate(path: &Path, follow: bool) -> io::Result<Place> {
         let target = dir.read_link(&name)?;
         // Whatever the link says is a new path, walked with the same care.
         let next = normal(&at.join(&target))?;
-        return locate(&next, false).and_then(|p| if p.dir.stat_at(&p.name)?.is_link() { Err(other("This link leads to another link. Open the file it means.")) } else { Ok(p) });
+        return locate(&next, false).and_then(|p| if p.dir.stat_at(&p.name)?.is_link() { Err(other(mark!("This link leads to another link. Open the file it means."))) } else { Ok(p) });
     }
     at.push(&name);
     Ok(Place { dir, name, path: at })
@@ -261,7 +262,7 @@ fn normal(path: &Path) -> io::Result<PathBuf> {
             Component::Normal(name) => out.push(name),
             // The parent of a linked folder is not the folder before it, so this must not be guessed.
             Component::ParentDir if walk(&out)?.1 == out => _ = out.pop(),
-            Component::ParentDir => return Err(other("This link is too winding to follow as administrator. Open the real folder.")),
+            Component::ParentDir => return Err(other(mark!("This link is too winding to follow as administrator. Open the real folder."))),
             _ => {}
         }
     }
@@ -270,7 +271,7 @@ fn normal(path: &Path) -> io::Result<PathBuf> {
 
 fn walk(path: &Path) -> io::Result<(Vec<Held>, PathBuf)> {
     if !path.is_absolute() || path.components().any(|c| !matches!(c, Component::RootDir | Component::Normal(_))) {
-        return Err(other("This is not a full path."));
+        return Err(other(mark!("This is not a full path.")));
     }
     // SAFETY: a constant name, and the descriptor is ours alone.
     let root = unsafe { OwnedFd::from_raw_fd(check(libc::open(c"/".as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) as i64)? as i32) };

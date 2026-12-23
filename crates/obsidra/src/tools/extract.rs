@@ -1,5 +1,6 @@
 //! Extracting, opening files from inside archives, and asking for passwords.
 
+use obsidra_core::{t, tn};
 use super::{is_archive, job, short};
 use crate::chooser::{self, Ask, What};
 use crate::window::Window;
@@ -57,7 +58,7 @@ pub fn own(window: &Window) {
 pub fn to(window: &Window) {
     let all = wanted(window);
     let Some(first) = all.first() else { return };
-    let question = Ask { what: What::Folder, title: "Extract to".into(), accept: "_Extract".into(), folder: first.file.parent().map(Into::into), ..Default::default() };
+    let question = Ask { what: What::Folder, title: t!("Extract to").into(), accept: t!("_Extract").into(), folder: first.file.parent().map(Into::into), ..Default::default() };
     let window = window.clone();
     glib::spawn_future_local(async move {
         let Some(dest) = chooser::ask(&window, question).await.and_then(|a| a.path()) else { return };
@@ -71,15 +72,15 @@ pub fn to(window: &Window) {
 pub fn run(window: &Window, one: Wanted, dest: PathBuf) {
     let name = one.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let (again, folder) = (one.clone(), dest.clone());
-    let places = format!("To {}", short(&dest));
+    let places = t!("To {folder}", folder = short(&dest));
     let work = move |cancel: &Cancel, tell: archive::OnProgress| archive::extract(&one.file, one.members.as_deref(), &dest, cancel, tell);
-    job::start(window, format!("Extracting \u{201c}{name}\u{201d}"), places, work, move |window, done| match done {
+    job::start(window, t!("Extracting “{name}”", name), places, work, move |window, done| match done {
         Ok(out) => finished(window, &out, &name),
         Err(e) if e.is::<Locked>() => {
             let file = again.file.clone();
             ask_password(window, &file, move |window| run(window, again, folder));
         }
-        Err(e) => job::failed(window, &format!("\u{201c}{name}\u{201d} was not extracted"), &e),
+        Err(e) => job::failed(window, &t!("“{name}” was not extracted", name), &e),
     });
 }
 
@@ -89,10 +90,10 @@ fn each(window: &Window, all: Vec<(PathBuf, PathBuf)>, own: bool) {
         return;
     }
     let title = match &all[..] {
-        [(one, _)] => format!("Extracting \u{201c}{}\u{201d}", name(one)),
-        many => format!("Extracting {}", format::count(many.len(), "archive", "archives")),
+        [(one, _)] => t!("Extracting “{name}”", name = name(one)),
+        many => tn!("Extracting {n} archive", "Extracting {n} archives", n = many.len()),
     };
-    let places = format!("To {}", short(&all[0].1));
+    let places = t!("To {folder}", folder = short(&all[0].1));
     let work = move |cancel: &Cancel, tell: archive::OnProgress| {
         let mut out = vec![];
         for (at, (file, dest)) in all.iter().enumerate() {
@@ -113,7 +114,7 @@ fn each(window: &Window, all: Vec<(PathBuf, PathBuf)>, own: bool) {
     job::start(window, title, places, work, move |window, done| {
         let results = match done {
             Ok(results) => results,
-            Err(e) => return job::failed(window, "Nothing was extracted", &e),
+            Err(e) => return job::failed(window, t!("Nothing was extracted"), &e),
         };
         let (mut all, mut locked, mut wrong) = (Extracted { items: vec![], skipped: vec![] }, vec![], vec![]);
         for (file, dest, result) in results {
@@ -131,8 +132,8 @@ fn each(window: &Window, all: Vec<(PathBuf, PathBuf)>, own: bool) {
         }
         match &wrong[..] {
             [] => {}
-            [one] => job::failed(window, "An archive was not extracted", &anyhow::anyhow!(one.clone())),
-            many => job::failed(window, &format!("{} were not extracted", format::count(many.len(), "archive", "archives")), &anyhow::anyhow!(many.join("\n\n"))),
+            [one] => job::failed(window, t!("An archive was not extracted"), &anyhow::anyhow!(one.clone())),
+            many => job::failed(window, &tn!("{n} archive was not extracted", "{n} archives were not extracted", n = many.len()), &anyhow::anyhow!(many.join("\n\n"))),
         }
         ask_each(window, locked, own);
     });
@@ -153,7 +154,7 @@ fn name(file: &Path) -> String {
 fn what(paths: &[PathBuf]) -> String {
     match paths {
         [one] => name(one),
-        many => format::count(many.len(), "item", "items"),
+        many => tn!("{n} item", "{n} items", n = many.len()),
     }
 }
 
@@ -164,8 +165,8 @@ pub fn test(window: &Window) {
 
 fn test_files(window: &Window, files: Vec<PathBuf>) {
     let title = match &files[..] {
-        [one] => format!("Testing \u{201c}{}\u{201d}", name(one)),
-        many => format!("Testing {}", format::count(many.len(), "archive", "archives")),
+        [one] => t!("Testing “{name}”", name = name(one)),
+        many => tn!("Testing {n} archive", "Testing {n} archives", n = many.len()),
     };
     let work = move |cancel: &Cancel, tell: archive::OnProgress| {
         let mut out = vec![];
@@ -190,20 +191,20 @@ fn test_files(window: &Window, files: Vec<PathBuf>) {
             }
             tested(window, &results);
         }
-        Err(e) => job::failed(window, "The test did not finish", &e),
+        Err(e) => job::failed(window, t!("The test did not finish"), &e),
     });
 }
 
 fn tested(window: &Window, results: &[(PathBuf, anyhow::Result<archive::Tested>)]) {
     let bad = results.iter().filter(|(_, r)| r.is_err()).count();
     let heading = match (results, bad) {
-        ([(file, _)], 0) => format!("\u{201c}{}\u{201d} is in order", name(file)),
-        ([(file, _)], _) => format!("\u{201c}{}\u{201d} is damaged", name(file)),
-        (_, 0) => format!("All {} are in order", format::count(results.len(), "archive", "archives")),
-        (_, bad) => format!("{bad} of {} did not pass", format::count(results.len(), "archive", "archives")),
+        ([(file, _)], 0) => t!("“{file}” is in order", file = name(file)),
+        ([(file, _)], _) => t!("“{file}” is damaged", file = name(file)),
+        (_, 0) => tn!("All {n} archive is in order", "All {n} archives are in order", n = results.len()),
+        (_, bad) => tn!("{bad} of {n} archive did not pass", "{bad} of {n} archives did not pass", n = results.len(), bad),
     };
     let line = |result: &anyhow::Result<archive::Tested>| match result {
-        Ok(t) => format!("{} unpacked without an error, {} in all.", format::count(t.files as usize, "file", "files"), format::size(t.bytes)),
+        Ok(t) => tn!("{n} file unpacked without an error, {size} in all.", "{n} files unpacked without an error, {size} in all.", n = t.files, size = format::size(t.bytes)),
         Err(e) => format!("{e:#}"),
     };
     let dialog = adw::AlertDialog::new(Some(&heading), None);
@@ -223,20 +224,20 @@ fn tested(window: &Window, results: &[(PathBuf, anyhow::Result<archive::Tested>)
         }
         dialog.set_extra_child(Some(&gtk::ScrolledWindow::builder().child(&list).propagate_natural_height(true).max_content_height(320).hscrollbar_policy(gtk::PolicyType::Never).build()));
     }
-    dialog.add_response("close", "Close");
+    dialog.add_response("close", t!("Close"));
     dialog.present(Some(window));
 }
 
 fn finished(window: &Window, out: &Extracted, name: &str) {
     let what = match &out.items[..] {
-        [one] => format!("Extracted {}", one.file_name().unwrap_or_default().to_string_lossy()),
-        many => format!("Extracted {}", format::count(many.len(), "item", "items")),
+        [one] => t!("Extracted {name}", name = one.file_name().unwrap_or_default().to_string_lossy()),
+        many => tn!("Extracted {n} item", "Extracted {n} items", n = many.len()),
     };
     window.toast(&match out.skipped.len() {
         0 => what,
-        n => format!("{what}. {} left out as unsafe or unreadable.", format::count(n, "item was", "items were")),
+        n => tn!("{what}. {n} item was left out as unsafe or unreadable.", "{what}. {n} items were left out as unsafe or unreadable.", n = n, what),
     });
-    job::made(window, format!("Extract \u{201c}{name}\u{201d}"), &out.items);
+    job::made(window, t!("Extract “{name}”", name), &out.items);
 }
 
 /// Unpacks one file of an archive to a private temporary copy and hands over its path.
@@ -244,25 +245,25 @@ pub fn open_member(window: &Window, file: &Path, inner: &Path, then: impl FnOnce
     let (file, inner) = (file.to_owned(), inner.to_owned());
     let name = inner.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let (from, member) = (file.clone(), inner.clone());
-    job::start(window, format!("Opening \u{201c}{name}\u{201d}"), String::new(), move |cancel, tell| archive::open_member(&from, &member, cancel, tell), move |window, done| match done {
+    job::start(window, t!("Opening “{name}”", name), String::new(), move |cancel, tell| archive::open_member(&from, &member, cancel, tell), move |window, done| match done {
         Ok(path) => {
             super::inside::watch(window, &file, &inner, &path);
             then(window, path);
         }
         Err(e) if e.is::<Locked>() => ask_password(window, &file.clone(), move |window| open_member(window, &file, &inner, then)),
-        Err(e) => job::failed(window, &format!("\u{201c}{name}\u{201d} did not open"), &e),
+        Err(e) => job::failed(window, &t!("“{name}” did not open", name), &e),
     });
 }
 
 /// Asks until the password opens `file` or the person gives up, then calls `then`.
 /// The password stays in memory, so every later use of the archive just works.
 pub fn ask_password(window: &Window, file: &Path, then: impl FnOnce(&Window) + 'static) {
-    let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).placeholder_text("Password").build();
-    let wrong = gtk::Label::builder().label("That password does not open it. Try again.").css_classes(["error", "caption"]).xalign(0.0).wrap(true).build();
+    let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).placeholder_text(t!("Password")).build();
+    let wrong = gtk::Label::builder().label(t!("That password does not open it. Try again.")).css_classes(["error", "caption"]).xalign(0.0).wrap(true).build();
     let told = gtk::Revealer::builder().child(&wrong).build();
-    let open = gtk::Button::builder().label("Unlock").css_classes(["suggested-action", "pill"]).sensitive(false).halign(gtk::Align::Fill).build();
+    let open = gtk::Button::builder().label(t!("Unlock")).css_classes(["suggested-action", "pill"]).sensitive(false).halign(gtk::Align::Fill).build();
     let name = gtk::Label::builder().label(file.file_name().unwrap_or_default().to_string_lossy()).css_classes(["title-3"]).ellipsize(pango::EllipsizeMode::Middle).build();
-    let hint = gtk::Label::builder().label("This archive is locked. Its password opens it until you close Obsidra.").css_classes(["soft"]).wrap(true).justify(gtk::Justification::Center).build();
+    let hint = gtk::Label::builder().label(t!("This archive is locked. Its password opens it until you close Obsidra.")).css_classes(["soft"]).wrap(true).justify(gtk::Justification::Center).build();
     let lock = gtk::Image::builder().icon_name("system-lock-screen-symbolic").pixel_size(40).css_classes(["lock"]).margin_bottom(6).build();
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).margin_start(28).margin_end(28).margin_bottom(28).build();
     body.append(&lock);
@@ -275,7 +276,7 @@ pub fn ask_password(window: &Window, file: &Path, then: impl FnOnce(&Window) + '
     body.append(&open);
     let page = adw::ToolbarView::builder().content(&body).build();
     page.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
-    let dialog = adw::Dialog::builder().title("Password needed").content_width(380).child(&page).default_widget(&open).focus_widget(&entry).build();
+    let dialog = adw::Dialog::builder().title(t!("Password needed")).content_width(380).child(&page).default_widget(&open).focus_widget(&entry).build();
 
     entry.connect_changed(glib::clone!(#[weak] open, #[weak] told, move |e| {
         open.set_sensitive(!e.text().is_empty());
@@ -297,14 +298,14 @@ pub fn ask_password(window: &Window, file: &Path, then: impl FnOnce(&Window) + '
         move |open| {
             let (file, password) = (file.clone(), entry.text().to_string());
             open.set_sensitive(false);
-            open.set_label("Checking…");
+            open.set_label(t!("Checking…"));
             let then = then.clone();
             glib::spawn_future_local(glib::clone!(
                 #[weak]
                 open,
                 async move {
                     let result = gio::spawn_blocking(move || archive::unlock(&file, &password)).await;
-                    open.set_label("Unlock");
+                    open.set_label(t!("Unlock"));
                     match result {
                         Ok(Ok(())) => {
                             dialog.close();
@@ -313,7 +314,7 @@ pub fn ask_password(window: &Window, file: &Path, then: impl FnOnce(&Window) + '
                             }
                         }
                         Ok(Err(e)) => {
-                            wrong.set_label(&if e.is::<Locked>() { "That password does not open it. Try again.".into() } else { format!("{e:#}") });
+                            wrong.set_label(&if e.is::<Locked>() { t!("That password does not open it. Try again.").into() } else { format!("{e:#}") });
                             told.set_reveal_child(true);
                             entry.grab_focus();
                             entry.select_region(0, -1);

@@ -1,5 +1,6 @@
 //! Clean up: what a folder could do without, in one list to choose from. What is chosen goes to the trash.
 
+use obsidra_core::{lang::{self, tr}, mark, t, tn};
 use super::{folder, short};
 use crate::icons;
 use crate::transfers;
@@ -19,8 +20,8 @@ use std::rc::Rc;
 const ROWS: usize = 5000;
 
 const DAY: i64 = 86_400;
-const SIZES: [(u64, &str); 5] = [(10 << 20, "Over 10 MB"), (50 << 20, "Over 50 MB"), (100 << 20, "Over 100 MB"), (500 << 20, "Over 500 MB"), (1 << 30, "Over 1 GB")];
-const AGES: [(i64, &str); 4] = [(182 * DAY, "For six months"), (365 * DAY, "For a year"), (2 * 365 * DAY, "For two years"), (5 * 365 * DAY, "For five years")];
+const SIZES: [(u64, &str); 5] = [(10 << 20, mark!("Over 10 MB")), (50 << 20, mark!("Over 50 MB")), (100 << 20, mark!("Over 100 MB")), (500 << 20, mark!("Over 500 MB")), (1 << 30, mark!("Over 1 GB"))];
+const AGES: [(i64, &str); 4] = [(182 * DAY, mark!("For six months")), (365 * DAY, mark!("For a year")), (2 * 365 * DAY, mark!("For two years")), (5 * 365 * DAY, mark!("For five years"))];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Part {
@@ -33,11 +34,11 @@ enum Part {
 
 /// The parts, their names, and what to say when there is nothing.
 const PARTS: [(Part, &str, &str, &str); 5] = [
-    (Part::EmptyFolders, "Empty folders", "No empty folders", "Every folder here has something in it."),
-    (Part::EmptyFiles, "Empty files", "No empty files", "Every file here has something in it."),
-    (Part::BrokenLinks, "Broken links", "No broken links", "Every link here leads somewhere."),
-    (Part::Large, "Large files", "No large files", "Nothing here is over this size."),
-    (Part::Old, "Forgotten files", "No forgotten files", "Everything here was opened or changed since then."),
+    (Part::EmptyFolders, mark!("Empty folders"), mark!("No empty folders"), mark!("Every folder here has something in it.")),
+    (Part::EmptyFiles, mark!("Empty files"), mark!("No empty files"), mark!("Every file here has something in it.")),
+    (Part::BrokenLinks, mark!("Broken links"), mark!("No broken links"), mark!("Every link here leads somewhere.")),
+    (Part::Large, mark!("Large files"), mark!("No large files"), mark!("Nothing here is over this size.")),
+    (Part::Old, mark!("Forgotten files"), mark!("No forgotten files"), mark!("Everything here was opened or changed since then.")),
 ];
 
 /// Which of the finds belong to a part, the most worthwhile first.
@@ -61,7 +62,7 @@ fn rows(all: &[Found], part: Part, size: u64, before: i64) -> Vec<usize> {
 pub fn open(window: &Window) {
     use glib::UserDirectory::*;
     let Some(root) = folder(window) else { return };
-    let status = gtk::Label::builder().css_classes(["title-2"]).label("Looking for things to clean up").build();
+    let status = gtk::Label::builder().css_classes(["title-2"]).label(t!("Looking for things to clean up")).build();
     let detail = gtk::Label::builder().css_classes(["soft"]).label(short(&root)).ellipsize(pango::EllipsizeMode::Middle).build();
     let bar = gtk::ProgressBar::builder().css_classes(["ops-bar"]).width_request(320).halign(gtk::Align::Center).margin_top(18).build();
     let busy = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Center).vexpand(true).margin_start(24).margin_end(24).margin_bottom(48).build();
@@ -71,8 +72,8 @@ pub fn open(window: &Window) {
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(180).build();
     stack.add_named(&busy, Some("busy"));
     let page = adw::ToolbarView::builder().content(&stack).build();
-    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Clean up", &short(&root))).build());
-    let dialog = adw::Dialog::builder().title("Clean up").content_width(760).content_height(660).child(&page).build();
+    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Clean up"), &short(&root))).build());
+    let dialog = adw::Dialog::builder().title(t!("Clean up")).content_width(760).content_height(660).child(&page).build();
 
     let cancel = Cancel::default();
     dialog.connect_closed(glib::clone!(#[strong] cancel, move |_| cancel.cancel()));
@@ -95,14 +96,14 @@ pub fn open(window: &Window) {
         async move {
             while let Ok(n) = progress.recv().await {
                 bar.pulse();
-                detail.set_label(&format!("{} seen", format::count(n as usize, "file", "files")));
+                detail.set_label(&tn!("{n} file seen", "{n} files seen", n = n));
             }
             let next: gtk::Widget = match find.await {
                 Ok(Ok((all, _))) if all.is_empty() => {
-                    adw::StatusPage::builder().icon_name("object-select-symbolic").title("Nothing to clean up").description("No empty folders or files, no broken links, and nothing large or forgotten. Hidden files were left out.").build().upcast()
+                    adw::StatusPage::builder().icon_name("object-select-symbolic").title(t!("Nothing to clean up")).description(t!("No empty folders or files, no broken links, and nothing large or forgotten. Hidden files were left out.")).build().upcast()
                 }
                 Ok(Ok((all, _))) => View::show(&window, &dialog, &page, root, all, now),
-                Ok(Err(e)) => adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title("The search did not finish").description(format!("{e:#}")).build().upcast(),
+                Ok(Err(e)) => adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(t!("The search did not finish")).description(format!("{e:#}")).build().upcast(),
                 Err(_) => return,
             };
             stack.add_named(&next, Some("done"));
@@ -145,8 +146,8 @@ impl View {
             d.update_property(&[gtk::accessible::Property::Label(says)]);
             d
         };
-        let sizes = picker(SIZES.iter().map(|s| s.1).collect(), 2, "How large a file has to be");
-        let ages = picker(AGES.iter().map(|s| s.1).collect(), 1, "How long nobody opened or changed it");
+        let sizes = picker(SIZES.iter().map(|s| tr(s.1)).collect(), 2, t!("How large a file has to be"));
+        let ages = picker(AGES.iter().map(|s| tr(s.1)).collect(), 1, t!("How long nobody opened or changed it"));
         let limits = gtk::Stack::builder().hhomogeneous(false).build();
         limits.add_named(&gtk::Box::new(gtk::Orientation::Horizontal, 0), Some("none"));
         limits.add_named(&sizes, Some("size"));
@@ -163,7 +164,7 @@ impl View {
         // The buttons take the keys, the boxes around them would only be in the way.
         std::iter::successors(line.first_child(), |c| c.next_sibling()).for_each(|c| c.set_focusable(false));
 
-        let every = gtk::CheckButton::builder().label("Select all").build();
+        let every = gtk::CheckButton::builder().label(t!("Select all")).build();
         let note = gtk::Label::builder().css_classes(["soft", "caption"]).hexpand(true).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build();
         let second = gtk::Box::builder().spacing(12).height_request(34).build();
         second.append(&every);
@@ -175,7 +176,7 @@ impl View {
 
         let store = gio::ListStore::new::<glib::BoxedAnyObject>();
         let list = gtk::ListView::builder().model(&gtk::NoSelection::new(Some(store.clone()))).single_click_activate(true).css_classes(["cleanup-list"]).build();
-        list.update_property(&[gtk::accessible::Property::Label("What was found")]);
+        list.update_property(&[gtk::accessible::Property::Label(t!("What was found"))]);
         let nothing = adw::StatusPage::builder().icon_name("object-select-symbolic").css_classes(["compact"]).build();
         let pages = gtk::Stack::new();
         pages.add_named(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build(), Some("list"));
@@ -183,7 +184,7 @@ impl View {
 
         let sum = gtk::Label::builder().xalign(0.0).css_classes(["usage-total"]).build();
         let count = gtk::Label::builder().xalign(0.0).css_classes(["soft"]).ellipsize(pango::EllipsizeMode::End).build();
-        let go = gtk::Button::builder().label("Move to trash").css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).build();
+        let go = gtk::Button::builder().label(t!("Move to trash")).css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).build();
         let numbers = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Center).build();
         numbers.append(&sum);
         numbers.append(&count);
@@ -281,8 +282,8 @@ impl View {
         let mut rows = vec![];
         for (p, chip) in &self.chips {
             let here = self.rows(*p);
-            let name = PARTS.iter().find(|x| x.0 == *p).expect("every part has a name").1;
-            chip.set_label(&if here.is_empty() { name.into() } else { format!("{name}  {}", format::count(here.len(), "", "").trim_end()) });
+            let name = tr(PARTS.iter().find(|x| x.0 == *p).expect("every part has a name").1);
+            chip.set_label(&if here.is_empty() { name.into() } else { format!("{name}  {}", lang::number(here.len() as u64)) });
             if *p == part {
                 rows = here;
             }
@@ -298,17 +299,17 @@ impl View {
         let kept: HashSet<usize> = PARTS.iter().filter(|p| p.0 != part).flat_map(|p| self.rows(p.0)).chain(rows.iter().copied()).collect();
         self.chosen.borrow_mut().retain(|i| kept.contains(i));
         self.note.set_label(&match part {
-            _ if found > ROWS && part == Part::Large => format!("The {} largest are listed", format::count(ROWS, "", "").trim_end()),
-            _ if found > ROWS && part == Part::Old => format!("The {} oldest are listed", format::count(ROWS, "", "").trim_end()),
-            _ if found > ROWS => format!("The first {} are listed", format::count(ROWS, "", "").trim_end()),
+            _ if found > ROWS && part == Part::Large => t!("The {count} largest are listed", count = lang::number(ROWS as u64)),
+            _ if found > ROWS && part == Part::Old => t!("The {count} oldest are listed", count = lang::number(ROWS as u64)),
+            _ if found > ROWS => t!("The first {count} are listed", count = lang::number(ROWS as u64)),
             _ => String::new(),
         });
         self.every.set_visible(found > 0);
         let new: Vec<_> = rows.into_iter().map(glib::BoxedAnyObject::new).collect();
         self.store.splice(0, self.store.n_items(), &new);
         let words = PARTS.iter().find(|p| p.0 == part).expect("every part has words");
-        self.nothing.set_title(words.2);
-        self.nothing.set_description(Some(words.3));
+        self.nothing.set_title(tr(words.2));
+        self.nothing.set_description(Some(tr(words.3)));
         self.pages.set_visible_child_name(if found > 0 { "list" } else { "nothing" });
         self.count_up();
     }
@@ -336,17 +337,17 @@ impl View {
             check.set_active(goes);
         }
         let file = self.all[i].path.file_name().unwrap_or_default().to_string_lossy();
-        item.set_accessible_label(&format!("{file}, {}", if goes { "chosen" } else { "not chosen" }));
+        item.set_accessible_label(&format!("{file}, {}", if goes { "chosen" } else { t!("not chosen") }));
     }
 
     fn count_up(&self) {
         let chosen = self.chosen.borrow();
         let bytes: u64 = chosen.iter().map(|&i| self.all[i].size).sum();
-        let items = format::count(chosen.len(), "item", "items");
+        let items = tn!("{n} item", "{n} items", n = chosen.len());
         let (sum, count) = match () {
-            _ if chosen.is_empty() => ("Nothing chosen".into(), "Choose what can go".into()),
-            _ if bytes == 0 => (items, "They take up no space".into()),
-            _ => (format::size(bytes), format!("in {}", format::count(chosen.len(), "chosen item", "chosen items"))),
+            _ if chosen.is_empty() => (t!("Nothing chosen").into(), t!("Choose what can go").into()),
+            _ if bytes == 0 => (items, t!("They take up no space").into()),
+            _ => (format::size(bytes), tn!("in {n} chosen item", "in {n} chosen items", n = chosen.len())),
         };
         self.sum.set_label(&sum);
         self.count.set_label(&count);
@@ -372,7 +373,7 @@ impl View {
             text.append(&place);
             let date = gtk::Label::builder().css_classes(["soft", "caption"]).build();
             let size = gtk::Label::builder().css_classes(["soft"]).width_chars(9).xalign(1.0).build();
-            let show = ui::icon_button("folder-open-symbolic", "Show in a new tab");
+            let show = ui::icon_button("folder-open-symbolic", t!("Show in a new tab"));
             show.connect_clicked(glib::clone!(#[weak] view, #[weak] item, move |_| view.show_in_tab(item.position())));
             let line = gtk::Box::builder().spacing(12).build();
             line.append(&check);
@@ -396,7 +397,7 @@ impl View {
             let label = |w: Option<gtk::Widget>, text: &str| w.and_downcast::<gtk::Label>().unwrap().set_label(text);
             label(text.first_child(), &file);
             label(text.last_child(), &place_of(&found.path, &view.root));
-            label(Some(date.clone()), &glib::DateTime::from_unix_local(found.touched).and_then(|d| d.format("%-d %b %Y")).unwrap_or_default());
+            label(Some(date.clone()), &crate::lang::moment(found.touched, t!("%-d %b %Y")));
             label(Some(size.clone()), &if found.kind == Kind::File { format::size(found.size) } else { String::new() });
             view.mark(i, item);
             view.bound.borrow_mut().push((i, item.clone()));
@@ -429,8 +430,8 @@ impl View {
             }
             if safe.len() < wanted {
                 window.toast(&match wanted - safe.len() {
-                    1 => "1 item has changed since the search and stays".to_string(),
-                    n => format!("{} have changed since the search and stay", format::count(n, "item", "items")),
+                    1 => t!("1 item has changed since the search and stays").to_string(),
+                    n => tn!("{n} item has changed since the search and stays", "{n} items have changed since the search and stay", n = n),
                 });
             }
             if !safe.is_empty() {
@@ -443,7 +444,7 @@ impl View {
 fn place_of(path: &Path, root: &Path) -> String {
     match path.parent().map(|p| p.strip_prefix(root).unwrap_or(p)) {
         Some(p) if !p.as_os_str().is_empty() => p.display().to_string(),
-        _ => "In this folder".into(),
+        _ => t!("In this folder").into(),
     }
 }
 

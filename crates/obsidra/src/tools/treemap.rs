@@ -1,5 +1,6 @@
 //! A folder drawn as rectangles, each as big as the space it takes. Going into a folder zooms.
 
+use obsidra_core::{mark, t, tn};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, pango};
@@ -12,13 +13,13 @@ use std::sync::OnceLock;
 
 /// Colour names in `style/tools.css`, and what they stand for in the legend.
 pub const KINDS: [(&str, &str); 7] = [
-    ("image", "Images"),
-    ("video", "Videos"),
-    ("audio", "Music"),
-    ("document", "Documents"),
-    ("archive", "Archives"),
-    ("code", "Code"),
-    ("other", "Other"),
+    ("image", mark!("Images")),
+    ("video", mark!("Videos")),
+    ("audio", mark!("Music")),
+    ("document", mark!("Documents")),
+    ("archive", mark!("Archives")),
+    ("code", mark!("Code")),
+    ("other", mark!("Other")),
 ];
 
 /// Position in `KINDS`.
@@ -114,7 +115,7 @@ fn tiles(node: &Node, area: Area, depth: u32) -> Vec<Tile> {
         };
         Some(Tile {
             name: child.map(|c| c.name.clone()),
-            label: child.map_or_else(|| format::count(node.rest.files as usize, "smaller file", "smaller files"), |c| c.name.to_string_lossy().into_owned()),
+            label: child.map_or_else(|| tn!("{n} smaller file", "{n} smaller files", n = node.rest.files), |c| c.name.to_string_lossy().into_owned()),
             size,
             is_dir,
             kind: child.map_or(KINDS.len() - 1, |c| kind_of(&c.name)),
@@ -162,7 +163,7 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let map = self.obj();
-            map.update_property(&[gtk::accessible::Property::Label("Map of what takes the space. The list next to it says the same.")]);
+            map.update_property(&[gtk::accessible::Property::Label(t!("Map of what takes the space. The list next to it says the same."))]);
             let motion = gtk::EventControllerMotion::new();
             motion.connect_motion(glib::clone!(#[weak] map, move |_, x, y| map.point(Some((x, y)))));
             motion.connect_leave(glib::clone!(#[weak] map, move |_| map.point(None)));

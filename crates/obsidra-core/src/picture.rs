@@ -1,5 +1,6 @@
 //! Small changes to a picture file itself that cost no quality: turning it, and taking out what it tells about its owner.
 
+use crate::t;
 use crate::Cancel;
 use crate::archive::{self, Scratch, create_part};
 use crate::convert::Tools;
@@ -28,7 +29,7 @@ pub fn turn(file: &Path, clockwise: bool, cancel: &Cancel) -> Result<Vec<Step>> 
     let tools = Tools::get();
     let angle = if clockwise { "90" } else { "270" };
     if !bytes.starts_with(b"\xff\xd8") {
-        let magick = tools.magick.as_ref().context("Install ImageMagick to turn this kind of picture")?;
+        let magick = tools.magick.as_ref().context(t!("Install ImageMagick to turn this kind of picture"))?;
         return with_program(&real, |from, to| {
             let mut command = Command::new(magick);
             command.arg(from).args(["-rotate", angle, "+repage"]).arg(to);
@@ -59,17 +60,17 @@ pub fn turn(file: &Path, clockwise: bool, cancel: &Cancel) -> Result<Vec<Step>> 
 }
 
 fn with_program(real: &Path, command: impl Fn(&Path, &Path) -> Command, cancel: &Cancel) -> Result<Vec<Step>> {
-    let scratch = Scratch::new(real.parent().context("Pick a file")?)?;
+    let scratch = Scratch::new(real.parent().context(t!("Pick a file"))?)?;
     let kind = ending(&real.to_string_lossy());
     let (from, to) = (scratch.0.join(format!("in.{kind}")), scratch.0.join(format!("out.{kind}")));
     std::os::unix::fs::symlink(real, &from)?;
     let before = std::fs::metadata(real)?;
     let done = command(&from, &to).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status()?;
     if cancel.is_cancelled() {
-        bail!("Cancelled");
+        bail!(t!("Cancelled"));
     }
     if !done.success() || std::fs::metadata(&to).map_or(0, |m| m.len()) == 0 {
-        bail!("The picture could not be turned");
+        bail!(t!("The picture could not be turned"));
     }
     archive::put_in_place(&to, real, &before)
 }
@@ -86,7 +87,7 @@ fn swap(real: &Path, bytes: &[u8]) -> Result<Vec<Step>> {
 pub fn strip(file: &Path) -> Result<Option<Vec<Step>>> {
     let real = file.canonicalize()?;
     let bytes = std::fs::read(&real)?;
-    let clean = stripped(&bytes).context("This picture is damaged or not what its name says, so it was left alone")?;
+    let clean = stripped(&bytes).context(t!("This picture is damaged or not what its name says, so it was left alone"))?;
     if clean == bytes { Ok(None) } else { swap(&real, &clean).map(Some) }
 }
 

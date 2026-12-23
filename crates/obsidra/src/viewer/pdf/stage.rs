@@ -1,5 +1,6 @@
 //! The pages in full screen, one at a time on black.
 
+use obsidra_core::t;
 use super::Paged;
 use crate::pages::layout::{Fit, Look};
 use crate::pages::view::{Sheets, Told};
@@ -14,7 +15,7 @@ pub fn open(reader: &Rc<Paged>) {
     let (Some(frame), Some(book)) = (reader.frame.upgrade(), reader.book.borrow().clone()) else { return };
     let view = Sheets::new(Look { stage: true, cover: false, ..reader.view.look() }, Fit::Page);
     let hold = gtk::ScrolledWindow::builder().child(&view).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::External).build();
-    let window = gtk::Window::builder().application(&frame.window.application().expect("belongs to the app")).transient_for(&frame.window).destroy_with_parent(true).title("Presentation").child(&hold).css_classes(["stage"]).build();
+    let window = gtk::Window::builder().application(&frame.window.application().expect("belongs to the app")).transient_for(&frame.window).destroy_with_parent(true).title(t!("Presentation")).child(&hold).css_classes(["stage"]).build();
     view.show(&book, reader.view.sizes());
     view.set_turn(reader.view.turn());
     view.go(reader.view.now(), 0.0, false);
@@ -49,7 +50,7 @@ pub fn open(reader: &Rc<Paged>) {
 
     let app = frame.window.application();
     // Zero when nobody listens.
-    let awake = app.as_ref().map(|a| a.inhibit(Some(&window), gtk::ApplicationInhibitFlags::IDLE, Some("A presentation is on the screen"))).filter(|id| *id != 0);
+    let awake = app.as_ref().map(|a| a.inhibit(Some(&window), gtk::ApplicationInhibitFlags::IDLE, Some(t!("A presentation is on the screen")))).filter(|id| *id != 0);
     window.connect_unmap(glib::clone!(#[weak] view, #[weak] reader, move |_| {
         if let (Some(app), Some(awake)) = (&app, awake) {
             app.uninhibit(awake);

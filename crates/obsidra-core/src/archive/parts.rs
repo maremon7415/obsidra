@@ -1,5 +1,6 @@
 //! Any file cut into "name.001", "name.002" and so on, and put together again.
 
+use crate::t;
 use super::*;
 use std::io::Write;
 
@@ -18,8 +19,8 @@ fn number(name: &OsStr) -> Option<(&OsStr, usize)> {
 
 /// Every part of the set that `part` belongs to, in order. A gap is an error; that the end is missing can't be told.
 pub fn parts(part: &Path) -> Result<Vec<PathBuf>> {
-    let (base, _) = part.file_name().and_then(number).context("This is not a part of a split file")?;
-    let dir = part.parent().context("This is not a part of a split file")?;
+    let (base, _) = part.file_name().and_then(number).context(t!("This is not a part of a split file"))?;
+    let dir = part.parent().context(t!("This is not a part of a split file"))?;
     let mut found: Vec<(usize, PathBuf)> = vec![];
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
@@ -29,13 +30,13 @@ pub fn parts(part: &Path) -> Result<Vec<PathBuf>> {
     }
     found.sort_unstable();
     if let Some(gap) = found.iter().zip(1..).find(|((n, _), want)| n != want).map(|(_, want)| want) {
-        bail!("Part {gap:03} of \u{201c}{}\u{201d} is missing. Put all parts in one folder.", base.display());
+        bail!(t!("Part {gap} of “{name}” is missing. Put all parts in one folder.", gap = format_args!("{gap:03}"), name = base.display()));
     }
     Ok(found.into_iter().map(|(_, path)| path).collect())
 }
 
 fn copy(from: &Path, to: &mut dyn Write, meter: &Meter) -> Result<()> {
-    let mut file = File::open(from).with_context(|| format!("Could not read {}", from.display()))?;
+    let mut file = File::open(from).with_context(|| t!("Could not read {path}", path = from.display()))?;
     let mut buf = vec![0; 256 << 10];
     loop {
         let n = file.read(&mut buf)?;
@@ -49,13 +50,13 @@ fn copy(from: &Path, to: &mut dyn Write, meter: &Meter) -> Result<()> {
 
 /// Cuts a file into parts of `size` bytes beside it. The file itself stays.
 pub fn split(file: &Path, size: u64, cancel: &Cancel, tell: OnProgress) -> Result<Vec<PathBuf>> {
-    let (dir, name) = (file.parent().context("Pick a file")?, file.file_name().context("Pick a file")?);
+    let (dir, name) = (file.parent().context(t!("Pick a file"))?, file.file_name().context(t!("Pick a file"))?);
     let total = std::fs::metadata(file)?.len();
     if size == 0 || total <= size {
-        bail!("\u{201c}{}\u{201d} is not bigger than one part", name.display());
+        bail!(t!("“{name}” is not bigger than one part", name = name.display()));
     }
     if total.div_ceil(size) > 999 {
-        bail!("That size makes more than 999 parts. Choose a bigger one.");
+        bail!(t!("That size makes more than 999 parts. Choose a bigger one."));
     }
     let scratch = Scratch::new(dir)?;
     let part = scratch.0.join("part");
@@ -68,13 +69,13 @@ pub fn split(file: &Path, size: u64, cancel: &Cancel, tell: OnProgress) -> Resul
 /// Puts the parts together into a new file beside them. The parts stay.
 pub fn join(part: &Path, cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
     let parts = parts(part)?;
-    let (dir, base) = (part.parent().context("Pick a file")?, part.file_name().and_then(number).context("Pick a file")?.0);
+    let (dir, base) = (part.parent().context(t!("Pick a file"))?, part.file_name().and_then(number).context(t!("Pick a file"))?.0);
     let mut total = 0;
     for p in &parts {
         total += std::fs::metadata(p)?.len();
     }
     if total.saturating_add(extract::KEEP_FREE) > extract::free_space(dir)? {
-        bail!("There is not enough free space here for the whole file");
+        bail!(t!("There is not enough free space here for the whole file"));
     }
     let scratch = Scratch::new(dir)?;
     let whole = scratch.0.join("part");

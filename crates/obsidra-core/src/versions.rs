@@ -3,6 +3,7 @@
 //! Reads only. Snapshots of btrfs (snapper, Timeshift) and ZFS are plain folders; git hands out the
 //! contents as they were saved, without running a filter.
 
+use crate::t;
 use crate::ops::{self, Control, Request, Step, copy, names, sys};
 use crate::{Cancel, archive, child, git};
 use anyhow::{Context, Result, bail};
@@ -218,12 +219,12 @@ impl Version {
 
     fn write(&self, to: &Path, root: &Path, blob: &str, cancel: &Cancel) -> Result<()> {
         // shortcut: files of git-lfs come out as their pointer and line endings as git keeps them, because filters are foreign programs; ask first and run them when somebody misses it.
-        let said = child::run(git::safe(root, &[]).args(["cat-file", "blob", blob]), Duration::from_secs(60), BIGGEST, cancel, |_| {}).context("Git could not hand out this version")?;
+        let said = child::run(git::safe(root, &[]).args(["cat-file", "blob", blob]), Duration::from_secs(60), BIGGEST, cancel, |_| {}).context(t!("Git could not hand out this version"))?;
         if !said.ok {
-            bail!("Git could not hand out this version: {}", said.err.trim());
+            bail!(t!("Git could not hand out this version: {why}", why = said.err.trim()));
         }
         if said.out.starts_with(b"version https://git-lfs.github.com/spec/") {
-            bail!("This version is kept outside the repository, with Git LFS. Obsidra can't fetch it.");
+            bail!(t!("This version is kept outside the repository, with Git LFS. Obsidra can't fetch it."));
         }
         let mut file = std::fs::File::options().write(true).create_new(true).mode(0o600).open(to)?;
         Ok(std::io::Write::write_all(&mut file, &said.out)?)
@@ -232,7 +233,7 @@ impl Version {
     /// Copies it into a hidden folder next to `file`, and lets `then` put it where it belongs.
     fn staged<T>(&self, file: &Path, ctl: &Control, then: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
         let name = sys::name(file);
-        let stage = copy::temp_in(file.parent().context("The top folder can't be replaced.")?);
+        let stage = copy::temp_in(file.parent().context(t!("The top folder can't be replaced."))?);
         std::fs::DirBuilder::new().mode(0o700).create(&stage).map_err(|e| anyhow::anyhow!(ops::explain(&e)))?;
         let work = || {
             let ready = stage.join(name);
@@ -247,7 +248,7 @@ impl Version {
                         bail!("{}: {}", bad.path.display(), bad.why);
                     }
                     if report.cancelled {
-                        bail!("Cancelled");
+                        bail!(t!("Cancelled"));
                     }
                     let came = stage.join(sys::name(path));
                     if came != ready {

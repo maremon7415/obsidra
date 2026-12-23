@@ -37,6 +37,7 @@
 mod walk;
 mod work;
 
+use obsidra_core::mark;
 use obsidra_core::admin::{Event, Job, Say};
 use obsidra_core::ops::{Answer, Choice, Control};
 use std::io::{BufRead, Read, Write};
@@ -76,7 +77,7 @@ fn settle_in() -> Result<User, &'static str> {
     }
     // SAFETY: as above.
     unsafe { std::env::set_var("PATH", "/usr/sbin:/usr/bin:/sbin:/bin") };
-    std::env::set_current_dir("/").map_err(|_| "The root folder can not be entered.")?;
+    std::env::set_current_dir("/").map_err(|_| mark!("The root folder can not be entered."))?;
     // SAFETY: always succeeds.
     let me = unsafe { libc::geteuid() };
     // Tests run it as themselves. A released helper is root or nothing.
@@ -84,7 +85,7 @@ fn settle_in() -> Result<User, &'static str> {
         // SAFETY: always succeeds.
         return Ok(User { uid: me, gid: unsafe { libc::getegid() } });
     }
-    let uid = uid.filter(|_| me == 0).ok_or("Obsidra starts this program when it needs it.")?;
+    let uid = uid.filter(|_| me == 0).ok_or(mark!("Obsidra starts this program when it needs it."))?;
     // SAFETY: the struct and the buffer it points into live until the number is copied out.
     let gid = unsafe {
         let mut buffer = vec![0 as libc::c_char; 16 << 10];
@@ -92,7 +93,7 @@ fn settle_in() -> Result<User, &'static str> {
         libc::getpwuid_r(uid, &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut found);
         if found.is_null() { None } else { Some(entry.pw_gid) }
     };
-    Ok(User { uid, gid: gid.ok_or("The user who asked is not known here.")? })
+    Ok(User { uid, gid: gid.ok_or(mark!("The user who asked is not known here."))? })
 }
 
 static OUT: Mutex<()> = Mutex::new(());
@@ -141,7 +142,7 @@ fn main() {
         }
     };
     let Some(job) = read_line(&mut std::io::stdin().lock()).and_then(|l| serde_json::from_slice::<Job>(&l).ok()) else {
-        tell(&Event::Refused("The request was not understood. The app and its helper may be of different versions.".into()));
+        tell(&Event::Refused(mark!("The request was not understood. The app and its helper may be of different versions.").into()));
         std::process::exit(2);
     };
     let ctl = Control::default();

@@ -1,5 +1,6 @@
 //! Excel's sheets.
 
+use crate::t;
 use super::grid::{Across, Body, Cell, Columns, Drawn, Dressed, Formats, Grid, MOST_COLUMNS, Over, Sheet, Style, Tell, Value, needed, place, range, shift, sheet_colour};
 use super::markup::{Markup, Node, Token};
 use super::pack::{Links, Pack};
@@ -163,7 +164,7 @@ pub fn read(path: &Path, stop: &Cancel, tell: &Tell) -> Read<()> {
         }
         let cut = match &part { Some(p) => one(&mut pack, p, &sheet, &grid, stop, tell), None => false };
         if cut {
-            grid.warn("This file is damaged. Its end is missing.");
+            grid.warn(t!("This file is damaged. Its end is missing."));
         }
         if let Some(p) = &part {
             extras(&mut pack, p, &sheet, &theme);
@@ -329,7 +330,7 @@ fn one(pack: &mut Pack, part: &str, sheet: &Sheet, grid: &Grid, stop: &Cancel, t
         b.merged.dedup();
     });
     if full && sheet.body().cell_count() >= 12_000_000 {
-        grid.warn("This sheet is too large to be shown whole");
+        grid.warn(t!("This sheet is too large to be shown whole"));
     }
     !ended
 }

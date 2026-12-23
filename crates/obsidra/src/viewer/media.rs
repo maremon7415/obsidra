@@ -2,6 +2,7 @@
 
 pub mod engine;
 
+use obsidra_core::t;
 use super::{Can, Frame, Group, Kind, Reader, kind_of};
 use crate::{settings, thumbs, ui};
 use adw::prelude::*;
@@ -99,8 +100,8 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         scale.update_property(&[gtk::accessible::Property::Label(name)]);
         scale
     };
-    let again = gtk::ToggleButton::builder().icon_name("media-playlist-repeat-symbolic").tooltip_text("Play it again and again (R)").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
-    again.update_property(&[gtk::accessible::Property::Label("Play it again and again")]);
+    let again = gtk::ToggleButton::builder().icon_name("media-playlist-repeat-symbolic").tooltip_text(t!("Play it again and again (R)")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
+    again.update_property(&[gtk::accessible::Property::Label(t!("Play it again and again"))]);
     let player = Rc::new_cyclic(|me| Player {
         me: me.clone(),
         frame: Rc::downgrade(frame),
@@ -114,14 +115,14 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         artist: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).max_width_chars(50).css_classes(["soft"]).build(),
         words: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::End).css_classes(["said"]).visible(false).can_target(false).build(),
         bar: gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::End).css_classes(["player-bar"]).build(),
-        play: ui::icon_button("media-playback-start-symbolic", "Play or pause (Space)"),
-        line: scale("Position"),
+        play: ui::icon_button("media-playback-start-symbolic", t!("Play or pause (Space)")),
+        line: scale(t!("Position")),
         hint: gtk::Label::builder().css_classes(["osd", "player-hint"]).halign(gtk::Align::Start).valign(gtk::Align::End).visible(false).can_target(false).build(),
         time: label(&["player-time", "caption"]),
-        louder: scale("Volume"),
-        mute: ui::icon_button("audio-volume-high-symbolic", "Sound off or on (M)"),
-        speed: menu("power-profile-performance-symbolic", "Speed"),
-        tracks: menu("media-view-subtitles-symbolic", "Subtitles and sound"),
+        louder: scale(t!("Volume")),
+        mute: ui::icon_button("audio-volume-high-symbolic", t!("Sound off or on (M)")),
+        speed: menu("power-profile-performance-symbolic", t!("Speed")),
+        tracks: menu("media-view-subtitles-symbolic", t!("Subtitles and sound")),
         again,
         list: gtk::ListBox::builder().css_classes(["player-list"]).build(),
         aside: gtk::Revealer::builder().hexpand(false).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
@@ -169,16 +170,16 @@ impl Player {
             button
         };
         row.append(&self.play);
-        row.append(&button("media-seek-backward-symbolic", "10 seconds back (J)", "read.back"));
-        row.append(&button("media-seek-forward-symbolic", "10 seconds on (L)", "read.on"));
+        row.append(&button("media-seek-backward-symbolic", t!("10 seconds back (J)"), "read.back"));
+        row.append(&button("media-seek-forward-symbolic", t!("10 seconds on (L)"), "read.on"));
         row.append(&self.time);
         row.append(&gtk::Box::builder().hexpand(true).build());
         row.append(&louder);
         row.append(&self.speed);
         row.append(&self.tracks);
         row.append(&self.again);
-        row.append(&button("view-list-symbolic", "Other files of this folder (P)", "read.list"));
-        row.append(&button("view-fullscreen-symbolic", "Full screen (F)", "view.fullscreen"));
+        row.append(&button("view-list-symbolic", t!("Other files of this folder (P)"), "read.list"));
+        row.append(&button("view-fullscreen-symbolic", t!("Full screen (F)"), "view.fullscreen"));
         self.line.set_range(0.0, 1.0);
         self.line.add_css_class("player-line");
         self.bar.append(&self.line);
@@ -332,12 +333,12 @@ impl Player {
     fn prepared(self: &Rc<Self>, media: &gtk::MediaFile) {
         let film = is_film(&self.entry.borrow());
         if !media.has_video() && !media.has_audio() {
-            return self.fail("There is neither sound nor a picture in it that can be read.");
+            return self.fail(t!("There is neither sound nor a picture in it that can be read."));
         }
         if film && !media.has_video() {
             // The sound alone is better than nothing.
             self.stage.set_visible_child_name("song");
-            self.artist.set_label(&format!("Only the sound of this film can be played here. For the picture, install {}.", packages()));
+            self.artist.set_label(&t!("Only the sound of this film can be played here. For the picture, install {packages}.", packages = packages()));
             self.set_kind(false);
         } else if !film && media.has_video() && self.cover.paintable().is_none() && self.entry.borrow().extension() != "mp3" {
             self.film.set_paintable(Some(media));
@@ -353,8 +354,8 @@ impl Player {
 
     fn fail(&self, error: &str) {
         if let Some(page) = self.stage.child_by_name("why").and_downcast::<adw::StatusPage>() {
-            page.set_title(if is_film(&self.entry.borrow()) { "This film can’t be played" } else { "This sound can’t be played" });
-            let why = format!("A part that reads this format may be missing. Install {} and open it again. If you have them, the file is damaged.\n\n{}", packages(), error);
+            page.set_title(if is_film(&self.entry.borrow()) { t!("This film can’t be played") } else { t!("This sound can’t be played") });
+            let why = t!("A part that reads this format may be missing. Install {packages} and open it again. If you have them, the file is damaged.\n\n{error}", packages = packages(), error);
             page.set_description(Some(&glib::markup_escape_text(&why)));
         }
         self.stage.set_visible_child_name("why");
@@ -470,17 +471,17 @@ impl Player {
         };
         let name = |language: &Option<String>, i: usize| match language {
             Some(l) if !l.is_empty() => l.clone(),
-            _ => format!("Track {}", i + 1),
+            _ => t!("Track {number}", number = i + 1),
         };
         if !said.is_empty() || !inside.is_empty() {
-            let mut items = vec![("None".to_owned(), -1)];
-            items.extend(said.iter().enumerate().map(|(i, (label, _))| (if label.is_empty() { "File beside the film".to_owned() } else { label.clone() }, i as i32)));
+            let mut items = vec![(t!("None").to_owned(), -1)];
+            items.extend(said.iter().enumerate().map(|(i, (label, _))| (if label.is_empty() { t!("File beside the film").to_owned() } else { label.clone() }, i as i32)));
             // Told apart by the number: those inside the film count from 1000.
-            items.extend(inside.iter().enumerate().map(|(i, t)| (format!("{} (in the film)", name(&t.language, i)), 1000 + t.index)));
-            part("Subtitles", "read.words", items);
+            items.extend(inside.iter().enumerate().map(|(i, t)| (t!("{name} (in the film)", name = name(&t.language, i)), 1000 + t.index)));
+            part(t!("Subtitles"), "read.words", items);
         }
         if sounds.len() > 1 {
-            part("Sound", "read.sound", sounds.iter().enumerate().map(|(i, t)| (name(&t.language, i), t.index)).collect());
+            part(t!("Sound"), "read.sound", sounds.iter().enumerate().map(|(i, t)| (name(&t.language, i), t.index)).collect());
         }
         self.tracks.set_visible(menu.n_items() > 0);
         self.tracks.set_menu_model(Some(&menu));
@@ -565,7 +566,7 @@ impl Player {
         });
         let speeds = gio::Menu::new();
         for speed in SPEEDS {
-            let item = gio::MenuItem::new(Some(&if speed == 1.0 { "Usual speed".to_owned() } else { format!("{speed} ×") }), None);
+            let item = gio::MenuItem::new(Some(&if speed == 1.0 { t!("Usual speed").to_owned() } else { format!("{speed} ×") }), None);
             item.set_action_and_target_value(Some("read.speed"), Some(&speed.to_variant()));
             speeds.append_item(&item);
         }
@@ -758,7 +759,7 @@ impl Reader for Player {
 
     fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
         let menu = gio::Menu::new();
-        menu.append(Some("Other files of this folder"), Some("read.list"));
+        menu.append(Some(t!("Other files of this folder")), Some("read.list"));
         Some((menu, self.actions.clone()))
     }
 

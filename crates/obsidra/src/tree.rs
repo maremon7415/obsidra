@@ -1,6 +1,7 @@
 //! The folder tree in the sidebar. Branches are read when they open, watched while they are open, and forgotten
 //! once they are shut.
 
+use obsidra_core::t;
 use crate::ui::{self, MenuItem};
 use crate::window::Window;
 use crate::{clipboard, places, settings, transfers};
@@ -56,8 +57,8 @@ fn read(dir: &Path, hidden: bool) -> std::io::Result<Vec<(OsString, bool)>> {
 
 impl Node {
     fn new(tree: &Rc<Tree>, path: PathBuf, label: &str, level: i32, deep: bool) -> Rc<Self> {
-        let arrow = gtk::Button::builder().icon_name("pan-end-symbolic").tooltip_text("Show the folders inside").css_classes(["flat", "tree-arrow"]).focusable(false).valign(gtk::Align::Center).build();
-        arrow.update_property(&[gtk::accessible::Property::Label("Show the folders inside")]);
+        let arrow = gtk::Button::builder().icon_name("pan-end-symbolic").tooltip_text(t!("Show the folders inside")).css_classes(["flat", "tree-arrow"]).focusable(false).valign(gtk::Align::Center).build();
+        arrow.update_property(&[gtk::accessible::Property::Label(t!("Show the folders inside"))]);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.append(&gtk::Image::from_icon_name(places::icon(&Location::Path(path.clone()))));
         line.append(&gtk::Label::builder().label(label).single_line_mode(true).ellipsize(pango::EllipsizeMode::End).xalign(0.0).build());
@@ -152,7 +153,7 @@ impl Node {
         }
         if let Err(e) = self.fill().await {
             if let Some(window) = self.window() {
-                window.toast(&format!("The folder can't be opened. {}", obsidra_core::ops::explain(&e)));
+                window.toast(&t!("The folder can't be opened. {why}", why = obsidra_core::ops::explain(&e)));
             }
             return;
         }
@@ -210,36 +211,36 @@ impl Node {
         let path = self.path.clone();
         let root = self.level == 0;
         let act = |f: fn(&Window, PathBuf)| -> Box<dyn Fn()> { Box::new(glib::clone!(#[weak] window, #[strong] path, move || f(&window, path.clone()))) };
-        let mut items: Vec<MenuItem> = vec![("Open", act(|w, p| w.go(&Location::Path(p)))), ("Open in new tab", act(|w, p| w.open_tab(&Location::Path(p))))];
+        let mut items: Vec<MenuItem> = vec![(t!("Open"), act(|w, p| w.go(&Location::Path(p)))), (t!("Open in new tab"), act(|w, p| w.open_tab(&Location::Path(p))))];
         if window.panes().len() == 2 {
-            items.push(("Open in the other pane", act(|w, p| if let Some(other) = w.tab().other() { other.navigate(&Location::Path(p)) })));
+            items.push((t!("Open in the other pane"), act(|w, p| if let Some(other) = w.tab().other() { other.navigate(&Location::Path(p)) })));
         }
         items.push(ui::gap());
         if !root {
-            items.push(("Cut", act(|_, p| clipboard::set_files(&[p], true))));
+            items.push((t!("Cut"), act(|_, p| clipboard::set_files(&[p], true))));
         }
-        items.push(("Copy", act(|_, p| clipboard::set_files(&[p], false))));
+        items.push((t!("Copy"), act(|_, p| clipboard::set_files(&[p], false))));
         if clipboard::can_paste() {
-            items.push(("Paste into folder", act(|w, p| clipboard::paste(w, &p))));
+            items.push((t!("Paste into folder"), act(|w, p| clipboard::paste(w, &p))));
         }
-        items.push(("Copy path", act(|w, p| {
+        items.push((t!("Copy path"), act(|w, p| {
             clipboard::set_text(&p.to_string_lossy());
-            w.toast("Path copied");
+            w.toast(t!("Path copied"));
         })));
         items.push(ui::gap());
-        items.push(("New folder inside…", act(|w, p| ask(w, "New folder", "New folder", "Create", move |name| Request::NewFolder(p.join(name))))));
+        items.push((t!("New folder inside…"), act(|w, p| ask(w, t!("New folder"), t!("New folder"), t!("Create"), move |name| Request::NewFolder(p.join(name))))));
         if !root {
-            items.push(("Rename…", act(|w, p| {
+            items.push((t!("Rename…"), act(|w, p| {
                 let old = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                ask(w, "Rename the folder", &old, "Rename", move |name| Request::Rename(vec![(p.clone(), p.with_file_name(name))]));
+                ask(w, t!("Rename the folder"), &old, t!("Rename"), move |name| Request::Rename(vec![(p.clone(), p.with_file_name(name))]));
             })));
-            items.push(("Move to trash", act(|w, p| transfers::start(w, Request::Trash(vec![p])))));
+            items.push((t!("Move to trash"), act(|w, p| transfers::start(w, Request::Trash(vec![p])))));
         }
         items.push(ui::gap());
         if path.to_str().is_some() && !settings::get().bookmarks.contains(&path) {
-            items.push(("Pin to the sidebar", act(|_, p| settings::update(|s| s.bookmarks.push(p)))));
+            items.push((t!("Pin to the sidebar"), act(|_, p| settings::update(|s| s.bookmarks.push(p)))));
         }
-        items.push(("Properties", act(|w, p| transfers::properties(w, vec![p]))));
+        items.push((t!("Properties"), act(|w, p| transfers::properties(w, vec![p]))));
         ui::popup(&self.name, at, items);
     }
 }
@@ -247,7 +248,7 @@ impl Node {
 fn ask(window: &Window, title: &'static str, now: &str, yes: &'static str, request: impl FnOnce(String) -> Request + 'static) {
     let (window, now) = (window.clone(), now.to_owned());
     glib::spawn_future_local(async move {
-        let Some(name) = ui::ask_text(&window, title, &now, yes).await.filter(|n| *n != now || yes == "Create") else { return };
+        let Some(name) = ui::ask_text(&window, title, &now, yes).await.filter(|n| *n != now || yes == t!("Create")) else { return };
         match names::problem(name.as_ref()) {
             Some(why) => window.toast(why),
             None => transfers::start(&window, request(name)),
@@ -258,9 +259,9 @@ fn ask(window: &Window, title: &'static str, now: &str, yes: &'static str, reque
 impl Tree {
     pub fn new(window: &Window) -> Rc<Self> {
         let widget = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["tree"]).accessible_role(gtk::AccessibleRole::Tree).build();
-        widget.update_property(&[gtk::accessible::Property::Label("Folders")]);
+        widget.update_property(&[gtk::accessible::Property::Label(t!("Folders"))]);
         let tree = Rc::new(Tree { widget, window: window.downgrade(), roots: RefCell::default(), here: RefCell::default(), turn: Cell::default() });
-        for (path, label) in [(glib::home_dir(), "Home"), (PathBuf::from("/"), "System")] {
+        for (path, label) in [(glib::home_dir(), t!("Home")), (PathBuf::from("/"), t!("System"))] {
             let node = Node::new(&tree, path, label, 0, true);
             tree.widget.append(&node.all);
             tree.roots.borrow_mut().push(node);

@@ -3,6 +3,7 @@
 //!
 //! The colours here belong to the drawings, like the ones in an SVG file would.
 
+use obsidra_core::t;
 use adw::prelude::*;
 use gtk::{cairo, gdk, gio, glib, gsk};
 use obsidra_core::{Entry, Kind};
@@ -78,7 +79,7 @@ thread_local! {
     static DRAWN: RefCell<HashMap<Drawn, gdk::Texture>> = RefCell::default();
     static TYPES: RefCell<HashMap<String, Rc<FileType>>> = RefCell::default();
     static PLACES: HashMap<PathBuf, Place> = places();
-    static FOLDER: Rc<FileType> = Rc::new(FileType { icon: Icon::Folder(None), label: "Folder".into() });
+    static FOLDER: Rc<FileType> = Rc::new(FileType { icon: Icon::Folder(None), label: t!("Folder").into() });
 }
 
 fn places() -> HashMap<PathBuf, Place> {
@@ -127,9 +128,9 @@ pub fn file_type(entry: &Entry) -> Rc<FileType> {
         return known;
     }
     let made = Rc::new(match key.as_str() {
-        "|special" => FileType { icon: Icon::Unknown, label: "Device or pipe".into() },
-        "|broken" => FileType { icon: Icon::Unknown, label: "Broken link".into() },
-        "|program" => FileType { icon: Icon::Program, label: "Program".into() },
+        "|special" => FileType { icon: Icon::Unknown, label: t!("Device or pipe").into() },
+        "|broken" => FileType { icon: Icon::Unknown, label: t!("Broken link").into() },
+        "|program" => FileType { icon: Icon::Program, label: t!("Program").into() },
         _ => guess(&entry.name.to_string_lossy(), &key),
     });
     TYPES.with_borrow_mut(|t| {
@@ -146,11 +147,11 @@ fn guess(name: &str, ext: &str) -> FileType {
     let (mime, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
     let known = by_extension(ext);
     if mime == "application/octet-stream" {
-        let label = if name.len() > ext.len() { format!("{} file", ext.to_uppercase()) } else { "File".into() };
+        let label = if name.len() > ext.len() { t!("{ending} file", ending = ext.to_uppercase()) } else { t!("File").into() };
         return FileType { icon: known.unwrap_or(Icon::Unknown), label: label.into() };
     }
     // The system takes "ts" for a translation of a Qt program.
-    let text = if known == Some(Icon::Code("TS")) { "TypeScript source code".into() } else { gio::content_type_get_description(&mime) };
+    let text = if known == Some(Icon::Code("TS")) { t!("TypeScript source code").into() } else { gio::content_type_get_description(&mime) };
     let mut letters = text.chars();
     let label = letters.next().map_or_else(String::new, |c| c.to_uppercase().chain(letters).collect());
     let icon = known.unwrap_or_else(|| match mime.split('/').next().unwrap_or_default() {

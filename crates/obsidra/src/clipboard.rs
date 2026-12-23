@@ -1,5 +1,6 @@
 //! Files on the clipboard, in the forms Nautilus, Dolphin, Thunar and browsers understand.
 
+use obsidra_core::t;
 use crate::transfers;
 use crate::window::Window;
 use adw::prelude::*;
@@ -117,7 +118,7 @@ pub fn paste_links(window: &Window, to: &Path, make: fn(Vec<PathBuf>, PathBuf) -
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         match files().await.filter(|(_, p)| !p.is_empty()) {
             Some((_, sources)) => transfers::start(&window, make(sources, to)),
-            None => window.toast("Copy files first, then paste links to them here"),
+            None => window.toast(t!("Copy files first, then paste links to them here")),
         }
     }));
 }
@@ -151,7 +152,7 @@ pub fn paste(window: &Window, to: &Path) {
             // Asking for text first would turn a picture copied from a browser into its address.
             let picture = clipboard().read_texture_future().await.ok().flatten();
             let text = if picture.is_none() { clipboard().read_text_future().await.ok().flatten() } else { None };
-            let (name, ending) = if picture.is_some() { ("Pasted image", "png") } else { ("Pasted text", "txt") };
+            let (name, ending) = if picture.is_some() { (t!("Pasted image"), "png") } else { (t!("Pasted text"), "txt") };
             let made = gio::spawn_blocking(move || {
                 let contents = match (picture, text) {
                     (Some(p), _) => p.save_to_png_bytes().to_vec(),
@@ -167,7 +168,7 @@ pub fn paste(window: &Window, to: &Path) {
                 Ok(Some((path, contents))) => {
                     transfers::start(&window, Request::NewFile { path, contents });
                 }
-                _ => window.toast("There is nothing on the clipboard to paste here"),
+                _ => window.toast(t!("There is nothing on the clipboard to paste here")),
             }
         }
     ));

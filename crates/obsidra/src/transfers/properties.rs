@@ -1,5 +1,6 @@
 //! Everything about one item, or about many at once.
 
+use obsidra_core::{t, tn};
 use super::parts::{date, exact_size, label, picture};
 use super::{access, toast, what};
 use crate::window::Window;
@@ -62,7 +63,7 @@ pub fn show_on(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>) {
         let read = gio::spawn_blocking(move || all.iter().take(5000).filter_map(|p| read(p)).collect::<Vec<_>>()).await;
         match read {
             Ok(items) if !items.is_empty() => build(&window, &on, paths, items, None),
-            _ => toast(&window, &format!("{} is no longer there", what(&paths)), None),
+            _ => toast(&window, &t!("{what} is no longer there", what = what(&paths)), None),
         }
     }));
 }
@@ -75,37 +76,37 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     let general = adw::PreferencesPage::new();
     general.add(&hero(&paths, &items));
     general.add(&sizes(&paths, &items, &control));
-    let change_dates = gtk::Button::builder().label("Change…").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(!window.pane().is_admin()).build();
-    change_dates.update_property(&[gtk::accessible::Property::Label("Change the dates")]);
+    let change_dates = gtk::Button::builder().label(t!("Change…")).css_classes(["flat"]).valign(gtk::Align::Center).sensitive(!window.pane().is_admin()).build();
+    change_dates.update_property(&[gtk::accessible::Property::Label(t!("Change the dates"))]);
     if let Some(one) = single {
         general.add(&times(one, &change_dates));
         if !one.entry.is_dir() && !one.entry.broken {
             general.add(&opens_with(window, &one.kind));
         }
     }
-    stack.add_titled_with_icon(&general, Some("general"), "General", "document-properties-symbolic");
+    stack.add_titled_with_icon(&general, Some("general"), t!("General"), "document-properties-symbolic");
     if items.iter().any(|i| !i.entry.broken) {
-        stack.add_titled_with_icon(&access::page(window, &paths, &items), Some("permissions"), "Permissions", "system-users-symbolic");
+        stack.add_titled_with_icon(&access::page(window, &paths, &items), Some("permissions"), t!("Permissions"), "system-users-symbolic");
     }
     if let Some(one) = single.filter(|i| i.entry.is_dir() && info::may_change(i.entry.uid)) {
-        stack.add_titled_with_icon(&super::sharing::page(window, &one.entry.path()), Some("sharing"), "Sharing", "obsidra-shared-symbolic");
+        stack.add_titled_with_icon(&super::sharing::page(window, &one.entry.path()), Some("sharing"), t!("Sharing"), "obsidra-shared-symbolic");
     }
     if single.is_none() {
         let group = adw::PreferencesGroup::new();
-        let row = adw::ActionRow::builder().title("Dates").subtitle("When they were modified and last opened").build();
+        let row = adw::ActionRow::builder().title(t!("Dates")).subtitle(t!("When they were modified and last opened")).build();
         row.add_suffix(&change_dates);
         group.add(&row);
         general.add(&group);
     }
     if let Some(one) = single.filter(|i| i.entry.kind == obsidra_core::Kind::File && !i.entry.broken) {
-        stack.add_titled_with_icon(&checksums(&one.entry.path(), &control), Some("checksums"), "Checksums", "obsidra-checksum-symbolic");
+        stack.add_titled_with_icon(&checksums(&one.entry.path(), &control), Some("checksums"), t!("Checksums"), "obsidra-checksum-symbolic");
         let path = one.entry.path();
         glib::spawn_future_local(glib::clone!(#[weak] stack, async move {
             // Most files have none, and then there is no page for it.
             if let Ok(Ok(all)) = gio::spawn_blocking(move || info::attributes(&path)).await
                 && !all.is_empty()
             {
-                stack.add_titled_with_icon(&attributes(&all), Some("attributes"), "Attributes", "view-list-symbolic");
+                stack.add_titled_with_icon(&attributes(&all), Some("attributes"), t!("Attributes"), "view-list-symbolic");
             }
         }));
     }
@@ -113,7 +114,7 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     let header = adw::HeaderBar::builder().title_widget(&adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build()).build();
     let page = adw::ToolbarView::builder().content(&stack).build();
     page.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title("Properties").content_width(640).content_height(640).css_classes(["ops-properties"]).child(&page).build();
+    let dialog = adw::Dialog::builder().title(t!("Properties")).content_width(640).content_height(640).css_classes(["ops-properties"]).child(&page).build();
     if let Some(one) = single.filter(|i| !i.entry.is_link && (i.entry.is_dir() || i.entry.kind == obsidra_core::Kind::File)) {
         let (path, cancel) = (one.entry.path(), control.canceller().clone());
         glib::spawn_future_local(glib::clone!(#[weak] window, #[weak] stack, #[weak] dialog, async move {
@@ -126,7 +127,7 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
                 }
             };
             if let Ok(found) = found && (!found.versions.is_empty() || found.closed.is_some()) {
-                stack.add_titled_with_icon(&super::versions::page(&window, &dialog, &path, found), Some("versions"), "Versions", "obsidra-versions-symbolic");
+                stack.add_titled_with_icon(&super::versions::page(&window, &dialog, &path, found), Some("versions"), t!("Versions"), "obsidra-versions-symbolic");
                 if first {
                     stack.set_visible_child_name("versions");
                 }
@@ -145,10 +146,10 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
 
 fn attributes(all: &[(String, String)]) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
-    let group = adw::PreferencesGroup::builder().description("Notes that programs and the system keep with this file. Copying to some drives loses them.").build();
+    let group = adw::PreferencesGroup::builder().description(t!("Notes that programs and the system keep with this file. Copying to some drives loses them.")).build();
     for (name, value) in all {
-        let row = adw::ActionRow::builder().title(glib::markup_escape_text(name)).subtitle(glib::markup_escape_text(if value.is_empty() { "Empty" } else { value })).subtitle_selectable(true).css_classes(["property", "ops-sum"]).build();
-        let copy = super::parts::icon_button("edit-copy-symbolic", &format!("Copy the value of {name}"));
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(name)).subtitle(glib::markup_escape_text(if value.is_empty() { t!("Empty") } else { value })).subtitle_selectable(true).css_classes(["property", "ops-sum"]).build();
+        let copy = super::parts::icon_button("edit-copy-symbolic", &t!("Copy the value of {name}", name));
         let value = value.clone();
         copy.connect_clicked(move |b| b.clipboard().set_text(&value));
         row.add_suffix(&copy);
@@ -163,15 +164,20 @@ fn hero(paths: &[PathBuf], items: &[Details]) -> adw::PreferencesGroup {
     let (title, kind) = match items {
         [one] => {
             face.append(&picture(&one.entry.path(), one.entry.is_dir(), 96));
-            let kind = if one.entry.broken { "Broken link".into() } else { gio::content_type_get_description(&one.kind).to_string() };
-            (one.entry.display_name().into_owned(), if one.entry.is_link && !one.entry.broken { format!("Link to {}", lower_first(&kind)) } else { kind })
+            let kind = if one.entry.broken { t!("Broken link").into() } else { gio::content_type_get_description(&one.kind).to_string() };
+            (one.entry.display_name().into_owned(), if one.entry.is_link && !one.entry.broken { t!("Link to {kind}", kind = lower_first(&kind)) } else { kind })
         }
         many => {
             face.append(&gtk::Image::builder().icon_name("edit-copy-symbolic").pixel_size(48).css_classes(["soft"]).build());
             let folders = many.iter().filter(|i| i.entry.is_dir()).count();
-            let parts = [(many.len() - folders, "file", "files"), (folders, "folder", "folders")];
-            let parts: Vec<_> = parts.into_iter().filter(|p| p.0 > 0).map(|(n, one, more)| format::count(n, one, more)).collect();
-            (format::count(paths.len(), "item", "items"), parts.join(" and "))
+            let files = many.len() - folders;
+            let (file_words, folder_words) = (tn!("{n} file", "{n} files", n = files), tn!("{n} folder", "{n} folders", n = folders));
+            let what = match (files, folders) {
+                (_, 0) => file_words,
+                (0, _) => folder_words,
+                _ => t!("{one} and {other}", one = file_words, other = folder_words),
+            };
+            (tn!("{n} item", "{n} items", n = paths.len()), what)
         }
     };
     face.append(&gtk::Label::builder().label(title).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).selectable(true).css_classes(["title-3"]).build());
@@ -201,8 +207,8 @@ fn sizes(paths: &[PathBuf], items: &[Details], control: &Control) -> adw::Prefer
     let group = adw::PreferencesGroup::new();
     let dir = items[0].entry.dir.clone();
     if items.iter().all(|i| i.entry.dir == dir) {
-        let row = line("Location", &dir.to_string_lossy());
-        let copy = super::parts::icon_button("obsidra-copy-path-symbolic", "Copy path");
+        let row = line(t!("Location"), &dir.to_string_lossy());
+        let copy = super::parts::icon_button("obsidra-copy-path-symbolic", t!("Copy path"));
         let text = match paths {
             [one] => one.to_string_lossy().into_owned(),
             _ => dir.to_string_lossy().into_owned(),
@@ -212,15 +218,15 @@ fn sizes(paths: &[PathBuf], items: &[Details], control: &Control) -> adw::Prefer
         group.add(&row);
     }
     if let [Details { target: Some(target), .. }] = items {
-        group.add(&line("Link target", &target.to_string_lossy()));
+        group.add(&line(t!("Link target"), &target.to_string_lossy()));
     }
     if let [one] = items
         && !one.entry.is_dir()
     {
-        group.add(&line("Size", &exact_size(one.entry.size)));
+        group.add(&line(t!("Size"), &exact_size(one.entry.size)));
         return group;
     }
-    let (size, inside, disk) = (line("Size", ""), line("Contents", ""), line("Space on disk", ""));
+    let (size, inside, disk) = (line(t!("Size"), ""), line(t!("Contents"), ""), line(t!("Space on disk"), ""));
     let value = |row: &adw::ActionRow| {
         // The label made in `line`; the row keeps no other reference to it.
         fn find(w: &gtk::Widget) -> Option<gtk::Label> {
@@ -247,9 +253,9 @@ fn sizes(paths: &[PathBuf], items: &[Details], control: &Control) -> adw::Prefer
             let over = work.is_finished();
             let n = |a: &std::sync::atomic::AtomicU64| a.load(Relaxed);
             labels[0].set_label(&exact_size(n(&usage.bytes)));
-            let mut text = format!("{}, {}", format::count(n(&usage.files) as usize, "file", "files"), format::count(n(&usage.folders).saturating_sub(tops) as usize, "folder", "folders"));
+            let mut text = format!("{}, {}", tn!("{n} file", "{n} files", n = n(&usage.files)), tn!("{n} folder", "{n} folders", n = n(&usage.folders).saturating_sub(tops)));
             if n(&usage.locked) > 0 {
-                text += &format!(", {} without access", n(&usage.locked));
+                text += &t!(", {size} without access", size = n(&usage.locked));
             }
             labels[1].set_label(&text);
             labels[2].set_label(&format::size(n(&usage.on_disk)));
@@ -265,13 +271,13 @@ fn sizes(paths: &[PathBuf], items: &[Details], control: &Control) -> adw::Prefer
 
 fn times(one: &Details, change: &gtk::Button) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
-    let modified = line("Modified", &date(one.entry.modified));
+    let modified = line(t!("Modified"), &date(one.entry.modified));
     modified.add_suffix(change);
     group.add(&modified);
     if let Some(created) = one.entry.created {
-        group.add(&line("Created", &date(created)));
+        group.add(&line(t!("Created"), &date(created)));
     }
-    group.add(&line("Last opened", &date(one.accessed)));
+    group.add(&line(t!("Last opened"), &date(one.accessed)));
     group
 }
 
@@ -280,11 +286,11 @@ fn opens_with(window: &Window, kind: &str) -> adw::PreferencesGroup {
     let apps = gio::AppInfo::all_for_type(kind);
     let what = gio::content_type_get_description(kind);
     if apps.is_empty() {
-        group.add(&line("Opens with", "No app for this type is installed"));
+        group.add(&line(t!("Opens with"), t!("No app for this type is installed")));
         return group;
     }
     let names: Vec<_> = apps.iter().map(|a| a.display_name()).collect();
-    let row = adw::ComboRow::builder().title("Opens with").subtitle(format!("For every file of the type \u{201c}{what}\u{201d}")).model(&gtk::StringList::new(&names.iter().map(|n| n.as_str()).collect::<Vec<_>>())).build();
+    let row = adw::ComboRow::builder().title(t!("Opens with")).subtitle(t!("For every file of the type “{what}”", what)).model(&gtk::StringList::new(&names.iter().map(|n| n.as_str()).collect::<Vec<_>>())).build();
     let default = gio::AppInfo::default_for_type(kind, false);
     let current = default.and_then(|d| apps.iter().position(|a| a.equal(&d)));
     row.set_selected(current.map_or(gtk::INVALID_LIST_POSITION, |i| i as u32));
@@ -292,7 +298,7 @@ fn opens_with(window: &Window, kind: &str) -> adw::PreferencesGroup {
     row.connect_selected_notify(glib::clone!(#[weak] window, move |row| {
         let Some(app) = apps.get(row.selected() as usize) else { return };
         if let Err(e) = app.set_as_default_for_type(&kind) {
-            toast(&window, &format!("The default app was not changed: {e}"), None);
+            toast(&window, &t!("The default app was not changed: {e}", e), None);
         }
     }));
     group.add(&row);
@@ -303,8 +309,8 @@ fn checksums(path: &Path, control: &Control) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let sums: Rc<RefCell<Option<Sums>>> = Rc::default();
 
-    let start = adw::PreferencesGroup::builder().description("A checksum is a fingerprint of the contents. Compare it with the one from a download page to know that the file is complete and unchanged.").build();
-    let compute = gtk::Button::builder().label("Calculate").halign(gtk::Align::Center).css_classes(["suggested-action", "pill"]).build();
+    let start = adw::PreferencesGroup::builder().description(t!("A checksum is a fingerprint of the contents. Compare it with the one from a download page to know that the file is complete and unchanged.")).build();
+    let compute = gtk::Button::builder().label(t!("Calculate")).halign(gtk::Align::Center).css_classes(["suggested-action", "pill"]).build();
     let bar = gtk::ProgressBar::builder().css_classes(["ops-bar"]).visible(false).build();
     let face = gtk::Box::new(gtk::Orientation::Vertical, 12);
     face.append(&compute);
@@ -317,7 +323,7 @@ fn checksums(path: &Path, control: &Control) -> adw::PreferencesPage {
         .into_iter()
         .map(|title| {
             let row = adw::ActionRow::builder().title(title).css_classes(["property", "ops-sum"]).subtitle_selectable(true).build();
-            let copy = super::parts::icon_button("edit-copy-symbolic", &format!("Copy {title}"));
+            let copy = super::parts::icon_button("edit-copy-symbolic", &t!("Copy {title}", title));
             copy.connect_clicked(glib::clone!(#[weak] row, move |b| b.clipboard().set_text(&row.subtitle().unwrap_or_default())));
             row.add_suffix(&copy);
             results.add(&row);
@@ -325,8 +331,8 @@ fn checksums(path: &Path, control: &Control) -> adw::PreferencesPage {
         })
         .collect();
 
-    let compare = adw::PreferencesGroup::builder().title("Compare").build();
-    let expected = adw::EntryRow::builder().title("Paste the checksum you were given").build();
+    let compare = adw::PreferencesGroup::builder().title(t!("Compare")).build();
+    let expected = adw::EntryRow::builder().title(t!("Paste the checksum you were given")).build();
     let verdict = label("", &[]);
     verdict.add_css_class("ops-verdict");
     compare.add(&expected);
@@ -339,12 +345,12 @@ fn checksums(path: &Path, control: &Control) -> adw::PreferencesPage {
         let given = expected.text().split_whitespace().next().unwrap_or_default().trim_start_matches("sha256:").to_lowercase();
         let (text, class) = match (&*sums.borrow(), given.as_str()) {
             (_, "") => ("", "soft"),
-            (None, _) => ("Calculate to compare", "soft"),
-            (Some(s), g) if g == s.md5 => ("Match: this is the MD5 of the file", "ops-good"),
-            (Some(s), g) if g == s.sha256 => ("Match: this is the SHA-256 of the file", "ops-good"),
-            (Some(s), g) if g == s.blake3 => ("Match: this is the BLAKE3 of the file", "ops-good"),
-            (Some(_), g) if ![32, 64].contains(&g.len()) => ("This is not a complete MD5, SHA-256 or BLAKE3 checksum", "ops-problem"),
-            _ => ("No match: the file is damaged, changed or a different one", "ops-problem"),
+            (None, _) => (t!("Calculate to compare"), "soft"),
+            (Some(s), g) if g == s.md5 => (t!("Match: this is the MD5 of the file"), "ops-good"),
+            (Some(s), g) if g == s.sha256 => (t!("Match: this is the SHA-256 of the file"), "ops-good"),
+            (Some(s), g) if g == s.blake3 => (t!("Match: this is the BLAKE3 of the file"), "ops-good"),
+            (Some(_), g) if ![32, 64].contains(&g.len()) => (t!("This is not a complete MD5, SHA-256 or BLAKE3 checksum"), "ops-problem"),
+            _ => (t!("No match: the file is damaged, changed or a different one"), "ops-problem"),
         };
         verdict.set_label(text);
         verdict.set_css_classes(&["ops-verdict", class]);
@@ -378,7 +384,7 @@ fn checksums(path: &Path, control: &Control) -> adw::PreferencesPage {
                     judge();
                 }
                 failed => {
-                    let why = failed.ok().and_then(|r| r.err()).map_or_else(|| "The file could not be read.".into(), |e| obsidra_core::ops::explain(&e));
+                    let why = failed.ok().and_then(|r| r.err()).map_or_else(|| t!("The file could not be read.").into(), |e| obsidra_core::ops::explain(&e));
                     start.set_description(Some(&why));
                     button.set_visible(true);
                 }

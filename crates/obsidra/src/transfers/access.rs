@@ -1,5 +1,6 @@
 //! The permissions page: who owns something and who may do what with it.
 
+use obsidra_core::{lang::tr, mark, t, tn};
 use super::parts::icon_button;
 use super::properties::{Details, line};
 use super::{Ask, Stack, Step, admin, run_job, settle, show_failures, toast, what, wire};
@@ -29,9 +30,9 @@ impl Bits {
 }
 
 const SPECIAL: [(u32, &str, &str); 3] = [
-    (0o4000, "Runs as its owner", "Whoever starts this program gets the rights of its owner"),
-    (0o2000, "Runs as its group", "In a folder: what is made in it belongs to the same group"),
-    (0o1000, "Only owners delete", "In a shared folder nobody can remove the files of others"),
+    (0o4000, mark!("Runs as its owner"), mark!("Whoever starts this program gets the rights of its owner")),
+    (0o2000, mark!("Runs as its group"), mark!("In a folder: what is made in it belongs to the same group")),
+    (0o1000, mark!("Only owners delete"), mark!("In a shared folder nobody can remove the files of others")),
 ];
 
 pub fn page(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::PreferencesPage {
@@ -46,45 +47,49 @@ pub fn page(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::Prefe
 
     let owners = adw::PreferencesGroup::new();
     let same = |of: fn(&Details) -> u32| items.iter().all(|i| of(i) == of(&items[0])).then(|| of(&items[0]));
-    let owner = Account::new("Owner", false, same(|i| i.entry.uid), "Different");
-    let group = Account::new("Group", true, same(|i| i.entry.gid), "Different");
+    let owner = Account::new(t!("Owner"), false, same(|i| i.entry.uid), t!("Different"));
+    let group = Account::new(t!("Group"), true, same(|i| i.entry.gid), t!("Different"));
     owners.add(&owner.row);
     owners.add(&group.row);
     page.add(&owners);
 
     // ---- read, write, run
     let grid = gtk::Grid::builder().row_spacing(4).column_spacing(8).css_classes(["ops-slab", "ops-modes"]).build();
-    let run = if all_dirs { "Enter" } else { "Run" };
-    for (col, (text, hint)) in [("Read", "See what is in it"), ("Write", "Change it"), (run, "Run a program, or enter a folder")].into_iter().enumerate() {
+    let run = if all_dirs { t!("Enter") } else { t!("Run") };
+    for (col, (text, hint)) in [(t!("Read"), t!("See what is in it")), (t!("Write"), t!("Change it")), (run, t!("Run a program, or enter a folder"))].into_iter().enumerate() {
         grid.attach(&gtk::Label::builder().label(text).tooltip_text(hint).hexpand(true).css_classes(["soft", "caption-heading"]).build(), col as i32 + 1, 0, 1, 1);
     }
     let mut boxes = vec![];
-    for (row, who) in ["Owner", "Group", "Others"].into_iter().enumerate() {
+    let says = [
+        [t!("Owner can read"), t!("Owner can write"), t!("Owner can run or enter")],
+        [t!("Group can read"), t!("Group can write"), t!("Group can run or enter")],
+        [t!("Others can read"), t!("Others can write"), t!("Others can run or enter")],
+    ];
+    for (row, who) in [t!("Owner"), t!("Group"), t!("Others")].into_iter().enumerate() {
         grid.attach(&gtk::Label::builder().label(who).xalign(0.0).width_chars(8).build(), 0, row as i32 + 1, 1, 1);
-        for (col, right) in ["read", "write", "run or enter"].into_iter().enumerate() {
-            let says = format!("{who} can {right}");
-            let check = gtk::CheckButton::builder().halign(gtk::Align::Center).tooltip_text(&says).build();
-            check.update_property(&[gtk::accessible::Property::Label(&says)]);
+        for (col, says) in says[row].into_iter().enumerate() {
+            let check = gtk::CheckButton::builder().halign(gtk::Align::Center).tooltip_text(says).build();
+            check.update_property(&[gtk::accessible::Property::Label(says)]);
             grid.attach(&check, col as i32 + 1, row as i32 + 1, 1, 1);
             boxes.push((0o400 >> (row * 3 + col), check));
         }
     }
-    let number = Number::new("As a number", "Permissions as a number");
-    let special = adw::ExpanderRow::builder().title("Special permissions").build();
+    let number = Number::new(t!("As a number"), t!("Permissions as a number"));
+    let special = adw::ExpanderRow::builder().title(t!("Special permissions")).build();
     let switches: Vec<_> = SPECIAL
         .into_iter()
         .map(|(bit, title, hint)| {
-            let row = adw::SwitchRow::builder().title(title).subtitle(hint).build();
+            let row = adw::SwitchRow::builder().title(tr(title)).subtitle(tr(hint)).build();
             special.add_row(&row);
             (bit, row)
         })
         .collect();
 
     // ---- what is inside
-    let whole = adw::SwitchRow::builder().title("Everything inside too").subtitle("With rules of their own for folders and files").visible(any_dir).build();
-    let folders = Number::new("Folders inside", "Permissions of the folders inside, as a number");
-    let files = Number::new("Files inside", "Permissions of the files inside, as a number");
-    let keep_programs = adw::SwitchRow::builder().title("Keep programs runnable").subtitle("Files that can be run now still can afterwards").active(true).build();
+    let whole = adw::SwitchRow::builder().title(t!("Everything inside too")).subtitle(t!("With rules of their own for folders and files")).visible(any_dir).build();
+    let folders = Number::new(t!("Folders inside"), t!("Permissions of the folders inside, as a number"));
+    let files = Number::new(t!("Files inside"), t!("Permissions of the files inside, as a number"));
+    let keep_programs = adw::SwitchRow::builder().title(t!("Keep programs runnable")).subtitle(t!("Files that can be run now still can afterwards")).active(true).build();
     let inside: [&gtk::Widget; 3] = [folders.row.upcast_ref(), files.row.upcast_ref(), keep_programs.upcast_ref()];
 
     let apply = gtk::Button::builder().halign(gtk::Align::Center).sensitive(false).css_classes(["suggested-action", "pill"]).build();
@@ -106,8 +111,8 @@ pub fn page(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::Prefe
             for (bit, row) in switches.iter() {
                 row.set_active(now.on & bit != 0);
             }
-            let set: Vec<_> = SPECIAL.iter().filter(|s| now.on & s.0 != 0).map(|s| s.1).collect();
-            special.set_subtitle(&if set.is_empty() { "None".into() } else { set.join(", ") });
+            let set: Vec<_> = SPECIAL.iter().filter(|s| now.on & s.0 != 0).map(|s| tr(s.1)).collect();
+            special.set_subtitle(&if set.is_empty() { t!("None").into() } else { set.join(", ") });
             number.show((now.mixed == 0).then_some(now.on));
             if !own.get() && now.mixed == 0 {
                 folders.show(Some(now.on & 0o777));
@@ -121,7 +126,7 @@ pub fn page(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::Prefe
             let moved = owner.new_id().is_some() || group.new_id().is_some();
             apply.set_sensitive(fine && (now != before || moved || open));
             let helped = !mine || owner.new_id().is_some() || group.new_id().is_some_and(|g| !in_group(g));
-            apply.set_label(if helped { "Change as administrator" } else { "Change permissions" });
+            apply.set_label(if helped { t!("Change as administrator") } else { t!("Change permissions") });
             busy.set(false);
         }
     ));
@@ -186,9 +191,9 @@ pub fn page(window: &Window, paths: &[PathBuf], items: &[Details]) -> adw::Prefe
         run_change(&window, targets.clone(), change, helped);
     }));
 
-    let access = adw::PreferencesGroup::builder().title("Who can do what").build();
+    let access = adw::PreferencesGroup::builder().title(t!("Who can do what")).build();
     if !mine {
-        access.set_description(Some("This belongs to someone else, so changes need an administrator."));
+        access.set_description(Some(t!("This belongs to someone else, so changes need an administrator.")));
     }
     access.add(&grid);
     page.add(&access);
@@ -224,20 +229,19 @@ fn in_group(gid: u32) -> bool {
 }
 
 fn run_change(window: &Window, paths: Vec<PathBuf>, change: Change, helped: bool) {
-    let words = super::Words { noun: "Change", doing: "", done: "changed", what: String::new(), target: String::new(), places: String::new() };
-    let text = format!("Changed permissions of {}", what(&paths));
-    let title = format!("Changing permissions of {}", what(&paths));
+    let text = t!("Changed permissions of {what}", what = what(&paths));
+    let title = t!("Changing permissions of {what}", what = what(&paths));
     let work = move |control: &Control, ask: &Ask| if helped { admin::report(&wire::Job::Change { paths, what: change }, control, ask) } else { info::change(&paths, &change, control) };
     run_job(window, title, String::new(), false, work, move |window, mut report| {
         let undoable = report.undo.take().map(|undo| {
             Stack::Redo.with(Vec::clear);
-            ("Undo", Stack::Undo, Stack::Undo.push(undo, helped))
+            (t!("Undo"), Stack::Undo, Stack::Undo.push(undo, helped))
         });
         settle(window, &[]);
         if !report.failed.is_empty() {
-            show_failures(window, &words, report);
+            show_failures(window, &|n, what| tn!("{what} was not changed", "{what} were not changed", n = n, what), report);
         } else if undoable.is_none() {
-            toast(window, "Nothing changed", None);
+            toast(window, t!("Nothing changed"), None);
         } else {
             toast(window, &text, undoable);
         }
@@ -277,7 +281,7 @@ impl Number {
         if self.value.replace(mode) != mode || self.entry.text().is_empty() {
             self.entry.set_text(&mode.map(|m| format!("{m:03o}")).unwrap_or_default());
         }
-        self.row.set_subtitle(&mode.map_or("Different for these items".into(), symbols));
+        self.row.set_subtitle(&mode.map_or(t!("Different for these items").into(), symbols));
         self.entry.remove_css_class("error");
     }
 
@@ -345,13 +349,13 @@ fn has_tools() -> bool {
 
 /// Single people and groups with rights of their own.
 fn people(window: &Window, path: &Path, is_dir: bool, mine: bool) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::builder().title("More people and groups").build();
+    let group = adw::PreferencesGroup::builder().title(t!("More people and groups")).build();
     if !has_tools() {
-        group.add(&line("Not available", "Install the package \u{201c}acl\u{201d} to give single people access"));
+        group.add(&line(t!("Not available"), t!("Install the package “acl” to give single people access")));
         return group;
     }
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-    list.set_placeholder(Some(&gtk::Label::builder().label("Nobody else has rights of their own").css_classes(["soft", "ops-none"]).build()));
+    list.set_placeholder(Some(&gtk::Label::builder().label(t!("Nobody else has rights of their own")).css_classes(["soft", "ops-none"]).build()));
     group.add(&list);
     type Again = Rc<dyn Fn()>;
     let fill: Rc<RefCell<Option<Again>>> = Rc::default();
@@ -362,10 +366,10 @@ fn people(window: &Window, path: &Path, is_dir: bool, mine: bool) -> adw::Prefer
             let done = gio::spawn_blocking(move || grants.iter().map(|g| Ok(Step::Acl { list: info::set_grant(&on, g, take)?, path: on.clone() })).collect::<std::io::Result<Vec<_>>>()).await;
             match done {
                 Ok(Ok(steps)) => {
-                    let undo = Undo { label: format!("Change permissions of {}", what(std::slice::from_ref(&path))), steps };
+                    let undo = Undo { label: t!("Change permissions of {what}", what = what(std::slice::from_ref(&path))), steps };
                     super::remember(&window, undo);
                 }
-                Ok(Err(e)) => super::say(&window, "The access was not changed", &obsidra_core::ops::explain(&e)),
+                Ok(Err(e)) => super::say(&window, t!("The access was not changed"), &obsidra_core::ops::explain(&e)),
                 Err(_) => {}
             }
             let again = fill.borrow().clone();
@@ -389,7 +393,7 @@ fn people(window: &Window, path: &Path, is_dir: bool, mine: bool) -> adw::Prefer
     group.connect_destroy(move |_| _ = fill.take());
     read();
     if mine {
-        let add = icon_button("list-add-symbolic", "Give someone access");
+        let add = icon_button("list-add-symbolic", t!("Give someone access"));
         add.connect_clicked(glib::clone!(#[weak] window, move |_| ask_grant(&window, is_dir, act.clone())));
         group.set_header_suffix(Some(&add));
     }
@@ -398,14 +402,14 @@ fn people(window: &Window, path: &Path, is_dir: bool, mine: bool) -> adw::Prefer
 
 fn grant_row(grant: Grant, is_dir: bool, mine: bool, act: &Rc<dyn Fn(Vec<Grant>, bool)>) -> adw::ActionRow {
     let subtitle = match (grant.group, grant.later) {
-        (false, false) => "Person",
-        (true, false) => "Group",
-        (false, true) => "Person, for what is made in here later",
-        (true, true) => "Group, for what is made in here later",
+        (false, false) => t!("Person"),
+        (true, false) => t!("Group"),
+        (false, true) => t!("Person, for what is made in here later"),
+        (true, true) => t!("Group, for what is made in here later"),
     };
     let row = adw::ActionRow::builder().title(glib::markup_escape_text(&grant.who)).subtitle(subtitle).build();
     row.add_prefix(&gtk::Image::from_icon_name(if grant.group { "system-users-symbolic" } else { "avatar-default-symbolic" }));
-    for (bit, name) in [(4, "Read"), (2, "Write"), (1, if is_dir { "Enter" } else { "Run" })] {
+    for (bit, name) in [(4, t!("Read")), (2, t!("Write")), (1, if is_dir { t!("Enter") } else { t!("Run") })] {
         let check = gtk::CheckButton::builder().label(name).active(grant.may & bit != 0).sensitive(mine).valign(gtk::Align::Center).build();
         check.connect_toggled(glib::clone!(#[strong] grant, #[strong] act, move |c| {
             let mut grant = grant.clone();
@@ -415,7 +419,7 @@ fn grant_row(grant: Grant, is_dir: bool, mine: bool, act: &Rc<dyn Fn(Vec<Grant>,
         row.add_suffix(&check);
     }
     if mine {
-        let remove = icon_button("list-remove-symbolic", &format!("Remove the access of {}", grant.who));
+        let remove = icon_button("list-remove-symbolic", &t!("Remove the access of {who}", who = grant.who));
         remove.connect_clicked(glib::clone!(#[strong] act, move |_| act(vec![grant.clone()], true)));
         row.add_suffix(&remove);
     }
@@ -424,19 +428,19 @@ fn grant_row(grant: Grant, is_dir: bool, mine: bool, act: &Rc<dyn Fn(Vec<Grant>,
 
 fn ask_grant(window: &Window, is_dir: bool, act: Rc<dyn Fn(Vec<Grant>, bool)>) {
     let form = adw::PreferencesGroup::new();
-    let kind = adw::ComboRow::builder().title("Who").model(&gtk::StringList::new(&["A person", "A group"])).build();
-    let (person, group) = (Account::new("Name", false, None, "Choose"), Account::new("Name", true, None, "Choose"));
+    let kind = adw::ComboRow::builder().title(t!("Who")).model(&gtk::StringList::new(&["A person", "A group"])).build();
+    let (person, group) = (Account::new(t!("Name"), false, None, t!("Choose")), Account::new(t!("Name"), true, None, t!("Choose")));
     group.row.set_visible(false);
-    let may = adw::ComboRow::builder().title("May").model(&gtk::StringList::new(&["Read", "Read and write"])).build();
-    let later = adw::SwitchRow::builder().title("Also what is made in here later").visible(is_dir).build();
+    let may = adw::ComboRow::builder().title(t!("May")).model(&gtk::StringList::new(&[t!("Read"), t!("Read and write")])).build();
+    let later = adw::SwitchRow::builder().title(t!("Also what is made in here later")).visible(is_dir).build();
     form.add(&kind);
     form.add(&person.row);
     form.add(&group.row);
     form.add(&may);
     form.add(&later);
-    let dialog = adw::AlertDialog::new(Some("Give someone access"), None);
+    let dialog = adw::AlertDialog::new(Some(t!("Give someone access")), None);
     dialog.set_extra_child(Some(&form));
-    dialog.add_responses(&[("cancel", "Cancel"), ("give", "Give access")]);
+    dialog.add_responses(&[("cancel", t!("Cancel")), ("give", t!("Give access"))]);
     dialog.set_response_appearance("give", adw::ResponseAppearance::Suggested);
     dialog.set_response_enabled("give", false);
     let judge = glib::clone!(#[weak] dialog, #[weak] kind, #[strong] person, #[strong] group, move || {

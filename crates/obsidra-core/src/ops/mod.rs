@@ -9,6 +9,7 @@ pub mod sys;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use crate::{t, tn};
 use crate::{Cancel, Entry, songs, trash, wire};
 use copy::{Cx, Tree};
 use rayon::prelude::*;
@@ -376,19 +377,19 @@ impl Report {
 /// An error in words for the person who has to deal with it.
 pub fn explain(e: &io::Error) -> String {
     let text = match e.raw_os_error() {
-        Some(libc::EACCES | libc::EPERM) => "You do not have permission to do this here.",
-        Some(libc::ENOSPC) => "The drive is full. Free some space and try again.",
-        Some(libc::EDQUOT) => "Your disk quota is used up.",
-        Some(libc::EROFS) => "This drive is read-only.",
-        Some(libc::EFBIG) => "The file is too big for this drive. FAT32 drives take files up to 4 GB.",
-        Some(libc::ENAMETOOLONG) => "The name is too long for this drive.",
-        Some(libc::EINVAL | libc::EILSEQ) => "The drive does not accept this name.",
-        Some(libc::ENOENT) => "It is no longer there.",
-        Some(libc::EEXIST | libc::ENOTEMPTY) => "Something else with this name is already there.",
-        Some(libc::EXDEV) => "A hard link only works on the drive the file is on. Use a symbolic link instead.",
-        Some(libc::EIO) => "The drive reported an error. It may be damaged or unplugged.",
-        Some(libc::EBUSY | libc::ETXTBSY) => "It is being used by another program.",
-        Some(libc::ENODEV | libc::ENOTCONN | libc::ESTALE | libc::EHOSTDOWN | libc::ETIMEDOUT) => "The connection to the drive was lost.",
+        Some(libc::EACCES | libc::EPERM) => t!("You do not have permission to do this here."),
+        Some(libc::ENOSPC) => t!("The drive is full. Free some space and try again."),
+        Some(libc::EDQUOT) => t!("Your disk quota is used up."),
+        Some(libc::EROFS) => t!("This drive is read-only."),
+        Some(libc::EFBIG) => t!("The file is too big for this drive. FAT32 drives take files up to 4 GB."),
+        Some(libc::ENAMETOOLONG) => t!("The name is too long for this drive."),
+        Some(libc::EINVAL | libc::EILSEQ) => t!("The drive does not accept this name."),
+        Some(libc::ENOENT) => t!("It is no longer there."),
+        Some(libc::EEXIST | libc::ENOTEMPTY) => t!("Something else with this name is already there."),
+        Some(libc::EXDEV) => t!("A hard link only works on the drive the file is on. Use a symbolic link instead."),
+        Some(libc::EIO) => t!("The drive reported an error. It may be damaged or unplugged."),
+        Some(libc::EBUSY | libc::ETXTBSY) => t!("It is being used by another program."),
+        Some(libc::ENODEV | libc::ENOTCONN | libc::ESTALE | libc::EHOSTDOWN | libc::ETIMEDOUT) => t!("The connection to the drive was lost."),
         Some(_) => {
             let text = e.to_string();
             return format!("{}.", text.split(" (os error").next().unwrap_or(&text));
@@ -430,7 +431,7 @@ pub fn run(request: &Request, ctl: &Control, ask: &dyn Fn(&Conflict) -> Choice) 
         Request::RelativeLink { sources, to } => job.link(sources, to, |from, at| std::os::unix::fs::symlink(relative(from, at), at), |sources, to| Request::RelativeLink { sources, to }),
         Request::HardLink { sources, to } => job.link(sources, to, |from, at| {
             if std::fs::symlink_metadata(from)?.is_dir() {
-                return Err(other("A folder can not have a second name. Use a symbolic link instead."));
+                return Err(other(t!("A folder can not have a second name. Use a symbolic link instead.")));
             }
             std::fs::hard_link(from, at)
         }, |sources, to| Request::HardLink { sources, to }),
@@ -507,7 +508,7 @@ pub fn undo(undo: &Undo, ctl: &Control) -> Report {
             }
             Step::Trashed { original, file } => {
                 if !sys::exists(file) {
-                    return Err(other("It is no longer in the trash."));
+                    return Err(other(t!("It is no longer in the trash.")));
                 }
                 relocate(file, original, &cx)?;
                 trash::forget(file);
@@ -558,24 +559,24 @@ pub fn replace(ready: &Path, old: &Path, ctl: &Control) -> io::Result<Vec<Step>>
 pub fn label(request: &Request) -> String {
     let what = |paths: &[PathBuf]| match paths {
         [one] => format!("\u{201c}{}\u{201d}", sys::name(one).to_string_lossy()),
-        many => crate::format::count(many.len(), "item", "items"),
+        many => crate::tn!("{n} item", "{n} items", n = many.len()),
     };
     let one = |p: &PathBuf| what(std::slice::from_ref(p));
     match request {
-        Request::Copy { sources, .. } => format!("Copy {}", what(sources)),
-        Request::Move { sources, .. } => format!("Move {}", what(sources)),
-        Request::Link { sources, .. } | Request::RelativeLink { sources, .. } | Request::HardLink { sources, .. } => format!("Link {}", what(sources)),
-        Request::Duplicate(sources) => format!("Duplicate {}", what(sources)),
-        Request::Rename(pairs) => format!("Rename {}", what(&pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>())),
-        Request::Sort(pairs) => format!("Sort {} into folders", what(&pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>())),
-        Request::NewFolder(path) | Request::NewFile { path, .. } => format!("Create {}", one(path)),
-        Request::Trash(paths) => format!("Move {} to trash", what(paths)),
-        Request::Restore(paths) => format!("Restore {}", what(paths)),
-        Request::Delete(paths) => format!("Delete {}", what(paths)),
-        Request::Dates { paths, .. } => format!("Change dates of {}", what(paths)),
-        Request::Songs { files, .. } => format!("Change music details of {}", what(files)),
-        Request::EmptyTrash => "Empty trash".into(),
-        Request::Batch(_) => "Synchronise folders".into(),
+        Request::Copy { sources, .. } => t!("Copy {what}", what = what(sources)),
+        Request::Move { sources, .. } => t!("Move {what}", what = what(sources)),
+        Request::Link { sources, .. } | Request::RelativeLink { sources, .. } | Request::HardLink { sources, .. } => t!("Link {what}", what = what(sources)),
+        Request::Duplicate(sources) => t!("Duplicate {what}", what = what(sources)),
+        Request::Rename(pairs) => t!("Rename {what}", what = what(&pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>())),
+        Request::Sort(pairs) => t!("Sort {what} into folders", what = what(&pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>())),
+        Request::NewFolder(path) | Request::NewFile { path, .. } => t!("Create {what}", what = one(path)),
+        Request::Trash(paths) => t!("Move {what} to trash", what = what(paths)),
+        Request::Restore(paths) => t!("Restore {what}", what = what(paths)),
+        Request::Delete(paths) => t!("Delete {what}", what = what(paths)),
+        Request::Dates { paths, .. } => t!("Change dates of {what}", what = what(paths)),
+        Request::Songs { files, .. } => t!("Change music details of {what}", what = what(files)),
+        Request::EmptyTrash => t!("Empty trash").into(),
+        Request::Batch(_) => t!("Synchronise folders").into(),
     }
 }
 
@@ -584,7 +585,7 @@ fn guard(path: &Path) -> io::Result<()> {
     let path = trash::real(path)?;
     let home = std::env::var_os("HOME").and_then(|h| Path::new(&h).canonicalize().ok());
     if path.parent().is_none() || home.is_some_and(|h| h.starts_with(&path)) {
-        return Err(other("This folder holds your home folder, so it stays where it is."));
+        return Err(other(t!("This folder holds your home folder, so it stays where it is.")));
     }
     Ok(())
 }
@@ -624,7 +625,7 @@ fn copy_whole(from: &Path, tree: &Tree, temp: &Path, cx: &Cx) -> io::Result<()> 
     }
     if let Some((rel, e)) = copy::copy_tree(from, tree, temp, cx, true)?.into_iter().next() {
         copy::discard(temp);
-        return Err(io::Error::other(format!("{}: {} The original was not touched.", rel.display(), explain(&e))));
+        return Err(io::Error::other(t!("{path}: {why} The original was not touched.", path = rel.display(), why = explain(&e))));
     }
     Ok(())
 }
@@ -705,7 +706,7 @@ impl Job<'_> {
             let is_dir = std::fs::symlink_metadata(&source)?.is_dir();
             let mut target = to.canonicalize()?.join(sys::name(&source));
             if target == source {
-                let mut name = std::ffi::OsString::from("Link to ");
+                let mut name = std::ffi::OsString::from(t!("Link to "));
                 name.push(sys::name(&source));
                 target.set_file_name(name);
             }
@@ -722,7 +723,7 @@ impl Job<'_> {
         self.each(paths, |job, path| {
             guard(path)?;
             if sys::is_mount_point(path) {
-                return Err(other("This is a drive. Unmount it instead."));
+                return Err(other(t!("This is a drive. Unmount it instead.")));
             }
             let mut failed = copy::delete(path, &job.cx);
             if failed.is_empty() {
@@ -749,7 +750,7 @@ impl Job<'_> {
                         Err(e) => self.fail(file, &e),
                     }
                 }
-                None => self.fail(file, &other("The trash does not know where this came from. Move it out by hand.")),
+                None => self.fail(file, &other(t!("The trash does not know where this came from. Move it out by hand."))),
             }
         }
         let before = self.steps.len();
@@ -780,8 +781,8 @@ impl Job<'_> {
         pairs.retain(|(old, new)| {
             let problem = match names::problem(sys::name(new)) {
                 Some(problem) => problem,
-                None if old.parent() != new.parent() => "A name can not contain \"/\"",
-                None if !targets.insert(new.clone()) => "Another item in this rename gets the same name.",
+                None if old.parent() != new.parent() => t!("A name can not contain \"/\""),
+                None if !targets.insert(new.clone()) => t!("Another item in this rename gets the same name."),
                 None => return true,
             };
             self.report.failed.push(Failure::new(old.clone(), &other(problem)));
@@ -843,7 +844,7 @@ impl Job<'_> {
     fn transfer(&mut self, sources: &[PathBuf], to: &Path, moving: bool) {
         match to.canonicalize() {
             Ok(real) if real.is_dir() => self.transfer_pairs(sources.iter().map(|s| (s.clone(), real.join(sys::name(s)))).collect(), moving),
-            Ok(_) => self.fail(to, &other("This is not a folder.")),
+            Ok(_) => self.fail(to, &other(t!("This is not a folder."))),
             Err(e) => self.fail(to, &e),
         }
     }
@@ -927,7 +928,7 @@ impl Job<'_> {
                 let made = out.made.clone().expect("a copied item has a place");
                 let (gone, failed) = match &synced {
                     Ok(()) => copy::remove_moved(&item.from, item.tree.take().expect("it was copied")),
-                    Err(e) => (false, vec![(PathBuf::new(), io::Error::other(format!("{} The original was kept.", explain(e))))]),
+                    Err(e) => (false, vec![(PathBuf::new(), io::Error::other(t!("{why} The original was kept.", why = explain(e))))]),
                 };
                 out.steps.push(if gone { Step::Moved { from: item.from.clone(), to: made } } else { Step::Made(made) });
                 // Not worth a retry: the copy is there, and what is left is for a person to look at.
@@ -966,7 +967,7 @@ impl Job<'_> {
             }
             to = names::free(&to, st.is_dir(), true, |p| self.claimed.contains(p));
         } else if st.is_dir() && to.starts_with(&source) {
-            return Err(other("A folder can not be put inside itself."));
+            return Err(other(t!("A folder can not be put inside itself.")));
         }
         let mut replace = false;
         if self.claimed.contains(&to) {
@@ -992,9 +993,9 @@ impl Job<'_> {
                 }
                 Answer::Cancel => return Err(copy::cancelled()),
                 Answer::KeepBoth => to = names::free(&to, st.is_dir(), false, |p| self.claimed.contains(p)),
-                Answer::Replace if source.starts_with(&to) => return Err(other("The folder to replace contains this item.")),
+                Answer::Replace if source.starts_with(&to) => return Err(other(t!("The folder to replace contains this item."))),
                 Answer::Replace => replace = true,
-                Answer::Merge if !folders => return Err(other("Only two folders can be merged.")),
+                Answer::Merge if !folders => return Err(other(t!("Only two folders can be merged."))),
                 Answer::Merge => {
                     let mut children = std::fs::read_dir(from)?.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>()?;
                     children.sort();
@@ -1144,7 +1145,7 @@ impl Cx<'_> {
                     sys::rename_new(&held, old)?;
                 }
                 if trash::is_no_trash(&e) {
-                    return Err(other("This drive has no trash, so the folder that was there was kept. Merge them, or delete it first."));
+                    return Err(other(t!("This drive has no trash, so the folder that was there was kept. Merge them, or delete it first.")));
                 }
                 Err(e)
             }
@@ -1169,7 +1170,7 @@ fn has_room(items: &[Item], dir: &Path) -> io::Result<()> {
         return Ok(());
     }
     let size = crate::format::size;
-    Err(io::Error::other(format!("There is not enough space: this needs {}, and {} is free.", size(needed), size(free))))
+    Err(io::Error::other(t!("There is not enough space: this needs {needed}, and {free} is free.", needed = size(needed), free = size(free))))
 }
 
 /// Failed parts as requests, one for each folder they go into.

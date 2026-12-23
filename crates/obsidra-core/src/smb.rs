@@ -2,6 +2,7 @@
 //!
 //! In a debug build only the program that `OBSIDRA_NET` names is asked, so that no test touches the real shares.
 
+use crate::t;
 use crate::{Cancel, child};
 use anyhow::{Result, bail};
 use std::io::ErrorKind;
@@ -31,7 +32,7 @@ fn net(args: &[&str], path: Option<&Path>, rest: &[&str]) -> Result<Option<child
     match child::run(&mut command, Duration::from_secs(10), 4 << 20, &Cancel::default(), |_| {}) {
         Ok(said) => Ok(Some(said)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) if e.kind() == ErrorKind::TimedOut => bail!("Samba did not answer."),
+        Err(e) if e.kind() == ErrorKind::TimedOut => bail!(t!("Samba did not answer.")),
         Err(e) => Err(e.into()),
     }
 }
@@ -75,22 +76,22 @@ fn parse(text: &str) -> Vec<Folder> {
 fn plain(why: &str) -> String {
     let low = why.to_lowercase();
     if low.contains("usershares are currently disabled") {
-        return "Samba on this computer does not let users share folders. Whoever looks after it can allow that with “usershare max shares” in smb.conf.".into();
+        return t!("Samba on this computer does not let users share folders. Whoever looks after it can allow that with “usershare max shares” in smb.conf.").into();
     }
     if low.contains("permission denied") || low.contains("do not have permission") {
-        return "You are not allowed to share folders yet. Whoever looks after this computer can add you to the group for it, often called sambashare.".into();
+        return t!("You are not allowed to share folders yet. Whoever looks after this computer can add you to the group for it, often called sambashare.").into();
     }
     if low.contains("maximum number") || low.contains("max shares") {
-        return "You share as many folders as this computer allows.".into();
+        return t!("You share as many folders as this computer allows.").into();
     }
     if low.contains("owner") {
-        return "Only folders that belong to you can be shared.".into();
+        return t!("Only folders that belong to you can be shared.").into();
     }
     if low.contains("guest") {
-        return "This computer does not allow shares without a password.".into();
+        return t!("This computer does not allow shares without a password.").into();
     }
-    let line = why.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("it gave no reason");
-    format!("Samba says: {}", line.trim_start_matches("net usershare add: ").trim_start_matches("net usershare: "))
+    let line = why.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(t!("it gave no reason"));
+    t!("Samba says: {why}", why = line.trim_start_matches("net usershare add: ").trim_start_matches("net usershare: "))
 }
 
 /// What Samba takes as a name.
@@ -101,7 +102,7 @@ pub fn good_name(name: &str) -> bool {
 /// A name for a folder that is not taken.
 pub fn name_for(path: &Path, taken: &[Folder]) -> String {
     let name: String = path.file_name().unwrap_or_default().to_string_lossy().chars().filter(|c| good_name(&c.to_string()) || *c == ' ' || *c == '-').take(40).collect();
-    let name = Some(name.trim().trim_start_matches('-').to_owned()).filter(|n| good_name(n)).unwrap_or_else(|| "Shared".into());
+    let name = Some(name.trim().trim_start_matches('-').to_owned()).filter(|n| good_name(n)).unwrap_or_else(|| t!("Shared").into());
     let free = |n: &String| !taken.iter().any(|f| f.name.eq_ignore_ascii_case(n));
     std::iter::once(name.clone()).chain((2..).map(|n| format!("{name} {n}"))).find(free).expect("some number is free")
 }
@@ -109,11 +110,11 @@ pub fn name_for(path: &Path, taken: &[Folder]) -> String {
 /// Makes the share, or changes the one with this name.
 pub fn share(folder: &Folder) -> Result<()> {
     if !good_name(&folder.name) {
-        bail!("This name can't be used for a shared folder.");
+        bail!(t!("This name can't be used for a shared folder."));
     }
     // Samba would take over a name that is in use for another folder without a word.
     if let Some(all) = list()? && all.iter().any(|f| f.name.eq_ignore_ascii_case(&folder.name) && f.path != folder.path) {
-        bail!("You share another folder under this name already.");
+        bail!(t!("You share another folder under this name already."));
     }
     let who = if folder.writable { "Everyone:F" } else { "Everyone:R" };
     done(net(&["add", &folder.name], Some(&folder.path), &["", who, if folder.guests { "guest_ok=y" } else { "guest_ok=n" }])?)
@@ -127,7 +128,7 @@ fn done(said: Option<child::Said>) -> Result<()> {
     match said {
         Some(said) if said.ok => Ok(()),
         Some(said) => bail!("{}", plain(if said.err.trim().is_empty() { std::str::from_utf8(&said.out).unwrap_or_default() } else { &said.err })),
-        None => bail!("Samba is not installed."),
+        None => bail!(t!("Samba is not installed.")),
     }
 }
 

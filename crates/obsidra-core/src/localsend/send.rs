@@ -1,5 +1,6 @@
 //! Sending files to a device that was found.
 
+use crate::t;
 use super::{API, Device, Me, wire};
 use crate::Cancel;
 use crate::archive::{OnProgress, Progress};
@@ -23,10 +24,10 @@ pub enum Refusal {
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str(match self {
-            Refusal::Pin => "The device asks for its PIN.",
-            Refusal::Refused => "The files were not accepted on the other device.",
-            Refusal::Busy => "The other device is busy with other files. Try again in a moment.",
-            Refusal::TooMany => "The other device had too many attempts. Try again later.",
+            Refusal::Pin => t!("The device asks for its PIN."),
+            Refusal::Refused => t!("The files were not accepted on the other device."),
+            Refusal::Busy => t!("The other device is busy with other files. Try again in a moment."),
+            Refusal::TooMany => t!("The other device had too many attempts. Try again later."),
         })
     }
 }
@@ -52,8 +53,8 @@ pub fn files_in(items: &[PathBuf]) -> Result<Vec<(PathBuf, String, u64)>> {
     let mut out = vec![];
     for item in items {
         // A link that was picked itself is meant.
-        let real = item.canonicalize().with_context(|| format!("{} can't be read", item.display()))?;
-        walk(&real, item.file_name().context("Pick files or folders")?.to_string_lossy().into_owned(), &mut out)?;
+        let real = item.canonicalize().with_context(|| t!("{path} can't be read", path = item.display()))?;
+        walk(&real, item.file_name().context(t!("Pick files or folders"))?.to_string_lossy().into_owned(), &mut out)?;
     }
     Ok(out)
 }
@@ -81,7 +82,7 @@ fn post(me: &Me, to: &Device, path: &str, body: &[u8], patience: Duration, cance
 
 pub(super) fn register(me: &Me, to: &Device, info: &[u8]) -> Result<()> {
     let (status, _) = post(me, to, &format!("{API}/register"), info, Duration::from_secs(5), &Cancel::default())?;
-    if status == 200 { Ok(()) } else { bail!("Not registered") }
+    if status == 200 { Ok(()) } else { bail!(t!("Not registered")) }
 }
 
 fn refusal(status: u16) -> anyhow::Error {
@@ -90,8 +91,8 @@ fn refusal(status: u16) -> anyhow::Error {
         403 => Refusal::Refused.into(),
         409 => Refusal::Busy.into(),
         429 => Refusal::TooMany.into(),
-        422 => anyhow::anyhow!("The file arrived damaged. Try again."),
-        _ => anyhow::anyhow!("The other device had a problem (error {status})."),
+        422 => anyhow::anyhow!(t!("The file arrived damaged. Try again.")),
+        _ => anyhow::anyhow!(t!("The other device had a problem (error {status}).", status)),
     }
 }
 
@@ -99,7 +100,7 @@ fn refusal(status: u16) -> anyhow::Error {
 pub fn send(me: &Me, to: &Device, items: &[PathBuf], pin: Option<&str>, cancel: &Cancel, tell: OnProgress) -> Result<usize> {
     let files = files_in(items)?;
     if files.is_empty() {
-        bail!("There are no files in there to send");
+        bail!(t!("There are no files in there to send"));
     }
     let listed: HashMap<String, serde_json::Value> = files
         .iter()
@@ -112,7 +113,7 @@ pub fn send(me: &Me, to: &Device, items: &[PathBuf], pin: Option<&str>, cancel: 
         .collect();
     let body = serde_json::to_vec(&serde_json::json!({ "info": me.info(Some(to.at.port())), "files": listed }))?;
     let total = files.iter().map(|f| f.2).sum();
-    tell(Progress { done: 0, total, name: format!("Waiting for {}", to.name) });
+    tell(Progress { done: 0, total, name: t!("Waiting for {name}", name = to.name) });
     let pin = pin.map(|p| format!("?pin={}", escaped(p))).unwrap_or_default();
     // Someone has to find the phone and look at it.
     let (status, reply) = post(me, to, &format!("{API}/prepare-upload{pin}"), &body, Duration::from_secs(600), cancel)?;
@@ -121,7 +122,7 @@ pub fn send(me: &Me, to: &Device, items: &[PathBuf], pin: Option<&str>, cancel: 
         204 => return Ok(files.len()),
         other => return Err(refusal(other)),
     }
-    let accepted: Accepted = serde_json::from_slice(&reply).context("The other device sent something that is not LocalSend")?;
+    let accepted: Accepted = serde_json::from_slice(&reply).context(t!("The other device sent something that is not LocalSend"))?;
     let session = escaped(&accepted.session_id);
     let (mut done, mut sent) = (0, 0);
     for (id, (path, name, size)) in files.iter().enumerate() {
@@ -135,7 +136,7 @@ pub fn send(me: &Me, to: &Device, items: &[PathBuf], pin: Option<&str>, cancel: 
         if let Err(e) = upload(me, to, &query, path, *size, cancel, &mut step) {
             // Or the other device would wait for the rest.
             let _ = post(me, to, &format!("{API}/cancel?sessionId={session}"), &[], Duration::from_secs(3), &Cancel::default());
-            return Err(if cancel.is_cancelled() { anyhow::anyhow!("Cancelled") } else { e.context(format!("“{name}” was not sent")) });
+            return Err(if cancel.is_cancelled() { anyhow::anyhow!(t!("Cancelled")) } else { e.context(t!("“{name}” was not sent", name)) });
         }
         sent += 1;
     }
@@ -152,7 +153,7 @@ fn upload(me: &Me, to: &Device, query: &str, path: &Path, size: u64, cancel: &Ca
         let most = buf.len().min(usize::try_from(left).unwrap_or(usize::MAX));
         let got = file.read(&mut buf[..most])?;
         if got == 0 {
-            bail!("The file became shorter while it was being sent");
+            bail!(t!("The file became shorter while it was being sent"));
         }
         if let Err(e) = stream.write_all(&buf[..got]) {
             broken = Some(e);

@@ -1,5 +1,6 @@
 //! What a command writes, while it writes it.
 
+use obsidra_core::t;
 use super::{Run, spawn};
 use crate::window::Window;
 use adw::prelude::*;
@@ -12,15 +13,15 @@ const MOST: i32 = 2_000_000;
 
 pub fn present(window: &Window, name: &str, run: Run) {
     let view = gtk::TextView::builder().editable(false).cursor_visible(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).css_classes(["command-output"]).build();
-    view.update_property(&[gtk::accessible::Property::Label("Output")]);
+    view.update_property(&[gtk::accessible::Property::Label(t!("Output"))]);
     let scroll = gtk::ScrolledWindow::builder().child(&view).vexpand(true).build();
-    let empty = gtk::Label::builder().label("Nothing written yet").css_classes(["soft"]).can_target(false).build();
+    let empty = gtk::Label::builder().label(t!("Nothing written yet")).css_classes(["soft"]).can_target(false).build();
     let over = gtk::Overlay::builder().child(&scroll).build();
     over.add_overlay(&empty);
     let spinner = gtk::Spinner::builder().spinning(true).build();
-    let state = gtk::Label::builder().label("Running…").xalign(0.0).hexpand(true).wrap(true).build();
-    let copy = gtk::Button::builder().label("Copy all").css_classes(["flat"]).sensitive(false).build();
-    let stop = gtk::Button::with_label("Stop");
+    let state = gtk::Label::builder().label(t!("Running…")).xalign(0.0).hexpand(true).wrap(true).build();
+    let copy = gtk::Button::builder().label(t!("Copy all")).css_classes(["flat"]).sensitive(false).build();
+    let stop = gtk::Button::with_label(t!("Stop"));
     let foot = gtk::Box::builder().spacing(8).css_classes(["command-foot"]).build();
     for part in [spinner.upcast_ref::<gtk::Widget>(), state.upcast_ref(), copy.upcast_ref(), stop.upcast_ref()] {
         foot.append(part);
@@ -29,7 +30,7 @@ pub fn present(window: &Window, name: &str, run: Run) {
     page.add_top_bar(&adw::HeaderBar::builder().css_classes(["dialog-head"]).build());
     page.add_bottom_bar(&foot);
     let dialog = adw::Dialog::builder().title(name).child(&page).content_width(680).content_height(460).can_close(false).build();
-    dialog.connect_close_attempt(glib::clone!(#[weak] state, move |_| state.set_label("Still running. Stop it to close this window.")));
+    dialog.connect_close_attempt(glib::clone!(#[weak] state, move |_| state.set_label(t!("Still running. Stop it to close this window."))));
 
     let running: Rc<RefCell<Option<gio::Subprocess>>> = Rc::default();
     let stopped = Rc::new(Cell::new(false));
@@ -89,7 +90,7 @@ pub fn present(window: &Window, name: &str, run: Run) {
                 rest.extend_from_slice(&bytes);
                 write(&take_text(&mut rest));
                 if view.buffer().char_count() > MOST {
-                    write("\nThere is more, but it is no longer shown here.\n");
+                    write(t!("\nThere is more, but it is no longer shown here.\n"));
                     stopped.set(true);
                     process.send_signal(libc::SIGTERM);
                     break;
@@ -106,16 +107,16 @@ pub fn present(window: &Window, name: &str, run: Run) {
         finished.set(true);
         spinner.set_visible(false);
         state.set_label(&match code {
-            _ if stopped.get() => "Stopped".to_owned(),
-            0 => "Finished".to_owned(),
-            -1 => "Ended by a signal".to_owned(),
-            code => format!("Ended with error {code}"),
+            _ if stopped.get() => t!("Stopped").to_owned(),
+            0 => t!("Finished").to_owned(),
+            -1 => t!("Ended by a signal").to_owned(),
+            code => t!("Ended with error {code}", code),
         });
         if code != 0 && !stopped.get() {
             state.add_css_class("error");
         }
-        empty.set_label("It wrote nothing");
-        stop.set_label("Close");
+        empty.set_label(t!("It wrote nothing"));
+        stop.set_label(t!("Close"));
         dialog.set_can_close(true);
         stop.grab_focus();
     }));

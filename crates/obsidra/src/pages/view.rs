@@ -1,6 +1,7 @@
 //! Pages one below the other: scrolled, zoomed, picked from and searched. What is on the screen is drawn first and sharp,
 //! what comes next ahead of time, and all of it within a fixed amount of memory, however long the file is.
 
+use obsidra_core::t;
 use super::layout::{EDGE, Fit, Layout, Look, RANGE, Spot};
 use super::words;
 use super::{Answer, Ask, Book, Put, Rect, Target, Text};
@@ -257,7 +258,7 @@ impl Sheets {
         let view: Self = glib::Object::builder().property("overflow", gtk::Overflow::Hidden).property("focusable", true).property("hexpand", true).property("vexpand", true).build();
         view.imp().look.set(look);
         view.imp().fit.set(fit);
-        view.update_property(&[gtk::accessible::Property::Label("Pages")]);
+        view.update_property(&[gtk::accessible::Property::Label(t!("Pages"))]);
         view.listen();
         view
     }
@@ -565,7 +566,7 @@ impl Sheets {
         self.wish();
         let now = self.now();
         if self.imp().told_page.replace(now) != now {
-            self.update_property(&[gtk::accessible::Property::Label(&format!("Page {} of {}", now + 1, self.count()))]);
+            self.update_property(&[gtk::accessible::Property::Label(&t!("Page {page} of {count}", page = now + 1, count = self.count()))]);
             self.tell(Told::Moved);
         }
     }
@@ -861,7 +862,7 @@ impl Sheets {
                 snapshot.restore();
             };
             if imp.failed.borrow().contains(&page) {
-                line(if small { "?" } else { "This page can’t be drawn" }, y + spot.h / 2.0, &gdk::RGBA::new(0.35, 0.35, 0.35, 1.0));
+                line(if small { "?" } else { t!("This page can’t be drawn") }, y + spot.h / 2.0, &gdk::RGBA::new(0.35, 0.35, 0.35, 1.0));
             }
             if small {
                 let number = (page + 1).to_string();

@@ -1,15 +1,16 @@
 //! Command lines with placeholders. File names always arrive as arguments of their own; where a shell reads the
 //! line they are its positional parameters, so no name can turn into code.
 
+use obsidra_core::mark;
 use gtk::gio;
 use gtk::prelude::*;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub const UNCLOSED: &str = "A quotation mark or bracket is not closed.";
-pub const EMPTY: &str = "There is no command yet.";
-pub const NEEDS_SHELL: &str = "Signs such as | > * $ only mean something in a shell. Turn on \u{201c}Run in a shell\u{201d}, or put them in quotation marks.";
-pub const UNSAFE: &str = "Here a file name could be read as part of a script. Leave the placeholder out of the quoted script and hand it over after it.";
+pub const UNCLOSED: &str = mark!("A quotation mark or bracket is not closed.");
+pub const EMPTY: &str = mark!("There is no command yet.");
+pub const NEEDS_SHELL: &str = mark!("Signs such as | > * $ only mean something in a shell. Turn on “Run in a shell”, or put them in quotation marks.");
+pub const UNSAFE: &str = mark!("Here a file name could be read as part of a script. Leave the placeholder out of the quoted script and hand it over after it.");
 
 const CODES: &str = "fFuUdDnNickvm";
 const SHELLS: [&str; 6] = ["sh", "bash", "dash", "zsh", "ksh", "busybox"];

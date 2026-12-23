@@ -1,5 +1,6 @@
 //! What a file or folder was like before: a page to look at the versions, compare them and bring one back.
 
+use obsidra_core::t;
 use super::parts::{date, icon_button};
 use super::{told, toast, what};
 use crate::preview::Viewer;
@@ -31,7 +32,7 @@ pub fn show(window: &Window) {
         let one = path.clone();
         let found = gio::spawn_blocking(move || versions::find(&one, &Cancel::default())).await.unwrap_or_default();
         if found.versions.is_empty() && found.closed.is_none() {
-            return toast(&window, &format!("There are no earlier versions of {}", what(&[path])), None);
+            return toast(&window, &t!("There are no earlier versions of {what}", what = what(&[path])), None);
         }
         super::properties::show_versions(&window, path, found);
     }));
@@ -62,14 +63,14 @@ pub fn page(window: &Window, dialog: &adw::Dialog, path: &Path, found: Found) ->
     let me = Rc::new(Page { window: window.downgrade(), dialog: dialog.downgrade(), path: path.into(), is_dir, private: Rc::new(private) });
     let page = adw::PreferencesPage::new();
     if !found.versions.is_empty() {
-        let group = adw::PreferencesGroup::builder().description("What you bring back takes the place of what is there now, which goes to the trash. You can undo it.").build();
+        let group = adw::PreferencesGroup::builder().description(t!("What you bring back takes the place of what is there now, which goes to the trash. You can undo it.")).build();
         let mut all = found.versions.into_iter();
         for version in all.by_ref().take(AT_ONCE) {
             group.add(&me.row(version));
         }
         let rest: Vec<_> = all.collect();
         if !rest.is_empty() {
-            let more = adw::ActionRow::builder().title("Show older versions").activatable(true).build();
+            let more = adw::ActionRow::builder().title(t!("Show older versions")).activatable(true).build();
             let rest = std::cell::RefCell::new(rest.into_iter());
             more.connect_activated(glib::clone!(#[strong] me, #[weak] group, move |more| {
                 group.remove(more);
@@ -87,8 +88,8 @@ pub fn page(window: &Window, dialog: &adw::Dialog, path: &Path, found: Found) ->
     }
     if let Some(closed) = found.closed {
         let group = adw::PreferencesGroup::new();
-        let row = adw::ActionRow::builder().title("Some snapshots are closed to you").subtitle("Only the administrator can read them. Open their folder to look there by hand.").build();
-        let open = gtk::Button::builder().label("Open as administrator").css_classes(["pill-small"]).valign(gtk::Align::Center).build();
+        let row = adw::ActionRow::builder().title(t!("Some snapshots are closed to you")).subtitle(t!("Only the administrator can read them. Open their folder to look there by hand.")).build();
+        let open = gtk::Button::builder().label(t!("Open as administrator")).css_classes(["pill-small"]).valign(gtk::Align::Center).build();
         open.connect_clicked(glib::clone!(#[strong] me, move |_| {
             let Some(window) = me.window.upgrade() else { return };
             me.close();
@@ -108,23 +109,23 @@ impl Page {
         let about = match &version.from {
             From::Git { who, subject, .. } => format!("{subject} \u{b7} {who}"),
             From::Snapshot { taken, .. } => match (taken, version.size) {
-                (_, None) => "Snapshot".into(),
-                (Some(taken), Some(size)) => format!("{} \u{b7} snapshot of {}", format::size(size), date(*taken)),
-                (None, Some(size)) => format!("{} \u{b7} snapshot", format::size(size)),
+                (_, None) => t!("Snapshot").into(),
+                (Some(taken), Some(size)) => t!("{size} · snapshot of {when}", size = format::size(size), when = date(*taken)),
+                (None, Some(size)) => t!("{size} · snapshot", size = format::size(size)),
             },
         };
         let when = date(version.when);
-        let row = adw::ActionRow::builder().title(&when).subtitle(glib::markup_escape_text(&about)).subtitle_lines(2).activatable(true).tooltip_text(if me.is_dir { "Open this version" } else { "Look at this version" }).build();
+        let row = adw::ActionRow::builder().title(&when).subtitle(glib::markup_escape_text(&about)).subtitle_lines(2).activatable(true).tooltip_text(if me.is_dir { t!("Open this version") } else { t!("Look at this version") }).build();
         row.connect_activated(glib::clone!(#[strong] me, #[strong] version, move |_| me.look(&version, false)));
         if !me.is_dir {
-            let compare = icon_button("obsidra-compare-files-symbolic", &format!("Compare the version of {when} with now"));
+            let compare = icon_button("obsidra-compare-files-symbolic", &t!("Compare the version of {when} with now", when));
             compare.connect_clicked(glib::clone!(#[strong] me, #[strong] version, move |_| me.look(&version, true)));
             row.add_suffix(&compare);
         }
-        let copy = icon_button("obsidra-duplicate-symbolic", &format!("Bring back the version of {when} as a copy"));
+        let copy = icon_button("obsidra-duplicate-symbolic", &t!("Bring back the version of {when} as a copy", when));
         copy.connect_clicked(glib::clone!(#[strong] me, #[strong] version, move |_| me.bring(&version, true)));
         row.add_suffix(&copy);
-        let back = gtk::Button::builder().label("Bring back").css_classes(["pill-small"]).tooltip_text(format!("Put the version of {when} in the place of the one now")).valign(gtk::Align::Center).build();
+        let back = gtk::Button::builder().label(t!("Bring back")).css_classes(["pill-small"]).tooltip_text(t!("Put the version of {when} in the place of the one now", when)).valign(gtk::Align::Center).build();
         back.connect_clicked(glib::clone!(#[strong] me, #[strong] version, move |_| me.bring(&version, false)));
         row.add_suffix(&back);
         row
@@ -144,9 +145,9 @@ impl Page {
         }
         let when = date(version.when);
         let viewer = Viewer::new(false);
-        let header = adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(&if compare { format!("{when} and now") } else { when.clone() }, &self.path.file_name().unwrap_or_default().to_string_lossy())).build();
+        let header = adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(&if compare { t!("{when} and now", when) } else { when.clone() }, &self.path.file_name().unwrap_or_default().to_string_lossy())).build();
         if compare {
-            for (icon, name, by) in [("go-previous-symbolic", "Previous difference", -1), ("go-next-symbolic", "Next difference", 1)] {
+            for (icon, name, by) in [("go-previous-symbolic", t!("Previous difference"), -1), ("go-next-symbolic", t!("Next difference"), 1)] {
                 let button = icon_button(icon, name);
                 button.connect_clicked(glib::clone!(#[weak] viewer, move |_| _ = viewer.turn(by)));
                 header.pack_start(&button);
@@ -154,7 +155,7 @@ impl Page {
         }
         let content = adw::ToolbarView::builder().content(&viewer.widget).build();
         content.add_top_bar(&header);
-        let look = adw::Dialog::builder().title("Earlier version").content_width(900).content_height(680).child(&content).build();
+        let look = adw::Dialog::builder().title(t!("Earlier version")).content_width(900).content_height(680).child(&content).build();
         let stop = Cancel::default();
         look.connect_closed(glib::clone!(#[strong] viewer, #[strong] stop, move |_| {
             stop.cancel();
@@ -166,14 +167,14 @@ impl Page {
             let dir = private.0.clone();
             let read = gio::spawn_blocking(move || {
                 let file = version.file(path.file_name().unwrap_or_default(), &dir, &stop)?;
-                let entry = |p: &Path| list::entry_for(p).map(Arc::new).ok_or_else(|| anyhow::anyhow!("This version is no longer there."));
+                let entry = |p: &Path| list::entry_for(p).map(Arc::new).ok_or_else(|| anyhow::anyhow!(t!("This version is no longer there.")));
                 Ok::<_, anyhow::Error>((entry(&file)?, entry(&path)?))
             }).await;
             match read {
-                Ok(Ok((then, now))) if compare => viewer.compare(then, now, [when, "Now".into()]),
+                Ok(Ok((then, now))) if compare => viewer.compare(then, now, [when, t!("Now").into()]),
                 Ok(Ok((then, _))) => viewer.show(Some(then)),
                 Ok(Err(e)) => content.set_content(Some(&trouble(&format!("{e:#}")))),
-                Err(_) => content.set_content(Some(&trouble("Obsidra ran into an unexpected problem."))),
+                Err(_) => content.set_content(Some(&trouble(t!("Obsidra ran into an unexpected problem.")))),
             }
             drop(private);
         });
@@ -182,27 +183,27 @@ impl Page {
     fn bring(&self, version: &Version, copy: bool) {
         let Some(window) = self.window.upgrade() else { return };
         self.close();
-        let stamp = |t: Option<glib::DateTime>| t.and_then(|t| t.format("%Y-%m-%d %H.%M").ok()).map_or_else(|| "earlier".into(), String::from);
-        let mark = if copy { stamp(glib::DateTime::from_unix_local(version.when).ok()) } else { "replaced".into() };
+        let stamp = |t: Option<glib::DateTime>| t.and_then(|t| t.format("%Y-%m-%d %H.%M").ok()).map_or_else(|| t!("earlier").into(), String::from);
+        let mark = if copy { stamp(glib::DateTime::from_unix_local(version.when).ok()) } else { t!("replaced").into() };
         let (version, path, name) = (version.clone(), self.path.clone(), what(std::slice::from_ref(&self.path)));
-        let label = format!("Bring back {name}");
+        let label = t!("Bring back {name}", name);
         let places = path.parent().unwrap_or(&path).display().to_string();
         if copy {
             let work = move |c: &_| version.beside(&path, &mark, c);
             return start_job(&window, label.clone(), places, work, move |window, done| match done {
                 Ok(made) => super::remember(window, Undo { label, steps: vec![obsidra_core::ops::Step::Made(made)] }),
-                Err(e) => crate::tools::job_failed(window, "This version was not brought back", &e),
+                Err(e) => crate::tools::job_failed(window, t!("This version was not brought back"), &e),
             });
         }
         let work = move |c: &_| version.back(&path, &mark, c);
         start_job(&window, label.clone(), places, work, move |window, done| match done {
-            Ok((steps, None)) => told(window, &format!("The earlier version of {name} is back"), Undo { label, steps }),
-            Ok((_, Some(kept))) => told(window, &format!("The earlier version is back. The one before is kept as {}.", what(&[kept])), Undo { label, steps: vec![] }),
-            Err(e) => crate::tools::job_failed(window, "This version was not brought back", &e),
+            Ok((steps, None)) => told(window, &t!("The earlier version of {name} is back", name), Undo { label, steps }),
+            Ok((_, Some(kept))) => told(window, &t!("The earlier version is back. The one before is kept as {what}.", what = what(&[kept])), Undo { label, steps: vec![] }),
+            Err(e) => crate::tools::job_failed(window, t!("This version was not brought back"), &e),
         });
     }
 }
 
 fn trouble(why: &str) -> adw::StatusPage {
-    adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title("This version can't be shown").description(glib::markup_escape_text(why)).css_classes(["compact"]).build()
+    adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(t!("This version can't be shown")).description(glib::markup_escape_text(why)).css_classes(["compact"]).build()
 }

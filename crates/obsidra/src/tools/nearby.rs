@@ -1,5 +1,6 @@
 //! The link to LocalSend devices on the same network, and receiving from them.
 
+use obsidra_core::{t, tn};
 use super::{job, short};
 use crate::icons;
 use crate::settings;
@@ -45,7 +46,7 @@ pub async fn station() -> anyhow::Result<Rc<Station>> {
         let me = Arc::new(Me { name: wanted, identity: Identity::load(&file)? });
         Station::start(me, Net::from_env(), into, move |event| _ = tx.send_blocking(event))
     });
-    let station = Rc::new(started.await.map_err(|_| anyhow::anyhow!("Obsidra ran into an unexpected problem."))??);
+    let station = Rc::new(started.await.map_err(|_| anyhow::anyhow!(t!("Obsidra ran into an unexpected problem.")))??);
     if let Some(other) = live(&name) {
         return Ok(other);
     }
@@ -101,7 +102,7 @@ async fn receive(on: bool) {
         Err(e) => {
             // Not at the start without a network: nobody asked for anything then.
             if let Some(window) = front().filter(|w| w.visible_dialog().is_some()) {
-                window.toast(&format!("Receiving is not possible now: {e:#}"));
+                window.toast(&t!("Receiving is not possible now: {e}", e = format_args!("{e:#}")));
             } else {
                 eprintln!("obsidra: receiving is not possible now: {e:#}");
             }
@@ -118,15 +119,15 @@ async fn ask(offer: Offer) {
     // Without a window there is no one to ask, and dropping the offer says no.
     let Some(window) = front() else { return };
     let from = offer.from.clone();
-    let what = format::count(offer.files.len(), "file", "files");
-    let heading = format!("{from} wants to send you {what}");
+    let what = tn!("{n} file", "{n} files", n = offer.files.len());
+    let heading = t!("{from} wants to send you {what}", from, what);
     let folder = downloads();
-    let body = format!("{} in all, from {}. Saved in {}.", format::size(offer.total()), offer.address, short(&folder));
+    let body = t!("{size} in all, from {address}. Saved in {folder}.", size = format::size(offer.total()), address = offer.address, folder = short(&folder));
     let dialog = question(&heading, &body, &offer.files);
     let app = window.application();
     if !window.is_active() && let Some(app) = &app {
         let note = gio::Notification::new(&heading);
-        note.set_body(Some("Open Obsidra to accept or refuse."));
+        note.set_body(Some(t!("Open Obsidra to accept or refuse.")));
         app.send_notification(Some("offer"), &note);
     }
     let offer = Rc::new(RefCell::new(Some(offer)));
@@ -144,23 +145,23 @@ async fn ask(offer: Offer) {
     if let Some(app) = &app {
         app.withdraw_notification("offer");
     }
-    let Some(offer) = offer else { return window.toast(&format!("{from} took the offer back")) };
+    let Some(offer) = offer else { return window.toast(&t!("{from} took the offer back", from)) };
     if answer != "yes" {
         return;
     }
-    let title = format!("Receiving {what} from {from}");
-    job::start(&window, title, format!("To {}", short(&folder)), move |cancel, tell| offer.accept(cancel, tell), move |window, done| match done {
-        Ok(got) if got.files == 0 => job::failed(window, "Nothing arrived", &anyhow::anyhow!("{from} stopped sending.")),
+    let title = t!("Receiving {what} from {from}", what, from);
+    job::start(&window, title, t!("To {folder}", folder = short(&folder)), move |cancel, tell| offer.accept(cancel, tell), move |window, done| match done {
+        Ok(got) if got.files == 0 => job::failed(window, t!("Nothing arrived"), &anyhow::anyhow!(t!("{from} stopped sending.", from))),
         Ok(got) => {
-            let files = format::count(got.files, "file", "files");
-            window.toast(&format!("Received {files} from {from}"));
-            job::made(window, "Receive".into(), &got.items);
+            let files = tn!("{n} file", "{n} files", n = got.files);
+            window.toast(&t!("Received {files} from {from}", files, from));
+            job::made(window, t!("Receive").into(), &got.items);
             if got.files < got.expected {
-                let missing = format!("{} of {} files arrived whole and were kept. Ask {from} to send the others again.", got.files, got.expected);
-                job::failed(window, "Some files did not arrive", &anyhow::anyhow!(missing));
+                let missing = t!("{files} of {expected} files arrived whole and were kept. Ask {from} to send the others again.", files = got.files, expected = got.expected, from);
+                job::failed(window, t!("Some files did not arrive"), &anyhow::anyhow!(missing));
             }
         }
-        Err(e) => job::failed(window, "The files were not received", &e),
+        Err(e) => job::failed(window, t!("The files were not received"), &e),
     });
 }
 
@@ -176,11 +177,11 @@ pub fn question(heading: &str, body: &str, files: &[(PathBuf, u64)]) -> adw::Ale
         list.append(&gtk::ListBoxRow::builder().child(&row).activatable(false).build());
     }
     if files.len() > SHOWN {
-        let more = format!("and {} more", files.len() - SHOWN);
+        let more = t!("and {files} more", files = files.len() - SHOWN);
         list.append(&gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(more).css_classes(["soft", "caption", "sum-row"]).build()).activatable(false).build());
     }
     let dialog = adw::AlertDialog::builder().heading(heading).body(body).extra_child(&list).default_response("no").close_response("no").build();
-    dialog.add_responses(&[("no", "Refuse"), ("yes", "Accept")]);
+    dialog.add_responses(&[("no", t!("Refuse")), ("yes", t!("Accept"))]);
     dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
     dialog
 }

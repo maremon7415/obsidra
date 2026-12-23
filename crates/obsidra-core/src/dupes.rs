@@ -1,5 +1,6 @@
 //! Files with the same content: same size first, then the same start and end, then the same hash.
 
+use crate::t;
 use crate::{Cancel, search};
 use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
@@ -121,7 +122,7 @@ fn split<K: std::hash::Hash + Eq + Send>(files: Vec<Found>, key: impl Fn(&Path) 
 /// Groups of equal files below `roots`, the ones that waste most first. Two names of one file (hard links)
 /// waste nothing and count as one.
 pub fn find(root: &Path, cancel: &Cancel, tell: &(dyn Fn(Progress) + Sync)) -> Result<Vec<Group>> {
-    std::fs::read_dir(root).with_context(|| format!("Could not read {}", root.display()))?;
+    std::fs::read_dir(root).with_context(|| t!("Could not read {folder}", folder = root.display()))?;
     let pool = search::walkers()?;
     let (found, seen) = (BySize::default(), AtomicU64::new(0));
     let next = Mutex::new(std::time::Instant::now());
@@ -160,7 +161,7 @@ pub fn find(root: &Path, cancel: &Cancel, tell: &(dyn Fn(Progress) + Sync)) -> R
         small.into_iter().chain(equal).map(|(size, g)| Group { size, files: g.into_iter().map(|f| f.copy).collect() }).collect::<Vec<_>>()
     });
     if cancel.is_cancelled() {
-        bail!("Cancelled");
+        bail!(t!("Cancelled"));
     }
     for g in &mut groups {
         g.files.sort_by(|a, b| (a.modified, &a.path).cmp(&(b.modified, &b.path)));

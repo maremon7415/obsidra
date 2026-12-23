@@ -5,15 +5,23 @@
   <project_license>MIT</project_license>
   <name>Obsidra</name>
   <summary>Browse and organise your files, fast</summary>
+  <summary xml:lang="bn">আপনার ফাইল দেখুন আর গুছিয়ে রাখুন, দ্রুত</summary>
   <description>
     <p>Obsidra is a file manager for every Linux desktop. Large folders open at once, and everything is a key or two away.</p>
+    <p xml:lang="bn">Obsidra সব লিনাক্স ডেস্কটপের জন্য একটি ফাইল ম্যানেজার। বড় ফোল্ডার সঙ্গে সঙ্গে খোলে, আর সবকিছু এক-দুই কি চাপলেই পাওয়া যায়।</p>
     <ul>
       <li>Tabs, two panes side by side, and a command palette that finds commands, folders and open tabs</li>
+      <li xml:lang="bn">ট্যাব, পাশাপাশি দুই প্যান, আর কমান্ড, ফোল্ডার ও খোলা ট্যাব খোঁজার প্যালেট</li>
       <li>Quick look for pictures, PDF, video, code, fonts and archives</li>
+      <li xml:lang="bn">ছবি, PDF, ভিডিও, কোড, ফন্ট আর আর্কাইভের ঝটপট প্রিভিউ</li>
       <li>Browse, make and unpack archives</li>
+      <li xml:lang="bn">আর্কাইভ দেখা, বানানো আর এক্সট্র্যাক্ট করা</li>
       <li>Search by name or inside files, with filters for type, size and date</li>
+      <li xml:lang="bn">নাম দিয়ে বা ফাইলের ভেতরে খোঁজা, সাথে ধরন, সাইজ আর তারিখের ফিল্টার</li>
       <li>Drives, phones and network servers in the sidebar</li>
+      <li xml:lang="bn">সাইডবারে ড্রাইভ, ফোন আর নেটওয়ার্ক সার্ভার</li>
       <li>Its window for opening and saving files in other apps too, when you switch that on</li>
+      <li xml:lang="bn">চাইলে অন্য অ্যাপেও ফাইল খোলা আর সেভ করার জন্য এর উইন্ডো</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.maremon7415.Obsidra.desktop</launchable>

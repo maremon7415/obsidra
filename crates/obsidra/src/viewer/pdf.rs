@@ -6,6 +6,7 @@ mod seen;
 mod side;
 mod stage;
 
+use obsidra_core::{lang::tr, mark, t};
 use super::{Can, Frame, Group, Kind, Reader, Zoom};
 use crate::pages::layout::{FULL, Fit, Look};
 use crate::pages::view::{Sheets, Told};
@@ -59,12 +60,12 @@ struct Paged {
 fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
     let kind = pages::Kind::of(&entry.display_name(), "").unwrap_or(pages::Kind::Pdf);
     let (view, small) = (Sheets::new(Look::default(), Fit::Auto), Sheets::new(Look { caption: 20.0, ..Look::default() }, Fit::Width));
-    let side_button = gtk::ToggleButton::builder().icon_name("sidebar-show-symbolic").tooltip_text("Pages and contents (F9)").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
-    side_button.update_property(&[gtk::accessible::Property::Label("Pages and contents")]);
-    let menu = gtk::MenuButton::builder().icon_name("obsidra-book-symbolic").tooltip_text("Page options").css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
-    menu.update_property(&[gtk::accessible::Property::Label("Page options")]);
-    let page = gtk::Entry::builder().width_chars(4).max_width_chars(6).xalign(1.0).tooltip_text("Go to a page (Ctrl+G)").css_classes(["page-entry"]).build();
-    page.update_property(&[gtk::accessible::Property::Label("Go to a page")]);
+    let side_button = gtk::ToggleButton::builder().icon_name("sidebar-show-symbolic").tooltip_text(t!("Pages and contents (F9)")).css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
+    side_button.update_property(&[gtk::accessible::Property::Label(t!("Pages and contents"))]);
+    let menu = gtk::MenuButton::builder().icon_name("obsidra-book-symbolic").tooltip_text(t!("Page options")).css_classes(["flat"]).valign(gtk::Align::Center).sensitive(false).build();
+    menu.update_property(&[gtk::accessible::Property::Label(t!("Page options"))]);
+    let page = gtk::Entry::builder().width_chars(4).max_width_chars(6).xalign(1.0).tooltip_text(t!("Go to a page (Ctrl+G)")).css_classes(["page-entry"]).build();
+    page.update_property(&[gtk::accessible::Property::Label(t!("Go to a page"))]);
     let count = gtk::Label::builder().css_classes(["soft", "caption", "numeric"]).build();
     let foot = gtk::Box::builder().spacing(6).visible(false).valign(gtk::Align::Center).build();
     foot.append(&page);
@@ -214,14 +215,14 @@ impl Paged {
             items.iter().for_each(|(label, action)| part.append(Some(label), Some(&format!("pages.{action}"))));
             menu.append_section(None, &part);
         };
-        section(&[("Two pages side by side", "two"), ("First page alone, as a cover", "cover"), ("Read right to left", "backwards")]);
-        section(&[("Fit the width", "fit-width"), ("Fit the page", "fit-page")]);
+        section(&[(t!("Two pages side by side"), "two"), (t!("First page alone, as a cover"), "cover"), (t!("Read right to left"), "backwards")]);
+        section(&[(t!("Fit the width"), "fit-width"), (t!("Fit the page"), "fit-page")]);
         // Drawings turned to their opposite are no use to anyone.
-        section(&[("Turn right", "turn-right"), ("Turn left", "turn-left"), ("Dark paper", "dark")][..if comic { 2 } else { 3 }]);
-        section(&[("Present in full screen", "present")]);
-        let saves: &[(&str, &str)] = if self.kind == pages::Kind::Pdf { &[("Save pages as pictures…", "pictures"), ("Save some pages as a new PDF…", "extract")] } else { &[("Save pages as pictures…", "pictures")] };
+        section(&[(t!("Turn right"), "turn-right"), (t!("Turn left"), "turn-left"), (t!("Dark paper"), "dark")][..if comic { 2 } else { 3 }]);
+        section(&[(t!("Present in full screen"), "present")]);
+        let saves: &[(&str, &str)] = if self.kind == pages::Kind::Pdf { &[(t!("Save pages as pictures…"), "pictures"), (t!("Save some pages as a new PDF…"), "extract")] } else { &[(t!("Save pages as pictures…"), "pictures")] };
         section(saves);
-        section(&[(if comic { "About this comic" } else { "About this document" }, "about")]);
+        section(&[(if comic { t!("About this comic") } else { t!("About this document") }, "about")]);
         menu
     }
 
@@ -249,8 +250,8 @@ impl Paged {
                 Opened::Locked { wrong } => me.ask_password(wrong),
                 // What is on the screen stays while another program is still writing the file.
                 _ if !fresh => {}
-                Opened::Missing(what) => frame.fail("A program is missing", &what),
-                Opened::Broken => frame.fail("This file can’t be opened", "It may be damaged or incomplete, or not be what its name says."),
+                Opened::Missing(what) => frame.fail(t!("A program is missing"), tr(&what)),
+                Opened::Broken => frame.fail(t!("This file can’t be opened"), t!("It may be damaged or incomplete, or not be what its name says.")),
             }
         }));
     }
@@ -269,13 +270,13 @@ impl Paged {
     }
 
     fn ask_password(self: &Rc<Self>, wrong: bool) {
-        let field = gtk::PasswordEntry::builder().show_peek_icon(true).placeholder_text("Password").width_request(260).build();
-        let go = gtk::Button::builder().label("Open").css_classes(["suggested-action"]).build();
+        let field = gtk::PasswordEntry::builder().show_peek_icon(true).placeholder_text(t!("Password")).width_request(260).build();
+        let go = gtk::Button::builder().label(t!("Open")).css_classes(["suggested-action"]).build();
         let line = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build();
         line.append(&field);
         line.append(&go);
-        let text = if wrong { "That password does not open this file. Try again." } else { "Its owner has locked this file. The password is not kept." };
-        let page = adw::StatusPage::builder().icon_name("dialog-password-symbolic").title("This file needs a password").description(text).child(&line).build();
+        let text = if wrong { t!("That password does not open this file. Try again.") } else { t!("Its owner has locked this file. The password is not kept.") };
+        let page = adw::StatusPage::builder().icon_name("dialog-password-symbolic").title(t!("This file needs a password")).description(text).child(&line).build();
         let open = glib::clone!(#[weak(rename_to = me)] self, #[weak] field, #[weak] line, move || {
             if !field.text().is_empty() {
                 line.set_sensitive(false);
@@ -377,7 +378,7 @@ impl Paged {
             self.page.set_text(&self.label(now));
         }
         let plain = self.more.borrow().labels.is_empty();
-        self.count.set_label(&if plain { format!("of {all}") } else { format!("({} of {all})", now + 1) });
+        self.count.set_label(&if plain { t!("of {all}", all) } else { t!("({now} of {all})", now = now + 1, all) });
         if self.split.shows_sidebar() {
             self.side.follow(now);
         }
@@ -401,7 +402,7 @@ impl Paged {
             }
             None => {
                 if let Some(frame) = self.frame.upgrade() {
-                    frame.toast(&format!("There is no page “{what}”"));
+                    frame.toast(&t!("There is no page “{what}”", what));
                 }
                 self.page.select_region(0, -1);
             }
@@ -414,16 +415,16 @@ impl Paged {
             Target::Web(uri) => {
                 let Some(frame) = self.frame.upgrade() else { return };
                 if !["http://", "https://", "mailto:"].iter().any(|s| uri.to_lowercase().starts_with(s)) {
-                    return frame.toast("This link leads to something Obsidra does not open");
+                    return frame.toast(t!("This link leads to something Obsidra does not open"));
                 }
-                let dialog = adw::AlertDialog::new(Some("Open this link?"), Some(&uri));
-                dialog.add_responses(&[("no", "Cancel"), ("yes", "Open")]);
+                let dialog = adw::AlertDialog::new(Some(t!("Open this link?")), Some(&uri));
+                dialog.add_responses(&[("no", t!("Cancel")), ("yes", t!("Open"))]);
                 dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
                 dialog.set_default_response(Some("no"));
                 dialog.set_close_response("no");
                 let window = frame.window.clone();
                 dialog.choose(Some(&frame.window), gio::Cancellable::NONE, move |answer| if answer == "yes" {
-                    gtk::UriLauncher::new(&uri).launch(Some(&window), gio::Cancellable::NONE, |_| {});
+                    glib::spawn_future_local(async move { crate::lang::browse(&window, &uri).await });
                 });
             }
         }
@@ -503,27 +504,27 @@ impl Paged {
         for (name, value) in &self.more.borrow().facts {
             row(name, value);
         }
-        row("Pages", &self.view.count().to_string());
+        row(t!("Pages"), &self.view.count().to_string());
         if self.kind != pages::Kind::Comic && let Some(&size) = self.view.sizes().get(self.view.now()) {
-            row("Paper size", &paper(size));
+            row(t!("Paper size"), &paper(size));
         }
         let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(520)
             .child(&adw::Clamp::builder().child(&list).margin_top(6).margin_bottom(24).margin_start(18).margin_end(18).build()).build();
         let page = adw::ToolbarView::builder().content(&scroll).build();
         page.add_top_bar(&adw::HeaderBar::new());
-        let title = if self.kind == pages::Kind::Comic { "About this comic" } else { "About this document" };
+        let title = if self.kind == pages::Kind::Comic { t!("About this comic") } else { t!("About this document") };
         adw::Dialog::builder().title(title).content_width(440).child(&page).build().present(Some(&frame.window));
     }
 }
 
 /// "A4, 210 × 297 mm".
 fn paper([w, h]: [f32; 2]) -> String {
-    const KNOWN: [(&str, f32, f32); 7] = [("A3", 842.0, 1191.0), ("A4", 595.0, 842.0), ("A5", 420.0, 595.0), ("A6", 298.0, 420.0), ("Letter", 612.0, 792.0), ("Legal", 612.0, 1008.0), ("Tabloid", 792.0, 1224.0)];
+    const KNOWN: [(&str, f32, f32); 7] = [("A3", 842.0, 1191.0), ("A4", 595.0, 842.0), ("A5", 420.0, 595.0), ("A6", 298.0, 420.0), (mark!("Letter"), 612.0, 792.0), (mark!("Legal"), 612.0, 1008.0), (mark!("Tabloid"), 792.0, 1224.0)];
     let mm = |n: f32| (n * 25.4 / 72.0).round();
-    let size = format!("{} × {} mm", mm(w), mm(h));
+    let size = t!("{width} × {height} mm", width = mm(w), height = mm(h));
     match KNOWN.iter().find(|(_, a, b)| (a - w.min(h)).abs() < 3.0 && (b - w.max(h)).abs() < 3.0) {
-        Some((name, ..)) if w > h => format!("{name}, turned, {size}"),
-        Some((name, ..)) => format!("{name}, {size}"),
+        Some((name, ..)) if w > h => t!("{name}, turned, {size}", name = tr(name), size),
+        Some((name, ..)) => format!("{}, {size}", tr(name)),
         None => size,
     }
 }
@@ -551,7 +552,7 @@ impl Reader for Paged {
             return busy.clone();
         }
         match self.searched.get() {
-            Some(done) => format!("Searching: {done} of {} pages", self.view.count()),
+            Some(done) => t!("Searching: {done} of {count} pages", done, count = self.view.count()),
             None if self.book.borrow().is_none() || self.kind == pages::Kind::Comic => String::new(),
             None => format!("{} %", (self.view.scale() / FULL * 100.0).round()),
         }

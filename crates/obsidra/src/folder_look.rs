@@ -1,6 +1,7 @@
 //! The icon and colour someone gave a folder. They live in the folder's `.directory` file, where Dolphin
 //! keeps its own, so both show the same. An icon set in Nautilus (`metadata::custom-icon`) is read too.
 
+use obsidra_core::{lang::tr, mark, t, tn};
 use crate::chooser;
 use crate::icons::{self, Icon, Place};
 use crate::window::Window;
@@ -22,25 +23,25 @@ const LARGEST: u64 = 20_000_000;
 /// The names are those of the desktop's own coloured folder icons ("folder-red"). The colours belong to the
 /// drawing, like those in `icons.rs`.
 const COLOURS: [(&str, &str, [u8; 3]); 10] = [
-    ("red", "Red", [212, 84, 72]),
-    ("orange", "Orange", [222, 128, 58]),
-    ("yellow", "Yellow", [212, 172, 52]),
-    ("green", "Green", [104, 168, 76]),
-    ("cyan", "Teal", [52, 160, 158]),
-    ("blue", "Blue", [74, 138, 210]),
-    ("violet", "Violet", [146, 106, 196]),
-    ("magenta", "Pink", [204, 96, 150]),
-    ("brown", "Brown", [150, 112, 84]),
-    ("grey", "Grey", [124, 134, 142]),
+    ("red", mark!("Red"), [212, 84, 72]),
+    ("orange", mark!("Orange"), [222, 128, 58]),
+    ("yellow", mark!("Yellow"), [212, 172, 52]),
+    ("green", mark!("Green"), [104, 168, 76]),
+    ("cyan", mark!("Teal"), [52, 160, 158]),
+    ("blue", mark!("Blue"), [74, 138, 210]),
+    ("violet", mark!("Violet"), [146, 106, 196]),
+    ("magenta", mark!("Pink"), [204, 96, 150]),
+    ("brown", mark!("Brown"), [150, 112, 84]),
+    ("grey", mark!("Grey"), [124, 134, 142]),
 ];
 const SYMBOLS: [(Place, &str, &str); 7] = [
-    (Place::Documents, "folder-documents", "Documents"),
-    (Place::Downloads, "folder-download", "Downloads"),
-    (Place::Pictures, "folder-pictures", "Pictures"),
-    (Place::Music, "folder-music", "Music"),
-    (Place::Videos, "folder-videos", "Videos"),
-    (Place::Desktop, "user-desktop", "Desktop"),
-    (Place::Home, "user-home", "Home"),
+    (Place::Documents, "folder-documents", mark!("Documents")),
+    (Place::Downloads, "folder-download", mark!("Downloads")),
+    (Place::Pictures, "folder-pictures", mark!("Pictures")),
+    (Place::Music, "folder-music", mark!("Music")),
+    (Place::Videos, "folder-videos", mark!("Videos")),
+    (Place::Desktop, "user-desktop", mark!("Desktop")),
+    (Place::Home, "user-home", mark!("Home")),
 ];
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -300,42 +301,42 @@ fn dialog(window: &Window, folders: Vec<PathBuf>, now: &Look) {
         dot.update_property(&[gtk::accessible::Property::Label(label)]);
         dot
     };
-    let dots = std::iter::once(swatch("The usual colour", "swatch-usual".into())).chain(COLOURS.iter().map(|c| swatch(c.1, format!("swatch-{}", c.0)))).collect();
+    let dots = std::iter::once(swatch(t!("The usual colour"), "swatch-usual".into())).chain(COLOURS.iter().map(|c| swatch(tr(c.1), format!("swatch-{}", c.0)))).collect();
     toggles(&colours, dots, picked.colour.get(), |p, i| p.colour.set(i));
     let mark = |label: &str, icon: &str| {
         let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(label).css_classes(["flat", "look-symbol"]).build();
         button.update_property(&[gtk::accessible::Property::Label(label)]);
         button
     };
-    let marks = std::iter::once(mark("No symbol", "action-unavailable-symbolic"))
+    let marks = std::iter::once(mark(t!("No symbol"), "action-unavailable-symbolic"))
         // Adwaita draws the desktop as one more folder.
-        .chain(SYMBOLS.iter().map(|s| mark(s.2, &if s.0 == Place::Desktop { "video-display-symbolic".into() } else { format!("{}-symbolic", s.1) })))
+        .chain(SYMBOLS.iter().map(|s| mark(tr(s.2), &if s.0 == Place::Desktop { "video-display-symbolic".into() } else { format!("{}-symbolic", s.1) })))
         .collect();
     toggles(&symbols, marks, picked.symbol.get(), |p, i| p.symbol.set(i));
 
-    let own = gtk::Button::builder().label("Use a picture…").css_classes(["pill-small"]).halign(gtk::Align::Center).margin_top(18).build();
-    let apply = gtk::Button::builder().label("Apply").css_classes(["suggested-action"]).build();
-    let cancel = gtk::Button::builder().label("Cancel").build();
+    let own = gtk::Button::builder().label(t!("Use a picture…")).css_classes(["pill-small"]).halign(gtk::Align::Center).margin_top(18).build();
+    let apply = gtk::Button::builder().label(t!("Apply")).css_classes(["suggested-action"]).build();
+    let cancel = gtk::Button::builder().label(t!("Cancel")).build();
     let head = adw::HeaderBar::builder().css_classes(["dialog-head"]).show_end_title_buttons(false).show_start_title_buttons(false).build();
     let title = match &folders[..] {
         [one] => obsidra_core::Location::Path(one.clone()).title(),
-        many => obsidra_core::format::count(many.len(), "folder", "folders"),
+        many => tn!("{n} folder", "{n} folders", n = many.len()),
     };
-    head.set_title_widget(Some(&adw::WindowTitle::new("Folder icon and colour", &title)));
+    head.set_title_widget(Some(&adw::WindowTitle::new(t!("Folder icon and colour"), &title)));
     head.pack_start(&cancel);
     head.pack_end(&apply);
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_start(22).margin_end(22).margin_top(6).margin_bottom(24).build();
-    for part in [preview.upcast_ref::<gtk::Widget>(), heading("Colour").upcast_ref(), colours.upcast_ref(), heading("Symbol").upcast_ref(), symbols.upcast_ref(), own.upcast_ref()] {
+    for part in [preview.upcast_ref::<gtk::Widget>(), heading(t!("Colour")).upcast_ref(), colours.upcast_ref(), heading(t!("Symbol")).upcast_ref(), symbols.upcast_ref(), own.upcast_ref()] {
         body.append(part);
     }
     let page = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(&body).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build()).build();
     page.add_top_bar(&head);
-    let dialog = adw::Dialog::builder().title("Folder icon and colour").content_width(460).child(&page).default_widget(&apply).build();
+    let dialog = adw::Dialog::builder().title(t!("Folder icon and colour")).content_width(460).child(&page).default_widget(&apply).build();
     cancel.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
     own.connect_clicked(glib::clone!(#[weak] window, #[strong] show, #[strong] picked, move |_| {
         glib::spawn_future_local(glib::clone!(#[weak] window, #[strong] show, #[strong] picked, async move {
-            let filter = chooser::Filter { name: "Pictures".into(), rules: vec![(1, "image/*".into())] };
-            let wanted = chooser::Ask { title: "Picture for this folder".into(), filter: Some(filter), app: "obsidra:picture".into(), ..Default::default() };
+            let filter = chooser::Filter { name: t!("Pictures").into(), rules: vec![(1, "image/*".into())] };
+            let wanted = chooser::Ask { title: t!("Picture for this folder").into(), filter: Some(filter), app: "obsidra:picture".into(), ..Default::default() };
             let Some(path) = chooser::ask(&window, wanted).await.and_then(|a| a.path()) else { return };
             let at = path.clone();
             match gio::spawn_blocking(move || picture(&at)).await.ok().flatten().filter(|_| path.to_str().is_some()) {
@@ -343,7 +344,7 @@ fn dialog(window: &Window, folders: Vec<PathBuf>, now: &Look) {
                     picked.picture.replace(Some((path, texture)));
                     show();
                 }
-                None => window.toast("This file can't be used as a picture"),
+                None => window.toast(t!("This file can't be used as a picture")),
             }
         }));
     }));
@@ -372,7 +373,7 @@ pub fn set(window: &Window, folders: Vec<PathBuf>, icon: Option<String>, colour:
         let done = gio::spawn_blocking(move || all.iter().try_for_each(|f| save(f, icon.as_deref(), colour))).await;
         KNOWN.with_borrow_mut(|known| folders.iter().filter_map(|f| known.remove(f)).for_each(|k| redraw(&k.seen)));
         if let Ok(Err(e)) = done {
-            window.toast(&format!("The icon was not saved. {}", obsidra_core::ops::explain(&e)));
+            window.toast(&t!("The icon was not saved. {why}", why = obsidra_core::ops::explain(&e)));
         }
     });
 }

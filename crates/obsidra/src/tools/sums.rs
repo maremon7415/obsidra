@@ -1,5 +1,6 @@
 //! Holding files against the checksums somebody published for them.
 
+use obsidra_core::{t, tn};
 use super::{job, picked_files};
 use crate::chooser::{self, Ask};
 use crate::ui;
@@ -16,13 +17,13 @@ use std::time::Duration;
 
 pub fn create(window: &Window) {
     let files: Vec<PathBuf> = window.pane().selected().iter().filter(|e| !e.is_dir()).map(|e| e.path()).collect();
-    let title = format!("Calculating the checksum of {}", if let [one] = &files[..] { format!("“{}”", name(one)) } else { format::count(files.len(), "file", "files") });
+    let title = t!("Calculating the checksum of {files}", files = if let [one] = &files[..] { format!("“{}”", name(one)) } else { tn!("{n} file", "{n} files", n = files.len()) });
     crate::tools::job::start_with(window, title, String::new(), move |control| Ok(sums::write_list(&files, control)?), |window, done| match done {
         Ok(list) => {
-            window.toast(&format!("Created {}", name(&list)));
-            job::made(window, "Create checksum file".into(), &[list]);
+            window.toast(&t!("Created {list}", list = name(&list)));
+            job::made(window, t!("Create checksum file").into(), &[list]);
         }
-        Err(e) => job::failed(window, "The checksum file was not created", &e),
+        Err(e) => job::failed(window, t!("The checksum file was not created"), &e),
     });
 }
 
@@ -59,7 +60,7 @@ impl Sheet {
         self.running.borrow().cancel();
         self.bar.set_visible(false);
         self.listing.set_visible(false);
-        self.say("security-medium-symbolic", "soft", "Is it the same file?", "Paste the checksum from the download page, or choose the list that came with it.");
+        self.say("security-medium-symbolic", "soft", t!("Is it the same file?"), t!("Paste the checksum from the download page, or choose the list that came with it."));
     }
 
     /// `from`: where the checksums are from. `outside`: how many names of the list were left out.
@@ -72,7 +73,7 @@ impl Sheet {
         self.listing.set_visible(false);
         self.bar.set_fraction(0.0);
         self.bar.set_visible(true);
-        self.say("security-medium-symbolic", "soft", "Checking…", &from);
+        self.say("security-medium-symbolic", "soft", t!("Checking…"), &from);
         let work = control.clone();
         let handle = std::thread::spawn(move || {
             let total = wanted.iter().filter_map(|(p, _)| std::fs::metadata(p).ok()).map(|m| m.len()).sum::<u64>();
@@ -103,21 +104,21 @@ impl Sheet {
         self.bar.set_visible(false);
         let count = |f: fn(&Verdict) -> bool| results.iter().filter(|(_, v)| f(v)).count();
         let (good, bad) = (count(|v| matches!(v, Verdict::Good(_))), count(|v| matches!(v, Verdict::Bad)));
-        let left_out = if outside > 0 { format!("{from}. {} outside its folder and not checked.", format::count(outside, "name in it is", "names in it are")) } else { from.to_string() };
+        let left_out = if outside > 0 { tn!("{from}. {n} name in it is outside its folder and not checked.", "{from}. {n} names in it are outside its folder and not checked.", n = outside, from) } else { from.to_string() };
         if let [(_, verdict)] = results {
             return match verdict {
-                Verdict::Good(kind) => self.say("security-high-symbolic", "good", "The file is complete and unchanged", &format!("{} matches. {left_out}", kind.title())),
-                Verdict::Bad => self.say("security-low-symbolic", "bad", "This is not the same file", &format!("It is damaged, incomplete or a different version. {left_out}")),
-                Verdict::Missing => self.say("security-low-symbolic", "bad", "The file is not here", &left_out),
-                Verdict::Failed(why) => self.say("security-low-symbolic", "bad", "The file could not be read", why),
+                Verdict::Good(kind) => self.say("security-high-symbolic", "good", t!("The file is complete and unchanged"), &t!("{kind} matches. {left_out}", kind = kind.title(), left_out)),
+                Verdict::Bad => self.say("security-low-symbolic", "bad", t!("This is not the same file"), &t!("It is damaged, incomplete or a different version. {left_out}", left_out)),
+                Verdict::Missing => self.say("security-low-symbolic", "bad", t!("The file is not here"), &left_out),
+                Verdict::Failed(why) => self.say("security-low-symbolic", "bad", t!("The file could not be read"), why),
             };
         }
         let head = if good == results.len() {
-            format!("All {} are complete and unchanged", format::count(good, "file", "files"))
+            tn!("All {n} file is complete and unchanged", "All {n} files are complete and unchanged", n = good)
         } else if bad > 0 {
-            format!("{bad} of {} do not match", format::count(results.len(), "file", "files"))
+            tn!("{bad} of {n} file do not match", "{bad} of {n} files do not match", n = results.len(), bad)
         } else {
-            format!("{good} of {} match, the rest could not be checked", format::count(results.len(), "file", "files"))
+            tn!("{good} of {n} file match, the rest could not be checked", "{good} of {n} files match, the rest could not be checked", n = results.len(), good)
         };
         let fine = good == results.len();
         self.say(if fine { "security-high-symbolic" } else { "security-low-symbolic" }, if fine { "good" } else { "bad" }, &head, &left_out);
@@ -131,9 +132,9 @@ impl Sheet {
         });
         for (path, verdict) in order.iter().take(500) {
             let (icon, class, text) = match verdict {
-                Verdict::Good(kind) => ("object-select-symbolic", "good", format!("{} matches", kind.title())),
-                Verdict::Bad => ("dialog-warning-symbolic", "bad", "Does not match".into()),
-                Verdict::Missing => ("edit-find-symbolic", "soft", "Not here".into()),
+                Verdict::Good(kind) => ("object-select-symbolic", "good", t!("{kind} matches", kind = kind.title())),
+                Verdict::Bad => ("dialog-warning-symbolic", "bad", t!("Does not match").into()),
+                Verdict::Missing => ("edit-find-symbolic", "soft", t!("Not here").into()),
                 Verdict::Failed(why) => ("dialog-warning-symbolic", "bad", why.clone()),
             };
             let row = gtk::Box::builder().spacing(10).css_classes(["sum-row"]).build();
@@ -167,8 +168,8 @@ pub fn verify(window: &Window) {
     let sheet = Rc::new(Sheet { face, head, about, bar, list, listing, turn: Cell::new(0), running: RefCell::default() });
     sheet.idle();
 
-    let expected = adw::EntryRow::builder().title("Checksum").visible(files.len() == 1 && !is_list).build();
-    let choose = adw::ActionRow::builder().title("Choose a checksum file…").activatable(true).visible(!is_list).build();
+    let expected = adw::EntryRow::builder().title(t!("Checksum")).visible(files.len() == 1 && !is_list).build();
+    let choose = adw::ActionRow::builder().title(t!("Choose a checksum file…")).activatable(true).visible(!is_list).build();
     choose.add_prefix(&gtk::Image::from_icon_name("document-open-symbolic"));
     let ways = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).margin_top(12).visible(!is_list).build();
     ways.append(&expected);
@@ -177,25 +178,25 @@ pub fn verify(window: &Window) {
     body.append(&top);
     body.append(&sheet.listing);
     body.append(&ways);
-    let what = if let [one] = &files[..] { name(one) } else { format::count(files.len(), "file", "files") };
+    let what = if let [one] = &files[..] { name(one) } else { tn!("{n} file", "{n} files", n = files.len()) };
     let page = adw::ToolbarView::builder().content(&body).build();
-    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new("Verify checksums", &what)).build());
-    let dialog = adw::Dialog::builder().title("Verify checksums").content_width(480).child(&page).build();
+    page.add_top_bar(&adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(t!("Verify checksums"), &what)).build());
+    let dialog = adw::Dialog::builder().title(t!("Verify checksums")).content_width(480).child(&page).build();
 
     expected.connect_changed(glib::clone!(#[strong] sheet, #[strong] files, move |entry| {
         let text = entry.text();
         let line = sums::parse(text.trim().as_bytes(), "").into_iter().next();
         let odd = line.is_none() && !text.trim().is_empty();
         if odd { entry.add_css_class("error") } else { entry.remove_css_class("error") }
-        entry.set_title(if odd { "This is not a complete checksum" } else { "Checksum" });
+        entry.set_title(if odd { t!("This is not a complete checksum") } else { t!("Checksum") });
         match line {
-            Some(line) => sheet.check(vec![(files[0].clone(), line)], "Compared with what you pasted".into(), 0),
+            Some(line) => sheet.check(vec![(files[0].clone(), line)], t!("Compared with what you pasted").into(), 0),
             None => sheet.idle(),
         }
     }));
     let wanted = files.clone();
     choose.connect_activated(glib::clone!(#[weak] window, #[strong] sheet, move |_| {
-        let question = Ask { title: "Choose a checksum file".into(), folder: wanted[0].parent().map(Into::into), ..Default::default() };
+        let question = Ask { title: t!("Choose a checksum file").into(), folder: wanted[0].parent().map(Into::into), ..Default::default() };
         glib::spawn_future_local(glib::clone!(#[strong] sheet, #[strong] wanted, async move {
             let Some(list) = chooser::ask(&window, question).await.and_then(|a| a.path()) else { return };
             sheet.against(list, wanted).await;
@@ -212,8 +213,8 @@ pub fn verify(window: &Window) {
             let list = files[0].clone();
             let read = gio::spawn_blocking(move || sums::read_list(&list)).await;
             match read {
-                Ok(Ok((wanted, outside))) => sheet.check(wanted, format!("From {}", name(&files[0])), outside),
-                Ok(Err(e)) => sheet.say("security-low-symbolic", "bad", "This list can't be used", &e.to_string()),
+                Ok(Ok((wanted, outside))) => sheet.check(wanted, t!("From {files}", files = name(&files[0])), outside),
+                Ok(Err(e)) => sheet.say("security-low-symbolic", "bad", t!("This list can't be used"), &e.to_string()),
                 Err(_) => {}
             }
             return;
@@ -221,7 +222,7 @@ pub fn verify(window: &Window) {
         let all = files.clone();
         let found: Vec<(PathBuf, PathBuf, Line)> = gio::spawn_blocking(move || all.into_iter().filter_map(|f| sums::lists_for(&f).into_iter().next().map(|(list, line)| (f, list, line))).collect()).await.unwrap_or_default();
         if let Some((_, list, _)) = found.first() && found.len() == files.len() && sheet.turn.get() == 1 {
-            let from = format!("From {}, found beside it", name(list));
+            let from = t!("From {list}, found beside it", list = name(list));
             sheet.check(found.into_iter().map(|(f, _, line)| (f, line)).collect(), from, 0);
         }
     });
@@ -231,15 +232,16 @@ pub fn verify(window: &Window) {
 impl Sheet {
     /// A list from anywhere: its lines are matched by name, or used as they are when it names nothing.
     async fn against(self: &Rc<Self>, list: PathBuf, files: Vec<PathBuf>) {
-        let from = format!("From {}", name(&list));
-        let shown = name(&list);
+        let from = t!("From {list}", list = name(&list));
+        let (path, list) = (list.clone(), name(&list));
+        let shown = list.clone();
         let read = gio::spawn_blocking(move || {
-            let text = std::fs::metadata(&list).and_then(|m| if m.len() > 16 << 20 { Err(std::io::Error::other("This file is too big to be a checksum list.")) } else { std::fs::read(&list) })?;
+            let text = std::fs::metadata(&path).and_then(|m| if m.len() > 16 << 20 { Err(std::io::Error::other(t!("This file is too big to be a checksum list."))) } else { std::fs::read(&path) })?;
             Ok::<_, std::io::Error>(sums::parse(&text, &shown))
         });
         let lines = match read.await {
             Ok(Ok(lines)) => lines,
-            Ok(Err(e)) => return self.say("security-low-symbolic", "bad", "This list can't be used", &e.to_string()),
+            Ok(Err(e)) => return self.say("security-low-symbolic", "bad", t!("This list can't be used"), &e.to_string()),
             Err(_) => return,
         };
         let wanted: Wanted = files
@@ -252,7 +254,7 @@ impl Sheet {
             .collect();
         if wanted.is_empty() {
             self.idle();
-            return self.say("security-low-symbolic", "bad", "Nothing to compare with", &format!("{} says nothing about {}.", from.trim_start_matches("From "), if files.len() == 1 { "this file" } else { "these files" }));
+            return self.say("security-low-symbolic", "bad", t!("Nothing to compare with"), &if files.len() == 1 { t!("{list} says nothing about this file.", list) } else { t!("{list} says nothing about these files.", list) });
         }
         self.check(wanted, from, 0);
     }

@@ -1,6 +1,7 @@
 //! A page that holds only the lines on the screen and some around them, for files of any size, and for bytes.
 // shortcut: lines are not wrapped here, only the editor does that; wrap them when large logs are read a lot.
 
+use obsidra_core::{t, tn};
 use super::pages::{Ask, Got, Kind, Pages, Row, read};
 use super::{Text, Wish, coding_at, coding_menu, foot_button, line_asker, number_action};
 use crate::settings;
@@ -114,7 +115,7 @@ fn hex_columns(i: usize, wide: usize) -> (usize, usize) {
 impl Paper {
     fn new(pages: Pages) -> Self {
         let paper: Self = glib::Object::builder().property("css-classes", ["paper", "monospace"].to_value()).property("focusable", true).property("hexpand", true).property("vexpand", true).property("overflow", gtk::Overflow::Hidden).build();
-        paper.update_property(&[gtk::accessible::Property::Label("Contents of the file")]);
+        paper.update_property(&[gtk::accessible::Property::Label(t!("Contents of the file"))]);
         let _ = paper.imp().pages.set(pages);
         paper.connect();
         paper
@@ -606,8 +607,8 @@ impl Paper {
         ui::on_context(self, glib::clone!(#[weak(rename_to = paper)] self, move |at| {
             let (copy, all) = (paper.clone(), paper.clone());
             ui::popup(&paper, at, vec![
-                ("Copy", Box::new(move || copy.activate_action("read.copy", None).unwrap_or_default())),
-                ("Select all", Box::new(move || all.select(0, all.pages().len()))),
+                (t!("Copy"), Box::new(move || copy.activate_action("read.copy", None).unwrap_or_default())),
+                (t!("Select all"), Box::new(move || all.select(0, all.pages().len()))),
             ]);
         }));
     }
@@ -652,7 +653,7 @@ pub struct Paged {
 impl Paged {
     pub async fn open(text: &Rc<Text>, frame: &Rc<Frame>, path: PathBuf, name: String, kind: Kind, hide: Hide) -> std::io::Result<Rc<Self>> {
         let from = path.clone();
-        let (pages, told) = gio::spawn_blocking(move || Pages::open(&from, kind, name, hide)).await.map_err(|_| std::io::Error::other("Something went wrong."))??;
+        let (pages, told) = gio::spawn_blocking(move || Pages::open(&from, kind, name, hide)).await.map_err(|_| std::io::Error::other(t!("Something went wrong.")))??;
         let paper = Paper::new(pages);
         let grid = gtk::Grid::new();
         grid.attach(&paper, 0, 0, 1, 1);
@@ -661,8 +662,8 @@ impl Paged {
         paper.imp().across.connect_changed(glib::clone!(#[weak] across, move |a| across.set_visible(a.upper() > a.page_size() + 1.0)));
         grid.attach(&bar(gtk::Orientation::Vertical, &paper.imp().up), 1, 0, 1, 1);
         grid.attach(&across, 0, 1, 1, 1);
-        let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text("Show the hidden values").css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(hide != Hide::Nothing && matches!(kind, Kind::Text(_))).build();
-        values.update_property(&[gtk::accessible::Property::Label("Show the hidden values")]);
+        let values = gtk::ToggleButton::builder().icon_name("view-reveal-symbolic").tooltip_text(t!("Show the hidden values")).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).visible(hide != Hide::Nothing && matches!(kind, Kind::Text(_))).build();
+        values.update_property(&[gtk::accessible::Property::Label(t!("Show the hidden values"))]);
         let paged = Rc::new_cyclic(|me| Paged {
             me: me.clone(),
             text: Rc::downgrade(text),
@@ -670,8 +671,8 @@ impl Paged {
             grid,
             paper,
             path,
-            place: foot_button("Go to line (Ctrl+G)"),
-            letters: foot_button("Encoding"),
+            place: foot_button(t!("Go to line (Ctrl+G)")),
+            letters: foot_button(t!("Encoding")),
             values,
             actions: gio::SimpleActionGroup::new(),
             how: RefCell::default(),
@@ -724,7 +725,7 @@ impl Paged {
             }
             if to - from > COPY {
                 if let Some(frame) = frame.upgrade() {
-                    frame.toast(&format!("Up to {} can be copied at once", format::size(COPY)));
+                    frame.toast(&t!("Up to {size} can be copied at once", size = format::size(COPY)));
                 }
                 return;
             }
@@ -757,7 +758,7 @@ impl Paged {
         number_action(&self.actions, "read-as", glib::clone!(#[strong(rename_to = text)] self.text, move |i| if let Some(text) = text.upgrade() {
             text.again(Wish { coding: Some(coding_at(i)), ..Default::default() });
         }));
-        self.place.set_label("Go to line");
+        self.place.set_label(t!("Go to line"));
         self.place.set_visible(!bytes);
         line_asker(&self.place, glib::clone!(#[weak(rename_to = paper)] self.paper, move |number| {
             paper.pages().ask(Ask::Line { number, count: paper.seen() + MORE });
@@ -766,7 +767,7 @@ impl Paged {
         self.letters.set_menu_model(Some(&coding_menu("read.read-as")));
         self.letters.set_label(match self.paper.kind() {
             Kind::Text(coding) => coding.name(),
-            Kind::Bytes(_) => "Bytes",
+            Kind::Bytes(_) => t!("Bytes"),
         });
         self.values.connect_toggled(glib::clone!(#[weak(rename_to = paper)] self.paper, move |b| {
             paper.imp().show_all.set(b.is_active());
@@ -844,7 +845,7 @@ impl Reader for Paged {
         let size = format::size(self.paper.pages().len());
         match self.paper.kind() {
             Kind::Bytes(_) => size,
-            Kind::Text(_) => format!("{size} · {}", format::count(self.paper.imp().all.get().max(1) as usize, "line", "lines")),
+            Kind::Text(_) => format!("{size} · {}", tn!("{n} line", "{n} lines", n = self.paper.imp().all.get().max(1))),
         }
     }
 
@@ -856,10 +857,10 @@ impl Reader for Paged {
     fn menu(&self) -> Option<(gio::Menu, gio::SimpleActionGroup)> {
         let menu = gio::Menu::new();
         if matches!(self.paper.kind(), Kind::Bytes(_)) {
-            menu.append(Some("Show as text"), Some("read.text"));
+            menu.append(Some(t!("Show as text")), Some("read.text"));
         } else {
-            menu.append(Some("Go to line…"), Some("read.line"));
-            menu.append(Some("Show the bytes"), Some("read.bytes"));
+            menu.append(Some(t!("Go to line…")), Some("read.line"));
+            menu.append(Some(t!("Show the bytes")), Some("read.bytes"));
         }
         Some((menu, self.actions.clone()))
     }

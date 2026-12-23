@@ -1,6 +1,7 @@
 //! Reads a file of any size a few rows at a time, counts its lines and looks through it, on threads of its own.
 //! Nothing here grows with the size of the file.
 
+use obsidra_core::t;
 use super::find::{self, MOST};
 use crate::viewer::How;
 use crate::viewer::syntax::{Language, State, find as language_of};
@@ -299,7 +300,7 @@ fn pattern(how: &How, kind: Kind) -> Result<regex::bytes::Regex, String> {
         format!("(?-ui:{bytes})|{}", regex::escape(&how.words))
     } else if how.regex {
         if !plain {
-            return Err("Only for UTF-8 text".into());
+            return Err(t!("Only for UTF-8 text").into());
         }
         // The same limits as in the editor.
         find::pattern(how)?;
@@ -319,13 +320,13 @@ fn pattern(how: &How, kind: Kind) -> Result<regex::bytes::Regex, String> {
             ways.sort();
             ways.dedup();
             if ways.is_empty() {
-                return Err("Not in this encoding".into());
+                return Err(t!("Not in this encoding").into());
             }
             out += &format!("(?-u:{})", ways.join("|"));
         }
         out
     };
-    regex::bytes::RegexBuilder::new(&words).case_insensitive(!how.case && plain).multi_line(true).size_limit(4 << 20).build().map_err(|_| "Not a valid expression".into())
+    regex::bytes::RegexBuilder::new(&words).case_insensitive(!how.case && plain).multi_line(true).size_limit(4 << 20).build().map_err(|_| t!("Not a valid expression").into())
 }
 
 /// Where lines end: the place behind each line end, in bytes of `piece`.

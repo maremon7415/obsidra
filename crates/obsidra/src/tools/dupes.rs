@@ -1,5 +1,6 @@
 //! Finding files that exist more than once, and moving the spare ones to the trash.
 
+use obsidra_core::{lang::tr, mark, t, tn};
 use super::{folder, short};
 use crate::icons;
 use crate::transfers;
@@ -62,11 +63,11 @@ enum Keep {
     Shortest,
 }
 
-const RULES: [(Keep, &str); 3] = [(Keep::Oldest, "Keep the oldest"), (Keep::Newest, "Keep the newest"), (Keep::Shortest, "Keep the shortest path")];
+const RULES: [(Keep, &str); 3] = [(Keep::Oldest, mark!("Keep the oldest")), (Keep::Newest, mark!("Keep the newest")), (Keep::Shortest, mark!("Keep the shortest path"))];
 
 pub fn open(window: &Window) {
     let Some(root) = folder(window) else { return };
-    let status = gtk::Label::builder().css_classes(["title-2"]).label("Looking for duplicates").build();
+    let status = gtk::Label::builder().css_classes(["title-2"]).label(t!("Looking for duplicates")).build();
     let detail = gtk::Label::builder().css_classes(["soft"]).label(short(&root)).ellipsize(pango::EllipsizeMode::Middle).build();
     let bar = gtk::ProgressBar::builder().css_classes(["ops-bar"]).width_request(320).halign(gtk::Align::Center).margin_top(18).build();
     let busy = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Center).vexpand(true).margin_start(24).margin_end(24).margin_bottom(48).build();
@@ -77,9 +78,9 @@ pub fn open(window: &Window) {
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(180).build();
     stack.add_named(&busy, Some("busy"));
     let page = adw::ToolbarView::builder().content(&stack).build();
-    let title = adw::WindowTitle::new("Duplicates", &short(&root));
+    let title = adw::WindowTitle::new(t!("Duplicates"), &short(&root));
     page.add_top_bar(&adw::HeaderBar::builder().title_widget(&title).build());
-    let dialog = adw::Dialog::builder().title("Duplicates").content_width(760).content_height(660).child(&page).build();
+    let dialog = adw::Dialog::builder().title(t!("Duplicates")).content_width(760).content_height(660).child(&page).build();
 
     let cancel = Cancel::default();
     dialog.connect_closed(glib::clone!(#[strong] cancel, move |_| cancel.cancel()));
@@ -104,21 +105,21 @@ pub fn open(window: &Window) {
                 match p {
                     Progress::Looking(files) => {
                         bar.pulse();
-                        detail.set_label(&format!("{} seen", format::count(files as usize, "file", "files")));
+                        detail.set_label(&tn!("{n} file seen", "{n} files seen", n = files));
                     }
                     Progress::Comparing(done, all) => {
-                        status.set_label("Comparing files");
+                        status.set_label(t!("Comparing files"));
                         bar.set_fraction(done as f64 / all.max(1) as f64);
-                        detail.set_label(&format!("{} of {}", format::size(done), format::size(all)));
+                        detail.set_label(&t!("{now} of {all}", now = format::size(done), all = format::size(all)));
                     }
                 }
             }
             let next: gtk::Widget = match find.await {
                 Ok(Ok(groups)) if groups.is_empty() => {
-                    adw::StatusPage::builder().icon_name("object-select-symbolic").title("No duplicates").description("Every file here is the only one of its kind. Hidden files and files under 1 KB were not compared.").build().upcast()
+                    adw::StatusPage::builder().icon_name("object-select-symbolic").title(t!("No duplicates")).description(t!("Every file here is the only one of its kind. Hidden files and files under 1 KB were not compared.")).build().upcast()
                 }
                 Ok(Ok(groups)) => results(&window, &dialog, &page, &root, groups),
-                Ok(Err(e)) => adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title("The search did not finish").description(format!("{e:#}")).build().upcast(),
+                Ok(Err(e)) => adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(t!("The search did not finish")).description(format!("{e:#}")).build().upcast(),
                 Err(_) => return,
             };
             stack.add_named(&next, Some("done"));
@@ -134,7 +135,7 @@ fn results(window: &Window, dialog: &adw::Dialog, page: &adw::ToolbarView, root:
 
     let sum = gtk::Label::builder().xalign(0.0).css_classes(["usage-total"]).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["soft"]).ellipsize(pango::EllipsizeMode::End).build();
-    let go = gtk::Button::builder().label("Move to trash").css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).build();
+    let go = gtk::Button::builder().label(t!("Move to trash")).css_classes(["suggested-action", "pill"]).valign(gtk::Align::Center).build();
     let update: Rc<dyn Fn()> = Rc::new(glib::clone!(
         #[strong]
         choices,
@@ -148,7 +149,7 @@ fn results(window: &Window, dialog: &adw::Dialog, page: &adw::ToolbarView, root:
             let files: usize = choices.iter().map(|c| c.count()).sum();
             let bytes = choices.iter().map(|c| c.count() as u64 * c.group.size).sum();
             sum.set_label(&format::size(bytes));
-            count.set_label(&format!("by moving {}. One of each stays.", format::count(files, "copy", "copies")));
+            count.set_label(&tn!("by moving {n} copy. One of each stays.", "by moving {n} copies. One of each stays.", n = files));
             go.set_sensitive(files > 0);
         }
     ));
@@ -169,8 +170,8 @@ fn results(window: &Window, dialog: &adw::Dialog, page: &adw::ToolbarView, root:
     }));
     let list = gtk::ListView::builder().model(&gtk::NoSelection::new(Some(store.clone()))).factory(&factory).css_classes(["twins-list"]).build();
 
-    let names: Vec<&str> = RULES.iter().map(|(_, name)| *name).collect();
-    let rule = gtk::DropDown::builder().model(&gtk::StringList::new(&names)).valign(gtk::Align::Center).tooltip_text("Which copy stays").build();
+    let names: Vec<&str> = RULES.iter().map(|(_, name)| tr(name)).collect();
+    let rule = gtk::DropDown::builder().model(&gtk::StringList::new(&names)).valign(gtk::Align::Center).tooltip_text(t!("Which copy stays")).build();
     rule.connect_selected_notify(glib::clone!(#[strong] choices, #[strong] update, move |d| {
         choices.iter().for_each(|c| c.keep(RULES[d.selected() as usize].0));
         // Rows on screen are built again from the new choice.
@@ -205,7 +206,7 @@ fn results(window: &Window, dialog: &adw::Dialog, page: &adw::ToolbarView, root:
             let safe = gio::spawn_blocking(move || plan.into_iter().filter(|(stay, _)| stay.iter().any(|p| p.is_file())).flat_map(|(_, go)| go).collect::<Vec<_>>()).await.unwrap_or_default();
             dialog.close();
             if safe.is_empty() {
-                window.toast("Nothing was moved: these files have changed since the search");
+                window.toast(t!("Nothing was moved: these files have changed since the search"));
             } else {
                 transfers::start(&window, Request::Trash(safe));
             }
@@ -235,7 +236,7 @@ fn fill(card: &gtk::Box, choice: &Rc<Choice>, root: &Path, update: &Rc<dyn Fn()>
         Rc::new(move || {
             for ((check, badge, line), goes) in rows.borrow().iter().zip(choice.goes.borrow().iter()) {
                 check.set_active(*goes);
-                badge.set_label(if *goes { "To trash" } else { "Stays" });
+                badge.set_label(if *goes { t!("To trash") } else { t!("Stays") });
                 line.set_css_classes(if *goes { &["twin", "goes"] } else { &["twin"] });
             }
         })
@@ -246,14 +247,14 @@ fn fill(card: &gtk::Box, choice: &Rc<Choice>, root: &Path, update: &Rc<dyn Fn()>
         let text = match inside.parent() {
             _ if file.path.file_name() != first.file_name() => inside.display().to_string(),
             Some(folder) if !folder.as_os_str().is_empty() => folder.display().to_string(),
-            _ => "In this folder".into(),
+            _ => t!("In this folder").into(),
         };
         let path = gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Start).tooltip_text(file.path.to_string_lossy()).build();
-        let day = glib::DateTime::from_unix_local(file.modified).and_then(|d| d.format("%-d %b %Y")).unwrap_or_default();
+        let day = crate::lang::moment(file.modified, t!("%-d %b %Y"));
         let date = gtk::Label::builder().label(day).css_classes(["soft", "caption"]).build();
         let badge = gtk::Label::builder().css_classes(["badge"]).width_chars(8).build();
         let line = gtk::Box::builder().spacing(10).build();
-        let check = gtk::CheckButton::builder().tooltip_text("Move this copy to the trash").build();
+        let check = gtk::CheckButton::builder().tooltip_text(t!("Move this copy to the trash")).build();
         line.append(&check);
         line.append(&path);
         line.append(&date);

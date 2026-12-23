@@ -1,5 +1,6 @@
 //! Changing when files were modified and last opened, with the result in view before it happens.
 
+use obsidra_core::{lang::tr, mark, t};
 use super::parts::label;
 use super::{start, what};
 use crate::window::Window;
@@ -14,7 +15,7 @@ use std::rc::Rc;
 
 /// Files whose new dates are shown.
 const SHOWN: usize = 3;
-const UNITS: [(&str, i64); 4] = [("minutes", 60), ("hours", 3600), ("days", 86400), ("weeks", 7 * 86400)];
+const UNITS: [(&str, i64); 4] = [(mark!("minutes"), 60), (mark!("hours"), 3600), (mark!("days"), 86400), (mark!("weeks"), 7 * 86400)];
 
 struct Form {
     modified: gtk::CheckButton,
@@ -54,7 +55,7 @@ pub fn show(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>) {
             first.iter().filter_map(|p| std::fs::metadata(p).ok().map(|m| (ops::name_of(p).to_string_lossy().into_owned(), m.mtime(), m.atime()))).collect::<Vec<_>>()
         }).await.unwrap_or_default();
         if read.is_empty() {
-            return window.toast(&format!("{} is no longer there", what(&paths)));
+            return window.toast(&t!("{what} is no longer there", what = what(&paths)));
         }
         build(&window, &on, paths, read);
     }));
@@ -63,20 +64,20 @@ pub fn show(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>) {
 fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(String, i64, i64)>) {
     let row = |spacing| gtk::Box::new(gtk::Orientation::Horizontal, spacing);
     let form = Rc::new(Form {
-        modified: gtk::CheckButton::builder().label("Modified").active(true).build(),
-        opened: gtk::CheckButton::with_label("Last opened"),
+        modified: gtk::CheckButton::builder().label(t!("Modified")).active(true).build(),
+        opened: gtk::CheckButton::with_label(t!("Last opened")),
         way: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).build(),
         time: gtk::Entry::builder().hexpand(true).activates_default(true).placeholder_text("2026-05-31 14:05:00").build(),
         now: Cell::new(false),
         amount: gtk::SpinButton::with_range(1.0, 100_000.0, 1.0),
-        unit: gtk::DropDown::from_strings(&UNITS.map(|u| u.0)),
+        unit: gtk::DropDown::from_strings(&UNITS.map(|u| tr(u.0))),
         earlier: gtk::DropDown::from_strings(&["later", "earlier"]),
     });
     form.unit.set_selected(1);
-    form.time.update_property(&[gtk::accessible::Property::Label("Date and time")]);
-    form.amount.update_property(&[gtk::accessible::Property::Label("How far")]);
-    form.unit.update_property(&[gtk::accessible::Property::Label("Unit")]);
-    form.earlier.update_property(&[gtk::accessible::Property::Label("Direction")]);
+    form.time.update_property(&[gtk::accessible::Property::Label(t!("Date and time"))]);
+    form.amount.update_property(&[gtk::accessible::Property::Label(t!("How far"))]);
+    form.unit.update_property(&[gtk::accessible::Property::Label(t!("Unit"))]);
+    form.earlier.update_property(&[gtk::accessible::Property::Label(t!("Direction"))]);
     form.set(files[0].1);
 
     let which = row(18);
@@ -87,23 +88,23 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(Str
     let calendar = gtk::Calendar::new();
     // GTK leaves its arrows without a name.
     let arrows = calendar.first_child().into_iter().flat_map(|head| std::iter::successors(head.first_child(), |w| w.next_sibling())).filter_map(|w| w.downcast::<gtk::Button>().ok());
-    for (arrow, name) in arrows.zip(["Month before", "Next month", "Year before", "Next year"]) {
+    for (arrow, name) in arrows.zip([t!("Month before"), t!("Next month"), t!("Year before"), t!("Next year")]) {
         arrow.set_tooltip_text(Some(name));
         arrow.update_property(&[gtk::accessible::Property::Label(name)]);
     }
     let popover = gtk::Popover::builder().child(&calendar).build();
-    let pick = gtk::MenuButton::builder().icon_name("obsidra-calendar-symbolic").tooltip_text("Choose a day").popover(&popover).build();
-    pick.update_property(&[gtk::accessible::Property::Label("Choose a day")]);
-    let now = gtk::Button::with_label("Now");
+    let pick = gtk::MenuButton::builder().icon_name("obsidra-calendar-symbolic").tooltip_text(t!("Choose a day")).popover(&popover).build();
+    pick.update_property(&[gtk::accessible::Property::Label(t!("Choose a day"))]);
+    let now = gtk::Button::with_label(t!("Now"));
     exact.append(&form.time);
     exact.append(&pick);
     exact.append(&now);
-    form.way.add_titled(&exact, Some("exact"), "Set a time");
+    form.way.add_titled(&exact, Some("exact"), t!("Set a time"));
     let shift = row(8);
     shift.append(&form.amount);
     shift.append(&form.unit);
     shift.append(&form.earlier);
-    form.way.add_titled(&shift, Some("shift"), "Move by");
+    form.way.add_titled(&shift, Some("shift"), t!("Move by"));
 
     let preview = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).css_classes(["ops-slab", "ops-dates"]).build();
     let status = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["soft"]).build();
@@ -114,14 +115,14 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(Str
     body.append(&preview);
     body.append(&status);
 
-    let apply = gtk::Button::builder().label("Change").css_classes(["suggested-action"]).build();
-    let cancel = gtk::Button::with_label("Cancel");
+    let apply = gtk::Button::builder().label(t!("Change")).css_classes(["suggested-action"]).build();
+    let cancel = gtk::Button::with_label(t!("Cancel"));
     let header = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).build();
     header.pack_start(&cancel);
     header.pack_end(&apply);
     let page = adw::ToolbarView::builder().content(&body).build();
     page.add_top_bar(&header);
-    let title = if paths.len() == 1 { "Change dates".to_owned() } else { format!("Change dates of {}", what(&paths)) };
+    let title = if paths.len() == 1 { t!("Change dates").to_owned() } else { t!("Change dates of {what}", what = what(&paths)) };
     let dialog = adw::Dialog::builder().title(title).content_width(560).child(&page).default_widget(&apply).focus_widget(&form.time).build();
     cancel.connect_clicked(glib::clone!(#[weak] dialog, move |_| _ = dialog.close()));
 
@@ -132,8 +133,8 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(Str
         if when.is_some() { form.time.remove_css_class("error") } else { form.time.add_css_class("error") }
         apply.set_sensitive(when.is_some() && (modified || opened));
         status.set_label(match () {
-            _ if when.is_none() => "Write the time like 2026-05-31 14:05",
-            _ if !modified && !opened => "Choose which date to change",
+            _ if when.is_none() => t!("Write the time like 2026-05-31 14:05"),
+            _ if !modified && !opened => t!("Choose which date to change"),
             _ => "",
         });
         status.set_visible(!status.label().is_empty());
@@ -143,7 +144,7 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(Str
         for (name, mtime, atime) in &files {
             let one = gtk::Box::new(gtk::Orientation::Vertical, 2);
             one.append(&label(name, &["heading"]));
-            for (on, title, old) in [(modified, "Modified", *mtime), (opened, "Last opened", *atime)] {
+            for (on, title, old) in [(modified, t!("Modified"), *mtime), (opened, t!("Last opened"), *atime)] {
                 if let (true, Some(when)) = (on, when) {
                     let line = row(8);
                     line.append(&label(title, &["soft"]));
@@ -156,7 +157,7 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(Str
             preview.append(&one);
         }
         if more > 0 {
-            preview.append(&label(&format!("and {more} more"), &["soft", "caption"]));
+            preview.append(&label(&t!("and {more} more", more), &["soft", "caption"]));
         }
     }));
     for check in [&form.modified, &form.opened] {

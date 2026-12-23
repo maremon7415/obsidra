@@ -1,5 +1,6 @@
 //! Selecting many files at once: by a pattern, or everything of one kind.
 
+use obsidra_core::{lang, t, tn};
 use super::Pane;
 use crate::icons;
 use adw::prelude::*;
@@ -30,16 +31,16 @@ impl Pane {
     /// Asks for a pattern and counts what it would select while it is typed.
     pub fn ask_pattern(&self) {
         let text = gtk::Entry::builder().placeholder_text("*.jpg, *.png").width_chars(24).build();
-        text.update_property(&[gtk::accessible::Property::Label("Names to select")]);
+        text.update_property(&[gtk::accessible::Property::Label(t!("Names to select"))]);
         let count = gtk::Label::builder().xalign(0.0).hexpand(true).css_classes(["soft", "caption"]).build();
-        let add = gtk::Button::builder().label("Add").tooltip_text("Keep what is selected and add these").css_classes(["flat"]).build();
-        let select = gtk::Button::builder().label("Select").css_classes(["suggested-action"]).build();
+        let add = gtk::Button::builder().label(t!("Add")).tooltip_text(t!("Keep what is selected and add these")).css_classes(["flat"]).build();
+        let select = gtk::Button::builder().label(t!("Select")).css_classes(["suggested-action"]).build();
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         foot.append(&count);
         foot.append(&add);
         foot.append(&select);
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).css_classes(["pattern"]).build();
-        column.append(&gtk::Label::builder().label("Select by name").xalign(0.0).css_classes(["heading"]).build());
+        column.append(&gtk::Label::builder().label(t!("Select by name")).xalign(0.0).css_classes(["heading"]).build());
         column.append(&text);
         column.append(&foot);
         let popover = gtk::Popover::builder().child(&column).position(gtk::PositionType::Bottom).has_arrow(false).build();
@@ -60,11 +61,11 @@ impl Pane {
             move || {
                 let n = pane.matching(&text.text()).size() as usize;
                 count.set_label(&if text.text().trim().is_empty() {
-                    "* is any text, ? one letter".into()
+                    t!("* is any text, ? one letter").into()
                 } else if n == 0 {
-                    "Nothing here is called that".into()
+                    t!("Nothing here is called that").into()
                 } else {
-                    format!("{} of {}", format::count(n, "file", "files"), pane.entry_count())
+                    tn!("{n} file of {all}", "{n} files of {all}", n = n, all = lang::number(pane.entry_count() as u64))
                 });
                 select.set_sensitive(n > 0);
                 add.set_sensitive(n > 0 && pane.selected_count() > 0);

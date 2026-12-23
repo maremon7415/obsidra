@@ -1,5 +1,6 @@
 //! Small pieces the whole shell is made of.
 
+use obsidra_core::t;
 use crate::actions;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -16,23 +17,23 @@ pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
 /// What the buttons that GTK and libadwaita put in their own widgets do, by their icon.
 pub fn meaning(icon: &str) -> Option<&'static str> {
     Some(match icon.trim_end_matches("-symbolic") {
-        "window-close" => "Close",
-        "window-minimize" => "Minimize",
-        "window-maximize" => "Maximize",
-        "window-restore" => "Restore the size",
-        "list-add" | "value-increase" => "More",
-        "list-remove" | "value-decrease" => "Less",
-        "go-previous" => "Back",
-        "go-next" => "Next",
-        "edit-clear" => "Clear",
-        "edit-find" | "system-search" => "Search",
-        "view-reveal" => "Show the text",
-        "view-conceal" => "Hide the text",
-        "adw-entry-apply" | "object-select" => "Apply",
-        "adw-entry-edit" => "Edit",
-        "media-playback-start" | "media-playback-pause" => "Play or pause",
-        "view-more" | "open-menu" => "Menu",
-        name if name.starts_with("audio-volume-") => "Volume",
+        "window-close" => t!("Close"),
+        "window-minimize" => t!("Minimize"),
+        "window-maximize" => t!("Maximize"),
+        "window-restore" => t!("Restore the size"),
+        "list-add" | "value-increase" => t!("More"),
+        "list-remove" | "value-decrease" => t!("Less"),
+        "go-previous" => t!("Back"),
+        "go-next" => t!("Next"),
+        "edit-clear" => t!("Clear"),
+        "edit-find" | "system-search" => t!("Search"),
+        "view-reveal" => t!("Show the text"),
+        "view-conceal" => t!("Hide the text"),
+        "adw-entry-apply" | "object-select" => t!("Apply"),
+        "adw-entry-edit" => t!("Edit"),
+        "media-playback-start" | "media-playback-pause" => t!("Play or pause"),
+        "view-more" | "open-menu" => t!("Menu"),
+        name if name.starts_with("audio-volume-") => t!("Volume"),
         _ => return None,
     })
 }
@@ -58,7 +59,7 @@ pub fn name_toolkit_buttons() {
         // The icons in the top row of a menu, where the words and the key are left out.
         if widget.type_().name() == "GtkModelButton" && widget.property::<bool>("iconic") {
             let says: Option<String> = widget.property("text");
-            let key = actions::all().find(|a| Some(a.label) == says.as_deref()).and_then(|a| a.key_label());
+            let key = actions::all().find(|a| Some(a.title()) == says.as_deref()).and_then(|a| a.key_label());
             if let Some(says) = &says {
                 widget.set_tooltip_text(Some(&key.map_or(says.clone(), |k| format!("{says} ({k})"))));
                 widget.update_property(&[gtk::accessible::Property::Label(says)]);
@@ -112,10 +113,10 @@ pub fn back_to_files(popover: &gtk::Popover) {
 /// An icon button for a command, with its key in the tooltip.
 pub fn action_button(name: &str) -> gtk::Button {
     let action = actions::all().find(|a| a.name == name).expect("a known command");
-    let button = icon_button(action.icon, action.label);
+    let button = icon_button(action.icon, action.title());
     button.set_action_name(Some(&format!("win.{name}")));
     if let Some(key) = action.key_label() {
-        button.set_tooltip_text(Some(&format!("{} ({key})", action.label)));
+        button.set_tooltip_text(Some(&format!("{} ({key})", action.title())));
     }
     button
 }
@@ -300,7 +301,7 @@ pub async fn ask_text(parent: &impl IsA<gtk::Widget>, title: &str, now: &str, ye
     let entry = gtk::Entry::builder().text(now).activates_default(true).build();
     entry.update_property(&[gtk::accessible::Property::Label(title)]);
     let dialog = adw::AlertDialog::builder().heading(title).extra_child(&entry).default_response("yes").close_response("no").build();
-    dialog.add_responses(&[("no", "Cancel"), ("yes", yes)]);
+    dialog.add_responses(&[("no", t!("Cancel")), ("yes", yes)]);
     dialog.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
     adw::prelude::AdwDialogExt::set_focus(&dialog, Some(&entry));
     let answer = dialog.choose_future(Some(parent)).await;
@@ -310,7 +311,7 @@ pub async fn ask_text(parent: &impl IsA<gtk::Widget>, title: &str, now: &str, ye
 
 pub async fn confirm(parent: &impl IsA<gtk::Widget>, title: &str, body: &str, yes: &str) -> bool {
     let dialog = adw::AlertDialog::builder().heading(title).body(body).default_response("no").close_response("no").build();
-    dialog.add_responses(&[("no", "Cancel"), ("yes", yes)]);
+    dialog.add_responses(&[("no", t!("Cancel")), ("yes", yes)]);
     dialog.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
     dialog.choose_future(Some(parent)).await == "yes"
 }
