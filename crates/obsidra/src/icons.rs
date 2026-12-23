@@ -129,6 +129,13 @@ pub fn file_type(entry: &Entry) -> Rc<FileType> {
     if by_name.mime != NO_IDEA { by_name } else { inside(entry).unwrap_or(by_name) }
 }
 
+/// Whether an editor for text does something good with it: text, code, and folders full of them.
+pub fn is_for_editors(entry: &Entry) -> bool {
+    use Icon::*;
+    let known = file_type(entry);
+    entry.is_dir() || matches!(known.icon, Code(_) | Script | Web | Notebook | Text | Markdown | Log | Config | Subtitles | Unknown) || gio::content_type_is_a(&known.mime, "text/plain") || known.mime == "image/svg+xml"
+}
+
 /// What the file holds, as far as it is known by now.
 pub fn mime(entry: &Entry) -> glib::GString {
     file_type(entry).mime.clone()

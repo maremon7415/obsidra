@@ -4,6 +4,7 @@
 use obsidra_core::{lang::tr, t};
 use crate::actions;
 use crate::commands;
+use crate::icons;
 use crate::pane::{Column, GROUPS, Pane, column_action, sort_name};
 use crate::settings::ViewMode;
 use crate::window::Window;
@@ -127,7 +128,7 @@ fn for_items(pane: &Pane, menu: &gio::Menu, picked: &[std::sync::Arc<obsidra_cor
         group(&with, None, &["open-with"]);
         opening.append_submenu(Some(t!("Open with")), &with);
     }
-    if pane.on_disk() {
+    if pane.on_disk() && pane.selected().iter().all(|e| icons::is_for_editors(e)) {
         open_in(&opening);
         group(&opening, None, &["*run-in-terminal"]);
     }
