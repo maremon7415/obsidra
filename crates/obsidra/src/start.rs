@@ -64,6 +64,8 @@ fn load_the_driver() {
     if !vulkan {
         return;
     }
+    // Only one library can be loaded at a time, and libadwaita needs this one right away.
+    gio::SettingsBackend::default();
     // If it can't start, GTK loads the driver itself, as it always did.
     _ = std::thread::Builder::new().name("driver".into()).spawn(|| {
         type Enumerate = unsafe extern "C" fn(*const libc::c_char, *mut u32, *mut libc::c_void) -> i32;
