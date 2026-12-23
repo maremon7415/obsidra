@@ -3260,9 +3260,17 @@ msgid "{free} free of {total}"
 msgstr ""
 
 #: crates/obsidra/src/icons.rs
+msgid "Application log"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
 #: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Broken link"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "Desktop entry"
 msgstr ""
 
 #: crates/obsidra/src/icons.rs
@@ -3270,7 +3278,19 @@ msgid "Device or pipe"
 msgstr ""
 
 #: crates/obsidra/src/icons.rs
+msgid "Electronic book document"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "Plain text document"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
 msgid "Program"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "Raw CD image"
 msgstr ""
 
 #: crates/obsidra/src/icons.rs
@@ -3278,7 +3298,64 @@ msgid "TypeScript source code"
 msgstr ""
 
 #: crates/obsidra/src/icons.rs
+#: crates/obsidra/src/transfers/parts.rs
+msgid "Unknown"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
 msgid "{ending} file"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} archive"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} audio"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} database"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} document"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} font"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} image"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} package"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} presentation"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} program"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} script"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} source code"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} spreadsheet"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} video"
 msgstr ""
 
 #: crates/obsidra/src/index.rs
@@ -8476,10 +8553,6 @@ msgstr ""
 
 #: crates/obsidra/src/transfers/parts.rs
 msgid "%-d %B %Y, %H:%M"
-msgstr ""
-
-#: crates/obsidra/src/transfers/parts.rs
-msgid "Unknown"
 msgstr ""
 
 #: crates/obsidra/src/transfers/properties.rs

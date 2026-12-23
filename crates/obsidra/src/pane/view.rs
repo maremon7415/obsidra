@@ -112,7 +112,9 @@ impl Pane {
     pub(super) fn dress(&self) {
         let imp = self.imp();
         let Some(board) = imp.board.get() else { return };
-        imp.line.set(self.create_pango_layout(Some("Ag")).pixel_size().1);
+        let line = self.create_pango_layout(Some("Ag"));
+        imp.line.set(line.pixel_size().1);
+        imp.base.set(line.baseline() / gtk::pango::SCALE);
         let class = match self.view() {
             ViewMode::Details => "rows",
             ViewMode::Grid => "tiles",

@@ -359,7 +359,7 @@ pub async fn start_app(on: &impl IsA<gtk::Widget>, app: &gio::AppInfo, paths: Ve
 /// Every app, the fitting ones first. Obsidra leads them for the kinds it knows, and for others shows their bytes.
 pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     let name = paths.first().and_then(|p| p.file_name()).unwrap_or(OsStr::new("")).to_string_lossy().into_owned();
-    let kind = gio::content_type_get_description(mime);
+    let kind = crate::icons::describe(mime);
     let ours = |a: &gio::AppInfo| a.id().is_some_and(|id| id.starts_with(crate::APP_ID));
     let known = viewer::knows(&name, mime);
     let mut apps = gio::AppInfo::recommended_for_type(mime);

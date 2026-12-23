@@ -60,7 +60,7 @@ pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) ->
     let head = head(&path, 4096);
     let (guess, _) = gio::content_type_guess(Some(&entry.name), Some(&head[..]));
     let mime = gio::content_type_get_mime_type(&guess).unwrap_or_default().to_string();
-    facts.push(gio::content_type_get_description(&guess).into());
+    facts.push(crate::icons::describe(&guess));
     facts.extend(contents(entry, &path, &mime, &head, dark, cancel, send));
     facts.push(format::size(entry.size));
     facts.push(date(entry.modified));

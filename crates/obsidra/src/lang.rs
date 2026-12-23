@@ -60,12 +60,14 @@ pub fn begin() {
         None if cfg!(debug_assertions) => &LANGUAGES[0],
         None => of_desktop,
     };
-    if chosen.code != of_desktop.code {
+    // Most of GTK's Bangla comes from India, and is not found for Bangladesh.
+    let words = if chosen.code == "bn" { "bn_BD:bn:bn_IN" } else { chosen.code };
+    if chosen.code != of_desktop.code || words != chosen.code {
         // The words of GTK and libadwaita come from the system's catalogues.
         // shortcut: gettext does not look at LANGUAGE in the locale "C", so there they stay English.
         let _ = OUTSIDE.set(std::env::var("LANGUAGE").unwrap_or_default());
         // SAFETY: nothing else runs yet.
-        unsafe { std::env::set_var("LANGUAGE", chosen.code) };
+        unsafe { std::env::set_var("LANGUAGE", words) };
     }
     if chosen.code != "en" && let Some(texts) = catalogue(chosen) {
         speak(chosen, texts);

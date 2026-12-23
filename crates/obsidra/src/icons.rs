@@ -3,7 +3,7 @@
 //!
 //! The colours here belong to the drawings, like the ones in an SVG file would.
 
-use obsidra_core::t;
+use obsidra_core::{lang::tr, mark, t};
 use adw::prelude::*;
 use gtk::{cairo, gdk, gio, glib, gsk};
 use obsidra_core::{Entry, Kind};
@@ -151,7 +151,7 @@ fn guess(name: &str, ext: &str) -> FileType {
         return FileType { icon: known.unwrap_or(Icon::Unknown), label: label.into() };
     }
     // The system takes "ts" for a translation of a Qt program.
-    let text = if known == Some(Icon::Code("TS")) { t!("TypeScript source code").into() } else { gio::content_type_get_description(&mime) };
+    let text = if known == Some(Icon::Code("TS")) { t!("TypeScript source code").into() } else { describe(&mime) };
     let mut letters = text.chars();
     let label = letters.next().map_or_else(String::new, |c| c.to_uppercase().chain(letters).collect());
     let icon = known.unwrap_or_else(|| match mime.split('/').next().unwrap_or_default() {
@@ -166,6 +166,34 @@ fn guess(name: &str, ext: &str) -> FileType {
         _ => Icon::Unknown,
     });
     FileType { icon, label: label.into() }
+}
+
+/// What the desktop calls a type of file: "PNG image". Its own list knows few languages, so ours helps where it stays English.
+pub fn describe(mime: &str) -> String {
+    let text = gio::content_type_get_description(mime).to_string();
+    if obsidra_core::lang::now().is_none() {
+        return text;
+    }
+    const WHOLE: [&str; 7] = [mark!("Plain text document"), mark!("Folder"), mark!("Unknown"), mark!("Desktop entry"), mark!("Application log"), mark!("Electronic book document"), mark!("Raw CD image")];
+    if WHOLE.contains(&text.as_str()) {
+        return tr(&text).into();
+    }
+    match text.rsplit_once(' ') {
+        Some((name, "image")) => t!("{name} image", name),
+        Some((name, "video")) => t!("{name} video", name),
+        Some((name, "audio")) => t!("{name} audio", name),
+        Some((name, "document")) => t!("{name} document", name),
+        Some((name, "spreadsheet")) => t!("{name} spreadsheet", name),
+        Some((name, "presentation")) => t!("{name} presentation", name),
+        Some((name, "archive")) => t!("{name} archive", name),
+        Some((name, "package")) => t!("{name} package", name),
+        Some((name, "script")) => t!("{name} script", name),
+        Some((name, "program")) => t!("{name} program", name),
+        Some((name, "font")) => t!("{name} font", name),
+        Some((name, "database")) => t!("{name} database", name),
+        Some((name, "code")) if name.ends_with(" source") => t!("{name} source code", name = name.trim_end_matches(" source")),
+        _ => text,
+    }
 }
 
 /// The icon for a file that is only known by its name.

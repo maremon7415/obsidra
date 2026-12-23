@@ -179,7 +179,7 @@ mod imp {
             if let Some((x, y, w, h)) = board.band_area() {
                 let (dx, dy) = board.offset();
                 let accent = self.pane.upgrade().map_or(gdk::RGBA::BLACK, |p| p.accent());
-                let area = gsk::RoundedRect::from_rect(graphene::Rect::new(board.from_start((x - dx) as f64, w) as f32, (y - dy) as f32, w as f32, h as f32), 4.0);
+                let area = gsk::RoundedRect::from_rect(graphene::Rect::new(board.in_line((x - dx) as f64, w) as f32, (y - dy) as f32, w as f32, h as f32), 4.0);
                 snapshot.push_rounded_clip(&area);
                 snapshot.append_color(&accent.with_alpha(0.16), area.bounds());
                 snapshot.pop();
@@ -250,7 +250,7 @@ impl Board {
     }
 
     /// The layout counts from the left; from right to left everything stands on the other side.
-    fn from_start(&self, x: f64, wide: i32) -> f64 {
+    fn in_line(&self, x: f64, wide: i32) -> f64 {
         if self.is_mirrored() { (self.width() - wide) as f64 - x } else { x }
     }
 
@@ -434,7 +434,7 @@ impl Board {
             cell.bind(at, &entry, self.list().is_selected(at));
             if let Some((x, y, w, h)) = layout.rect(at) {
                 let _ = cell.measure(gtk::Orientation::Horizontal, -1);
-                cell.allocate(w, h, -1, Some(gsk::Transform::new().translate(&graphene::Point::new(self.from_start((x - dx) as f64, w) as f32, (y - dy) as f32))));
+                cell.allocate(w, h, -1, Some(gsk::Transform::new().translate(&graphene::Point::new(self.in_line((x - dx) as f64, w) as f32, (y - dy) as f32))));
             }
         }
         self.place_heads(&layout, width, height, dy);
@@ -880,7 +880,7 @@ impl Board {
 
     /// Starts a rubber band; `keep` adds to what is selected. Also called by the test script.
     pub fn band_begin(&self, x: f64, y: f64, keep: bool) {
-        let x = self.from_start(x, 0);
+        let x = self.in_line(x, 0);
         let (dx, dy) = self.offset();
         let before = if keep { self.list().selection().copy() } else { gtk::Bitset::new_empty() };
         self.imp().band.replace(Some(Band { from: (x + dx as f64, y + dy as f64), pointer: (x, y), before, drawn: false }));
@@ -888,7 +888,7 @@ impl Board {
 
     /// True once the pointer has gone far enough to mean it.
     pub fn band_move(&self, x: f64, y: f64) -> bool {
-        let x = self.from_start(x, 0);
+        let x = self.in_line(x, 0);
         {
             let mut band = self.imp().band.borrow_mut();
             let Some(band) = band.as_mut() else { return false };

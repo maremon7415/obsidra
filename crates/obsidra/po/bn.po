@@ -3260,26 +3260,103 @@ msgid "{free} free of {total}"
 msgstr "{total} এর মধ্যে {free} খালি"
 
 #: crates/obsidra/src/icons.rs
+msgid "Application log"
+msgstr "অ্যাপের লগ"
+
+#: crates/obsidra/src/icons.rs
 #: crates/obsidra/src/preview/read.rs
 #: crates/obsidra/src/transfers/properties.rs
 msgid "Broken link"
 msgstr "ভাঙা লিংক"
 
 #: crates/obsidra/src/icons.rs
+msgid "Desktop entry"
+msgstr "ডেস্কটপ এন্ট্রি"
+
+#: crates/obsidra/src/icons.rs
 msgid "Device or pipe"
 msgstr "ডিভাইস বা পাইপ"
+
+#: crates/obsidra/src/icons.rs
+msgid "Electronic book document"
+msgstr "ই-বুক"
+
+#: crates/obsidra/src/icons.rs
+msgid "Plain text document"
+msgstr "সাধারণ টেক্সট"
 
 #: crates/obsidra/src/icons.rs
 msgid "Program"
 msgstr "প্রোগ্রাম"
 
 #: crates/obsidra/src/icons.rs
+msgid "Raw CD image"
+msgstr "সিডি ইমেজ"
+
+#: crates/obsidra/src/icons.rs
 msgid "TypeScript source code"
 msgstr "TypeScript সোর্স কোড"
 
 #: crates/obsidra/src/icons.rs
+#: crates/obsidra/src/transfers/parts.rs
+msgid "Unknown"
+msgstr "অজানা"
+
+#: crates/obsidra/src/icons.rs
 msgid "{ending} file"
 msgstr "{ending} ফাইল"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} archive"
+msgstr "{name} আর্কাইভ"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} audio"
+msgstr "{name} অডিও"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} database"
+msgstr "{name} ডেটাবেস"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} document"
+msgstr "{name} ডকুমেন্ট"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} font"
+msgstr "{name} ফন্ট"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} image"
+msgstr "{name} ছবি"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} package"
+msgstr "{name} প্যাকেজ"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} presentation"
+msgstr "{name} প্রেজেন্টেশন"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} program"
+msgstr "{name} প্রোগ্রাম"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} script"
+msgstr "{name} স্ক্রিপ্ট"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} source code"
+msgstr "{name} সোর্স কোড"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} spreadsheet"
+msgstr "{name} স্প্রেডশিট"
+
+#: crates/obsidra/src/icons.rs
+msgid "{name} video"
+msgstr "{name} ভিডিও"
 
 #: crates/obsidra/src/index.rs
 msgid "just now"
@@ -8477,10 +8554,6 @@ msgstr "{percent}% কপি আর যাচাই হয়েছে"
 #: crates/obsidra/src/transfers/parts.rs
 msgid "%-d %B %Y, %H:%M"
 msgstr "%-d %B %Y, %H:%M"
-
-#: crates/obsidra/src/transfers/parts.rs
-msgid "Unknown"
-msgstr "অজানা"
 
 #: crates/obsidra/src/transfers/properties.rs
 msgid ", {size} without access"

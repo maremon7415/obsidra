@@ -164,7 +164,7 @@ fn hero(paths: &[PathBuf], items: &[Details]) -> adw::PreferencesGroup {
     let (title, kind) = match items {
         [one] => {
             face.append(&picture(&one.entry.path(), one.entry.is_dir(), 96));
-            let kind = if one.entry.broken { t!("Broken link").into() } else { gio::content_type_get_description(&one.kind).to_string() };
+            let kind = if one.entry.broken { t!("Broken link").into() } else { crate::icons::describe(&one.kind) };
             (one.entry.display_name().into_owned(), if one.entry.is_link && !one.entry.broken { t!("Link to {kind}", kind = lower_first(&kind)) } else { kind })
         }
         many => {
@@ -284,7 +284,7 @@ fn times(one: &Details, change: &gtk::Button) -> adw::PreferencesGroup {
 fn opens_with(window: &Window, kind: &str) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
     let apps = gio::AppInfo::all_for_type(kind);
-    let what = gio::content_type_get_description(kind);
+    let what = crate::icons::describe(kind);
     if apps.is_empty() {
         group.add(&line(t!("Opens with"), t!("No app for this type is installed")));
         return group;

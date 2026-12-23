@@ -153,6 +153,8 @@ mod imp {
         pub defaults: Cell<(ViewMode, Sort, GroupBy)>,
         pub check_boxes: Cell<bool>,
         pub line: Cell<i32>,
+        /// And from its top to the foot of its letters.
+        pub base: Cell<i32>,
         pub board: OnceCell<board::Board>,
         pub thumbs_due: Cell<bool>,
         pub cut: RefCell<std::rc::Rc<HashSet<PathBuf>>>,
@@ -230,6 +232,7 @@ mod imp {
                 defaults: Cell::new((prefs.view, prefs.sort, prefs.group)),
                 check_boxes: Cell::new(prefs.check_boxes),
                 line: Cell::new(18),
+                base: Cell::new(14),
                 board: OnceCell::new(),
                 thumbs_due: Cell::default(),
                 cut: RefCell::new(clipboard::cut_files()),

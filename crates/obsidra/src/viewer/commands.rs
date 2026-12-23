@@ -85,7 +85,7 @@ impl Frame {
         with("always-in", |f, id| {
             let mime = f.mime.borrow().clone();
             let app = apps(&mime).into_iter().find(|a| a.id().is_some_and(|i| i == id));
-            let kind = gio::content_type_get_description(&mime);
+            let kind = crate::icons::describe(&mime);
             let name = app.as_ref().map_or_else(|| "Obsidra".into(), |a| a.display_name());
             match always(&mime, app.as_ref()) {
                 Ok(()) => f.toast(&t!("Files of the type “{kind}” open in {name} now", kind, name)),

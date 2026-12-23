@@ -227,7 +227,7 @@ pub fn number(n: u64) -> String {
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
         let left = digits.len() - i;
-        if i > 0 && (left == 3 || left > 3 && if pairs { left % 2 == 1 } else { left % 3 == 0 }) {
+        if i > 0 && (left == 3 || left > 3 && if pairs { left % 2 == 1 } else { left.is_multiple_of(3) }) {
             out.push_str(mark);
         }
         out.push(c);

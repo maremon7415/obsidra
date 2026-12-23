@@ -99,7 +99,7 @@ mod imp {
             let cut = pane.view() == ViewMode::Photos || self.name.get().is_some_and(|l| self.written.get() && l.is_ellipsized());
             let mut lines = if cut { vec![entry.display_name().into_owned()] } else { vec![] };
             let (from, to) = self.marks.get();
-            let at = graphene::Point::new(self.obj().from_start(x as f32, 0.0), y as f32);
+            let at = graphene::Point::new(self.obj().in_line(x as f32, 0.0), y as f32);
             if (from..to).contains(&at.x()) || self.obj().places(&pane).icon.contains_point(&at) {
                 lines.extend(pane.marks_say(entry));
             }
@@ -237,23 +237,23 @@ impl Cell {
     pub fn on_check(&self, x: f64, y: f64) -> bool {
         let Some(pane) = self.imp().pane.upgrade().filter(|p| p.check_boxes()) else { return false };
         let area = self.check_area(&pane);
-        let x = self.from_start(x as f32, 0.0);
+        let x = self.in_line(x as f32, 0.0);
         // Fingers and hasty hands get more than what is drawn.
         x < area.x() + area.width() + 8.0 && (matches!(pane.view(), ViewMode::Details | ViewMode::Compact | ViewMode::Columns) || (y as f32) < area.y() + area.height() + 8.0)
     }
 
     /// Where something `wide` that begins at `x` is in a layout from right to left, or the other way round.
-    fn from_start(&self, x: f32, wide: f32) -> f32 {
+    fn in_line(&self, x: f32, wide: f32) -> f32 {
         if self.direction() == gtk::TextDirection::Rtl { self.width() as f32 - x - wide } else { x }
     }
 
     fn turned(&self, r: graphene::Rect) -> graphene::Rect {
-        graphene::Rect::new(self.from_start(r.x(), r.width()), r.y(), r.width(), r.height())
+        graphene::Rect::new(self.in_line(r.x(), r.width()), r.y(), r.width(), r.height())
     }
 
     /// Writes at the start or the end of the room from `x` on, whichever way the text itself runs.
     fn write(&self, snapshot: &gtk::Snapshot, layout: &pango::Layout, (x, room): (f32, f32), y: f32, at_end: bool, color: &gdk::RGBA) {
-        let left = self.from_start(x, room);
+        let left = self.in_line(x, room);
         let ink = layout.pixel_extents().1;
         let to_right = at_end != (self.direction() == gtk::TextDirection::Rtl);
         draw_text(snapshot, layout, if to_right { left + room - (ink.x() + ink.width()) as f32 } else { left - ink.x() as f32 }, y, color);
@@ -288,7 +288,7 @@ impl Cell {
     /// Whether the point is on the icon or the name rather than on the empty part of the row.
     pub fn on_content(&self, x: f64, y: f64) -> bool {
         let Some(pane) = self.imp().pane.upgrade() else { return false };
-        let at = graphene::Point::new(self.from_start(x as f32, 0.0), y as f32);
+        let at = graphene::Point::new(self.in_line(x as f32, 0.0), y as f32);
         let mut p = self.places(&pane);
         if !matches!(pane.view(), ViewMode::Grid | ViewMode::Photos)
             && let Some(l) = self.imp().name.get()
@@ -362,8 +362,8 @@ impl Cell {
             }
             let layout = self.name_layout(&pane, &entry, &soft);
             layout.set_width((area.width().max(1.0) as i32) * pango::SCALE);
-            let (tw, th) = layout.pixel_size();
-            let y = if view == ViewMode::Grid { area.y() } else { ((height - th as f32) / 2.0).floor() };
+            let tw = layout.pixel_size().0;
+            let y = if view == ViewMode::Grid { area.y() } else { pane.line_top(height, layout) };
             if view == ViewMode::Grid {
                 draw_text(snapshot, layout, area.x(), y, &text);
             } else {
@@ -379,14 +379,14 @@ impl Cell {
             };
             let start = x;
             for tag in &tags {
-                dot(snapshot, self.from_start(x + 4.0, 0.0), mid, 4.0, &pane.tag_color(*tag));
+                dot(snapshot, self.in_line(x + 4.0, 0.0), mid, 4.0, &pane.tag_color(*tag));
                 x += 11.0;
             }
             if let Some(mark) = badge {
                 let color = git_color(mark);
                 let side = self.side_layout(&mark.to_string());
                 let (w, h) = side.pixel_size();
-                draw_text(snapshot, side, self.from_start(x + 1.0 + (12.0 - w as f32) / 2.0, w as f32), mid - h as f32 / 2.0, &color);
+                draw_text(snapshot, side, self.in_line(x + 1.0 + (12.0 - w as f32) / 2.0, w as f32), mid - h as f32 / 2.0, &color);
                 x += 14.0;
             }
             imp.marks.set((start, x));
@@ -408,7 +408,7 @@ impl Cell {
                 side.set_width(w * pango::SCALE);
                 side.set_ellipsize(if matches!(column, Column::Folder | Column::Target) { pango::EllipsizeMode::Start } else { pango::EllipsizeMode::End });
                 side.set_alignment(if column.is_number() { pango::Alignment::Right } else { pango::Alignment::Left });
-                let y = ((height - side.pixel_size().1 as f32) / 2.0).floor();
+                let y = pane.line_top(height, side);
                 self.write(snapshot, side, (x as f32, w as f32), y, column.is_number(), &soft);
             }
             if slid {
@@ -418,9 +418,9 @@ impl Cell {
         if view == ViewMode::Columns && entry.is_dir() {
             let mid = height / 2.0;
             let b = gsk::PathBuilder::new();
-            b.move_to(self.from_start(width - 15.0, 0.0), mid - 4.0);
-            b.line_to(self.from_start(width - 11.0, 0.0), mid);
-            b.line_to(self.from_start(width - 15.0, 0.0), mid + 4.0);
+            b.move_to(self.in_line(width - 15.0, 0.0), mid - 4.0);
+            b.line_to(self.in_line(width - 11.0, 0.0), mid);
+            b.line_to(self.in_line(width - 15.0, 0.0), mid + 4.0);
             snapshot.append_stroke(&b.to_path(), &gsk::Stroke::builder(1.5).line_cap(gsk::LineCap::Round).line_join(gsk::LineJoin::Round).build(), &soft);
         }
         if faint {
@@ -476,7 +476,7 @@ impl Cell {
         if let Some(length) = length {
             let side = self.side_layout(&length);
             let (tw, th) = side.pixel_size();
-            draw_text(snapshot, side, self.from_start(w - tw as f32 - 9.0, tw as f32), h - th as f32 - 6.0, &gdk::RGBA::WHITE);
+            draw_text(snapshot, side, self.in_line(w - tw as f32 - 9.0, tw as f32), h - th as f32 - 6.0, &gdk::RGBA::WHITE);
             free -= tw as f32 + 10.0;
         }
         if named && free > 20.0 {
@@ -488,8 +488,8 @@ impl Cell {
         }
         let mut x = w - 14.0;
         for tag in pane.tags_of(entry).iter().rev() {
-            dot(snapshot, self.from_start(x, 0.0), 14.0, 5.5, &gdk::RGBA::new(0.0, 0.0, 0.0, 0.35));
-            dot(snapshot, self.from_start(x, 0.0), 14.0, 4.5, &pane.tag_color(*tag));
+            dot(snapshot, self.in_line(x, 0.0), 14.0, 5.5, &gdk::RGBA::new(0.0, 0.0, 0.0, 0.35));
+            dot(snapshot, self.in_line(x, 0.0), 14.0, 4.5, &pane.tag_color(*tag));
             x -= 13.0;
         }
         if picked {
@@ -639,6 +639,12 @@ impl Cell {
 impl Pane {
     pub fn check_room(&self) -> i32 {
         if self.check_boxes() && !matches!(self.view(), ViewMode::Grid | ViewMode::Photos) { CHECK } else { 0 }
+    }
+
+    /// Where a line of text begins in a row so `high`: letters of all scripts stand on one line, though some fonts are taller.
+    fn line_top(&self, high: f32, layout: &pango::Layout) -> f32 {
+        let (line, base) = (self.imp().line.get(), self.imp().base.get());
+        ((high - line as f32) / 2.0).floor() + (base - layout.baseline() / pango::SCALE) as f32
     }
 
     /// How far wide details rows are scrolled to the side.
