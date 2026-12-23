@@ -1,6 +1,7 @@
 //! Preferences, the shortcuts overview and the about page. Every change applies at once.
 
 use crate::actions::{self, Action};
+use crate::bundle;
 use crate::chooser::{self, Ask, What};
 use crate::places;
 use crate::settings::{self, Settings, Theme, ViewMode};
@@ -86,6 +87,9 @@ pub fn present_at(window: &Window, page: &str) {
         default_app().upcast_ref(),
         for_other_apps().upcast_ref(),
     ]));
+    if let Some(image) = bundle::image() {
+        behaviour.add(&group("AppImage", &[in_menu(image).upcast_ref()]));
+    }
     let name = adw::EntryRow::builder().title("Name others see").text(crate::tools::own_name()).show_apply_button(true).build();
     name.connect_apply(|n| settings::update(|s| s.share_name = n.text().trim().into()));
     behaviour.add(&group("Receiving files", &[
@@ -251,6 +255,35 @@ fn default_app() -> adw::ActionRow {
             Ok(()) => show(),
             Err(why) => if let Some(row) = button.ancestor(adw::ActionRow::static_type()).and_downcast::<adw::ActionRow>() { row.set_subtitle(&why) },
         }
+    });
+    row
+}
+
+/// An AppImage has nobody who installs it.
+fn in_menu(image: std::path::PathBuf) -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder().title("Show in the applications menu").sensitive(false).build();
+    row.set_subtitle("Also lets you make Obsidra the default file manager. Leave the AppImage where it is, or switch this off and on after moving it.");
+    let quiet = std::rc::Rc::new(std::cell::Cell::new(true));
+    glib::spawn_future_local(glib::clone!(#[weak] row, #[strong] quiet, async move {
+        row.set_active(gio::spawn_blocking(move || bundle::in_menu(&image)).await.unwrap_or_default());
+        row.set_sensitive(true);
+        quiet.set(false);
+    }));
+    row.connect_active_notify(move |row| {
+        if quiet.get() {
+            return;
+        }
+        let on = row.is_active();
+        row.set_sensitive(false);
+        glib::spawn_future_local(glib::clone!(#[weak] row, #[strong] quiet, async move {
+            if let Err(e) = gio::spawn_blocking(move || bundle::set_in_menu(on)).await.unwrap_or_else(|_| Err(anyhow::anyhow!("try again"))) {
+                row.set_subtitle(&format!("This could not be changed: {e:#}"));
+                quiet.set(true);
+                row.set_active(!on);
+                quiet.set(false);
+            }
+            row.set_sensitive(true);
+        }));
     });
     row
 }

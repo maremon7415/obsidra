@@ -73,7 +73,9 @@ impl Desk {
                 }
                 c.arg("--bind").arg(&self.dir).arg(&self.dir);
                 // A file that is there already may be a link, which nothing can be laid over.
-                for file in [program, input].into_iter().filter(|f| !SEEN.iter().any(|d| f.starts_with(d)) && !f.starts_with(&self.dir)) {
+                // Out of an AppImage the program needs the libraries beside it.
+                let program_at = crate::bundle::DIR.as_deref().filter(|b| program.starts_with(b)).unwrap_or(program);
+                for file in [program_at, input].into_iter().filter(|f| !SEEN.iter().any(|d| f.starts_with(d)) && !f.starts_with(&self.dir)) {
                     c.arg("--ro-bind").arg(file).arg(file);
                 }
                 c.arg("--chdir").arg(&self.dir).arg("--").arg(program);

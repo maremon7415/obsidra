@@ -469,7 +469,7 @@ struct Helper {
 
 impl Helper {
     fn start(desk: &Desk, file: &Path, kind: Kind) -> Option<Self> {
-        let me = std::env::current_exe().ok()?;
+        let me = crate::bundle::me()?;
         let child = desk.stay(&me, &["--page-worker".into(), if kind == Kind::Comic { "comic" } else { "pdf" }.into(), file.into()], file).ok()?;
         Some(Helper { child, ahead: vec![] })
     }
