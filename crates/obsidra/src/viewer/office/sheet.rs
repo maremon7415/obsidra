@@ -1085,7 +1085,9 @@ impl Sheets {
         let (mut rows, mut columns) = self.used();
         let over = self.sheet().and_then(|s| s.body().over.clone());
         for d in over.iter().flat_map(|o| &o.all) {
-            let last = d.to.map_or((d.from.0, d.from.1), |t| (t.0, t.1));
+            let size = self.drawn_size(d);
+            let end = |axis: &Axis, from: u32, off: f32, long: f32| axis.at(axis.start(from) + f64::from(off + long) * PIXEL);
+            let last = (end(&self.columns.borrow(), d.from.0, d.from.2, size.0), end(&self.rows.borrow(), d.from.1, d.from.3, size.1));
             (columns, rows) = (columns.max(last.0 + 1), rows.max(last.1 + 1));
         }
         if rows == 0 || columns == 0 {
