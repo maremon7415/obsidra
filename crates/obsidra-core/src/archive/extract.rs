@@ -251,7 +251,7 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
     let family = family(file)?;
     if family != Family::Packed {
         // How much comes out is unknown until it does, so progress follows the packed file.
-        job.meter.total = if matches!(family, Family::Tar(Packing::Bsdtar)) { 0 } else { std::fs::metadata(file)?.len() };
+        job.meter.total = if matches!(family, Family::Tar(Packing::Bsdtar) | Family::Outside) { 0 } else { std::fs::metadata(file)?.len() };
     }
     let at = job.meter.done.clone();
     match family {
@@ -310,6 +310,36 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
             }
             Ok(())
         })?,
+        Family::Outside => {
+            let wanted: Option<Vec<&Path>> = job.members.as_ref().map(|m| m.iter().copied().collect());
+            let mut total = 0u64;
+            outside::list(file, &mut |m| {
+                if wanted.as_ref().is_none_or(|w| w.iter().any(|w| m.path.starts_with(w))) {
+                    total = total.saturating_add(m.size);
+                }
+                Ok(())
+            })?;
+            if total.saturating_add(KEEP_FREE) > free_space(&job.root)? {
+                bail!(tr(NO_ROOM));
+            }
+            job.meter.total = total;
+            // Members land under their own names, so they are moved up out of their folders.
+            let into = if wanted.is_some() { job.root.with_extension("all") } else { job.root.clone() };
+            let _ = std::fs::create_dir(&into);
+            let (links, left_out) = outside::unpack_to(file, wanted.as_deref(), &into, &job.meter, total)?;
+            let up = |path: &Path| match &wanted {
+                None => Some(path.to_path_buf()),
+                Some(w) => w.iter().find_map(|w| path.starts_with(w).then(|| path.strip_prefix(w.parent()?).ok()).flatten()).map(Path::to_path_buf),
+            };
+            for one in wanted.iter().flatten() {
+                let from = into.join(one);
+                if from.symlink_metadata().is_ok() {
+                    std::fs::rename(from, job.root.join(one.file_name().context(t!("Pick a file"))?))?;
+                }
+            }
+            job.links.lock().unwrap().extend(links.into_iter().filter_map(|(path, to)| Some((up(&path)?, Link::Symbolic(to)))));
+            job.skipped.lock().unwrap().extend(left_out);
+        }
         Family::Single(packing) => {
             let name = stem(file);
             if let Some(path) = job.target(name.as_bytes())
@@ -511,6 +541,18 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
                 if done { Err(cancelled().into()) } else { Ok(()) }
             });
             if done { Ok(()) } else { end }
+        }
+        Family::Outside => {
+            let members: Vec<PathBuf> = files(file)?.into_iter().filter(|(p, size)| *size <= most as u64 && wanted(p)).map(|(p, _)| p).collect();
+            for member in members {
+                let dir = to_cache(file, std::slice::from_ref(&member), &Cancel::default(), &|_| {})?;
+                let bytes = std::fs::read(dir.join(member.file_name().unwrap_or_default()));
+                let _ = std::fs::remove_dir_all(dir);
+                if !each(&member, bytes?) {
+                    break;
+                }
+            }
+            Ok(())
         }
         Family::Single(_) => bail!(t!("This is one packed file, not an archive")),
     }

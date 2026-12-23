@@ -853,3 +853,120 @@ fn large_and_packed_files() {
         fs::remove_file(made).unwrap();
     }
 }
+
+fn installed(program: &str) -> bool {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap()).any(|d| d.join(program).is_file())
+}
+
+/// Every kind another program can make here, read and unpacked as a whole and in part.
+#[test]
+fn many_kinds() {
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("s");
+    fs::create_dir_all(src.join("sub")).unwrap();
+    fs::write(src.join("a.txt"), "hello").unwrap();
+    let big: String = (0..90_000).map(|n| format!("{} ", n * 7 % 1013)).collect();
+    fs::write(src.join("sub/big.txt"), &big).unwrap();
+    symlink("a.txt", src.join("link")).unwrap();
+    // A name that would be a pattern.
+    fs::write(src.join("sub/[a]*.txt"), "star").unwrap();
+    let kinds = [
+        ("lz4", "x.tar.lz4", "tar cf - s | lz4 -q - x.tar.lz4"),
+        ("lz4", "y.tlz4", "tar cf - s | lz4 -q -BD --content-size -9 - y.tlz4"),
+        ("lz4", "z.tar.lz4", "tar cf - s | lz4 -q -l - z.tar.lz4"),
+        ("lzip", "x.tar.lz", "tar cf - s | lzip > x.tar.lz"),
+        ("xz", "x.tar.lzma", "tar cf - s | xz --format=lzma > x.tar.lzma"),
+        ("brotli", "x.tar.br", "tar cf - s | brotli > x.tar.br"),
+        ("compress", "x.tar.Z", "tar cf - s | compress -c > x.tar.Z"),
+        ("compress", "y.taz", "tar cf - s | compress -b 12 -c > y.taz"),
+        ("bsdtar", "x.xar", "bsdtar --format=xar -cf x.xar s"),
+        ("arj", "x.arj", "arj a -r x.arj s/a.txt s/sub"),
+        ("mksquashfs", "x.squashfs", "mkdir o && ln -s ../s o/s && cp -a s o/t && mksquashfs s x.squashfs -keep-as-directory -quiet -no-progress"),
+        ("wimcapture", "x.wim", "mkdir w && cp -a s w/s && wimcapture w x.wim"),
+    ];
+    for (program, name, line) in kinds {
+        let reader = match name.rsplit('.').next().unwrap() { "xar" => "bsdtar", "arj" | "squashfs" | "wim" => "7z", _ => "sh" };
+        if !installed(program) || !installed(reader) {
+            continue;
+        }
+        let made = Command::new("sh").args(["-c", line]).current_dir(t.path()).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
+        assert!(made.success(), "{name}");
+        let file = t.path().join(name);
+        assert!(is_archive(name) && !may_change(&file), "{name}");
+        let rows = entries(&file, Path::new("s/sub")).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        assert_eq!(rows.iter().find(|e| e.name == "big.txt").unwrap().size, big.len() as u64, "{name}");
+        assert!(super::test(&file, &Cancel::default(), QUIET).unwrap().files >= 3, "{name}");
+        let out = tempfile::tempdir().unwrap();
+        let got = go(&file, out.path()).unwrap();
+        assert!(got.skipped.is_empty(), "{name} {:?}", got.skipped);
+        assert_eq!(fs::read_to_string(out.path().join("s/sub/big.txt")).unwrap(), big, "{name}");
+        // arj keeps no links.
+        if name != "x.arj" {
+            assert_eq!(fs::read_link(out.path().join("s/link")).unwrap(), Path::new("a.txt"), "{name}");
+        }
+        let part = tempfile::tempdir().unwrap();
+        extract(&file, Some(&["s/sub/[a]*.txt".into(), "s/a.txt".into()]), part.path(), &Cancel::default(), QUIET).unwrap();
+        assert_eq!(listing(part.path()), ["[a]*.txt", "a.txt"], "{name}");
+        // Cut short and mixed up, it says so or gives less, and always ends.
+        let bytes = fs::read(&file).unwrap();
+        let cut = t.path().join(format!("cut-{name}"));
+        fs::write(&cut, &bytes[..bytes.len() * 2 / 3]).unwrap();
+        let clean = super::test(&cut, &Cancel::default(), QUIET).is_ok();
+        assert!(!clean, "{name} is cut and passes");
+        for n in 1..12 {
+            let mut bytes = bytes.clone();
+            for k in 0..4 {
+                let at = (n * 7919 * (k + 1)) % bytes.len().min(4000 * (k + 1));
+                bytes[at] = bytes[at].wrapping_add((n * 31 + k) as u8);
+            }
+            fs::write(&cut, &bytes).unwrap();
+            let _ = super::test(&cut, &Cancel::default(), QUIET);
+        }
+    }
+    if installed("bsdtar") || installed("7z") {
+        // One stored file, as the first lha wrote it.
+        let (name, data) = (b"old.txt", b"from the eighties");
+        let mut sum = 0u16;
+        for &b in data {
+            sum ^= u16::from(b);
+            (0..8).for_each(|_| sum = if sum & 1 == 1 { sum >> 1 ^ 0xa001 } else { sum >> 1 });
+        }
+        let mut head = b"-lh0-".to_vec();
+        head.extend([data.len() as u32, data.len() as u32, 0x1421_0000].iter().flat_map(|n| n.to_le_bytes()));
+        head.extend([0x20, 0, name.len() as u8]);
+        head.extend(name);
+        head.extend(sum.to_le_bytes());
+        let mut file = vec![head.len() as u8, head.iter().fold(0, |s: u8, b| s.wrapping_add(*b))];
+        file.extend(head);
+        file.extend(data);
+        file.push(0);
+        let at = t.path().join("x.lzh");
+        fs::write(&at, file).unwrap();
+        assert_eq!(fs::read(&go(&at, &src).unwrap().items[0]).unwrap(), data);
+    }
+    // A single file, and a frame behind another.
+    if installed("lz4") {
+        let ok = Command::new("sh").args(["-c", "lz4 -q s/a.txt one.lz4 && lz4 -q s/sub/big.txt two.lz4 && cat one.lz4 two.lz4 > notes.txt.lz4"]).current_dir(t.path()).status().unwrap();
+        assert!(ok.success());
+        let got = go(&t.path().join("notes.txt.lz4"), &src).unwrap();
+        assert_eq!(fs::read_to_string(&got.items[0]).unwrap(), format!("hello{big}"));
+    }
+}
+
+#[test]
+fn links_out_of_other_kinds_are_left_out() {
+    if !installed("mksquashfs") || !installed("7z") {
+        return;
+    }
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("s");
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("a"), "x").unwrap();
+    symlink("/etc/passwd", src.join("evil")).unwrap();
+    symlink("../../up", src.join("up")).unwrap();
+    symlink("a", src.join("good")).unwrap();
+    assert!(Command::new("mksquashfs").args(["s", "x.squashfs", "-quiet", "-no-progress"]).current_dir(t.path()).stdout(Stdio::null()).status().unwrap().success());
+    let got = go(&t.path().join("x.squashfs"), t.path()).unwrap();
+    assert_eq!(listing(&got.items[0]), ["a", "good"]);
+    assert_eq!(got.skipped.len(), 2, "{:?}", got.skipped);
+}

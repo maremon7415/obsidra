@@ -1612,6 +1612,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "blake3",
+ "brotli-decompressor",
  "bzip2",
  "encoding_rs",
  "flate2",

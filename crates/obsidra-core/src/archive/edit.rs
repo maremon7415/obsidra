@@ -37,7 +37,7 @@ pub enum Change {
 /// By name only: whether it is worth offering to change this archive. `change` has the last word.
 pub fn may_change(file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-    is_archive(&name) && ![".rar", ".deb", ".apk"].iter().any(|e| name.ends_with(e)) && !name.ends_with(".001") && !BSDTAR_NAMES.iter().any(|e| name.ends_with(&format!(".{e}")))
+    ends(&name, &["zip", "7z", "jar", "war", "ear", "whl", "nupkg", "vsix", "cbz", "cb7", "cbt", "epub", "docx", "xlsx", "pptx", "odt", "ods", "odp", "odg", "kra", "ora", "tar", "gz", "bz2", "xz", "zst", "tgz", "tbz", "tbz2", "txz", "tzst"])
 }
 
 /// Whether the archive has something at this path. False when it can't be read either.
@@ -110,6 +110,7 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
         Family::Packed => edit_zip(file, out, &plan, &items, secret, &meter).map(|()| HashSet::new()),
         Family::Tar(packing) => edit_tar(file, packing, out, &plan, &items, &meter).map(|()| HashSet::new()),
         Family::Single(packing) => edit_single(packing, out, &items, &meter).map(|()| HashSet::new()),
+        Family::Outside => unreachable!("refused above"),
     });
     if cancel.is_cancelled() {
         bail!(Stopped);
@@ -128,7 +129,7 @@ fn refuse(file: &Path, family: Family, password: Option<&str>) -> Result<()> {
     if is_rar(file) {
         bail!(t!("Rar archives can only be read. Convert it to zip or 7z to change it."));
     }
-    if family == Family::Tar(Packing::Bsdtar) {
+    if matches!(family, Family::Tar(p) | Family::Single(p) if !p.can_be_written()) || family == Family::Outside {
         bail!(t!("This kind of archive can only be read. Convert it to zip or 7z to change it."));
     }
     if file.extension().is_some_and(|e| e.len() >= 3 && e.as_bytes().iter().all(u8::is_ascii_digit)) {
@@ -766,7 +767,7 @@ pub fn test(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
 fn test_here(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
     let family = family(file)?;
     // How far `bsdtar` is in the file, nothing tells.
-    let mut meter = Meter::new(if family == Family::Tar(Packing::Bsdtar) { 0 } else { std::fs::metadata(file)?.len() }, cancel, tell);
+    let mut meter = Meter::new(if matches!(family, Family::Tar(Packing::Bsdtar) | Family::Outside) { 0 } else { std::fs::metadata(file)?.len() }, cancel, tell);
     let (files, bytes) = (AtomicU64::new(0), AtomicU64::new(0));
     let mut buf = vec![0; 256 << 10];
     let mut drain = |from: &mut dyn Read, size: Option<u64>| -> Result<()> {
@@ -794,6 +795,12 @@ fn test_here(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
         }
         Family::Tar(packing) => each_tar_member(file, packing, &meter.done, cancel, true, |e| if e.header().entry_type().is_file() { let size = e.size(); drain(e, Some(size)) } else { Ok(()) }),
         Family::Single(packing) => drain(&mut *unpack(file, packing, &meter.done)?, None),
+        Family::Outside => outside::list(file, &mut |m| {
+            files.fetch_add(u64::from(!m.dir), Relaxed);
+            bytes.fetch_add(m.size, Relaxed);
+            Ok(())
+        })
+        .and_then(|()| outside::test(file, &meter, meter.total)),
     };
     if cancel.is_cancelled() {
         bail!(Stopped);
