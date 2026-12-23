@@ -134,10 +134,12 @@ pub fn learn(entries: &[Arc<Entry>], need: Need, until: Option<Instant>, cancel:
 }
 
 fn keep(found: Vec<(&Arc<Entry>, Arc<Meta>)>) {
+    // Dropped after the lock is free again: the interface waits for it.
+    let mut _old = None;
     let mut known = KNOWN.lock().unwrap();
     for (e, meta) in found {
         if !known.contains_key(&e.dir) && known.values().map(|d| d.len()).sum::<usize>() > MOST {
-            known.clear();
+            _old = Some(std::mem::take(&mut *known));
         }
         known.entry(e.dir.clone()).or_default().insert(e.name.clone(), (e.modified, e.size, meta));
     }

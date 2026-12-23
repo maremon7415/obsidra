@@ -1929,7 +1929,7 @@ impl Sheets {
             actions.add_action(&action);
         }
         self.sort.insert_action_group("sort", Some(&actions));
-        adw::StyleManager::default().connect_dark_notify(glib::clone!(#[weak(rename_to = s)] self, move |_| {
+        ui::on_dark(&self.plane, glib::clone!(#[weak(rename_to = s)] self, move || {
             s.painted.borrow_mut().clear();
             s.drawn.take();
             s.plane.queue_draw();
