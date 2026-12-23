@@ -43,7 +43,9 @@ pub struct Font {
 impl Font {
     /// Reads the whole file, so not for the interface thread.
     pub fn open(path: &Path) -> Option<Font> {
-        let file = CString::new(path.as_os_str().as_bytes()).ok()?;
+        // Fonts of web pages can't be drawn as they are. The copy goes away with the others that were opened.
+        let copy = obsidra_core::font::unpacked(path).ok()?.map(|b| obsidra_core::archive::cache_file("font.ttf", &b)).transpose().ok()?;
+        let file = CString::new(copy.as_deref().unwrap_or(path).as_os_str().as_bytes()).ok()?;
         // SAFETY: `file` outlives the calls, the pattern is freed once, and the family string is copied before that.
         unsafe {
             let mut count = 0;

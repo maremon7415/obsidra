@@ -86,7 +86,7 @@ pub struct Kind {
 
 /// Every reader adds its table here. Text comes last: by type it takes everything that is plain text underneath.
 fn kinds() -> impl Iterator<Item = &'static Kind> {
-    let all: [&'static [Kind]; 6] = [pdf::KINDS, picture::KINDS, media::KINDS, kinds::KINDS, office::KINDS, text::KINDS];
+    let all: [&'static [Kind]; 7] = [pdf::KINDS, picture::KINDS, media::KINDS, kinds::KINDS, kinds::FONTS, office::KINDS, text::KINDS];
     all.into_iter().flatten()
 }
 

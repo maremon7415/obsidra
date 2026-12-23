@@ -5,6 +5,7 @@ mod calendar;
 pub(in crate::viewer) mod colours;
 mod contacts;
 mod database;
+mod font;
 mod letter;
 mod model;
 mod package;
@@ -43,7 +44,10 @@ pub const KINDS: &[Kind] = &[
     kind(obsidra_core::palette::ENDS, &["application/x-gimp-palette"], |f, _| colours::make(Rc::downgrade(f), f.path())),
 ];
 
-/// The same in the same order, for a quick look.
+/// The quick look has a lighter way to show these.
+pub const FONTS: &[Kind] = &[kind(obsidra_core::font::ENDS, &["font/", "application/vnd.ms-opentype", "application/x-font-ttf", "application/x-font-otf"], |f, _| font::make(Rc::downgrade(f), f.path()))];
+
+/// The same as `KINDS` in the same order, for a quick look.
 const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make, package::make, torrent::make, model::make, colours::make];
 
 /// Whether one of the readers here shows it.
