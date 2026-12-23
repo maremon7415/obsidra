@@ -1,6 +1,7 @@
 //! The terminal panel under the files, one for each tab. The shell and the pane follow each other.
 
 mod quote;
+pub use quote::{name_of, quote};
 mod vte;
 
 use obsidra_core::t;
@@ -309,6 +310,30 @@ impl Console {
         shell.terminal.feed(format!("{} ", words.join(" ")).as_bytes());
         shell.terminal.widget.grab_focus();
         true
+    }
+
+    /// Runs a file, or a program with it, once the shell waits for a command.
+    pub fn run(self: &Rc<Self>, with: Option<&str>, path: &Path) {
+        let (with, path) = (with.map(|w| format!("{w} ")), path.to_owned());
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = console)] self, async move {
+            // A shell that was started just now reads its settings first.
+            for _ in 0..60 {
+                if console.shell.borrow().as_ref().is_none_or(|s| s.at_prompt() || s.program().is_some()) {
+                    break;
+                }
+                glib::timeout_future(Duration::from_millis(50)).await;
+            }
+            let (Some(shell), Some(window)) = (console.shell.borrow().clone(), console.window()) else { return };
+            if let Some(program) = shell.program() {
+                return window.toast(&t!("“{program}” is still running in the terminal", program));
+            }
+            if shell.typing.get() {
+                return window.toast(t!("The terminal has an unfinished line. Finish or clear it first."));
+            }
+            let Some(word) = quote::quote(&shell.name, &path) else { return window.toast(t!("This shell has no way to write that name")) };
+            shell.entered.set(true);
+            shell.terminal.feed(format!("{}{word}\r", with.unwrap_or_default()).as_bytes());
+        }));
     }
 
     #[cfg(debug_assertions)] // For the script.

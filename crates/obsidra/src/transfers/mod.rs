@@ -12,6 +12,8 @@ mod properties;
 mod queue;
 mod sharing;
 mod versions;
+pub use access::allow_running;
+pub use versions::show_changes;
 mod songs;
 
 use obsidra_core::{mark, t, tn};
@@ -706,12 +708,23 @@ fn show_failures(window: &Window, failed: &dyn Fn(usize, String) -> String, repo
     }));
 }
 
-/// Asks for the name of a new folder or file, filled in with one that is free.
+/// Asks for the name of a new folder or file.
 fn ask_name(window: &Window, folder: bool) {
+    ask_new_item(window, folder, if folder { t!("New folder") } else { t!("New file.txt") }, "");
+}
+
+/// The same for a file that begins with something.
+pub fn ask_new(window: &Window, name: &str, contents: &'static str) {
+    ask_new_item(window, false, name, contents);
+}
+
+/// The name is filled in with one that is free.
+fn ask_new_item(window: &Window, folder: bool, name: &str, contents: &'static str) {
     let Some(dir) = new_in(window) else { return };
     let packed = if let Location::Archive { file, .. } = window.pane().location() { Some(file) } else { None };
+    let name = name.to_owned();
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
-        let first = dir.join(if folder { t!("New folder") } else { t!("New file.txt") });
+        let first = dir.join(name);
         let there = move |path: &Path| match &packed {
             Some(file) => path.strip_prefix(file).is_ok_and(|inner| obsidra_core::archive::holds(file, inner)),
             None => std::fs::symlink_metadata(path).is_ok(),
@@ -766,7 +779,20 @@ fn ask_name(window: &Window, folder: bool) {
         });
         if dialog.choose_future(Some(&window)).await == "create" {
             let path = dir.join(entry.text().trim());
-            start(&window, if folder { Request::NewFolder(path) } else { Request::NewFile { path, contents: vec![] } });
+            if contents.starts_with("#!") && window.pane().on_disk() && !window.pane().is_admin() {
+                let new = path.clone();
+                let made = gio::spawn_blocking(move || crate::tools::handy::write_script(&new, contents)).await;
+                return match made {
+                    Ok(Ok(())) => {
+                        let what = what(std::slice::from_ref(&path));
+                        toast(&window, &t!("Created {what}", what), None);
+                        remember(&window, ops::Undo { label: t!("Create {what}", what), steps: vec![Step::Made(path)] });
+                    }
+                    Ok(Err(e)) => window.toast(&ops::explain(&e)),
+                    Err(_) => window.toast(t!("Something went wrong.")),
+                };
+            }
+            start(&window, if folder { Request::NewFolder(path) } else { Request::NewFile { path, contents: contents.into() } });
         }
     }));
 }

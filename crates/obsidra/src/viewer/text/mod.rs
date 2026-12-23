@@ -9,6 +9,7 @@ mod outline;
 mod pages;
 mod paint;
 mod paper;
+mod repo;
 mod sheet;
 mod sift;
 

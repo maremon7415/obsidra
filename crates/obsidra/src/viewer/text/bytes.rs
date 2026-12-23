@@ -141,8 +141,8 @@ fn values(bytes: &[u8], big: bool) -> Vec<(&'static str, String)> {
         ("uint32", show(four.map(|b| u32::from_le_bytes(b).to_string()))),
         ("int64", show(eight.map(|b| i64::from_le_bytes(b).to_string()))),
         ("uint64", show(eight.map(|b| u64::from_le_bytes(b).to_string()))),
-        ("float32", show(four.map(|b| f32::from_le_bytes(b)).map(|v| real(f64::from(v), v.to_string(), format!("{v:e}"))))),
-        ("float64", show(eight.map(|b| f64::from_le_bytes(b)).map(|v| real(v, v.to_string(), format!("{v:e}"))))),
+        ("float32", show(four.map(f32::from_le_bytes).map(|v| real(f64::from(v), v.to_string(), format!("{v:e}"))))),
+        ("float64", show(eight.map(f64::from_le_bytes).map(|v| real(v, v.to_string(), format!("{v:e}"))))),
         (t!("Time, 32 bits"), show(four.and_then(|b| time(i64::from(u32::from_le_bytes(b)))))),
         (t!("Time, 64 bits"), show(eight.and_then(|b| time(i64::from_le_bytes(b))))),
     ]
