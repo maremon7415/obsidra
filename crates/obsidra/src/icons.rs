@@ -327,7 +327,7 @@ fn by_extension(ext: &str) -> Option<Icon> {
         "torrent" | "magnet" => Icon::Torrent,
         "Makefile" | "Dockerfile" | "PKGBUILD" | "Containerfile" | "Justfile" | "asm" | "s" | "r" | "jl" | "ml" | "clj" | "erl" | "vim" | "patch" | "diff" | "gradle" | "cmake" => Icon::Code(""),
         "sh" | "bash" | "fish" | "zsh" | "ps1" | "bat" | "cmd" | "pl" | "awk" => Icon::Script,
-        "run" | "exe" | "desktop" | "bin" | "so" | "dll" => Icon::Program,
+        "run" | "exe" | "desktop" | "bin" | "so" | "dll" | "o" | "ko" | "wasm" | "pyc" => Icon::Program,
         "html" | "htm" | "xhtml" | "mht" | "url" | "webloc" => Icon::Web,
         "ipynb" => Icon::Notebook,
         "md" | "markdown" | "mdx" => Icon::Markdown,
