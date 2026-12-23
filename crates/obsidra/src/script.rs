@@ -41,7 +41,7 @@
 //! icons FILE     draw the sheet of all icons
 //! time PLACE    navigate as "go" does and print how long until the rows are in and drawn
 
-use crate::window::{PaneExt, Window};
+use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use obsidra_core::Location;
@@ -267,7 +267,7 @@ pub fn run(window: &Window) {
                 "outside" => crate::commands::choose(&window, rest),
                 "pages" => crate::viewer::pdf::drive(rest).await,
                 "view" => match obsidra_core::list::entry_for(std::path::Path::new(rest)) {
-                    Some(entry) => crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), window.pane().shown()),
+                    Some(entry) => crate::viewer::open(&window.application().expect("has an app"), std::sync::Arc::new(entry), vec![]),
                     None => eprintln!("script: no file {rest}"),
                 },
                 "viewtime" => {

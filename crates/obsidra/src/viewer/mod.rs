@@ -9,6 +9,7 @@ pub mod office;
 pub mod pdf;
 pub mod picture;
 mod print;
+mod small;
 pub mod syntax;
 pub mod text;
 
@@ -223,6 +224,10 @@ pub trait Reader {
     fn renamed(&self, _old: &Path) {}
     /// Goes on by so many letters, contacts or tables: the arrow keys of the quick look.
     fn turn(&self, _by: i32) {}
+    /// Whether it says itself what its window is like.
+    fn dresses(&self) -> bool {
+        false
+    }
     /// Files were dropped on it. False when they are none of its business, and open in windows of their own.
     fn takes(&self, _: &[PathBuf]) -> bool {
         false
@@ -252,6 +257,12 @@ pub struct Frame {
     looking: Cell<bool>,
     listing: Cell<bool>,
     title: adw::WindowTitle,
+    header: adw::HeaderBar,
+    dress: Cell<small::Dress>,
+    /// The size a small window was given by us.
+    asked: Cell<(i32, i32)>,
+    /// The height it has beyond that for the list below its player.
+    below: Cell<i32>,
     page: adw::ToolbarView,
     slab: gtk::Box,
     stage: gtk::Stack,
@@ -302,7 +313,23 @@ pub fn open_some(app: &gtk::Application, entry: Arc<Entry>, beside: Vec<Arc<Entr
     if let Some(open) = OPEN.with_borrow(|all| all.iter().find(|f| f.entry.borrow().path() == entry.path()).cloned()) {
         return open.window.present();
     }
+    let mime = crate::icons::mime(&entry);
+    let song = mime.starts_with("audio/");
+    // Two songs at once are no use to anyone.
+    if song && let Some(open) = OPEN.with_borrow(|all| all.iter().find(|f| f.dress.get() == small::Dress::Song).cloned()) {
+        open.beside.replace(beside);
+        open.folder.take();
+        open.go(entry);
+        open.follow_folder();
+        return open.window.present();
+    }
     let frame = Frame::new(app, entry.clone(), beside, grows);
+    if kind_of(&entry.display_name(), &mime).is_some_and(|k| k.group == Group::Media) {
+        // So that the window has its own size from the first moment.
+        let film = obsidra_core::meta::known(&entry, obsidra_core::meta::Need::NOTHING).and_then(|m| m.pixels).map(|(w, h)| (w as i32, h as i32));
+        frame.window.set_maximized(false);
+        frame.dress(if song { small::Dress::Song } else { small::Dress::Film }, film);
+    }
     OPEN.with_borrow_mut(|all| all.push(frame.clone()));
     frame.show(entry);
     frame.window.present();
@@ -396,6 +423,10 @@ impl Frame {
             looking: Cell::default(),
             listing: Cell::default(),
             title: adw::WindowTitle::new("", ""),
+            header: adw::HeaderBar::new(),
+            dress: Cell::default(),
+            asked: Cell::default(),
+            below: Cell::default(),
             page: adw::ToolbarView::new(),
             slab: gtk::Box::builder().orientation(gtk::Orientation::Vertical).overflow(gtk::Overflow::Hidden).css_classes(["slab"]).build(),
             stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).build(),
@@ -430,7 +461,8 @@ impl Frame {
     }
 
     fn build(&self, button: &dyn Fn(&str, &str, &str) -> gtk::Button) {
-        let header = adw::HeaderBar::builder().title_widget(&self.title).build();
+        let header = &self.header;
+        header.set_title_widget(Some(&self.title));
         header.pack_start(&self.before);
         header.pack_start(&self.after);
         header.pack_end(&self.menu);
@@ -487,7 +519,7 @@ impl Frame {
         self.slab.append(&self.notices);
         self.slab.append(&self.stage);
         self.page.set_content(Some(&self.slab));
-        self.page.add_top_bar(&header);
+        self.page.add_top_bar(header);
         self.page.add_top_bar(&second_line);
         self.page.add_bottom_bar(&foot);
         self.toasts.set_child(Some(&self.page));
@@ -580,7 +612,7 @@ impl Frame {
                 focus_in(&reader.widget());
             }
         }));
-        self.window.connect_close_request(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |window| {
+        self.window.connect_close_request(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |_| {
             if !frame.closing.get() && frame.reader().is_some_and(|r| r.unsaved()) {
                 frame.ask_to_leave(|f| {
                     f.closing.set(true);
@@ -588,12 +620,7 @@ impl Frame {
                 });
                 return glib::Propagation::Stop;
             }
-            settings::update(|s| {
-                s.viewer_maximized = window.is_maximized();
-                if !s.viewer_maximized && !window.is_fullscreen() {
-                    s.viewer_size = (window.width(), window.height());
-                }
-            });
+            frame.keep_size();
             frame.drop_reader();
             frame.folder.take();
             OPEN.with_borrow_mut(|all| all.retain(|f| !Rc::ptr_eq(f, &frame)));
@@ -606,15 +633,12 @@ impl Frame {
     fn connect_fullscreen(self: &Rc<Self>) {
         self.window.connect_fullscreened_notify(glib::clone!(#[weak(rename_to = frame)] self, move |window| {
             let full = window.is_fullscreen();
-            frame.page.set_reveal_top_bars(!full);
-            frame.page.set_reveal_bottom_bars(!full);
-            frame.page.set_extend_content_to_top_edge(full);
-            frame.page.set_extend_content_to_bottom_edge(full);
+            frame.set_bars();
             if full { frame.window.add_css_class("whole-screen") } else { frame.window.remove_css_class("whole-screen") }
         }));
         let motion = gtk::EventControllerMotion::new();
         motion.set_propagation_phase(gtk::PropagationPhase::Capture);
-        motion.connect_motion(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, y| if frame.window.is_fullscreen() {
+        motion.connect_motion(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, y| if frame.window.is_fullscreen() && frame.dress.get() == small::Dress::Usual {
             let (top, bottom) = (frame.page.top_bar_height() as f64, frame.page.bottom_bar_height() as f64);
             let below = frame.window.height() as f64 - y;
             frame.page.set_reveal_top_bars(y < if frame.page.reveals_top_bars() { top + 24.0 } else { 3.0 } || frame.menu.is_active());
@@ -678,6 +702,9 @@ impl Frame {
         self.bar.set_search_mode(false);
         self.drop_reader();
         let reader = make(self, &entry);
+        if !reader.dresses() {
+            self.dress(small::Dress::Usual, None);
+        }
         let widget = reader.widget();
         self.put_page(&widget);
         reader.tools().iter().for_each(|t| self.tools.append(t));
@@ -820,6 +847,10 @@ impl Frame {
         if self.reader().is_some_and(|r| r.unsaved()) {
             return self.ask_to_leave(move |f| f.show(next));
         }
+        self.go(next);
+    }
+
+    fn go(self: &Rc<Self>, next: Arc<Entry>) {
         // The same reader may go on with the next file, without a gap in between.
         if let Some(reader) = self.reader()
             && reader.go_on(&next)

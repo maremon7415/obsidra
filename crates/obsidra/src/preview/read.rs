@@ -84,7 +84,7 @@ fn about(entry: &Entry) -> Vec<(&'static str, String)> {
         (t!("Points to"), target.map(|t| t.to_string_lossy().into_owned())),
         (t!("Type"), Some(crate::icons::file_type(entry).label.to_string())),
         (t!("Size"), (!entry.is_dir()).then(|| crate::transfers::exact_size(entry.size))),
-        (t!("Modified"), Some(date(entry.modified)).filter(|_| entry.modified > 0)),
+        (t!("Modified"), (entry.modified > 0).then(|| date(entry.modified))),
         (t!("Created"), entry.created.map(date)),
         (t!("Permissions"), Some(format!("{}  \u{b7}  {owner}, {group}", crate::pane::permissions(entry.mode)))),
     ].into_iter().filter_map(|(what, value)| Some((what, value?))).collect()

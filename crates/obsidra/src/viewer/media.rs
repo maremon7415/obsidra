@@ -7,6 +7,7 @@ mod mpv;
 mod tongues;
 
 use obsidra_core::t;
+use super::small::Dress;
 use super::{Can, Frame, Group, Kind, Reader, kind_of};
 use crate::{session, settings, thumbs, ui};
 use adw::prelude::*;
@@ -49,6 +50,9 @@ struct Player {
     over: gtk::Overlay,
     stage: gtk::Stack,
     film: gtk::Picture,
+    /// The song's own page: its cover, or a note in its place, and its words.
+    page: gtk::Box,
+    art: gtk::Box,
     cover: gtk::Picture,
     note: gtk::Image,
     title: gtk::Label,
@@ -122,6 +126,19 @@ fn entry_with_key(label: &str, action: &str, key: &str) -> gio::MenuItem {
     item
 }
 
+/// The height of the list where it stands below the player.
+const LIST: i32 = 280;
+
+fn speed_menu() -> gio::Menu {
+    let speeds = gio::Menu::new();
+    for speed in SPEEDS {
+        let item = gio::MenuItem::new(Some(&if speed == 1.0 { t!("Usual speed").to_owned() } else { format!("{speed} ×") }), None);
+        item.set_action_and_target_value(Some("read.speed"), Some(&speed.to_variant()));
+        speeds.append_item(&item);
+    }
+    speeds
+}
+
 fn clock(time: i64) -> String {
     meta::length((time.max(0) / SECOND) as u32)
 }
@@ -162,10 +179,12 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         over: gtk::Overlay::new(),
         stage: gtk::Stack::builder().hexpand(true).vexpand(true).build(),
         film: gtk::Picture::builder().css_classes(["film"]).build(),
-        cover: gtk::Picture::builder().width_request(280).height_request(280).content_fit(gtk::ContentFit::Cover).halign(gtk::Align::Center).overflow(gtk::Overflow::Hidden).css_classes(["cover"]).build(),
-        note: gtk::Image::builder().icon_name("audio-x-generic-symbolic").pixel_size(88).width_request(280).height_request(280).halign(gtk::Align::Center).css_classes(["cover", "soft"]).build(),
-        title: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).max_width_chars(44).css_classes(["title-2"]).build(),
-        artist: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).max_width_chars(50).css_classes(["soft"]).build(),
+        page: gtk::Box::builder().css_classes(["song"]).build(),
+        art: gtk::Box::new(gtk::Orientation::Vertical, 0),
+        cover: gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).build(),
+        note: gtk::Image::builder().icon_name("audio-x-generic-symbolic").css_classes(["soft"]).build(),
+        title: gtk::Label::builder().wrap(true).wrap_mode(pango::WrapMode::WordChar).lines(2).ellipsize(pango::EllipsizeMode::End).max_width_chars(44).build(),
+        artist: gtk::Label::builder().wrap(true).wrap_mode(pango::WrapMode::WordChar).lines(2).ellipsize(pango::EllipsizeMode::End).max_width_chars(50).css_classes(["soft"]).build(),
         words: gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::End).css_classes(["said"]).visible(false).can_target(false).build(),
         bar: gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::End).css_classes(["player-bar"]).build(),
         play: ui::icon_button("media-playback-start-symbolic", t!("Play or pause (Space)")),
@@ -185,7 +204,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         tools: menu("edit-cut-symbolic", t!("Pictures and parts of it")),
         again,
         list: gtk::ListBox::builder().css_classes(["player-list"]).build(),
-        aside: gtk::Revealer::builder().hexpand(false).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
+        aside: gtk::Revealer::builder().hexpand(false).vexpand(false).css_classes(["player-aside"]).transition_duration(180).build(),
         entry: RefCell::new(entry.clone()),
         media: RefCell::default(),
         surface: RefCell::default(),
@@ -221,18 +240,23 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
 
 impl Player {
     fn build(self: &Rc<Self>) {
-        let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::Center).halign(gtk::Align::Center).css_classes(["song"]).build();
-        page.append(&self.cover);
-        page.append(&self.note);
-        page.append(&self.title);
-        page.append(&self.artist);
+        // A cover asks for all of its own size; what lies over something else gets what that has.
+        let art = gtk::Overlay::builder().child(&self.art).halign(gtk::Align::Center).valign(gtk::Align::Center).overflow(gtk::Overflow::Hidden).css_classes(["cover"]).build();
+        art.add_overlay(&self.note);
+        art.add_overlay(&self.cover);
+        let named = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).valign(gtk::Align::Center).build();
+        named.append(&self.title);
+        named.append(&self.artist);
+        self.page.append(&art);
+        self.page.append(&named);
+        self.set_flat(false);
         // Decoded pictures go to the screen without a stop in our own window where the desktop can do that.
         let direct = gtk::GraphicsOffload::new(Some(&self.film));
         if direct.find_property("black-background").is_some() {
             direct.set_property("black-background", true);
         }
         self.stage.add_named(&direct, Some("film"));
-        self.stage.add_named(&page, Some("song"));
+        self.stage.add_named(&self.page, Some("song"));
         self.stage.add_named(&adw::StatusPage::builder().icon_name("dialog-warning-symbolic").build(), Some("why"));
 
         let row = gtk::Box::builder().spacing(4).build();
@@ -247,18 +271,22 @@ impl Player {
             button.set_action_name(Some(action));
             button
         };
+        let some = |all: &[&gtk::Widget]| {
+            let some = gtk::Box::builder().spacing(4).build();
+            all.iter().for_each(|w| some.append(*w));
+            some
+        };
+        let jumps = some(&[button("media-seek-backward-symbolic", t!("10 seconds back (J)"), "read.back").upcast_ref(), button("media-seek-forward-symbolic", t!("10 seconds on (L)"), "read.on").upcast_ref()]);
+        let choices = some(&[self.speed.upcast_ref(), self.chapters.upcast_ref(), self.tracks.upcast_ref()]);
+        let lists = some(&[self.again.upcast_ref(), button("view-list-symbolic", t!("Other files of this folder (P)"), "read.list").upcast_ref()]);
         row.append(&self.play);
-        row.append(&button("media-seek-backward-symbolic", t!("10 seconds back (J)"), "read.back"));
-        row.append(&button("media-seek-forward-symbolic", t!("10 seconds on (L)"), "read.on"));
+        row.append(&jumps);
         row.append(&self.time);
         row.append(&gtk::Box::builder().hexpand(true).build());
         row.append(&louder);
-        row.append(&self.speed);
-        row.append(&self.chapters);
-        row.append(&self.tracks);
+        row.append(&choices);
         row.append(&self.tools);
-        row.append(&self.again);
-        row.append(&button("view-list-symbolic", t!("Other files of this folder (P)"), "read.list"));
+        row.append(&lists);
         row.append(&button("view-fullscreen-symbolic", t!("Full screen (F)"), "view.fullscreen"));
         self.bar.append(&self.line.widget);
         self.bar.append(&row);
@@ -268,10 +296,50 @@ impl Player {
         for one in [self.words.upcast_ref::<gtk::Widget>(), self.panel.upcast_ref(), self.job.upcast_ref(), self.told.upcast_ref(), self.bar.upcast_ref(), self.line.hint.upcast_ref()] {
             self.over.add_overlay(one);
         }
-        self.aside.set_child(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).width_request(260).child(&self.list).build()));
-        self.body.append(&self.over);
+        self.aside.set_child(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(LIST).child(&self.list).build()));
+        // In a small window the menu, the keys and the wheel do what has no button there.
+        let fits = adw::BreakpointBin::builder().width_request(300).height_request(150).hexpand(true).vexpand(true).child(&self.over).build();
+        let (less, least): (Vec<gtk::Widget>, Vec<gtk::Widget>) = (vec![jumps.upcast(), self.louder.clone().upcast(), lists.upcast()], vec![choices.upcast()]);
+        for (when, small, tiny, flat) in [
+            ("max-height: 400px", false, false, true),
+            ("max-width: 640px", true, false, false),
+            ("max-width: 640px and max-height: 400px", true, false, true),
+            ("max-width: 420px", true, true, false),
+            ("max-width: 420px and max-height: 400px", true, true, true),
+        ] {
+            let point = adw::Breakpoint::new(adw::BreakpointCondition::parse(when).expect("a valid condition"));
+            for one in less.iter().filter(|_| small).chain(least.iter().filter(|_| tiny)) {
+                point.add_setter(one, "visible", Some(&false.to_value()));
+            }
+            if flat {
+                point.connect_apply(glib::clone!(#[weak(rename_to = player)] self, move |_| player.set_flat(true)));
+                point.connect_unapply(glib::clone!(#[weak(rename_to = player)] self, move |_| player.set_flat(false)));
+            }
+            fits.add_breakpoint(point);
+        }
+        self.body.append(&fits);
         self.body.append(&self.aside);
         self.louder.set_value(settings::get().viewer_volume);
+    }
+
+    /// The words of a song stand beside its cover where there is no height for them below it.
+    fn set_flat(&self, flat: bool) {
+        let side = if flat { 88 } else { 260 };
+        self.art.set_size_request(side, side);
+        self.note.set_pixel_size(side / 3);
+        self.page.set_orientation(if flat { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
+        self.page.set_spacing(if flat { 16 } else { 14 });
+        self.title.set_hexpand(flat);
+        self.page.set_valign(if flat { gtk::Align::Fill } else { gtk::Align::Center });
+        self.page.set_halign(if flat { gtk::Align::Fill } else { gtk::Align::Center });
+        for (label, big) in [(&self.title, true), (&self.artist, false)] {
+            label.set_xalign(if flat { 0.0 } else { 0.5 });
+            label.set_justify(if flat { gtk::Justification::Left } else { gtk::Justification::Center });
+            if big {
+                label.set_css_classes(&[if flat { "title-4" } else { "title-2" }]);
+            }
+        }
+        if flat { self.page.add_css_class("flat-song") } else { self.page.remove_css_class("flat-song") }
     }
 
     fn frame(&self) -> Option<Rc<Frame>> {
@@ -452,6 +520,11 @@ impl Player {
             self.line.set_film(self.entry.borrow().path(), size);
         }
         if let Some(frame) = self.frame() {
+            if self.has_film() && size.0 > 0 {
+                frame.fit_film(size);
+                // The window may take on its new size first.
+                glib::timeout_add_local_once(Duration::from_millis(60), glib::clone!(#[weak(rename_to = player)] self.me.upgrade().expect("still here"), move || player.lift_words()));
+            }
             frame.refresh();
         }
     }
@@ -460,6 +533,9 @@ impl Player {
     fn set_kind(&self, film: bool) {
         for widget in [self.body.upcast_ref::<gtk::Widget>(), self.bar.upcast_ref()] {
             if film { widget.add_css_class("dark-stage") } else { widget.remove_css_class("dark-stage") }
+        }
+        if let Some(frame) = self.frame() {
+            frame.dress(if film { Dress::Film } else { Dress::Song }, None);
         }
         self.show_bar(true);
         self.tools.set_menu_model(Some(&self.film_menu(!film)));
@@ -641,19 +717,28 @@ impl Player {
         self.bar.set_visible(true);
         if on { self.bar.remove_css_class("away") } else { self.bar.add_css_class("away") }
         self.bar.set_can_target(on);
+        if let Some(frame) = self.frame() {
+            frame.show_top(on);
+        }
         if low { self.words.add_css_class("raised") } else { self.words.remove_css_class("raised") }
         self.over.set_cursor_from_name((!on).then_some("none"));
+        self.lift_words();
+        if on {
+            self.moved();
+        } else {
+            self.line.leave();
+        }
+    }
+
+    /// Subtitles stand above the controls while those are there.
+    fn lift_words(&self) {
+        let low = self.barred.get().is_some_and(|b| b.1);
         if let Some(mpv) = self.engine.borrow().as_ref().and_then(|e| e.mpv()) {
             // The part of the picture that the controls lie over, in percent.
             let (w, h) = (f64::from(self.stage.width()), f64::from(self.stage.height()));
             let shown = if mpv.intrinsic_aspect_ratio() > 0.0 { (w / mpv.intrinsic_aspect_ratio()).min(h) } else { h };
             let under = (f64::from(self.bar.height()) - (h - shown) / 2.0).max(0.0);
             mpv.set("sub-pos", &format!("{:.0}", if low && shown > 0.0 { (100.0 - under / shown * 100.0).max(40.0) } else { 100.0 }));
-        }
-        if on {
-            self.moved();
-        } else {
-            self.line.leave();
         }
     }
 
@@ -676,7 +761,7 @@ impl Player {
             if !left.is_zero() {
                 return player.rest(left);
             }
-            let busy = [&player.speed, &player.tracks, &player.chapters, &player.tools].iter().any(|b| b.is_active()) || player.bar.state_flags().contains(gtk::StateFlags::PRELIGHT);
+            let busy = [&player.speed, &player.tracks, &player.chapters, &player.tools].iter().any(|b| b.is_active()) || player.bar.state_flags().contains(gtk::StateFlags::PRELIGHT) || player.frame().is_some_and(|f| f.at_top());
             let playing = player.media().is_some_and(|m| m.is_playing()) && player.body.has_css_class("dark-stage");
             if playing && busy {
                 return player.rest(REST);
@@ -860,7 +945,11 @@ impl Player {
             let turns = self.engine.borrow().as_ref().is_some_and(|e| e.mpv().is_some());
             part(&[(t!("Fill the window"), "read.fill", "z"), (t!("Turn right"), "read.turn", "t")][..if turns { 2 } else { 1 }]);
         }
-        part(&[(t!("About this file"), "read.facts", "d")]);
+        let speeds = gio::Menu::new();
+        speeds.append_submenu(Some(t!("Speed")), &speed_menu());
+        menu.append_section(None, &speeds);
+        part(&[(t!("Play it again and again"), "read.again", "r"), (t!("Other files of this folder"), "read.list", "p")]);
+        part(&[(t!("Very small window"), "read.small", "w"), (t!("About this file"), "read.facts", "d")][usize::from(song)..]);
         menu
     }
 
@@ -877,6 +966,27 @@ impl Player {
         if let Some(frame) = self.frame() {
             frame.refresh();
         }
+    }
+
+    /// Beside the player, or below it where the window is too narrow for both.
+    fn show_list(&self, on: bool) {
+        if on == self.aside.reveals_child() {
+            return;
+        }
+        if on {
+            let narrow = self.body.width() < 640;
+            self.body.set_orientation(if narrow { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+            self.aside.set_transition_type(if narrow { gtk::RevealerTransitionType::SlideDown } else { gtk::RevealerTransitionType::SlideLeft });
+            // There it reaches up to the buttons of the window.
+            if narrow { self.aside.remove_css_class("beside") } else { self.aside.add_css_class("beside") }
+            if let Some(list) = self.aside.child() {
+                list.set_width_request(if narrow { -1 } else { 260 });
+            }
+        }
+        if self.body.orientation() == gtk::Orientation::Vertical && let Some(frame) = self.frame() {
+            frame.grow(if on { self.list.measure(gtk::Orientation::Vertical, self.body.width()).1.clamp(60, LIST) } else { 0 });
+        }
+        self.aside.set_reveal_child(on);
     }
 
     fn fill_list(&self) {
@@ -908,7 +1018,7 @@ impl Player {
         add("play", Self::toggle);
         add("back", |p| p.seek_by(-10));
         add("on", |p| p.seek_by(10));
-        add("list", |p| p.aside.set_reveal_child(!p.aside.reveals_child()));
+        add("list", |p| p.show_list(!p.aside.reveals_child()));
         add("still", Self::save_picture);
         add("copy", Self::copy_picture);
         add("step-back", |p| p.step_picture(false));
@@ -919,6 +1029,7 @@ impl Player {
         add("part-none", |p| p.set_part((None, None)));
         add("sound-save", Self::take_sound);
         add("turn", |p| p.turn());
+        add("small", Self::shrink);
         add("add-words", Self::choose_words);
         add("words-earlier", |p| p.move_words(-SHIFT));
         add("words-later", |p| p.move_words(SHIFT));
@@ -933,6 +1044,7 @@ impl Player {
         };
         switch("fill", |p, on| p.fill_window(on));
         switch("facts", Self::show_facts);
+        switch("again", |p, on| p.again.set_active(on));
         switch("even", |p, on| if let Some(mpv) = p.engine.borrow().as_ref().and_then(|e| e.mpv()) {
             mpv.set("af", if on { "lavfi=[dynaudnorm=f=250:g=11:p=0.9:m=8]" } else { "" });
         });
@@ -954,16 +1066,15 @@ impl Player {
             engine.set_sound(i);
         });
         choose("chapter", (-1).to_variant(), |p, v| p.go_to_chapter(v.get().unwrap_or(-1)));
-        let speeds = gio::Menu::new();
-        for speed in SPEEDS {
-            let item = gio::MenuItem::new(Some(&if speed == 1.0 { t!("Usual speed").to_owned() } else { format!("{speed} ×") }), None);
-            item.set_action_and_target_value(Some("read.speed"), Some(&speed.to_variant()));
-            speeds.append_item(&item);
-        }
-        self.speed.set_menu_model(Some(&speeds));
-        self.again.connect_toggled(glib::clone!(#[weak(rename_to = player)] self, move |b| if let Some(media) = player.media() {
-            media.set_loop(b.is_active());
-            player.repeat_part();
+        self.speed.set_menu_model(Some(&speed_menu()));
+        self.again.connect_toggled(glib::clone!(#[weak(rename_to = player)] self, move |b| {
+            if let Some(action) = player.actions.lookup_action("again").and_downcast::<gio::SimpleAction>() {
+                action.set_state(&b.is_active().to_variant());
+            }
+            if let Some(media) = player.media() {
+                media.set_loop(b.is_active());
+                player.repeat_part();
+            }
         }));
         self.line.scale.connect_change_value(glib::clone!(#[weak(rename_to = player)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, _, to| {
             if !player.quiet.get() {
@@ -1014,6 +1125,9 @@ impl Player {
             }
         }));
         self.stage.add_controller(click);
+        if let Some(frame) = self.frame() {
+            frame.carry_by(&self.stage);
+        }
         self.list.connect_row_activated(glib::clone!(#[weak(rename_to = player)] self, move |_, row| if let Some(frame) = player.frame() {
             let first = frame.neighbours().1.saturating_sub(250);
             // The rows were counted from where the list began when it was filled, which is around the same file.
@@ -1035,7 +1149,7 @@ impl Player {
             }
             let faster = |by: isize| {
                 let at = SPEEDS.iter().position(|s| *s == player.rate.get()).unwrap_or(3);
-                if player.speed.is_visible() {
+                if player.engine.borrow().is_some() {
                     player.set_speed(SPEEDS[at.saturating_add_signed(by).min(SPEEDS.len() - 1)]);
                 }
             };
@@ -1051,7 +1165,7 @@ impl Player {
                 gdk::Key::m => player.toggle_sound(),
                 gdk::Key::f => player.fullscreen(),
                 gdk::Key::r => player.again.set_active(!player.again.is_active()),
-                gdk::Key::p => player.aside.set_reveal_child(!player.aside.reveals_child()),
+                gdk::Key::p => player.show_list(!player.aside.reveals_child()),
                 gdk::Key::less | gdk::Key::bracketleft => faster(-1),
                 gdk::Key::greater | gdk::Key::bracketright => faster(1),
                 gdk::Key::BackSpace => player.set_speed(1.0),
@@ -1068,6 +1182,7 @@ impl Player {
                 gdk::Key::n => player.turn_chapter(true),
                 gdk::Key::b => player.turn_chapter(false),
                 gdk::Key::t => player.turn(),
+                gdk::Key::w => player.shrink(),
                 gdk::Key::z => player.actions.activate_action("fill", None),
                 gdk::Key::d => player.actions.activate_action("facts", None),
                 gdk::Key::Page_Down | gdk::Key::AudioNext => player.step(1),
@@ -1120,6 +1235,13 @@ impl Player {
     fn fullscreen(&self) {
         if let Some(frame) = self.frame() {
             frame.window.set_fullscreened(!frame.window.is_fullscreen());
+        }
+    }
+
+    fn shrink(self: &Rc<Self>) {
+        if let (Some(frame), Some(media)) = (self.frame(), self.media().filter(|_| self.has_film())) {
+            self.show_list(false);
+            frame.shrink((media.intrinsic_width(), media.intrinsic_height()));
         }
     }
 
@@ -1240,6 +1362,10 @@ impl Reader for Player {
         let menu = gio::Menu::new();
         menu.append(Some(t!("Other files of this folder")), Some("read.list"));
         Some((menu, self.actions.clone()))
+    }
+
+    fn dresses(&self) -> bool {
+        true
     }
 
     fn go_on(&self, entry: &Arc<Entry>) -> bool {
