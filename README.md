@@ -79,6 +79,13 @@ Measured on a Ryzen laptop with integrated graphics and an NVMe drive:
 | Work per frame while scrolling it | 2.4 ms typical, 6.7 ms worst |
 | Copy 10,000 small files (btrfs) | 0.36 s (`cp -r`: 0.55 to 0.73 s) |
 
+Archives, measured on a server with four cores and 320 MB of source code in 14,000 files:
+
+| | Pack | Unpack |
+|---|---|---|
+| zip | 0.95 s (`zip`: 5.8 s, `7z`: 7.2 s) | 0.20 s (`unzip`: 1.8 s) |
+| tar.gz | 0.85 s (`tar`: 6.2 s) | 0.70 s (`tar`: 1.5 s) |
+
 ## Privacy
 
 No account, no telemetry, no advertising. Obsidra goes online only for what you ask it to: servers, cloud drives and sharing. The search index, tags and settings stay on your computer. See [SECURITY.md](SECURITY.md) for how it handles administrator rights and foreign files.

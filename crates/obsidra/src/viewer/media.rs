@@ -463,7 +463,7 @@ impl Player {
         media.set_volume(cubic(self.louder.value()));
         media.set_loop(self.again.is_active());
         if film {
-            engine::wait_with(&media, crate::thumbs::at_hand(entry));
+            engine::wait_with(&media, entry);
             self.film.set_paintable(Some(&media));
         }
         let engine = Engine::of(&media);
@@ -1331,13 +1331,16 @@ pub async fn watch(window: &gtk::Window, long: Duration) {
     gaps.sort_unstable();
     work.sort_unstable();
     let at_part = |list: &[u128], part: f64| list.get((list.len() as f64 * part) as usize).copied().unwrap_or(0) as f64 / 1000.0;
-    let engine = player.engine.borrow();
-    let mpv = engine.as_ref().and_then(|e| e.mpv());
-    let said = |name: &str| mpv.and_then(|m| m.get(name)).unwrap_or_else(|| "?".into());
+    let mpv = player.engine.borrow().as_ref().and_then(|e| e.mpv().cloned());
+    let said = match &mpv {
+        Some(mpv) => mpv.ask(&["hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count", "vo-delayed-frame-count", "decoder-frame-drop-count"]).await,
+        None => vec![],
+    };
+    let said = |at: usize| said.get(at).cloned().flatten().unwrap_or_else(|| "?".into());
     println!("film: {} engine, decoder {}, {} of {} fps wanted, {:.1} pictures/s, gap median {:.1} ms p99 {:.1} ms worst {:.1} ms, window frames {}, work per frame median {:.2} ms p99 {:.2} ms, processor {cpu:.0}% of a core, played {:.2} s in {took:.2} s, dropped {} late {} by decoder {}",
-        if mpv.is_some() { "mpv" } else { "gstreamer" }, said("hwdec-current"), said("estimated-vf-fps"), said("container-fps"), came.borrow().len() as f64 / took,
+        if mpv.is_some() { "mpv" } else { "gstreamer" }, said(0), said(1), said(2), came.borrow().len() as f64 / took,
         at_part(&gaps, 0.5), at_part(&gaps, 0.99), at_part(&gaps, 1.0f64.next_down()), work.len(), at_part(&work, 0.5), at_part(&work, 0.99), (media.timestamp() - at) as f64 / SECOND as f64,
-        said("frame-drop-count"), said("vo-delayed-frame-count"), said("decoder-frame-drop-count"));
+        said(3), said(4), said(5));
 }
 
 /// Ears count in powers: the middle of the line should sound half as loud.

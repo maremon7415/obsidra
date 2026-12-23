@@ -36,6 +36,8 @@ Faster everywhere, films on the graphics card, and tools for people who write co
 ### Fixed
 
 - A film was black for a moment when it opened. Its small picture is there at once now.
+- The window stood still while a film opened its sound, and again when it was closed. Now it never waits for the player.
+- Without a graphics card, films that were left for the next one stayed in memory.
 - Fonts of web pages (WOFF and WOFF2) were not shown.
 - A bold font was shown as the regular one in quick look when that is installed too.
 - Tables without row numbers in SQLite databases could be shown in another order than that of their key.

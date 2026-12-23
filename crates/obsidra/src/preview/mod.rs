@@ -328,7 +328,7 @@ impl Viewer {
         let media = engine::open(&entry.path(), None, 0);
         let show = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).vexpand(true).build();
         if video {
-            engine::wait_with(&media, crate::thumbs::at_hand(entry));
+            engine::wait_with(&media, entry);
             if self.autoplay {
                 // Before GTK does it, which shows the sign for a film that stands until then.
                 media.play();

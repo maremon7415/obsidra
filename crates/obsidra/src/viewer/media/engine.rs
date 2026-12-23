@@ -5,9 +5,11 @@
 //! it is not, those choices are simply not offered.
 
 use super::mpv;
+use crate::thumbs;
 use gtk::glib::{self, ffi::GList, gobject_ffi, translate::*};
 use gtk::{gdk, gio, prelude::*};
 use obsidra_core::film::Part;
+use obsidra_core::Entry;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::path::Path;
 use std::sync::LazyLock;
@@ -41,17 +43,26 @@ pub fn open(path: &Path, on: Option<&gdk::Surface>, from: i64) -> gtk::MediaStre
     media.upcast()
 }
 
-/// Shows a small picture of the film until its first one is there, instead of black.
-pub fn wait_with(media: &gtk::MediaStream, poster: Option<gdk::Texture>) {
-    if let (Some(mpv), Some(poster)) = (media.downcast_ref::<mpv::Stream>(), poster) {
-        mpv.wait_with(poster);
+/// Shows the small picture of the film until its first one is there, instead of black.
+pub fn wait_with(media: &gtk::MediaStream, entry: &Entry) {
+    let Some(mpv) = media.downcast_ref::<mpv::Stream>() else { return };
+    if let Some(poster) = thumbs::at_hand(entry) {
+        return mpv.wait_with(poster);
     }
+    let (path, modified) = (entry.path(), entry.modified);
+    glib::spawn_future_local(glib::clone!(#[weak] mpv, async move {
+        let found = gio::spawn_blocking(move || thumbs::known(&path, modified).as_ref().and_then(thumbs::raw)).await;
+        if let Ok(Some(poster)) = found {
+            mpv.wait_with(poster.texture());
+        }
+    }));
 }
 
 /// Stops it and lets go of the file. What is shown of it stays until its widget is given something else.
 pub fn close(media: &gtk::MediaStream, on: Option<&gdk::Surface>) {
     media.pause();
-    if let Some(on) = on.filter(|_| mpv::has_card()) {
+    // Whatever `open` told where it is seen holds on to itself until it is told the opposite.
+    if let Some(on) = on.filter(|_| media.is::<mpv::Stream>() || mpv::has_card()) {
         media.unrealize(on);
     }
     match media.downcast_ref::<gtk::MediaFile>() {

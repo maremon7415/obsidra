@@ -160,6 +160,8 @@ struct Painter {
     context: gdk::GLContext,
     find: Find,
     gl: Functions,
+    /// What GTK is done with. For all films, because it keeps the last picture of one a little longer than the film lives.
+    back: Back,
 }
 
 unsafe extern "C" fn find_function(with: *mut c_void, name: *const c_char) -> *mut c_void {
@@ -199,7 +201,7 @@ impl Painter {
                 delete_sync: typed::<*mut c_void, _>(of(c"glDeleteSync")?),
                 flush: typed::<*mut c_void, _>(of(c"glFlush")?),
             };
-            Some(Painter { context, find, gl })
+            Some(Painter { context, find, gl, back: Back::default() })
         }
     }
 
@@ -235,6 +237,14 @@ impl Painter {
             }
         }
         Some(canvas)
+    }
+
+    /// Lets go of the fences of the pictures that came back, and says which can be drawn into again. The context has to be
+    /// current.
+    fn sweep(&self) -> Vec<Canvas> {
+        let back = std::mem::take(&mut *self.back.lock().unwrap_or_else(|e| e.into_inner()));
+        // SAFETY: each fence was made by `Stream::draw` and is let go of once.
+        back.into_iter().inspect(|(_, fence)| unsafe { (self.gl.delete_sync)(*fence as *const c_void) }).map(|(c, _)| c).collect()
     }
 
     /// The context has to be current.
@@ -305,7 +315,6 @@ mod imp {
         pub(super) drawing: Cell<Option<*mut c_void>>,
         pub(super) bell: OnceCell<Arc<Bell>>,
         pub(super) idle: RefCell<Vec<Canvas>>,
-        pub(super) back: Back,
         pub(super) image: RefCell<Option<gdk::Texture>>,
         /// The small picture of the film, until its first one is there.
         pub(super) poster: RefCell<Option<gdk::Texture>>,
@@ -314,6 +323,10 @@ mod imp {
         pub(super) shown: Cell<(i32, i32)>,
         pub(super) surface: glib::WeakRef<gdk::Surface>,
         pub(super) again: Cell<bool>,
+        /// How often its size was asked for.
+        pub(super) measured: Cell<u32>,
+        /// Whether mpv has had a picture. What it draws before that is black.
+        pub(super) begun: Cell<bool>,
         pub(super) told: Cell<Option<Instant>>,
         pub(super) over: Cell<bool>,
         pub(super) tracks: RefCell<Vec<serde_json::Value>>,
@@ -335,29 +348,41 @@ mod imp {
     impl ObjectImpl for Stream {
         fn dispose(&self) {
             self.image.take();
-            let painter = Painter::get();
-            if let (Some(lib), Some(drawing)) = (&*LIBRARY, self.drawing.take()) {
-                if let Some(painter) = &painter {
-                    painter.context.make_current();
+            self.obj().command(0, &["stop"]);
+            let Some(mpv) = self.mpv.take().map(|m| m as usize) else { return };
+            let (drawing, bell, idle) = (self.drawing.take().map(|d| d as usize), self.bell.get().cloned(), self.idle.take());
+            // mpv lets go of its last picture and of the sound device in its own time, up to a fifth of a second.
+            let over = std::thread::Builder::new().name("film over".into());
+            _ = over.spawn(move || {
+                let says = |name: &str| read(mpv as Handle, name).is_some_and(|s| s == "yes");
+                let since = Instant::now();
+                while (!says("idle-active") || says("vo-configured")) && since.elapsed() < Duration::from_secs(5) {
+                    std::thread::sleep(Duration::from_millis(5));
                 }
-                // SAFETY: it is let go of once, before the player, and with the context it was made in.
-                unsafe { (lib.draw_free)(drawing) };
-            }
-            if let Some(painter) = painter {
-                self.idle.take().into_iter().for_each(|c| painter.drop_canvas(c));
-                sweep(&painter, &self.back);
-            }
-            if let (Some(_), Some(mpv)) = (&*LIBRARY, self.mpv.take()) {
-                let (mpv, bell) = (mpv as usize, self.bell.get().cloned());
-                // Closing the sound device takes its time.
-                _ = std::thread::Builder::new().name("film over".into()).spawn(move || {
-                    if let Some(lib) = &*LIBRARY {
+                // The rest has to happen where the pictures were made.
+                glib::idle_add_once(move || {
+                    let (Some(lib), painter) = (&*LIBRARY, Painter::get()) else { return };
+                    if let Some(painter) = &painter {
+                        painter.context.make_current();
+                    }
+                    if let Some(drawing) = drawing {
+                        // SAFETY: it is let go of once, before the player, and with the context it was made in.
+                        unsafe { (lib.draw_free)(drawing as *mut c_void) };
+                    }
+                    if let Some(painter) = painter {
+                        idle.into_iter().chain(painter.sweep()).for_each(|c| painter.drop_canvas(c));
+                    }
+                    _ = std::thread::Builder::new().name("film over".into()).spawn(move || {
                         // SAFETY: nobody else has this address any more. The bell goes after the last who may ring it.
                         unsafe { (lib.destroy)(mpv as Handle) };
-                    }
-                    drop(bell);
+                        drop(bell);
+                        // Decoders fill many small places of the memory, which stay with the program otherwise.
+                        // SAFETY: may be called at any time.
+                        #[cfg(target_env = "gnu")]
+                        unsafe { libc::malloc_trim(0) };
+                    });
                 });
-            }
+            });
         }
     }
 
@@ -436,13 +461,6 @@ mod imp {
 
 glib::wrapper! {
     pub struct Stream(ObjectSubclass<imp::Stream>) @extends gtk::MediaStream, @implements gdk::Paintable;
-}
-
-/// Lets go of the fences of the pictures that came back, and says which can be drawn into again.
-fn sweep(painter: &Painter, back: &Back) -> Vec<Canvas> {
-    let back = std::mem::take(&mut *back.lock().unwrap_or_else(|e| e.into_inner()));
-    // SAFETY: each fence was made by `Stream::draw` and is let go of once. Our context is current.
-    back.into_iter().inspect(|(_, fence)| unsafe { (painter.gl.delete_sync)(*fence as *const c_void) }).map(|(c, _)| c).collect()
 }
 
 /// `mpv` has to be a player that lives on until this is back. Any thread may ask.
@@ -552,11 +570,6 @@ impl Stream {
         unsafe { (lib.set)(mpv, 0, name.as_ptr(), STRING, (&raw mut value).cast()) };
     }
 
-    /// What mpv says about the film. It can wait a few milliseconds for the answer, so not while things move.
-    pub fn get(&self, name: &str) -> Option<String> {
-        read(self.imp().mpv.get()?, name)
-    }
-
     /// Runs a command and says whether it worked, once it is done.
     pub async fn order(&self, words: &[&str]) -> bool {
         let imp = self.imp();
@@ -568,7 +581,8 @@ impl Stream {
         told.recv().await.unwrap_or(false)
     }
 
-    /// What mpv says about all of these, without waiting for it here.
+    /// What mpv says about all of these. It answers when it has time: not while it opens a film or the loudspeakers,
+    /// which can take a third of a second. So nothing on this thread may wait for it.
     pub async fn ask(&self, names: &'static [&'static str]) -> Vec<Option<String>> {
         // Holds on to the player until the answers are there.
         let me = self.clone();
@@ -667,28 +681,43 @@ impl Stream {
     }
 
     fn loaded(&self) {
-        let has = |kind: &str| self.imp().tracks.borrow().iter().any(|t| t["type"] == kind && t["albumart"] != true);
-        if self.imp().tracks.borrow().is_empty() {
-            // The list comes as news of its own, which may still be on its way.
-            let list = self.get("track-list").and_then(|l| serde_json::from_str(&l).ok()).unwrap_or_default();
-            self.imp().tracks.replace(list);
-        }
-        let (sound, film) = (has("audio"), has("video"));
-        let long = self.get("duration").and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0);
-        let seekable = self.get("seekable").is_some_and(|s| s == "yes");
-        if !self.is_prepared() {
-            self.stream_prepared(sound, film, seekable, (long * SECOND) as i64);
-        }
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            let said = me.ask(&["track-list", "duration", "seekable"]).await;
+            let [list, long, seekable] = &said[..] else { return };
+            if me.is_prepared() || me.error().is_some() {
+                return;
+            }
+            // The list comes as news of its own as well, which may still be on its way.
+            if let Some(list) = list.as_ref().and_then(|l| serde_json::from_str(l).ok()) {
+                me.imp().tracks.replace(list);
+            }
+            let has = |kind: &str| me.imp().tracks.borrow().iter().any(|t| t["type"] == kind && t["albumart"] != true);
+            let (sound, film) = (has("audio"), has("video"));
+            let long = long.as_ref().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0);
+            me.stream_prepared(sound, film, seekable.as_deref() == Some("yes"), (long * SECOND) as i64);
+        });
     }
 
     fn measure(&self) {
-        let side = |name: &str| self.get(name).and_then(|n| n.parse::<i32>().ok()).unwrap_or(0);
-        // Films of phones lie on their side and say so. mpv turns them, but tells the size from before.
-        let size = if side("video-params/rotate") % 180 == 90 { (side("dheight"), side("dwidth")) } else { (side("dwidth"), side("dheight")) };
-        if size.0 > 0 && size.1 > 0 && self.imp().size.replace(size) != size {
-            self.invalidate_size();
-            self.tell();
-        }
+        let me = self.clone();
+        let turn = self.imp().measured.get().wrapping_add(1);
+        self.imp().measured.set(turn);
+        glib::spawn_future_local(async move {
+            let said = me.ask(&["video-params/rotate", "dwidth", "dheight"]).await;
+            let side = |at: usize| said[at].as_ref().and_then(|n| n.parse::<i32>().ok()).unwrap_or(0);
+            // Films of phones lie on their side and say so. mpv turns them, but tells the size from before.
+            let size = if side(0) % 180 == 90 { (side(2), side(1)) } else { (side(1), side(2)) };
+            let imp = me.imp();
+            if imp.measured.get() == turn && size.0 > 0 && size.1 > 0 && imp.size.replace(size) != size {
+                me.invalidate_size();
+                me.tell();
+                // The first picture may have come before its size.
+                if imp.image.borrow().is_none() {
+                    me.draw_again();
+                }
+            }
+        });
     }
 
     // ---- drawing it
@@ -698,6 +727,7 @@ impl Stream {
         let (Some(lib), Some(drawing)) = (&*LIBRARY, self.imp().drawing.get()) else { return };
         // SAFETY: the address is valid until `dispose`.
         if unsafe { (lib.draw_update)(drawing) } & 1 != 0 {
+            self.imp().begun.set(true);
             self.draw();
         }
     }
@@ -718,12 +748,12 @@ impl Stream {
         let imp = self.imp();
         let (Some(lib), Some(drawing), Some(painter)) = (&*LIBRARY, imp.drawing.get(), Painter::get()) else { return };
         let (w, h) = Some(imp.shown.get()).filter(|s| s.0 > 0).unwrap_or(imp.size.get());
-        if w <= 0 || h <= 0 {
+        if w <= 0 || h <= 0 || !imp.begun.get() {
             return;
         }
         painter.context.make_current();
         let mut idle = imp.idle.borrow_mut();
-        idle.extend(sweep(&painter, &imp.back));
+        idle.extend(painter.sweep());
         let (fits, old): (Vec<_>, Vec<_>) = idle.drain(..).partition(|c| (c.w, c.h) == (w, h));
         *idle = fits;
         old.into_iter().for_each(|c| painter.drop_canvas(c));
@@ -737,7 +767,7 @@ impl Stream {
             Param { kind: 12, data: (&raw mut wait).cast() },
             Param { kind: 0, data: null_mut() },
         ];
-        let back = Arc::clone(&imp.back);
+        let back = Arc::clone(&painter.back);
         // SAFETY: the context is current and the parameters are of the kinds their numbers stand for. The texture stays
         // untouched until GTK gives it back.
         let image = unsafe {
