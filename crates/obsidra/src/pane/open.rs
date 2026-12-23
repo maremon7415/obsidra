@@ -40,7 +40,7 @@ impl Pane {
     }
 
     pub fn open_selected(&self) {
-        self.open(self.selected());
+        self.open(self.selected().to_vec());
     }
 
     pub(super) fn open_in_tabs(&self) {
@@ -153,7 +153,7 @@ impl Pane {
         add("open-app", |pane, id| {
             if id.is_empty() {
                 if let Some(app) = pane.window().and_then(|w| w.application()) {
-                    pane.selected().into_iter().take(30).for_each(|e| viewer::open_some(&app, e, vec![], true));
+                    pane.selected().to_vec().into_iter().take(30).for_each(|e| viewer::open_some(&app, e, vec![], true));
                 }
                 return;
             }

@@ -214,6 +214,11 @@ pub fn entries() -> Result<Vec<Entry>> {
     Ok(cans().iter().filter_map(|c| crate::list::list_dir(&c.dir.join("files")).ok()).flatten().collect())
 }
 
+/// Whether `entries` would find something. Much sooner known.
+pub fn has_some() -> bool {
+    cans().iter().any(|c| std::fs::read_dir(c.dir.join("files")).is_ok_and(|mut d| d.next().is_some()))
+}
+
 /// Records whose file is gone, left behind by a crash.
 pub(crate) fn sweep() {
     for can in cans() {

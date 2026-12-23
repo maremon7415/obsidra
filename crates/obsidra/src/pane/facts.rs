@@ -409,7 +409,7 @@ impl Pane {
 
     /// What the preferences ask for in every folder. A network would be read from end to end, so there only by hand.
     pub(super) fn measure_if_wanted(&self) {
-        let near = self.location().folder().is_some_and(|d| !d.to_string_lossy().contains("/gvfs/"));
+        let near = self.location().folder().is_some() && !self.imp().far.get();
         if near && self.view() == ViewMode::Details && settings::get().folder_sizes && self.imp().measuring.borrow().is_none() {
             self.measure_folders();
         }

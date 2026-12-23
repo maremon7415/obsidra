@@ -41,6 +41,7 @@ mod tree;
 mod ui;
 mod viewer;
 mod wallpaper;
+mod watch;
 mod window;
 mod workspaces;
 

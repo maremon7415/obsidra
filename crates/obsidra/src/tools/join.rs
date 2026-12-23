@@ -1,6 +1,6 @@
 //! One PDF out of several, and out of pictures.
 
-use super::{job, picked_files, short};
+use super::{job, picked, short};
 use crate::chooser::Filter;
 use crate::pages::write::{Leaf, Plan};
 use crate::pages::{Book, Kind, Opened};
@@ -39,11 +39,12 @@ pub fn filter() -> Filter {
 }
 
 fn files(window: &Window, fits: fn(&Path) -> bool) -> Vec<PathBuf> {
-    if window.pane().selected().iter().any(|e| e.is_dir()) {
+    let picked = picked(window);
+    if picked.len() > MOST || picked.iter().any(|e| e.is_dir()) {
         return vec![];
     }
-    let files = picked_files(window);
-    if files.len() <= MOST && files.iter().all(|f| fits(f)) { files } else { vec![] }
+    let files: Vec<_> = picked.iter().map(|e| e.path()).collect();
+    if files.iter().all(|f| fits(f)) { files } else { vec![] }
 }
 
 pub fn can_join(window: &Window) -> bool {

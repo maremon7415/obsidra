@@ -15,7 +15,7 @@ pub mod text;
 use obsidra_core::t;
 use crate::pane::content_type;
 use crate::settings;
-use crate::ui;
+use crate::{ui, watch};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::Entry;
@@ -694,7 +694,15 @@ impl Frame {
     }
 
     fn watch(self: &Rc<Self>, entry: &Entry) {
-        let Ok(monitor) = gio::File::for_path(entry.path()).monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
+        let path = entry.path();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
+            if let Some(monitor) = watch::file(path.clone()).await && frame.path() == path {
+                frame.follow_file(monitor);
+            }
+        }));
+    }
+
+    fn follow_file(self: &Rc<Self>, monitor: gio::FileMonitor) {
         monitor.connect_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, _, event| {
             // Programs save in several steps, and some take the file away for a moment.
             if matches!(event, gio::FileMonitorEvent::AttributeChanged | gio::FileMonitorEvent::PreUnmount) || frame.looking.replace(true) {
@@ -731,15 +739,27 @@ impl Frame {
         if self.folder.borrow().is_some() || !self.grows {
             return;
         }
-        if let Ok(monitor) = gio::File::for_path(&*entry.dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
-            monitor.connect_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, _, event| if !matches!(event, gio::FileMonitorEvent::AttributeChanged | gio::FileMonitorEvent::Changed) {
-                frame.read_folder(500);
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
+            let Some(monitor) = watch::folder(entry.dir.to_path_buf()).await else { return };
+            monitor.connect_changed(glib::clone!(#[weak] frame, move |_, file, other, event| {
+                use gio::FileMonitorEvent::*;
+                if matches!(event, Created | Deleted | Renamed | MovedIn | MovedOut) && [Some(file), other].into_iter().flatten().filter_map(|f| f.path()).any(|p| frame.could_be_beside(&p)) {
+                    frame.read_folder(500);
+                }
             }));
-            self.folder.replace(Some(monitor));
-        }
+            frame.folder.replace(Some(monitor));
+        }));
         if self.beside.borrow().is_empty() {
             self.read_folder(0);
         }
+    }
+
+    /// Whether a file belongs to the neighbours, by its name.
+    fn could_be_beside(&self, path: &Path) -> bool {
+        let group = |p: &Path| p.file_name().and_then(|n| kind_of(&n.to_string_lossy(), &gio::content_type_guess(Some(n), None::<&[u8]>).0)).map(|k| k.group);
+        // What the open file is was seen from its contents, so a name without a group says nothing against it.
+        let ours = group(&self.path());
+        ours.is_none() || group(path) == ours || self.beside.borrow().iter().any(|e| e.path() == path)
     }
 
     fn read_folder(self: &Rc<Self>, wait: u64) {

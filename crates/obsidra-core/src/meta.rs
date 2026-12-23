@@ -99,10 +99,14 @@ pub fn forget(dir: &Path) {
 /// Reads what is missing, several files at once. False when `until` came or it was cancelled first.
 pub fn learn(entries: &[Arc<Entry>], need: Need, until: Option<Instant>, cancel: &crate::Cancel) -> bool {
     // Not the shared pool: a folder of films must not hold up listings.
-    static POOL: LazyLock<Option<rayon::ThreadPool>> = LazyLock::new(|| {
+    // Nor must a share that went away hold up the other folders.
+    type Pool = LazyLock<Option<rayon::ThreadPool>>;
+    fn pool() -> Option<rayon::ThreadPool> {
         let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(2, 6);
         rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|_| "metadata".into()).build().ok()
-    });
+    }
+    static NEAR: Pool = LazyLock::new(pool);
+    static FAR: Pool = LazyLock::new(pool);
     let missing: Vec<_> = entries.iter().filter(|e| known(e, need).is_none()).collect();
     if missing.is_empty() {
         return true;
@@ -121,7 +125,7 @@ pub fn learn(entries: &[Arc<Entry>], need: Need, until: Option<Instant>, cancel:
             keep(found);
         })
     };
-    match &*POOL {
+    match if crate::far::is_far(&missing[0].dir) { &*FAR } else { &*NEAR } {
         Some(pool) => pool.install(work),
         None => work(),
     }

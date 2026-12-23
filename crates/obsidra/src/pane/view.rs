@@ -233,7 +233,7 @@ impl Pane {
                     pane.learn_shown(near);
                     wants.sort_by(|a, b| b.0.total_cmp(&a.0));
                     if pane.is_mapped() {
-                        thumbs::request(pane.owner(), wants.into_iter().map(|w| w.1).collect());
+                        thumbs::request(pane.owner(), wants.into_iter().map(|w| w.1).collect(), pane.imp().far.get());
                     }
                 }
             ),

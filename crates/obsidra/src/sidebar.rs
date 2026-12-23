@@ -50,6 +50,7 @@ pub struct Sidebar {
     trash_icon: RefCell<Option<gtk::Image>>,
     monitor: OnceCell<gio::VolumeMonitor>,
     trash_watch: OnceCell<gio::FileMonitor>,
+    trash_due: Cell<bool>,
     refill: Cell<bool>,
     labels: RefCell<std::collections::BTreeMap<PathBuf, String>>,
 }
@@ -73,6 +74,7 @@ impl Sidebar {
             trash_icon: RefCell::default(),
             monitor: OnceCell::new(),
             trash_watch: OnceCell::new(),
+            trash_due: Cell::default(),
             refill: Cell::default(),
             labels: RefCell::new(settings::get().labels.clone()),
         });
@@ -372,7 +374,13 @@ impl Sidebar {
 
         let cans = gio::File::for_path(glib::user_data_dir().join("Trash/files"));
         if let Ok(watch) = cans.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE) {
-            watch.connect_changed(glib::clone!(#[weak(rename_to = side)] self, move |_, _, _, _| side.check_trash()));
+            watch.connect_changed(glib::clone!(#[weak(rename_to = side)] self, move |_, _, _, _| if !side.trash_due.replace(true) {
+                // Thousands of files can go there at once.
+                glib::timeout_add_local_once(std::time::Duration::from_millis(400), glib::clone!(#[weak] side, move || {
+                    side.trash_due.set(false);
+                    side.check_trash();
+                }));
+            }));
             let _ = self.trash_watch.set(watch);
         }
         self.check_trash();
@@ -380,7 +388,7 @@ impl Sidebar {
 
     fn check_trash(self: &Rc<Self>) {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = side)] self, async move {
-            let full = gio::spawn_blocking(|| trash::entries().is_ok_and(|e| !e.is_empty())).await.unwrap_or_default();
+            let full = gio::spawn_blocking(trash::has_some).await.unwrap_or_default();
             if let Some(icon) = &*side.trash_icon.borrow() {
                 icon.set_icon_name(Some(if full { "user-trash-full-symbolic" } else { "user-trash-symbolic" }));
             }
