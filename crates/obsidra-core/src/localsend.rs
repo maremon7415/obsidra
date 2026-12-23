@@ -2,8 +2,9 @@
 //! Encrypted only, and with plain threads: there is never more than a handful of connections.
 
 mod receive;
+pub(crate) use receive::safe;
 mod send;
-mod wire;
+pub(crate) mod wire;
 
 pub use receive::{Offer, Received};
 pub use send::{Refusal, files_in, send};
@@ -350,7 +351,7 @@ fn meeting(net: Net) -> Result<UdpSocket> {
 }
 
 /// The IPv4 address of every network that is up, without the computer itself.
-fn own_addresses() -> Vec<Ipv4Addr> {
+pub(crate) fn own_addresses() -> Vec<Ipv4Addr> {
     let mut out = vec![];
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: the list is only read between the call that makes it and the one that frees it.
@@ -372,7 +373,7 @@ fn own_addresses() -> Vec<Ipv4Addr> {
     out
 }
 
-fn random() -> Result<String> {
+pub(crate) fn random() -> Result<String> {
     use std::io::Read;
     let mut bytes = [0; 16];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;

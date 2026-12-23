@@ -471,7 +471,7 @@ pub(super) fn write_zip<W: Write + Seek>(zip: &mut zip::ZipWriter<W>, items: &[I
 }
 
 /// Local time in the two-second steps zip uses. The exact time goes in an extra field.
-fn dos_time(secs: i64) -> zip::DateTime {
+pub(crate) fn dos_time(secs: i64) -> zip::DateTime {
     // SAFETY: localtime_r fills in the tm it is given.
     let tm = unsafe {
         let mut tm: libc::tm = std::mem::zeroed();

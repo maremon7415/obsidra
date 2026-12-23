@@ -25,6 +25,7 @@ pub mod picture;
 pub mod recent;
 pub mod rename;
 pub mod search;
+pub mod share;
 pub mod shot;
 pub mod sort;
 pub mod subtitles;
