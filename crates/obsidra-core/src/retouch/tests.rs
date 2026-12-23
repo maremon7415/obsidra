@@ -121,7 +121,7 @@ fn what_is_cut_away_is_gone_and_the_rest_stays() {
     let corner = again.pixels.at(0, 0);
     assert!(corner[0] < 8 && corner[1] > 40, "{corner:?}");
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o640);
-    ops::undo(&ops::Undo { label: String::new(), steps }, &ops::Control::default());
+    crate::ops::undo(&crate::ops::Undo { label: String::new(), steps }, &crate::ops::Control::default());
     assert_eq!(std::fs::read(&file).unwrap(), before);
 
     // The same as PNG, where the profile, the notes and every pixel stay.
@@ -157,5 +157,15 @@ fn damaged_files_are_refused() {
     for cut in (0..whole.len()).step_by(13) {
         std::fs::write(&png, &whole[..cut]).unwrap();
         assert!(read(&png, no_other).is_err());
+    }
+}
+
+#[test]
+fn a_square_stays_one() {
+    for (x, angle) in [(-750.0, 0.0), (-748.5, 0.0), (-742.25, 0.0), (-300.3, 3.0), (-300.0, 3.0)] {
+        let look = Look { angle, crop: Some(Area { x, y: x + 0.4, w: 594.0, h: 594.0 }), ..Look::default() };
+        let area = look.area((2400.0, 1500.0));
+        assert_eq!(area.w, area.h, "{x} {angle}");
+        assert!(area.w >= 593.0 && area.x + 1200.0 >= 0.0 && area.y + 750.0 >= 0.0 && area.y + 750.0 + area.h <= 1500.0);
     }
 }

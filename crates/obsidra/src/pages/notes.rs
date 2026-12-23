@@ -124,7 +124,8 @@ fn letters(how: &str) -> (String, f32, [f32; 3]) {
             _ => continue,
         };
         let Some(from) = i.checked_sub(parts) else { continue };
-        ink = colour(&(from..i).filter_map(number).collect::<Vec<_>>()).unwrap_or(ink);
+        let parts: Option<Vec<f32>> = (from..i).map(number).collect();
+        ink = parts.and_then(|p| colour(&p)).unwrap_or(ink);
     }
     (font, points, ink)
 }

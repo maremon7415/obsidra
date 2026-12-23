@@ -116,6 +116,17 @@ impl Strip {
         self.quiet.set(false);
     }
 
+    /// This file was written, so it looks different.
+    pub fn renew(&self, new: &Arc<Entry>) {
+        let Some(at) = self.files.borrow().iter().position(|e| e.path() == new.path()) else { return };
+        let picked = self.pick.selected();
+        self.quiet.set(true);
+        self.files.borrow_mut()[at] = new.clone();
+        self.model.splice(at as u32, 1, &[glib::BoxedAnyObject::new(new.clone())]);
+        self.pick.set_selected(picked);
+        self.quiet.set(false);
+    }
+
     pub fn leave(&self) {
         thumbs::request(self.owner(), vec![]);
     }

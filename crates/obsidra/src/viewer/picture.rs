@@ -639,7 +639,9 @@ impl Reader for Picture {
             if let Ok(Some(new)) = gio::spawn_blocking(move || obsidra_core::list::entry_for(&of)).await
                 && me.entry.borrow().path() == path
             {
-                me.entry.replace(Arc::new(new));
+                let new = Arc::new(new);
+                me.strip.renew(&new);
+                me.entry.replace(new);
                 me.load();
             }
         });

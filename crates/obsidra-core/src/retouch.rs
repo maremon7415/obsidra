@@ -214,10 +214,20 @@ impl Look {
         if by < 1.0 {
             a = Area { x: a.x + a.w * (1.0 - by) / 2.0, y: a.y + a.h * (1.0 - by) / 2.0, w: a.w * by, h: a.h * by };
         }
-        // Edges on the pixels, counted from the corner. A little inwards when that would leave the picture.
-        let (x, y) = ((a.x + w / 2.0 - 1e-6).ceil(), (a.y + h / 2.0 - 1e-6).ceil());
-        let (right, bottom) = ((a.x + a.w + w / 2.0 + 1e-6).floor(), (a.y + a.h + h / 2.0 + 1e-6).floor());
-        Area { x: x - w / 2.0, y: y - h / 2.0, w: (right - x).max(1.0), h: (bottom - y).max(1.0) }
+        // Whole pixels, counted from the corner. Both sides lose the same, so that a square stays one.
+        let (left, top) = (a.x + w / 2.0, a.y + h / 2.0);
+        let (mut wide, mut high) = ((a.w + 1e-6).floor().max(1.0), (a.h + 1e-6).floor().max(1.0));
+        let whole = |n: f64| (n - n.round()).abs() < 1e-6;
+        let (x, y) = if self.angle == 0.0 {
+            (left.round().clamp(0.0, (w - wide).max(0.0)), top.round().clamp(0.0, (h - high).max(0.0)))
+        } else {
+            // Inwards, or a corner would leave the picture.
+            if !whole(left) || !whole(top) {
+                (wide, high) = ((wide - 1.0).max(1.0), (high - 1.0).max(1.0));
+            }
+            ((left - 1e-6).ceil(), (top - 1e-6).ceil())
+        };
+        Area { x: x - w / 2.0, y: y - h / 2.0, w: wide, h: high }
     }
 
     /// Three rows for red, green and blue, and what is added. The same sums are done by the graphics card for the screen.
