@@ -92,7 +92,7 @@ pub fn want(entry: &Entry, px: i32, dark: bool) -> Option<Want> {
         _ if entry.is_dir() => (px >= READABLE && settings::get().folder_previews && matches!(icons::of(entry), Icon::Folder(None))).then_some(What::Folder)?,
         Icon::Image | Icon::Vector | Icon::Font => What::File,
         Icon::Video if FFMPEGTHUMBNAILER.is_some() || FFMPEG.is_some() => What::File,
-        _ if pages::Kind::of(&entry.display_name(), "").is_some() => What::File,
+        _ if pages::Kind::of(&entry.display_name(), &icons::mime(entry)).is_some() => What::File,
         Icon::Program if ext == "desktop" => What::File,
         _ if office::has_page(&ext) => What::File,
         Icon::Text | Icon::Markdown | Icon::Log | Icon::Config | Icon::Code(_) | Icon::Web | Icon::Script => (px >= READABLE).then_some(What::Text { dark })?,

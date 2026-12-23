@@ -530,7 +530,7 @@ impl Reader for Picture {
     }
 
     fn go_on(&self, entry: &Arc<Entry>) -> bool {
-        let mime = gio::content_type_guess(Some(&entry.name), None::<&[u8]>).0;
+        let mime = crate::icons::mime(entry);
         let Some(me) = self.me.upgrade().filter(|_| kind_of(&entry.display_name(), &mime).is_some_and(|k| k.group == Group::Pictures)) else { return false };
         self.entry.replace(entry.clone());
         me.load();

@@ -224,6 +224,12 @@ impl Pane {
                         }
                     });
                     pane.read_tags(near.iter().map(|e| e.path()).collect());
+                    if pane.on_disk() {
+                        crate::icons::look_inside(&near, glib::clone!(#[weak] pane, move || {
+                            pane.cells(|c| c.queue_draw());
+                            pane.wake_thumbnails();
+                        }));
+                    }
                     pane.learn_shown(near);
                     wants.sort_by(|a, b| b.0.total_cmp(&a.0));
                     if pane.is_mapped() {
