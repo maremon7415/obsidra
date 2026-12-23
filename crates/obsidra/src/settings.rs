@@ -116,6 +116,8 @@ pub struct Settings {
     pub commands: Vec<crate::commands::Own>,
     /// Menu entries that other programs brought along.
     pub foreign_commands: bool,
+    /// How documents are shown in their own window.
+    pub documents: crate::viewer::office::Shown,
     /// Keep a list of all files, for searches over everything.
     pub index: bool,
     /// Drives that are listed although their kind usually is not, or the other way round.
@@ -182,6 +184,7 @@ impl Default for Settings {
             hidden_places: BTreeMap::new(),
             commands: vec![],
             foreign_commands: true,
+            documents: Default::default(),
             index: true,
             index_places: BTreeMap::new(),
             index_skip: obsidra_core::index::usual_skips(),

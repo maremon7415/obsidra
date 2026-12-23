@@ -22,6 +22,7 @@ pub fn worker() -> bool {
     let input = Path::new(input);
     let made = match kind.to_str() {
         Some("font") => font(input, px),
+        Some("office") => crate::viewer::office::first(input, px),
         Some("pdf" | "comic") => sheet(input, &kind.to_string_lossy(), px),
         _ => picture(input, px),
     };
@@ -48,7 +49,7 @@ pub fn picture(path: &Path, px: i32) -> Option<Pixbuf> {
     made.apply_embedded_orientation().or(Some(made))
 }
 
-fn paint(w: i32, h: i32, draw: impl FnOnce(&cairo::Context)) -> Option<Pixbuf> {
+pub fn paint(w: i32, h: i32, draw: impl FnOnce(&cairo::Context)) -> Option<Pixbuf> {
     let surface = cairo::ImageSurface::create(cairo::Format::ARgb32, w, h).ok()?;
     draw(&cairo::Context::new(&surface).ok()?);
     #[allow(deprecated)] // The one way back from cairo to a pixbuf without unsafe code.

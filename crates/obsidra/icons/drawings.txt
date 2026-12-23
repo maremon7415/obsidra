@@ -410,9 +410,6 @@ obsidra-fold-symbolic
   line M1.5 7.5 H13.5 M4.5 1.5 L7.5 4.5 L10.5 1.5 M4.5 13.5 L7.5 10.5 L10.5 13.5
 obsidra-palette-symbolic
   line M1.5 2.5 H14.5 M1.5 6.5 H6 M1.5 10.5 H5 M1.5 14 H7 M12 11.5 L15 14.5 O 9.8 9.3 3
-view-paged-symbolic
-  use @sheet
-  line M5.5 6.5 H8 M5.5 8.5 H10.5 M5.5 10.5 H10.5 M5.5 12.5 H9
 obsidra-book-symbolic
   line M7.5 4 L1.5 2.5 V12.5 L7.5 14 L13.5 12.5 V2.5 Z M7.5 4 V14
   face M8 4.4 L13 3.1 V12.1 L8 13.4 Z
@@ -486,6 +483,15 @@ zoom-original-symbolic
 zoom-fit-best-symbolic
   line O 6.5 6.5 5 M10 10 L14.5 14.5
   solid M5 5 H8 V8 H5 Z
+view-paged-symbolic
+  line M4.5 1.5 H10.5 L12.5 3.5 V9.5 H4.5 Z M4.5 15.5 V12.5 H12.5 V15.5
+  face M5 2 H10.3 L12 3.7 V9 H5 Z
+view-continuous-symbolic
+  line M2.5 0.5 V15.5 M13.5 0.5 V15.5
+  line M5 3.5 H11 M5 6.5 H11 M5 9.5 H11 M5 12.5 H9
+weather-clear-symbolic
+  line O 8 8 3 M8 1 V3 M8 13 V15 M1 8 H3 M13 8 H15 M3 3 L4.5 4.5 M11.5 11.5 L13 13 M13 3 L11.5 4.5 M4.5 11.5 L3 13
+  face O 8 8 2.5
 view-fullscreen-symbolic
   line M1.5 5.5 V1.5 H5.5 M10.5 1.5 H14.5 V5.5 M14.5 10.5 V14.5 H10.5 M5.5 14.5 H1.5 V10.5
   face M4 4 H12 V12 H4 Z

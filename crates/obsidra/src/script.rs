@@ -183,14 +183,19 @@ pub fn run(window: &Window) {
                 // How long the interface thread works for one frame while scrolling.
                 "scroll" => {
                     let step: f64 = rest.parse().expect("pixels a frame");
-                    let (pane, clock) = (window.pane(), window.frame_clock().expect("shown"));
+                    let (pane, clock) = (window.pane(), here.frame_clock().expect("shown"));
+                    // In a window of its own, what is scrolled there.
+                    let other = if here.is::<crate::window::Window>() { None } else { find_scroll(here.upcast_ref()) };
                     let started = std::rc::Rc::new(std::cell::Cell::new(None));
                     let work = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
                     let begin = clock.connect_before_paint(glib::clone!(#[strong] started, move |_| started.set(Some(std::time::Instant::now()))));
                     let end = clock.connect_after_paint(glib::clone!(#[strong] work, move |_| work.borrow_mut().extend(started.take().map(|t| t.elapsed().as_micros()))));
                     for frame in 0..20 {
                         let t = std::time::Instant::now();
-                        pane.scroll_by(step);
+                        match &other {
+                            Some(all) => all.vadjustment().set_value(all.vadjustment().value() + step),
+                            None => pane.scroll_by(step),
+                        }
                         let bound = t.elapsed().as_micros();
                         while work.borrow().len() <= frame {
                             glib::timeout_future(Duration::from_millis(4)).await;

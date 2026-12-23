@@ -190,7 +190,7 @@ fn ogg(file: &mut impl Read) -> Option<Vec<u8>> {
     Some(flac_picture(&base64(text)?)?.1)
 }
 
-fn base64(text: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn base64(text: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut bits, mut have) = (0u32, 0);
     for &c in text.iter().take_while(|&&c| c != b'=').filter(|c| !c.is_ascii_whitespace()) {
