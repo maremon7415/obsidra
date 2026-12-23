@@ -84,7 +84,10 @@ fn plan(all: &[Arc<Entry>], files: &[Arc<Entry>], by: By) -> Vec<Shelf> {
     shelves.into_iter().map(shelf).collect()
 }
 
-fn read(root: &Path, only: Option<&HashSet<OsString>>) -> anyhow::Result<(Vec<Arc<Entry>>, Vec<Arc<Entry>>)> {
+/// Everything in the folder, and what of it is to be sorted.
+type Files = (Vec<Arc<Entry>>, Vec<Arc<Entry>>);
+
+fn read(root: &Path, only: Option<&HashSet<OsString>>) -> anyhow::Result<Files> {
     let all: Vec<_> = list::list_dir(root)?.into_iter().filter(|e| !e.name.as_encoded_bytes().starts_with(TEMP.as_bytes())).map(Arc::new).collect();
     // A link that says "../notes" would lead nowhere from one folder further down.
     let mut files: Vec<_> = all.iter().filter(|e| !e.is_dir() && !e.is_link && !e.is_hidden() && only.is_none_or(|o| o.contains(&e.name))).cloned().collect();
@@ -131,7 +134,6 @@ pub fn open(window: &Window) {
     let cancel = Cancel::default();
     dialog.connect_closed(glib::clone!(#[strong] cancel, move |_| cancel.cancel()));
 
-    type Files = (Vec<Arc<Entry>>, Vec<Arc<Entry>>);
     let read_in: Rc<RefCell<Option<Arc<Files>>>> = Rc::default();
     let pairs: Rc<RefCell<Vec<(PathBuf, PathBuf)>>> = Rc::default();
     let (by, turn) = (Rc::new(Cell::new(By::Kind)), Rc::new(Cell::new(0)));

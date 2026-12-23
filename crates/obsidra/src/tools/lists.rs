@@ -25,10 +25,12 @@ pub fn copy_names(window: &Window) {
     window.toast(&if names.len() == 1 { "Name copied".into() } else { format!("{} copied", format::count(names.len(), "name", "names")) });
 }
 
+type Rows = Arc<Vec<Arc<Entry>>>;
+
 /// What goes into the list, and how it is put in order.
 #[derive(Clone)]
 struct Job {
-    entries: Arc<Vec<Arc<Entry>>>,
+    entries: Rows,
     order: Order,
     columns: Vec<Column>,
     hidden: bool,
@@ -140,7 +142,7 @@ pub fn open(window: &Window) {
     let running: Rc<RefCell<Cancel>> = Rc::default();
     dialog.connect_closed(glib::clone!(#[strong] running, move |_| running.borrow().cancel()));
     // The list that is on screen: what is saved is what was shown.
-    let ready: Rc<RefCell<Option<(Job, Arc<Vec<Arc<Entry>>>)>>> = Rc::default();
+    let ready: Rc<RefCell<Option<(Job, Rows)>>> = Rc::default();
     let refresh = Rc::new(glib::clone!(#[strong] job, #[strong] ready, #[strong] running, #[weak] details, #[weak] deep, #[weak] table, #[weak] sum, #[weak] go, move || {
         let mut job = job.as_ref().clone();
         if !details.is_active() {
@@ -204,7 +206,7 @@ pub fn open(window: &Window) {
     go.grab_focus();
 }
 
-async fn finish(window: &Window, job: Job, all: Arc<Vec<Arc<Entry>>>, form: Form, title: String, to: PathBuf) {
+async fn finish(window: &Window, job: Job, all: Rows, form: Form, title: String, to: PathBuf) {
     let name = ops::name_of(&to).to_string_lossy().into_owned();
     let done = gio::spawn_blocking(move || {
         // A spreadsheet can add up bytes, and nobody can add up "1.5 KB".

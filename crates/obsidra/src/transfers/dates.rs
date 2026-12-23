@@ -85,6 +85,12 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, files: Vec<(Str
 
     let exact = row(8);
     let calendar = gtk::Calendar::new();
+    // GTK leaves its arrows without a name.
+    let arrows = calendar.first_child().into_iter().flat_map(|head| std::iter::successors(head.first_child(), |w| w.next_sibling())).filter_map(|w| w.downcast::<gtk::Button>().ok());
+    for (arrow, name) in arrows.zip(["Month before", "Next month", "Year before", "Next year"]) {
+        arrow.set_tooltip_text(Some(name));
+        arrow.update_property(&[gtk::accessible::Property::Label(name)]);
+    }
     let popover = gtk::Popover::builder().child(&calendar).build();
     let pick = gtk::MenuButton::builder().icon_name("obsidra-calendar-symbolic").tooltip_text("Choose a day").popover(&popover).build();
     pick.update_property(&[gtk::accessible::Property::Label("Choose a day")]);
