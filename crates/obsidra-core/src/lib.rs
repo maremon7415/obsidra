@@ -32,6 +32,7 @@ pub mod notes;
 pub mod ops;
 pub mod paper;
 pub mod picture;
+pub mod raster;
 pub mod recent;
 pub mod rename;
 pub mod retouch;

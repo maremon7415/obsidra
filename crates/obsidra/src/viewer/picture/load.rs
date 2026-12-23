@@ -2,23 +2,28 @@
 //! a small version of all of it, and the part on the screen as sharp as the screen can show.
 
 use anyhow::Context;
+use obsidra_core::raster::{self, Found, icc};
 use obsidra_core::retouch::Pixels;
 use obsidra_core::t;
 use crate::thumbs;
 use gtk::{gdk, gdk_pixbuf, gio, glib, prelude::*};
 use obsidra_core::Cancel;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 /// More pixels than this are never decoded at once: 256 MB of memory.
 const FULL: i64 = 64_000_000;
 /// The longer side of the small version, enough for a window on most screens.
 const BASE: i32 = 2560;
+/// What a photo may be made smaller to without a second step: its reader knows halves, quarters and eighths.
+const LEAST: i32 = 2000;
 /// The longest side of a part that is drawn or cut out for the screen.
 const PART: f64 = 4096.0;
+/// Pixels of a picture that takes long enough for something to be shown before it.
+const ROUGH: i64 = 6_000_000;
 /// Text of a drawing; larger ones are drawn once and not again for every zoom.
 const DRAWING: usize = 20 << 20;
 
@@ -41,12 +46,45 @@ pub struct Loaded {
     pub size: (i32, i32),
     pub alpha: bool,
     pub how: How,
+    pub full: Full,
+}
+
+/// All pixels once they were decoded. They stay here, and the graphics card gets only what is on the screen.
+#[derive(Clone, Default)]
+pub struct Full(Arc<Mutex<Option<Arc<Pixels>>>>);
+
+impl Full {
+    fn of(pixels: Pixels) -> Self {
+        Full(Arc::new(Mutex::new(Some(Arc::new(pixels)))))
+    }
+
+    /// Decodes them the first time. Whoever comes second waits for the first instead of doing it again.
+    fn get(&self, path: &Path) -> Option<Arc<Pixels>> {
+        let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_none() {
+            *slot = whole(path).map(Arc::new);
+        }
+        slot.clone()
+    }
+
+    /// What is there without waiting.
+    pub fn at_hand(&self) -> Option<Arc<Pixels>> {
+        self.0.try_lock().ok()?.clone()
+    }
+
+    /// For a picture that is not looked at now: keeps them only if they are fewer bytes than `most`.
+    pub fn forget(&self, most: usize) {
+        // Somebody at work on it keeps it, and lets go of it soon.
+        if let Ok(mut slot) = self.0.try_lock() {
+            slot.take_if(|p| p.wide * p.high * p.deep > most);
+        }
+    }
 }
 
 impl Loaded {
     /// A picture that is no file of its own, such as a cover.
     pub fn of(base: gdk::Texture) -> Self {
-        Loaded { size: (base.width(), base.height()), base, alpha: false, how: How::Small }
+        Loaded { size: (base.width(), base.height()), base, alpha: false, how: How::Small, full: Full::default() }
     }
 }
 
@@ -59,13 +97,39 @@ pub struct Part {
     pub h: f64,
 }
 
-pub fn texture(pixbuf: &gdk_pixbuf::Pixbuf) -> gdk::Texture {
-    let format = if pixbuf.has_alpha() { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
-    gdk::MemoryTexture::new(pixbuf.width(), pixbuf.height(), format, &pixbuf.read_pixel_bytes(), pixbuf.rowstride() as usize).upcast()
+/// In the form graphics cards take as it is, so that nothing is left to do on the interface thread.
+fn for_card((w, h, bytes): (usize, usize, Vec<u8>)) -> gdk::Texture {
+    let format = if cfg!(target_endian = "little") { gdk::MemoryFormat::B8g8r8a8Premultiplied } else { gdk::MemoryFormat::A8r8g8b8Premultiplied };
+    gdk::MemoryTexture::new(w as i32, h as i32, format, &glib::Bytes::from_owned(bytes), w * 4).upcast()
 }
 
-fn upright(p: gdk_pixbuf::Pixbuf) -> gdk_pixbuf::Pixbuf {
-    p.apply_embedded_orientation().unwrap_or(p)
+fn all_of(p: &Pixels, step: usize) -> gdk::Texture {
+    for_card(p.for_screen((0, 0), (p.wide, p.high), step))
+}
+
+pub fn texture(pixbuf: &gdk_pixbuf::Pixbuf) -> gdk::Texture {
+    match pixels_of(pixbuf, 1) {
+        Some(p) => all_of(&p, 1),
+        None => gdk::MemoryTexture::new(1, 1, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_static(&[0; 4]), 4).upcast(),
+    }
+}
+
+/// The pixels as they are, and which way up they lie.
+fn pixels_of(p: &gdk_pixbuf::Pixbuf, lies: u16) -> Option<Pixels> {
+    Pixels::new(p.read_pixel_bytes().to_vec(), (p.width() as usize, p.height() as usize), p.rowstride() as usize, p.n_channels() as usize, lies)
+}
+
+/// The same with the colours of its own profile brought to those of the screen, and turned the way the file says
+/// unless `lies` knows better.
+fn seen(p: &gdk_pixbuf::Pixbuf, lies: u16) -> Option<Pixels> {
+    let said = p.option("orientation").and_then(|o| o.parse().ok()).unwrap_or(1);
+    let (w, h, row, deep) = (p.width() as usize, p.height() as usize, p.rowstride() as usize, p.n_channels() as usize);
+    let mut bytes = p.read_pixel_bytes().to_vec();
+    // The reader only has it while it has not turned the colours itself.
+    if let Some(change) = p.option("icc-profile").and_then(|text| icc::Change::to_screen(&glib::base64_decode(&text))) {
+        change.apply(&mut bytes, row, w * deep, deep);
+    }
+    Pixels::new(bytes, (w, h), row, deep, if lies == 0 { said } else { lies })
 }
 
 /// The package that reads a format, for people whose system lacks it.
@@ -77,19 +141,62 @@ fn package(ext: &str) -> Option<&'static str> {
         "webp" => "webp-pixbuf-loader",
         "svg" | "svgz" => "librsvg",
         "jp2" | "j2k" | "tif" | "tiff" => "ImageMagick",
-        "psd" | "xcf" | "exr" | "dds" => "ImageMagick",
-        "cr2" | "cr3" | "crw" | "nef" | "arw" | "dng" | "orf" | "rw2" | "raf" | "pef" | "srw" => "libopenraw",
+        "exr" => "ImageMagick",
+        end if raster::RAW.contains(&end) => "libopenraw",
         _ => return None,
     })
 }
 
-/// The format and the size in pixels, from the first bytes: the library may decode everything to tell.
-fn measure(path: &Path) -> Option<(String, i32, i32)> {
-    header(&mut std::io::BufReader::new(std::fs::File::open(path).ok()?)).or_else(|| {
-        let (format, w, h) = gdk_pixbuf::Pixbuf::file_info(path)?;
-        Some((format.name().unwrap_or_default().to_lowercase(), w, h))
-    })
+/// A picture file on the disk, or one that lies inside another file.
+enum Source<'a> {
+    File(&'a Path),
+    Inside(glib::Bytes),
 }
+
+impl Source<'_> {
+    fn open(&self) -> Option<Box<dyn Input>> {
+        Some(match self {
+            Source::File(path) => Box::new(std::io::BufReader::with_capacity(1 << 18, std::fs::File::open(path).ok()?)),
+            Source::Inside(bytes) => Box::new(std::io::Cursor::new(bytes.clone())),
+        })
+    }
+
+    /// The format and the size in pixels, from the first bytes: the library may decode everything to tell.
+    fn measure(&self) -> Option<(String, i32, i32)> {
+        header(&mut self.open()?).or_else(|| {
+            let Source::File(path) = self else { return None };
+            let (format, w, h) = gdk_pixbuf::Pixbuf::file_info(path)?;
+            Some((format.name().unwrap_or_default().to_lowercase(), w, h))
+        })
+    }
+
+    fn read(&self, size: Option<(i32, i32)>) -> Result<gdk_pixbuf::Pixbuf, glib::Error> {
+        match (self, size) {
+            (Source::File(path), None) => gdk_pixbuf::Pixbuf::from_file(path),
+            (Source::File(path), Some((w, h))) => gdk_pixbuf::Pixbuf::from_file_at_scale(path, w, h, false),
+            (Source::Inside(bytes), size) => {
+                let stream = gio::MemoryInputStream::from_bytes(bytes);
+                match size {
+                    None => gdk_pixbuf::Pixbuf::from_stream(&stream, gio::Cancellable::NONE),
+                    Some((w, h)) => gdk_pixbuf::Pixbuf::from_stream_at_scale(&stream, w, h, false, gio::Cancellable::NONE),
+                }
+            }
+        }
+    }
+}
+
+impl Source<'_> {
+    fn pixels(&self, name: &str, lies: u16) -> Option<Pixels> {
+        // Twice as fast as the library.
+        if name == "png" && let Some(pixels) = self.open().and_then(|from| Pixels::of_png(from, lies)) {
+            return Some(pixels);
+        }
+        seen(&self.read(None).ok()?, lies)
+    }
+}
+
+trait Input: BufRead + Seek + Send {}
+impl<T: BufRead + Seek + Send> Input for T {}
 
 fn header(file: &mut (impl Read + Seek)) -> Option<(String, i32, i32)> {
     let mut head = [0; 24];
@@ -121,78 +228,161 @@ fn header(file: &mut (impl Read + Seek)) -> Option<(String, i32, i32)> {
     None
 }
 
+/// A first impression, until the picture itself is read: what the camera put into the file, or the picture of the folder view.
+pub fn rough(path: &Path, modified: i64) -> Option<Loaded> {
+    let of = |p: Pixels, (w, h): (usize, usize)| {
+        let size = if (p.wide > p.high) == (w > h) { (w, h) } else { (h, w) };
+        Some(Loaded { base: all_of(&p, 1), size: (size.0 as i32, size.1 as i32), alpha: p.is_clear(), how: How::Small, full: Full::default() })
+    };
+    let (_, w, h) = header(&mut std::fs::File::open(path).ok()?)?;
+    // Smaller ones are read before anybody would see this.
+    if i64::from(w) * i64::from(h) < ROUGH {
+        return None;
+    }
+    let small = raster::preview::of(path, 600);
+    if small.as_ref().is_none_or(|s| s.size.0.max(s.size.1) < 200) && let Some(p) = thumbs::known(path, modified) {
+        return of(pixels_of(&p, 1)?, (w as usize, h as usize));
+    }
+    let small = small?;
+    let p = Source::Inside(glib::Bytes::from_owned(small.bytes)).read(None).ok()?;
+    of(seen(&without_bars(p, small.full), small.lies)?, small.full)
+}
+
+/// Cameras put photos of every shape into small pictures of the same shape, with black around them.
+fn without_bars(p: gdk_pixbuf::Pixbuf, (wide, high): (usize, usize)) -> gdk_pixbuf::Pixbuf {
+    let (w, h) = (p.width(), p.height());
+    let (by, own) = (wide as f64 / high as f64, f64::from(w) / f64::from(h));
+    let (cw, ch) = if own > by * 1.02 { ((f64::from(h) * by).round() as i32, h) } else if own * 1.02 < by { (w, (f64::from(w) / by).round() as i32) } else { return p };
+    // On its side it is another picture altogether.
+    if cw < w / 2 || ch < h / 2 {
+        return p;
+    }
+    p.new_subpixbuf((w - cw) / 2, (h - ch) / 2, cw.max(1), ch.max(1))
+}
+
 pub fn base(path: &Path, cancel: &Cancel) -> Result<Loaded, String> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if std::fs::File::open(path).is_err() {
         return Err(t!("This file can’t be read. It may be gone, or you may not have permission.").into());
     }
-    let Some((name, w, h)) = measure(path) else {
+    match raster::read(path, Some(BASE as usize)) {
+        Some(Found::Pixels(r)) => return drawn(r).ok_or(damaged()),
+        Some(Found::File { bytes, lies, small }) => {
+            let source = Source::Inside(glib::Bytes::from_owned(bytes));
+            if let Some(size) = source.measure()
+                && let Ok(loaded) = decoded(&source, size, lies, cancel)
+            {
+                return Ok(Loaded { how: if small { How::Small } else { loaded.how }, ..loaded });
+            }
+        }
+        None => {}
+    }
+    let source = Source::File(path);
+    let Some(size) = source.measure() else {
         // Another program may know the format well enough for a small picture.
         if let Some(p) = thumbs::large(path) {
-            return Ok(Loaded { size: (p.width(), p.height()), alpha: p.has_alpha(), base: texture(&p), how: How::Small });
+            return Ok(Loaded { alpha: p.has_alpha(), ..Loaded::of(texture(&p)) });
         }
         return Err(match package(&ext) {
             Some(package) => t!("Your system can’t read this kind of picture yet. Install the package {package} and open it again. If you have it already, the file is damaged.", package),
-            None => t!("This picture can’t be shown. The file may be damaged.").into(),
+            None => damaged(),
         });
     };
-    let damaged = |_| t!("This picture can’t be shown. The file may be damaged.").to_owned();
-    if name.contains("svg") {
-        let (w, h) = if w > 0 && h > 0 { (w, h) } else { (512, 512) };
-        let p = gdk_pixbuf::Pixbuf::from_file_at_scale(path, 1600, 1600, true).map_err(damaged)?;
-        return Ok(Loaded { base: texture(&p), size: (w, h), alpha: true, how: How::Drawn });
-    }
-    if i64::from(w) * i64::from(h) > FULL {
-        if let Some(rows) = Rows::open(path, Err(w.max(h) / BASE)) {
-            let turned = obsidra_core::shot::upright(path);
-            let step = rows.wide.max(rows.high).div_ceil(BASE as usize);
-            let all = Part { x: 0.0, y: 0.0, w: rows.wide as f64, h: rows.high as f64 };
-            let p = upright_by(rows.part(all, step, cancel).ok_or(t!("This picture can’t be shown. The file may be damaged."))?, turned);
-            // shortcut: a very large photo that has to be turned stays as sharp as its small version; turn the parts too when somebody misses it.
-            let how = if turned == 1 { How::Rows } else { How::Small };
-            let size = if turned > 4 { (h, w) } else { (w, h) };
-            return Ok(Loaded { base: texture(&p), size, alpha: p.has_alpha(), how });
-        }
-        if name != "jpeg" {
-            return Err(t!("This picture is too large to show here: {w} × {h} pixels.", w, h));
-        }
-        // The reader of this format can skip pixels itself.
-        let p = upright(gdk_pixbuf::Pixbuf::from_file_at_scale(path, BASE, BASE, true).map_err(damaged)?);
-        let size = if (p.width() > p.height()) == (w > h) { (w, h) } else { (h, w) };
-        return Ok(Loaded { base: texture(&p), size, alpha: p.has_alpha(), how: How::Small });
-    }
-    let small = w <= BASE && h <= BASE;
-    let p = if small { gdk_pixbuf::Pixbuf::from_file(path) } else { gdk_pixbuf::Pixbuf::from_file_at_scale(path, BASE, BASE, true) }.map_err(damaged)?;
-    let raw = (p.width() >= p.height(), w >= h);
-    let p = upright(p);
-    let turned = raw.0 != (p.width() >= p.height()) || (small && (p.width(), p.height()) == (h, w));
-    Ok(Loaded { base: texture(&p), size: if turned { (h, w) } else { (w, h) }, alpha: p.has_alpha(), how: How::Whole })
+    decoded(&source, size, 0, cancel)
 }
 
-fn upright_by(p: gdk_pixbuf::Pixbuf, turned: u32) -> gdk_pixbuf::Pixbuf {
-    p.set_option("orientation", &turned.to_string());
-    upright(p)
+fn damaged() -> String {
+    t!("This picture can’t be shown. The file may be damaged.").into()
+}
+
+/// One that was read here.
+fn drawn(r: raster::Raster) -> Option<Loaded> {
+    let (size, alpha, whole) = ((r.full.0 as i32, r.full.1 as i32), r.deep == 4, r.full == (r.wide, r.high));
+    let pixels = Pixels::new(r.bytes, (r.wide, r.high), r.wide * r.deep, r.deep, 1)?;
+    let base = all_of(&pixels, 1);
+    Some(Loaded { base, size, alpha, how: How::Whole, full: if whole { Full::of(pixels) } else { Full::default() } })
+}
+
+fn decoded(source: &Source, (name, w, h): (String, i32, i32), lies: u16, cancel: &Cancel) -> Result<Loaded, String> {
+    let broken = |_| damaged();
+    if name.contains("svg") {
+        let Source::File(path) = source else { return Err(damaged()) };
+        let (w, h) = if w > 0 && h > 0 { (w, h) } else { (512, 512) };
+        let p = gdk_pixbuf::Pixbuf::from_file_at_scale(path, 1600, 1600, true).map_err(broken)?;
+        return Ok(Loaded { base: texture(&p), size: (w, h), alpha: true, how: How::Drawn, full: Full::default() });
+    }
+    let longest = w.max(h);
+    let as_seen = |p: &Pixels| if (p.wide > p.high) == (w > h) { (w, h) } else { (h, w) };
+    if name == "jpeg" {
+        let by = [8, 4, 2].into_iter().find(|by| longest / by >= LEAST);
+        let part = |by: i32| ((w + by - 1) / by, (h + by - 1) / by);
+        let p = source.read(by.map(part)).map_err(broken)?;
+        let pixels = seen(&p, lies).ok_or(damaged())?;
+        let large = i64::from(w) * i64::from(h) > FULL;
+        let turned = if lies == 0 { p.option("orientation").is_some_and(|o| o != "1") } else { lies != 1 };
+        // shortcut: a very large photo that has to be turned, or has colours of its own, stays as sharp as its small version;
+        // do the same with the parts when somebody misses it.
+        let how = match source {
+            Source::File(_) if large && !turned && DJPEG.is_some() => How::Rows,
+            _ if large => How::Small,
+            _ => How::Whole,
+        };
+        return Ok(Loaded { base: all_of(&pixels, 1), size: as_seen(&pixels), alpha: false, how, full: if by.is_none() { Full::of(pixels) } else { Full::default() } });
+    }
+    if i64::from(w) * i64::from(h) > FULL {
+        let Some(rows) = source.open().and_then(Rows::png) else { return Err(t!("This picture is too large to show here: {w} × {h} pixels.", w, h)) };
+        let step = longest.div_euclid(BASE) as usize + 1;
+        let all = Part { x: 0.0, y: 0.0, w: rows.wide as f64, h: rows.high as f64 };
+        let p = rows.part(all, step, cancel).ok_or(damaged())?;
+        return Ok(Loaded { base: texture(&p), size: (w, h), alpha: p.has_alpha(), how: if matches!(source, Source::File(_)) { How::Rows } else { How::Small }, full: Full::default() });
+    }
+    let pixels = source.pixels(&name, lies).ok_or(damaged())?;
+    let step = (longest / BASE).max(1) as usize;
+    Ok(Loaded { base: all_of(&pixels, step), size: as_seen(&pixels), alpha: pixels.is_clear(), how: How::Whole, full: Full::of(pixels) })
 }
 
 /// All pixels, when they are not too many.
-pub fn whole(path: &Path) -> Option<gdk::Texture> {
-    let (_, w, h) = measure(path)?;
-    (i64::from(w) * i64::from(h) <= FULL).then(|| gdk_pixbuf::Pixbuf::from_file(path).ok().map(|p| texture(&upright(p)))).flatten()
+pub fn whole(path: &Path) -> Option<Pixels> {
+    let decode = |source: &Source, lies| {
+        let (name, w, h) = source.measure()?;
+        (i64::from(w) * i64::from(h) <= FULL).then(|| source.pixels(&name, lies)).flatten()
+    };
+    match raster::read(path, None) {
+        Some(Found::Pixels(r)) => Pixels::new(r.bytes, (r.wide, r.high), r.wide * r.deep, r.deep, 1),
+        Some(Found::File { bytes, lies, .. }) => decode(&Source::Inside(glib::Bytes::from_owned(bytes)), lies),
+        None => decode(&Source::File(path), 0),
+    }
+}
+
+/// The same for the clipboard.
+pub fn copy(path: &Path, full: &Full) -> Option<gdk::Texture> {
+    full.get(path).map(|p| all_of(&p, 1))
 }
 
 /// A part, with at least `scale` pixels for each of its own. Says which part it really is.
-pub fn part(path: &Path, how: How, size: (i32, i32), want: Part, scale: f64, cancel: &Cancel) -> Option<(Part, gdk::Texture)> {
-    let all = Part { x: 0.0, y: 0.0, w: f64::from(size.0), h: f64::from(size.1) };
-    match how {
-        How::Whole => Some((all, whole(path)?)),
+pub fn part(path: &Path, shown: &Loaded, want: Part, scale: f64, cancel: &Cancel) -> Option<(Part, gdk::Texture)> {
+    let all = Part { x: 0.0, y: 0.0, w: f64::from(shown.size.0), h: f64::from(shown.size.1) };
+    // Whole steps, so that the parts fit the pixels.
+    let fitting = || {
+        let step = ((1.0 / scale).floor().max(1.0)).max((want.w.max(want.h) / PART).ceil());
+        let (x, y) = ((want.x / step).floor() * step, (want.y / step).floor() * step);
+        let part = Part { x, y, w: ((want.x + want.w - x) / step).ceil().max(1.0) * step, h: ((want.y + want.h - y) / step).ceil().max(1.0) * step };
+        (Part { w: part.w.min(all.w - x), h: part.h.min(all.h - y), ..part }, step as usize)
+    };
+    match shown.how {
+        How::Whole => {
+            let pixels = shown.full.get(path)?;
+            if (pixels.wide as i32, pixels.high as i32) != shown.size {
+                // It had to be made smaller even so.
+                return Some((all, all_of(&pixels, pixels.wide.max(pixels.high).div_ceil(PART as usize))));
+            }
+            let (part, step) = fitting();
+            Some((part, for_card(pixels.for_screen((part.x as usize, part.y as usize), (part.w as usize, part.h as usize), step))))
+        }
         How::Small => None,
         How::Rows => {
-            let step = ((1.0 / scale).floor().max(1.0)).max((want.w.max(want.h) / PART).ceil());
-            // Whole steps, so that the parts fit the pixels.
-            let (x, y) = ((want.x / step).floor() * step, (want.y / step).floor() * step);
-            let part = Part { x, y, w: (want.w / step).ceil().max(1.0) * step, h: (want.h / step).ceil().max(1.0) * step };
-            let part = Part { w: part.w.min(all.w - x), h: part.h.min(all.h - y), ..part };
-            let p = Rows::open(path, Ok(part))?.part(part, step as usize, cancel)?;
+            let (part, step) = fitting();
+            let p = Rows::open(path, part)?.part(part, step, cancel)?;
             Some((part, texture(&p)))
         }
         How::Drawn => {
@@ -297,15 +487,14 @@ impl Drop for Program {
 }
 
 impl Rows {
-    /// PNG here, JPEG through djpeg when that is installed. For all of a picture, says how many times smaller it may be.
-    fn open(path: &Path, only: Result<Part, i32>) -> Option<Self> {
-        let mut head = [0; 4];
-        std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
-        if head.starts_with(b"\xff\xd8") { Self::jpeg(path, only) } else { Self::png(path) }
+    /// PNG here, JPEG through djpeg when that is installed.
+    fn open(path: &Path, only: Part) -> Option<Self> {
+        let source = Source::File(path);
+        if source.measure()?.0 == "jpeg" { Self::jpeg(path, only) } else { Self::png(source.open()?) }
     }
 
-    fn png(path: &Path) -> Option<Self> {
-        let mut decoder = png::Decoder::new(std::io::BufReader::with_capacity(1 << 18, std::fs::File::open(path).ok()?));
+    fn png(from: Box<dyn Input>) -> Option<Self> {
+        let mut decoder = png::Decoder::new(from);
         decoder.set_transformations(png::Transformations::normalize_to_color8());
         let mut reader = decoder.read_info().ok()?;
         let info = reader.info();
@@ -323,17 +512,10 @@ impl Rows {
         }) })
     }
 
-    fn jpeg(path: &Path, only: Result<Part, i32>) -> Option<Self> {
+    fn jpeg(path: &Path, only: Part) -> Option<Self> {
         let mut command = Command::new(DJPEG.as_ref()?);
         command.args(["-ppm", "-maxmemory", "200000"]);
-        let mut from = (0, 0);
-        match only {
-            Ok(p) => {
-                command.args(["-crop", &format!("{}x{}+{}+{}", p.w, p.h, p.x, p.y)]);
-                from.1 = p.y as usize;
-            }
-            Err(smaller) => _ = command.args(["-scale", [(8, "1/8"), (4, "1/4"), (2, "1/2")].into_iter().find(|s| s.0 <= smaller).map_or("1/1", |s| s.1)]),
-        }
+        command.args(["-crop", &format!("{}x{}+{}+{}", only.w, only.h, only.x, only.y)]);
         let mut program = Program(command.arg(path).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn().ok()?);
         let mut out = std::io::BufReader::with_capacity(1 << 18, program.0.stdout.take()?);
         // "P6", width, height and 255, each followed by one blank; "P5" is grey.
@@ -351,10 +533,8 @@ impl Rows {
         if wide == 0 || wide > 70_000 {
             return None;
         }
-        if let Ok(p) = only {
-            // It cuts only between the blocks of the picture, so there may be some columns more on the left.
-            from.0 = (p.x as usize + p.w as usize).saturating_sub(wide);
-        }
+        // It cuts only between the blocks of the picture, so there may be some columns more on the left.
+        let from = ((only.x as usize + only.w as usize).saturating_sub(wide), only.y as usize);
         Some(Rows { wide, high, deep, from, next: Box::new(move |row| {
             let _alive = &program;
             row.resize(wide * deep, 0);
@@ -434,13 +614,17 @@ pub fn play(path: &Path, out: &async_channel::Sender<(gdk::Texture, Duration)>) 
 /// A drawing has no pixels of its own: its copy gets this many on the longer side.
 pub const DRAWN: i32 = 2048;
 
-/// Formats that are neither JPEG nor PNG, by GTK or whatever draws the small pictures.
+/// Formats that are neither JPEG nor PNG, by our own readers, GTK or whatever draws the small pictures.
 pub fn pixels(path: &Path) -> anyhow::Result<Pixels> {
-    let drawn = gdk_pixbuf::Pixbuf::file_info(path).is_some_and(|(f, ..)| f.name().is_some_and(|n| n.contains("svg")));
-    let read = if drawn { gdk_pixbuf::Pixbuf::from_file_at_scale(path, DRAWN, DRAWN, true) } else { gdk_pixbuf::Pixbuf::from_file(path) };
-    let p = read.ok().or_else(|| crate::thumbs::large(path)).context(t!("This picture can’t be read"))?;
-    let lies = p.option("orientation").and_then(|o| o.parse().ok()).unwrap_or(1);
-    Pixels::new(p.read_pixel_bytes().to_vec(), (p.width() as usize, p.height() as usize), p.rowstride() as usize, p.n_channels() as usize, lies).context(t!("This picture can’t be read"))
+    let ours = || match raster::read(path, None)? {
+        Found::Pixels(r) => Pixels::new(r.bytes, (r.wide, r.high), r.wide * r.deep, r.deep, 1),
+        Found::File { .. } => whole(path),
+    };
+    let library = || {
+        let drawn = gdk_pixbuf::Pixbuf::file_info(path).is_some_and(|(f, ..)| f.name().is_some_and(|n| n.contains("svg")));
+        if drawn { gdk_pixbuf::Pixbuf::from_file_at_scale(path, DRAWN, DRAWN, true) } else { gdk_pixbuf::Pixbuf::from_file(path) }.ok().or_else(|| thumbs::large(path)).and_then(|p| seen(&p, 0))
+    };
+    ours().or_else(library).context(t!("This picture can’t be read"))
 }
 
 #[cfg(test)]
@@ -489,5 +673,28 @@ mod tests {
         assert!(rows().part(Part { x: 6.0, y: 0.0, w: 1.0, h: 1.0 }, 1, &no).is_none());
         // It ends too soon.
         assert_eq!(rows().part(Part { h: 9.0, ..all }, 4, &no).unwrap().height(), 1);
+    }
+
+    /// `OBSIDRA_TIME=folder cargo test -p obsidra how_long -- --ignored --nocapture`
+    #[test]
+    #[ignore = "for measuring"]
+    fn how_long() {
+        let dir = std::env::var("OBSIDRA_TIME").expect("a folder of pictures");
+        let mut all: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|f| f.path()).collect();
+        all.sort();
+        for file in all {
+            let name = file.file_name().unwrap().to_string_lossy().into_owned();
+            let time = |what: &str, run: &dyn Fn() -> String| {
+                let start = std::time::Instant::now();
+                let made = run();
+                println!("{name:>22} {what:>10} {:>6} ms  {made}", start.elapsed().as_millis());
+            };
+            let size = |t: gdk::Texture| format!("{} x {}", t.width(), t.height());
+            time("base", &|| base(&file, &Cancel::default()).map_or_else(|e| e, |l| size(l.base)));
+            time("whole", &|| whole(&file).map_or_else(|| "none".into(), |p| format!("{} x {}", p.wide, p.high)));
+            for px in [256, 1024] {
+                time(&format!("small {px}"), &|| thumbs::draw::picture(&file, px).map_or_else(|| "none".into(), |p| size(texture(&p))));
+            }
+        }
     }
 }

@@ -14,7 +14,7 @@ use obsidra_core::ops::{self, Undo};
 use obsidra_core::retouch::{self, Look, Painter, Pixels};
 use obsidra_core::lang::tr;
 use obsidra_core::{Cancel, mark, t, tc};
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
@@ -51,7 +51,7 @@ pub struct Editor {
     /// Called when the picture is to be shown again as it is on the drive.
     left: Box<dyn Fn()>,
     path: PathBuf,
-    how: Cell<How>,
+    shown: RefCell<Loaded>,
     /// Whether the file itself can be written, and is only one picture.
     replaces: Cell<bool>,
     undo: gtk::Button,
@@ -182,7 +182,7 @@ impl Editor {
             board: Board::new(),
             left: Box::new(left),
             path,
-            how: Cell::new(shown.how),
+            shown: RefCell::new(shown.clone()),
             replaces: Cell::new(true),
             undo: ui::icon_button("edit-undo-symbolic", t!("Undo (Ctrl+Z)")),
             redo: ui::icon_button("edit-redo-symbolic", t!("Redo (Ctrl+Shift+Z)")),
@@ -464,7 +464,7 @@ impl Editor {
             let by = f64::from(load::DRAWN) / f64::from(size.0.max(size.1));
             size = ((f64::from(size.0) * by).round() as i32, (f64::from(size.1) * by).round() as i32);
         }
-        self.how.set(shown.how);
+        self.shown.replace(shown.clone());
         self.board.show(shown.base.clone(), size, shown.alpha);
         self.set_ink();
         let base = shown.base.clone();
@@ -664,10 +664,10 @@ impl Editor {
     /// Reads what is on the screen as sharp as the screen can show it.
     fn sharpen(self: &Rc<Self>, view: u64) {
         let Some(base) = self.board.base() else { return };
-        let (seen, needed, size, how) = (self.board.seen(), self.board.sharpness().min(1.0), self.board.size(), self.how.get());
+        let (seen, needed, size, shown) = (self.board.seen(), self.board.sharpness().min(1.0), self.board.size(), self.shown.borrow().clone());
         let enough = |has: f64| has * 1.05 >= needed;
         // A drawing is shown larger here than it says it is, so its parts would be counted otherwise.
-        if matches!(how, How::Small | How::Drawn) || seen.w <= 0.0 || seen.h <= 0.0 || enough(f64::from(base.width()) / size.0) {
+        if matches!(shown.how, How::Small | How::Drawn) || seen.w <= 0.0 || seen.h <= 0.0 || enough(f64::from(base.width()) / size.0) {
             return;
         }
         let holds = |p: load::Part| p.x <= seen.x + 0.5 && p.y <= seen.y + 0.5 && p.x + p.w >= seen.x + seen.w - 0.5 && p.y + p.h >= seen.y + seen.h - 0.5;
@@ -676,7 +676,7 @@ impl Editor {
         }
         let (path, cancel) = (self.path.clone(), self.cancel.clone());
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = me)] self, async move {
-            let part = gio::spawn_blocking(move || load::part(&path, how, (size.0 as i32, size.1 as i32), seen, needed, &cancel)).await;
+            let part = gio::spawn_blocking(move || load::part(&path, &shown, seen, needed, &cancel)).await;
             if let Ok(Some((part, texture))) = part {
                 me.board.set_sharp(part, texture);
             }
@@ -775,7 +775,7 @@ impl Editor {
             return t!("{stem}, changed.{end}", stem, end).into();
         }
         // Photos become JPEG, everything with sharp lines or holes PNG.
-        let photo = !matches!(ends.as_str(), "svg" | "svgz" | "gif" | "png" | "apng" | "ico" | "webp" | "psd" | "xcf" | "xpm" | "xbm") && self.how.get() != How::Drawn;
+        let photo = !matches!(ends.as_str(), "svg" | "svgz" | "gif" | "png" | "apng" | "ico" | "webp" | "psd" | "xcf" | "xpm" | "xbm") && self.shown.borrow().how != How::Drawn;
         Path::new(&name).with_extension(if photo { "jpg" } else { "png" }).into()
     }
 
