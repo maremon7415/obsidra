@@ -80,7 +80,9 @@ impl Pane {
         if imp.busy.get() {
             return;
         }
-        imp.state.set_child(self.message().as_ref());
+        // It scrolls in a low window, above the terminal for example.
+        let message = self.message().map(|m| gtk::ScrolledWindow::builder().child(&m).hscrollbar_policy(gtk::PolicyType::Never).focusable(false).build());
+        imp.state.set_child(message.as_ref());
         imp.stage.set_visible_child_name("state");
     }
 
