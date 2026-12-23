@@ -32,6 +32,8 @@ pub enum Icon {
     Hollow,
     Image,
     Vector,
+    /// The colours of a design.
+    Palette,
     Video,
     Audio,
     Subtitles,
@@ -159,7 +161,12 @@ pub fn look_inside(entries: &[Arc<Entry>], done: impl FnOnce() + 'static) {
         };
         let found = gio::spawn_blocking(look).await.unwrap_or_default();
         if !found.is_empty() {
-            found.into_iter().for_each(|(e, mime)| _ = keep(&e, { let known = by_mime(&mime); Rc::new(described(mime, known)) }));
+            found.into_iter().for_each(|(e, mime)| {
+                let named = by_name(&e);
+                // An ending that we know and the system doesn't says more than "text" or "Zip archive".
+                let what = if named.icon == Icon::Unknown { let known = by_mime(&mime); described(mime, known) } else { FileType { icon: named.icon, label: named.label.clone(), mime } };
+                keep(&e, Rc::new(what));
+            });
             done();
         }
     });
@@ -200,6 +207,9 @@ fn by_name(entry: &Entry) -> Rc<FileType> {
 fn guess(name: &str, ext: &str) -> FileType {
     let (mime, _) = gio::content_type_guess(Some(name), None::<&[u8]>);
     let known = if obsidra_core::kinds::package::is_arch(name) { Some(Icon::Package) } else { by_extension(ext) };
+    if known == Some(Icon::Palette) {
+        return FileType { icon: Icon::Palette, label: t!("Colour palette").into(), mime };
+    }
     if mime == NO_IDEA {
         let label = if name.len() > ext.len() { t!("{ending} file", ending = ext.to_uppercase()) } else { t!("File").into() };
         return FileType { icon: known.unwrap_or(Icon::Unknown), label: label.into(), mime };
@@ -252,6 +262,12 @@ pub fn describe(mime: &str) -> String {
         Some((name, "code")) if name.ends_with(" source") => t!("{name} source code", name = name.trim_end_matches(" source")),
         _ => text,
     }
+}
+
+/// The same for a file whose contents were looked at too. An ending that only we know says more than those.
+pub fn describe_file(entry: &Entry, mime: &str) -> String {
+    let named = by_name(entry);
+    if (named.mime == NO_IDEA && named.icon != Icon::Unknown) || named.icon == Icon::Palette { named.label.to_string() } else { describe(mime) }
 }
 
 /// The icon for a file that is only known by its name.
@@ -322,7 +338,7 @@ fn by_extension(ext: &str) -> Option<Icon> {
         return Some(Icon::Code(language.1));
     }
     Some(match ext {
-        "zip" | "7z" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "txz" | "zst" | "lz4" | "lzma" | "cab" | "jar" => Icon::Archive,
+        "zip" | "7z" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "tbz" | "tbz2" | "xz" | "txz" | "zst" | "tzst" | "lz" | "tlz" | "lz4" | "tlz4" | "lzma" | "br" | "tbr" | "z" | "taz" | "cab" | "jar" | "xar" | "lha" | "lzh" | "arj" | "cpio" | "wim" | "esd" | "swm" => Icon::Archive,
         "deb" | "rpm" | "apk" | "flatpak" | "flatpakref" | "snap" | "appimage" | "msi" | "pkg" | "xpi" => Icon::Package,
         "torrent" | "magnet" => Icon::Torrent,
         "Makefile" | "Dockerfile" | "PKGBUILD" | "Containerfile" | "Justfile" | "asm" | "s" | "r" | "jl" | "ml" | "clj" | "erl" | "vim" | "patch" | "diff" | "gradle" | "cmake" => Icon::Code(""),
@@ -347,12 +363,13 @@ fn by_extension(ext: &str) -> Option<Icon> {
         "eml" | "msg" | "mbox" => Icon::Mail,
         "ttf" | "otf" | "woff" | "woff2" | "ttc" => Icon::Font,
         "stl" | "obj" | "3mf" | "gltf" | "glb" | "fbx" | "dae" | "blend" | "ply" | "step" | "stp" | "iges" | "igs" | "dwg" | "dxf" | "skp" | "scad" | "usdz" | "fcstd" => Icon::Model,
-        "iso" | "img" | "dmg" | "cue" | "nrg" => Icon::Disk,
+        "iso" | "img" | "dmg" | "cue" | "nrg" | "squashfs" | "sfs" | "udf" => Icon::Disk,
         "qcow2" | "vdi" | "vmdk" | "vhd" | "vhdx" | "ova" | "ovf" | "vbox" => Icon::Machine,
         "srt" | "vtt" | "ass" | "ssa" | "sub" => Icon::Subtitles,
         "ts2" | "mts" | "mkv" | "mp4" | "webm" | "mov" | "avi" | "m4v" | "flv" | "wmv" | "mpg" | "mpeg" | "ogv" | "m2ts" => Icon::Video,
         "svg" | "svgz" | "ai" | "eps" | "cdr" | "odg" | "afdesign" | "sketch" | "xd" => Icon::Vector,
-        "xcf" | "psd" | "psb" | "kra" | "krz" | "ora" | "procreate" | "afphoto" | "afpub" | "af" | "qoi" | "ff" | "pam" | "pfm" | "icns" => Icon::Image,
+        "xcf" | "psd" | "psb" | "kra" | "krz" | "ora" | "procreate" | "afphoto" | "afpub" | "af" | "qoi" | "ff" | "pam" | "pfm" | "icns" | "exr" | "hdr" | "dds" | "tga" => Icon::Image,
+        "gpl" | "aco" | "kpl" | "soc" | "sketchpalette" => Icon::Palette,
         _ => return None,
     })
 }
@@ -517,6 +534,7 @@ fn draw(cr: &cairo::Context, icon: Icon, px: i32, accent: Rgb, dark: bool) {
         Icon::Archive => (hue(204, 150, 62), &[Fill("M12 2 H16 V5.5 H12 Z M8 5.5 H12 V9 H8 Z M12 9 H16 V12.5 H12 Z"), Line("M8.5 15 H15.5 V21 H8.5 Z")]),
         Icon::Code(label) => return draw_code(cr, label, small, dark),
         Icon::Vector => (hue(226, 140, 48), &[Line("M5 18 C5 10 11 5 19 5 M5 5 H12 M19 12 V19"), Fill("M2.5 15.5 H7.5 V20.5 H2.5 Z M16.5 2.5 H21.5 V7.5 H16.5 Z")]),
+        Icon::Palette => (hue(214, 104, 92), &[Line("M12 3 A9 9 0 1 0 12 21 C13.6 21 14.2 19.9 14 18.7 C13.6 16.7 14.6 15.4 16.6 15.4 H18.2 C20 15.4 21 14.2 21 12 C21 7 17 3 12 3 Z"), Fill("M7.6 10.6 A1.6 1.6 0 1 1 7.5 10.6 Z M12 6.2 A1.6 1.6 0 1 1 11.9 6.2 Z M16.6 9.4 A1.6 1.6 0 1 1 16.5 9.4 Z")]),
         Icon::Subtitles => (hue(120, 118, 206), &[Line("M2.5 4.5 H21.5 V19.5 H2.5 Z M6 11.5 H10 M13 11.5 H18 M6 15.5 H13 M16 15.5 H18")]),
         Icon::Package => (hue(192, 112, 66), &[Line("M3 8.5 L6 3.5 H18 L21 8.5 V20.5 H3 Z M3 8.5 H21"), Fill("M9.5 8.5 H14.5 V15 L12 13 L9.5 15 Z")]),
         Icon::Torrent => (hue(82, 164, 88), &[Line("M12 3 V14 M7 9.5 L12 14.5 L17 9.5 M3 15 V20.5 H21 V15")]),
@@ -722,7 +740,7 @@ pub fn every() -> Vec<Icon> {
     let mut all = vec![Folder(None)];
     all.extend(places.map(|p| Folder(Some(p))));
     all.extend([
-        Hollow, Image, Vector, Video, Audio, Subtitles, Archive, Package, Torrent, Script, Web, Notebook, Text, Markdown, Log, Config, Key, Document, Book, Pdf, Sheet, Slides, Database, Calendar, Contact, Mail, Font, Model, Disk,
+        Hollow, Image, Vector, Palette, Video, Audio, Subtitles, Archive, Package, Torrent, Script, Web, Notebook, Text, Markdown, Log, Config, Key, Document, Book, Pdf, Sheet, Slides, Database, Calendar, Contact, Mail, Font, Model, Disk,
         Machine, Program, Unknown, Link, Broken, Locked, Shared, Code(""),
     ]);
     all.extend(LANGUAGES.iter().map(|l| Code(l.1)));
@@ -750,7 +768,7 @@ mod tests {
 
     #[test]
     fn names_give_kinds() {
-        for (name, icon) in [("a.RS", Icon::Code("RS")), (".env", Icon::Config), ("x.tar.gz", Icon::Archive), ("page.html", Icon::Web), ("k.pem", Icon::Key), ("a.svg", Icon::Vector), ("Makefile", Icon::Code(""))] {
+        for (name, icon) in [("a.RS", Icon::Code("RS")), (".env", Icon::Config), ("x.tar.gz", Icon::Archive), ("page.html", Icon::Web), ("k.pem", Icon::Key), ("a.svg", Icon::Vector), ("a.gpl", Icon::Palette), ("a.tar.lz", Icon::Archive), ("Makefile", Icon::Code(""))] {
             assert_eq!(named(name), icon, "{name}");
         }
     }

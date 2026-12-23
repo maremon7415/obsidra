@@ -12,6 +12,8 @@ Faster everywhere, films on the graphics card, and tools for people who write co
 - **Quick look is a small card** as large as its contents, for every file: what has no preview shows its facts, and a folder its size. <kbd>I</kbd> shows the details.
 - **The preview pane adds up** what a folder or a selection holds, by kind and size.
 - **Pictures of other programs:** Photoshop, GIMP, Krita, OpenRaster, Procreate, Sketch, Affinity, Illustrator, camera files, OpenEXR, Radiance, DDS, TGA, QOI and icons, with their colour profiles and small pictures in the folder.
+- **For designers:** pick colours under a magnifier as HEX, RGB, HSL or OKLCH, the colours a picture is made of, a histogram, layers, two pictures beside each other with one zoom, and palettes of GIMP, Krita, Adobe and LibreOffice as swatches.
+- **Many pictures at once:** size, format, names, a folder of their own, words in the corner, and what they say about the person taken out.
 - **For code and servers:** every file as its bytes, with what they mean as numbers and times; logs with levels in colour, a filter and following; the structure of JSON, YAML, TOML, XML and property lists beside the text; what is in programs, libraries, certificates, keys, compiled modules and Parquet files.
 - **Git:** the branch and what is not pushed in the status bar, a file against the last commit, links to the file or line on the website, who wrote a line, and files that Git is to ignore.
 - **Shorter ways for developers:** “Copy as” for paths and contents, “Open in editor”, new files of common types, and scripts that run in the terminal panel.

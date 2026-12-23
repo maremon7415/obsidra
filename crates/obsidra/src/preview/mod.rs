@@ -257,7 +257,11 @@ impl Viewer {
     }
 
     fn draw(self: &Rc<Self>, shown: Shown, entry: &Arc<Entry>) {
-        if let Some(room) = Room::of(&shown, self.widget.scale_factor()) {
+        let room = match &shown {
+            Shown::Own(_) if icons::of(entry) == Icon::Palette => Some(Room::palette(entry.size)),
+            _ => Room::of(&shown, self.widget.scale_factor()),
+        };
+        if let Some(room) = room {
             self.ask_room(room);
         }
         if !matches!(shown, Shown::Details(_) | Shown::About(_)) {

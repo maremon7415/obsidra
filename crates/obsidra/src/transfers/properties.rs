@@ -172,7 +172,7 @@ fn hero(paths: &[PathBuf], items: &[Details]) -> adw::PreferencesGroup {
     let (title, kind) = match items {
         [one] => {
             face.append(&picture(&one.entry.path(), one.entry.is_dir(), 96));
-            let kind = if one.entry.broken { t!("Broken link").into() } else { crate::icons::describe(&one.kind) };
+            let kind = if one.entry.broken { t!("Broken link").into() } else { crate::icons::describe_file(&one.entry, &one.kind) };
             (one.entry.display_name().into_owned(), if one.entry.is_link && !one.entry.broken { t!("Link to {kind}", kind = lower_first(&kind)) } else { kind })
         }
         many => {

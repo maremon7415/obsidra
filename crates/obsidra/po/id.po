@@ -4481,6 +4481,10 @@ msgid "Broken link"
 msgstr ""
 
 #: crates/obsidra/src/icons.rs
+msgid "Colour palette"
+msgstr ""
+
+#: crates/obsidra/src/icons.rs
 msgid "Desktop entry"
 msgstr ""
 

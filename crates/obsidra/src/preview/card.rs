@@ -71,6 +71,11 @@ impl Room {
         })
     }
 
+    /// Five colours in a row, and about 24 bytes for each of them.
+    pub fn palette(bytes: u64) -> Self {
+        Room::new(760.0, (bytes.div_ceil(120) as f32 * 136.0 + 40.0).clamp(180.0, 560.0))
+    }
+
     /// Short notes get a small card, long ones a page.
     fn text(text: &str, prose: bool) -> Self {
         const LINES: usize = 40;

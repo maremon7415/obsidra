@@ -225,7 +225,7 @@ pub fn kind(e: &Entry) -> (i64, String) {
     let titles = [t!("Folders"), t!("Pictures"), t!("Videos"), t!("Music and sound"), t!("Documents"), t!("Code and text"), t!("Archives"), t!("Programs"), t!("Fonts and disk images"), t!("Everything else")];
     let at = match icons::file_type(e).icon {
         Icon::Folder(_) => 0,
-        Icon::Image | Icon::Vector => 1,
+        Icon::Image | Icon::Vector | Icon::Palette => 1,
         Icon::Video => 2,
         Icon::Audio => 3,
         Icon::Document | Icon::Book | Icon::Pdf | Icon::Sheet | Icon::Slides => 4,

@@ -198,6 +198,21 @@ A small card over the folder. With two files selected it shows them side by side
 | Copy the marked text | <kbd>Ctrl</kbd> + <kbd>C</kbd> |
 | Open the file | <kbd>Enter</kbd> |
 
+### Pictures
+
+| | |
+|---|---|
+| File before or after | <kbd>←</kbd> <kbd>→</kbd> |
+| Fit, real size | <kbd>F</kbd>, <kbd>1</kbd> |
+| Turn right, turn left | <kbd>R</kbd>, <kbd>Shift</kbd> + <kbd>R</kbd> |
+| Crop, draw and brighten | <kbd>E</kbd> |
+| Pick colours under a magnifier | <kbd>C</kbd> |
+| Beside the next picture | <kbd>V</kbd> |
+| What is behind clear parts | <kbd>B</kbd> |
+| Details, with the colours and a histogram | <kbd>I</kbd> |
+| Other pictures of the folder | <kbd>T</kbd> |
+| Slide show | <kbd>F5</kbd> |
+
 ### Films and songs
 
 They open in small windows: a film fills its own, and its controls come when the pointer moves; a song has a compact player with the other files of its folder below it. Hold a film anywhere to move its window.
