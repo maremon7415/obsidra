@@ -169,3 +169,20 @@ fn a_square_stays_one() {
         assert!(area.w >= 593.0 && area.x + 1200.0 >= 0.0 && area.y + 750.0 >= 0.0 && area.y + 750.0 + area.h <= 1500.0);
     }
 }
+
+#[test]
+fn a_part_for_the_screen() {
+    // Two by three, half of it to be seen, and the same lying on its side.
+    let clear = Pixels::new([[200, 100, 50, 255], [0, 0, 0, 0], [10, 20, 30, 128], [40, 50, 60, 255], [9, 8, 7, 255], [1, 2, 3, 255]].concat(), (2, 3), 8, 4, 1).unwrap();
+    assert_eq!(clear.for_screen((0, 0), (9, 9), 1), (2, 3, vec![50, 100, 200, 255, 0, 0, 0, 0, 15, 10, 5, 128, 60, 50, 40, 255, 7, 8, 9, 255, 3, 2, 1, 255]));
+    assert_eq!(clear.for_screen((1, 1), (1, 1), 1), (1, 1, vec![60, 50, 40, 255]));
+    let (w, h, small) = clear.for_screen((0, 0), (2, 3), 2);
+    assert_eq!((w, h, &small[..4], &small[4..]), (1, 2, &[31, 40, 61, 159][..], &[5, 5, 5, 255][..]));
+    let wide: Vec<u8> = (0..60).collect();
+    let on_its_side = Pixels::new(wide.clone(), (5, 4), 15, 3, 6).unwrap();
+    let upright: Vec<u8> = (0..5).flat_map(|x| (0..4).rev().flat_map(move |y| (0..3).map(move |c| (y * 15 + x * 3 + c) as u8))).collect();
+    let upright = Pixels::new(upright, (4, 5), 12, 3, 1).unwrap();
+    for (from, size, step) in [((0, 0), (4, 5), 1), ((1, 2), (2, 2), 1), ((0, 0), (4, 5), 2), ((0, 0), (4, 5), 3)] {
+        assert_eq!(on_its_side.for_screen(from, size, step), upright.for_screen(from, size, step), "{from:?} {step}");
+    }
+}

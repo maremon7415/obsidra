@@ -6,6 +6,7 @@ use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
 use gtk::{cairo, gdk_pixbuf, glib, pango};
 use obsidra_core::Cancel;
+use obsidra_core::raster::preview::{self, Small};
 use obsidra_core::raster::{self, Found};
 use obsidra_core::text::secret;
 use std::io::Read;
@@ -54,10 +55,9 @@ fn sheet(path: &Path, kind: &str, px: i32) -> Option<Pixbuf> {
 
 /// Decodes a picture to fit `px`, the right way up.
 pub fn picture(path: &Path, px: i32) -> Option<Pixbuf> {
-    let fitting = |p: Pixbuf| {
-        let by = f64::from(px) / f64::from(p.width().max(p.height()));
-        if by >= 1.0 { Some(p) } else { p.scale_simple((f64::from(p.width()) * by).round().max(1.0) as i32, (f64::from(p.height()) * by).round().max(1.0) as i32, gdk_pixbuf::InterpType::Bilinear) }
-    };
+    if let Some(small) = preview::of(path, px as usize).filter(|s| s.sure && s.size.0.max(s.size.1) >= px as usize) {
+        return small_one(small, Some(px));
+    }
     let made = raster::read(path, Some(px as usize)).or_else(|| {
         let (format, w, h) = Pixbuf::file_info(path)?;
         // The library decodes all of a PNG first.
@@ -66,10 +66,10 @@ pub fn picture(path: &Path, px: i32) -> Option<Pixbuf> {
     match made {
         Some(Found::Pixels(r)) => {
             let row = r.wide * r.deep;
-            return fitting(Pixbuf::from_mut_slice(r.bytes, gdk_pixbuf::Colorspace::Rgb, r.deep == 4, 8, r.wide as i32, r.high as i32, row as i32));
+            return fitting(Pixbuf::from_mut_slice(r.bytes, gdk_pixbuf::Colorspace::Rgb, r.deep == 4, 8, r.wide as i32, r.high as i32, row as i32), px);
         }
         Some(Found::File { bytes, lies, .. }) => {
-            let stream = gtk::gio::MemoryInputStream::from_bytes(&gtk::glib::Bytes::from_owned(bytes));
+            let stream = gtk::gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(bytes));
             let p = Pixbuf::from_stream_at_scale(&stream, px, px, true, gtk::gio::Cancellable::NONE).ok()?;
             return if lies == 0 { p.apply_embedded_orientation() } else { turned(p, lies) };
         }
@@ -86,8 +86,31 @@ pub fn picture(path: &Path, px: i32) -> Option<Pixbuf> {
     made.apply_embedded_orientation().or(Some(made))
 }
 
+/// What a camera put into the photo, upright and without the black around it.
+pub fn small_one(small: Small, px: Option<i32>) -> Option<Pixbuf> {
+    let (x, y, w, h) = small.inside();
+    let stream = gtk::gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(small.bytes));
+    let p = Pixbuf::from_stream(&stream, gtk::gio::Cancellable::NONE).ok()?;
+    let said = p.option("orientation").and_then(|o| o.parse().ok()).unwrap_or(1);
+    let mut p = p.new_subpixbuf(x as i32, y as i32, (w as i32).min(p.width() - x as i32), (h as i32).min(p.height() - y as i32));
+    if let Some(px) = px {
+        p = fitting(p, px)?;
+    }
+    turned(p, if small.lies == 0 { said } else { small.lies })
+}
+
+/// Not larger than `px`.
+fn fitting(p: Pixbuf, px: i32) -> Option<Pixbuf> {
+    let by = f64::from(px) / f64::from(p.width().max(p.height()));
+    let side = |n: i32| (f64::from(n) * by).round().max(1.0) as i32;
+    if by >= 1.0 { Some(p) } else { p.scale_simple(side(p.width()), side(p.height()), gdk_pixbuf::InterpType::Bilinear) }
+}
+
 /// Set upright, as cameras count the ways a picture can lie.
-pub fn turned(p: Pixbuf, lies: u16) -> Option<Pixbuf> {
+fn turned(p: Pixbuf, lies: u16) -> Option<Pixbuf> {
+    if lies == 1 {
+        return Some(p);
+    }
     p.set_option("orientation", &lies.to_string()).then(|| p.apply_embedded_orientation()).flatten()
 }
 

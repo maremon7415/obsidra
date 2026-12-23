@@ -1,6 +1,7 @@
-//! Files that are more than their text or bytes: letters, calendars, contacts, databases, packages, torrents and
-//! 3D models. The window and the quick look show the same reader; the quick look has no frame.
+//! Files that are more than their text or bytes: letters, calendars, contacts, databases, packages, torrents,
+//! programs, certificates and 3D models. The window and the quick look show the same reader; the quick look has no frame.
 
+mod about;
 mod calendar;
 mod contacts;
 mod database;
@@ -38,11 +39,17 @@ pub const KINDS: &[Kind] = &[
     // "pkg.tar" stands for all endings of Arch.
     kind(&["deb", "rpm", "apk", "appimage", "flatpakref", "pkg.tar"], &["application/vnd.debian.binary-package", "application/x-rpm", "application/vnd.android.package-archive", "application/vnd.appimage", "application/vnd.flatpak.ref"], |f, _| package::make(Rc::downgrade(f), f.path())),
     kind(&["torrent"], &["application/x-bittorrent"], |f, _| torrent::make(Rc::downgrade(f), f.path())),
+    kind(
+        &["so", "o", "ko", "pem", "crt", "cer", "der", "csr", "p7b", "p7c", "pub", "key", "wasm", "pyc", "parquet", "srt", "vtt", "ass", "ssa"],
+        // Scripts count as programs by their type, and are for reading.
+        &["=application/x-executable", "=application/x-pie-executable", "application/x-sharedlib", "application/x-object", "application/x-core", "application/pkix-cert", "application/x-x509-ca-cert", "application/pkcs10", "application/pkcs7-mime", "application/wasm", "application/vnd.apache.parquet"],
+        |f, _| about::make(Rc::downgrade(f), f.path()),
+    ),
     kind(obsidra_core::kinds::model::ENDS, &["model/stl", "model/3mf", "model/obj", "model/gltf-binary", "model/gltf+json"], |f, _| model::make(Rc::downgrade(f), f.path())),
 ];
 
 /// The same in the same order, for a quick look.
-const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make, package::make, torrent::make, model::make];
+const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make, package::make, torrent::make, about::make, model::make];
 
 /// Whether one of the readers here shows it.
 pub fn knows(name: &str, mime: &str) -> bool {
