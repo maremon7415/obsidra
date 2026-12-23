@@ -304,7 +304,7 @@ impl Strip {
                 return glib::ControlFlow::Continue;
             }
             let across = scroller.hadjustment();
-            let left = strip.columns.borrow().get(strip.active.get()).and_then(|c| c.holder.compute_bounds(&strip.line)).map_or(0.0, |b| b.x() as f64);
+            let left = strip.columns.borrow().get(strip.active.get()).and_then(|c| c.holder.compute_bounds(&strip.line)).map_or(0.0, |b| if scroller.direction() == gtk::TextDirection::Rtl { (b.x() + b.width()) as f64 - across.page_size() } else { b.x() as f64 });
             let to = (across.upper() - across.page_size()).min(left).max(0.0);
             let motion = strip.motion.get().expect("set in new");
             if (across.value() - to).abs() > 1.0 && (motion.value_to() != to || motion.state() != adw::AnimationState::Playing) {

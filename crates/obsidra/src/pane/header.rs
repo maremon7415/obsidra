@@ -71,7 +71,7 @@ mod imp {
                 if let Some((x, w)) = place {
                     // The button's own padding (8px) hangs outside, so its text lines up with the rows.
                     let w = (w + 16).max(button.measure(gtk::Orientation::Horizontal, -1).0);
-                    button.allocate(w, height, -1, Some(gsk::Transform::new().translate(&graphene::Point::new(x as f32 - 8.0, 0.0))));
+                    button.allocate(w, height, -1, Some(gsk::Transform::new().translate(&graphene::Point::new(self.obj().from_start(x as f64 - 8.0, w) as f32, 0.0))));
                 }
             }
         }
@@ -82,7 +82,7 @@ mod imp {
             for (column, b, _) in &*self.titles.borrow() {
                 let clip = column.is_some() && obj.slid() > 0;
                 if clip {
-                    snapshot.push_clip(&graphene::Rect::new(edge, 0.0, obj.width() as f32, obj.height() as f32));
+                    snapshot.push_clip(&graphene::Rect::new(obj.from_start(edge as f64, obj.width()) as f32, 0.0, obj.width() as f32, obj.height() as f32));
                 }
                 obj.snapshot_child(b, snapshot);
                 if clip {
@@ -96,7 +96,7 @@ mod imp {
                 let before = self.obj().before(x);
                 let line = places.iter().find(|p| Some(p.0) == before).map(|p| p.1 - 12).or(places.last().map(|p| p.1 + p.2 + 6));
                 if let Some(line) = line {
-                    let mark = gsk::RoundedRect::from_rect(graphene::Rect::new(line as f32 - 1.0, 2.0, 3.0, self.obj().height() as f32 - 4.0), 1.5);
+                    let mark = gsk::RoundedRect::from_rect(graphene::Rect::new(obj.from_start(line as f64 - 1.0, 3) as f32, 2.0, 3.0, self.obj().height() as f32 - 4.0), 1.5);
                     snapshot.push_rounded_clip(&mark);
                     snapshot.append_color(&pane.accent(), mark.bounds());
                     snapshot.pop();
@@ -155,6 +155,11 @@ impl Header {
         self.queue_resize();
     }
 
+    /// All places here count from the side where lines begin.
+    fn from_start(&self, x: f64, wide: i32) -> f64 {
+        if self.direction() == gtk::TextDirection::Rtl { (self.width() - wide) as f64 - x } else { x }
+    }
+
     fn slid(&self) -> i32 {
         self.imp().pane.upgrade().map_or(0, |p| p.slid())
     }
@@ -204,7 +209,7 @@ impl Header {
         motion.connect_motion(glib::clone!(
             #[weak(rename_to = header)]
             self,
-            move |_, x, _| header.set_cursor_from_name(header.edge(x).or(header.imp().dragging.get()).map(|_| "col-resize"))
+            move |_, x, _| header.set_cursor_from_name(header.edge(header.from_start(x, 0)).or(header.imp().dragging.get()).map(|_| "col-resize"))
         ));
         self.add_controller(motion);
         let drag = gtk::GestureDrag::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
@@ -212,7 +217,7 @@ impl Header {
             #[weak(rename_to = header)]
             self,
             move |g, x, _| {
-                let edge = header.edge(x);
+                let edge = header.edge(header.from_start(x, 0));
                 header.imp().dragging.set(edge);
                 if edge.is_some() {
                     g.set_state(gtk::EventSequenceState::Claimed);
@@ -226,10 +231,12 @@ impl Header {
             pane,
             move |g, dx, _| {
                 let imp = header.imp();
+                let dx = if header.direction() == gtk::TextDirection::Rtl { -dx } else { dx };
                 if let Some((column, was)) = imp.dragging.get() {
                     return pane.set_column_width(column, was - dx as i32, row(&pane, header.width()), false);
                 }
                 let Some((from, _)) = g.start_point() else { return };
+                let from = header.from_start(from, 0);
                 // A click that shakes a little still sorts.
                 if imp.moving.get().is_none() && dx.abs() > 8.0 {
                     let on = header.places(header.width()).into_iter().find(|p| (p.1 as f64 - 8.0..(p.1 + p.2 + 8) as f64).contains(&from));
@@ -253,6 +260,7 @@ impl Header {
             #[weak]
             pane,
             move |_, dx, _| {
+                let dx = if header.direction() == gtk::TextDirection::Rtl { -dx } else { dx };
                 if let Some((column, was)) = header.imp().dragging.take() {
                     pane.set_column_width(column, was - dx as i32, row(&pane, header.width()), true);
                 }

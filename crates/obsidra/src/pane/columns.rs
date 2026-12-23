@@ -230,7 +230,7 @@ impl Pane {
             // The new one is the last, which may be out of sight until the rows are laid out wider.
             glib::timeout_add_local_once(std::time::Duration::from_millis(50), glib::clone!(#[weak(rename_to = pane)] self, move || {
                 let across = pane.imp().scroller.hadjustment();
-                across.set_value(across.upper());
+                across.set_value(if pane.direction() == gtk::TextDirection::Rtl { 0.0 } else { across.upper() });
             }));
         }
         self.wake_thumbnails();

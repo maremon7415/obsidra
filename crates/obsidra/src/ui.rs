@@ -7,6 +7,16 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use std::cell::Cell;
 
+/// The arrow keys as if all lines ran from left to right: Right leads on, Left back.
+pub fn ahead(on: &impl IsA<gtk::Widget>, key: gdk::Key) -> gdk::Key {
+    use gdk::Key as K;
+    match key {
+        K::Left | K::KP_Left if on.direction() == gtk::TextDirection::Rtl => K::Right,
+        K::Right | K::KP_Right if on.direction() == gtk::TextDirection::Rtl => K::Left,
+        key => key,
+    }
+}
+
 /// A flat button that is only an icon, so it always carries its name.
 pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::builder().icon_name(icon).tooltip_text(name).css_classes(["flat"]).valign(gtk::Align::Center).focus_on_click(false).build();
@@ -181,7 +191,9 @@ mod imp {
             let widget = self.obj();
             let (w, h) = (widget.width() as f32, widget.height() as f32);
             let named = |name: &str| widget.style_context().lookup_color(name).unwrap_or(widget.color());
-            let pill = |w: f32| gsk::RoundedRect::from_rect(graphene::Rect::new(0.0, 0.0, w, h), h / 2.0);
+            let rtl = widget.direction() == gtk::TextDirection::Rtl;
+            let pill = |wide: f32| gsk::RoundedRect::from_rect(graphene::Rect::new(if rtl { w - wide } else { 0.0 }, 0.0, wide, h), h / 2.0);
+            let (first, last) = if rtl { (w, 0.0) } else { (0.0, w) };
             let full = graphene::Rect::new(0.0, 0.0, w, h);
             snapshot.push_rounded_clip(&pill(w));
             snapshot.append_color(&named("hairline"), &full);
@@ -190,7 +202,7 @@ mod imp {
             if level > 0.0 {
                 snapshot.push_rounded_clip(&pill((w * level).max(h)));
                 let stops = [(0.0, "sheen_a"), (0.45, "sheen_b"), (1.0, "sheen_c")].map(|(at, name)| gsk::ColorStop::new(at, named(name)));
-                snapshot.append_linear_gradient(&full, &graphene::Point::new(0.0, 0.0), &graphene::Point::new(w, 0.0), &stops);
+                snapshot.append_linear_gradient(&full, &graphene::Point::new(first, 0.0), &graphene::Point::new(last, 0.0), &stops);
                 snapshot.pop();
             }
         }

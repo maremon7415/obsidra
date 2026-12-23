@@ -450,7 +450,7 @@ impl Quick {
         quick.widget.add_controller(click);
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(#[weak] quick, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
-            match key {
+            match ui::ahead(&quick.widget, key) {
                 gdk::Key::c if mods.contains(gdk::ModifierType::CONTROL_MASK) => match &*quick.viewer.pages.borrow() {
                     Some(pages) if pages.has_picked() => pages.copy(&pages.clipboard()),
                     _ => return glib::Propagation::Proceed,

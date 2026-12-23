@@ -30,7 +30,13 @@ impl Action {
     }
 
     pub fn keys_now(&self) -> Vec<String> {
-        crate::settings::get().keys.get(self.name).cloned().unwrap_or_else(|| self.keys.iter().map(|k| k.to_string()).collect())
+        let ours = |k: &&str| match *k {
+            // Back is where one came from.
+            "<Alt>Left" if gtk::Widget::default_direction() == gtk::TextDirection::Rtl => "<Alt>Right".into(),
+            "<Alt>Right" if gtk::Widget::default_direction() == gtk::TextDirection::Rtl => "<Alt>Left".into(),
+            key => key.into(),
+        };
+        crate::settings::get().keys.get(self.name).cloned().unwrap_or_else(|| self.keys.iter().map(ours).collect())
     }
 
     /// The first key as people read it: "Ctrl+Shift+P".

@@ -91,7 +91,7 @@ impl Node {
         // As in every tree: right opens or goes in, left shuts or goes out.
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(#[weak(rename_to = node)] self, #[upgrade_or] glib::Propagation::Proceed, move |_, key, _, mods| {
-            match key {
+            match ui::ahead(&node, key) {
                 _ if !mods.is_empty() => return glib::Propagation::Proceed,
                 gdk::Key::Right if !node.open.get() && node.arrow.is_sensitive() => node.toggle(),
                 gdk::Key::Right => _ = node.branches.borrow().first().map(|b| b.name.grab_focus()),

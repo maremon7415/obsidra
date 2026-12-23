@@ -179,7 +179,7 @@ mod imp {
             if let Some((x, y, w, h)) = board.band_area() {
                 let (dx, dy) = board.offset();
                 let accent = self.pane.upgrade().map_or(gdk::RGBA::BLACK, |p| p.accent());
-                let area = gsk::RoundedRect::from_rect(graphene::Rect::new((x - dx) as f32, (y - dy) as f32, w as f32, h as f32), 4.0);
+                let area = gsk::RoundedRect::from_rect(graphene::Rect::new(board.from_start((x - dx) as f64, w) as f32, (y - dy) as f32, w as f32, h as f32), 4.0);
                 snapshot.push_rounded_clip(&area);
                 snapshot.append_color(&accent.with_alpha(0.16), area.bounds());
                 snapshot.pop();
@@ -234,10 +234,24 @@ impl Board {
         self.imp().vadjustment.borrow().clone().unwrap_or_default()
     }
 
-    /// How far the content is scrolled.
+    /// How far the content is scrolled, across from the side where lines begin.
     pub fn offset(&self) -> (i32, i32) {
-        let value = |a: &RefCell<Option<gtk::Adjustment>>| a.borrow().as_ref().map_or(0, |a| a.value().round() as i32);
-        (value(&self.imp().hadjustment), value(&self.imp().vadjustment))
+        let (across, down) = (self.imp().hadjustment.borrow(), self.imp().vadjustment.borrow());
+        (across.as_ref().map_or(0, |a| self.across(a).round() as i32), down.as_ref().map_or(0, |a| a.value().round() as i32))
+    }
+
+    /// An adjustment always counts from the left.
+    fn across(&self, a: &gtk::Adjustment) -> f64 {
+        if self.is_mirrored() { a.upper() - a.page_size() - a.value() } else { a.value() }
+    }
+
+    fn is_mirrored(&self) -> bool {
+        self.direction() == gtk::TextDirection::Rtl
+    }
+
+    /// The layout counts from the left; from right to left everything stands on the other side.
+    fn from_start(&self, x: f64, wide: i32) -> f64 {
+        if self.is_mirrored() { (self.width() - wide) as f64 - x } else { x }
     }
 
     /// Every cell that shows a file now.
@@ -329,7 +343,9 @@ impl Board {
         for (adjustment, whole, page) in [(&imp.vadjustment, imp.layout.borrow().height, self.height()), (&imp.hadjustment, width, self.width())] {
             if let Some(a) = &*adjustment.borrow() {
                 let (whole, page) = (whole.max(page) as f64, page as f64);
-                a.configure(a.value().min(whole - page), 0.0, whole, 48.0, page * 0.9, page);
+                let mirrored = self.is_mirrored() && adjustment.as_ptr() == imp.hadjustment.as_ptr();
+                let value = if mirrored { whole - page - self.across(a).min(whole - page) } else { a.value().min(whole - page) };
+                a.configure(value, 0.0, whole, 48.0, page * 0.9, page);
             }
         }
     }
@@ -401,7 +417,7 @@ impl Board {
             cell.bind(at, &entry, self.list().is_selected(at));
             if let Some((x, y, w, h)) = layout.rect(at) {
                 let _ = cell.measure(gtk::Orientation::Horizontal, -1);
-                cell.allocate(w, h, -1, Some(gsk::Transform::new().translate(&graphene::Point::new((x - dx) as f32, (y - dy) as f32))));
+                cell.allocate(w, h, -1, Some(gsk::Transform::new().translate(&graphene::Point::new(self.from_start((x - dx) as f64, w) as f32, (y - dy) as f32))));
             }
         }
         self.place_heads(&layout, width, height, dy);
@@ -636,7 +652,7 @@ impl Board {
         }
         let page = (self.height() - self.imp().layout.borrow().head_height()).max(1);
         use gdk::Key as K;
-        let step = match key {
+        let step = match ui::ahead(self, key) {
             K::Left | K::KP_Left if pane.view() == ViewMode::Columns && !ctrl && !shift => return pane.across(false),
             K::Right | K::KP_Right if pane.view() == ViewMode::Columns && !ctrl && !shift => return pane.across(true),
             K::Left | K::KP_Left if !matches!(pane.view(), ViewMode::Details | ViewMode::Columns) => Step::Left,
@@ -846,6 +862,7 @@ impl Board {
 
     /// Starts a rubber band; `keep` adds to what is selected. Also called by the test script.
     pub fn band_begin(&self, x: f64, y: f64, keep: bool) {
+        let x = self.from_start(x, 0);
         let (dx, dy) = self.offset();
         let before = if keep { self.list().selection().copy() } else { gtk::Bitset::new_empty() };
         self.imp().band.replace(Some(Band { from: (x + dx as f64, y + dy as f64), pointer: (x, y), before, drawn: false }));
@@ -853,6 +870,7 @@ impl Board {
 
     /// True once the pointer has gone far enough to mean it.
     pub fn band_move(&self, x: f64, y: f64) -> bool {
+        let x = self.from_start(x, 0);
         {
             let mut band = self.imp().band.borrow_mut();
             let Some(band) = band.as_mut() else { return false };

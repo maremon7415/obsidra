@@ -80,7 +80,7 @@ mod imp {
 
         fn size_allocate(&self, _: i32, _: i32, _: i32) {
             if let Some(editor) = &*self.editor.borrow() {
-                let r = self.obj().editor_rect();
+                let r = self.obj().turned(self.obj().editor_rect());
                 let need = editor.measure(gtk::Orientation::Vertical, -1).1.max(r.height() as i32);
                 let y = r.y() + (r.height() - need as f32) / 2.0;
                 editor.allocate(r.width() as i32, need, -1, Some(gsk::Transform::new().translate(&graphene::Point::new(r.x(), y))));
@@ -99,7 +99,7 @@ mod imp {
             let cut = pane.view() == ViewMode::Photos || self.name.get().is_some_and(|l| self.written.get() && l.is_ellipsized());
             let mut lines = if cut { vec![entry.display_name().into_owned()] } else { vec![] };
             let (from, to) = self.marks.get();
-            let at = graphene::Point::new(x as f32, y as f32);
+            let at = graphene::Point::new(self.obj().from_start(x as f32, 0.0), y as f32);
             if (from..to).contains(&at.x()) || self.obj().places(&pane).icon.contains_point(&at) {
                 lines.extend(pane.marks_say(entry));
             }
@@ -113,7 +113,7 @@ glib::wrapper! {
     pub struct Cell(ObjectSubclass<imp::Cell>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-/// Where things are inside a cell of the current size.
+/// Where things are inside a cell of the current size, counted from the side where lines begin.
 struct Places {
     icon: graphene::Rect,
     name: graphene::Rect,
@@ -237,8 +237,26 @@ impl Cell {
     pub fn on_check(&self, x: f64, y: f64) -> bool {
         let Some(pane) = self.imp().pane.upgrade().filter(|p| p.check_boxes()) else { return false };
         let area = self.check_area(&pane);
+        let x = self.from_start(x as f32, 0.0);
         // Fingers and hasty hands get more than what is drawn.
-        (x as f32) < area.x() + area.width() + 8.0 && (matches!(pane.view(), ViewMode::Details | ViewMode::Compact | ViewMode::Columns) || (y as f32) < area.y() + area.height() + 8.0)
+        x < area.x() + area.width() + 8.0 && (matches!(pane.view(), ViewMode::Details | ViewMode::Compact | ViewMode::Columns) || (y as f32) < area.y() + area.height() + 8.0)
+    }
+
+    /// Where something `wide` that begins at `x` is in a layout from right to left, or the other way round.
+    fn from_start(&self, x: f32, wide: f32) -> f32 {
+        if self.direction() == gtk::TextDirection::Rtl { self.width() as f32 - x - wide } else { x }
+    }
+
+    fn turned(&self, r: graphene::Rect) -> graphene::Rect {
+        graphene::Rect::new(self.from_start(r.x(), r.width()), r.y(), r.width(), r.height())
+    }
+
+    /// Writes at the start or the end of the room from `x` on, whichever way the text itself runs.
+    fn write(&self, snapshot: &gtk::Snapshot, layout: &pango::Layout, (x, room): (f32, f32), y: f32, at_end: bool, color: &gdk::RGBA) {
+        let left = self.from_start(x, room);
+        let ink = layout.pixel_extents().1;
+        let to_right = at_end != (self.direction() == gtk::TextDirection::Rtl);
+        draw_text(snapshot, layout, if to_right { left + room - (ink.x() + ink.width()) as f32 } else { left - ink.x() as f32 }, y, color);
     }
 
     fn check_area(&self, pane: &Pane) -> graphene::Rect {
@@ -270,14 +288,14 @@ impl Cell {
     /// Whether the point is on the icon or the name rather than on the empty part of the row.
     pub fn on_content(&self, x: f64, y: f64) -> bool {
         let Some(pane) = self.imp().pane.upgrade() else { return false };
-        let at = graphene::Point::new(x as f32, y as f32);
+        let at = graphene::Point::new(self.from_start(x as f32, 0.0), y as f32);
         let mut p = self.places(&pane);
         if !matches!(pane.view(), ViewMode::Grid | ViewMode::Photos)
             && let Some(l) = self.imp().name.get()
         {
             p.name = graphene::Rect::new(p.name.x(), 0.0, (l.pixel_size().0 as f32 + 8.0).min(p.name.width()), p.name.height());
         }
-        p.icon.contains_point(&at) || p.name.contains_point(&at) || (p.name.y() == 0.0 && x < p.name.x() as f64)
+        p.icon.contains_point(&at) || p.name.contains_point(&at) || (p.name.y() == 0.0 && at.x() < p.name.x())
     }
 
     fn editor_rect(&self) -> graphene::Rect {
@@ -330,8 +348,9 @@ impl Cell {
         if faint {
             snapshot.push_opacity(if pane.is_cut(&entry) { 0.42 } else { 0.66 });
         }
-        self.paint_icon(snapshot, &pane, &entry, &places.icon, &accent, now);
-        crate::compare::paint(&pane, self.upcast_ref(), &entry, snapshot, &places.icon);
+        let icon = self.turned(places.icon);
+        self.paint_icon(snapshot, &pane, &entry, &icon, &accent, now);
+        crate::compare::paint(&pane, self.upcast_ref(), &entry, snapshot, &icon);
 
         if imp.editor.borrow().is_none() {
             let mut area = places.name;
@@ -345,7 +364,11 @@ impl Cell {
             layout.set_width((area.width().max(1.0) as i32) * pango::SCALE);
             let (tw, th) = layout.pixel_size();
             let y = if view == ViewMode::Grid { area.y() } else { ((height - th as f32) / 2.0).floor() };
-            draw_text(snapshot, layout, area.x(), y, &text);
+            if view == ViewMode::Grid {
+                draw_text(snapshot, layout, area.x(), y, &text);
+            } else {
+                self.write(snapshot, layout, (area.x(), area.width()), y, false, &text);
+            }
 
             // Tags and git state sit right behind the name, where the eye already is.
             let (mut x, mid) = if view == ViewMode::Grid {
@@ -356,14 +379,14 @@ impl Cell {
             };
             let start = x;
             for tag in &tags {
-                dot(snapshot, x + 4.0, mid, 4.0, &pane.tag_color(*tag));
+                dot(snapshot, self.from_start(x + 4.0, 0.0), mid, 4.0, &pane.tag_color(*tag));
                 x += 11.0;
             }
             if let Some(mark) = badge {
                 let color = git_color(mark);
                 let side = self.side_layout(&mark.to_string());
                 let (w, h) = side.pixel_size();
-                draw_text(snapshot, side, x + 1.0 + (12.0 - w as f32) / 2.0, mid - h as f32 / 2.0, &color);
+                draw_text(snapshot, side, self.from_start(x + 1.0 + (12.0 - w as f32) / 2.0, w as f32), mid - h as f32 / 2.0, &color);
                 x += 14.0;
             }
             imp.marks.set((start, x));
@@ -373,8 +396,8 @@ impl Cell {
             let edge = places.name.x() + places.name.width() + 7.0;
             let slid = pane.slid() > 0;
             if slid {
-                snapshot.append_color(&text.with_alpha(0.12), &graphene::Rect::new(edge, 0.0, 1.0, height));
-                snapshot.push_clip(&graphene::Rect::new(edge + 1.0, 0.0, width, height));
+                snapshot.append_color(&text.with_alpha(0.12), &self.turned(graphene::Rect::new(edge, 0.0, 1.0, height)));
+                snapshot.push_clip(&self.turned(graphene::Rect::new(edge + 1.0, 0.0, width, height)));
             }
             for (column, x, w) in pane.columns_at(self.width()) {
                 let label = pane.column_text(column, &entry);
@@ -386,18 +409,18 @@ impl Cell {
                 side.set_ellipsize(if matches!(column, Column::Folder | Column::Target) { pango::EllipsizeMode::Start } else { pango::EllipsizeMode::End });
                 side.set_alignment(if column.is_number() { pango::Alignment::Right } else { pango::Alignment::Left });
                 let y = ((height - side.pixel_size().1 as f32) / 2.0).floor();
-                draw_text(snapshot, side, x as f32, y, &soft);
+                self.write(snapshot, side, (x as f32, w as f32), y, column.is_number(), &soft);
             }
             if slid {
                 snapshot.pop();
             }
         }
         if view == ViewMode::Columns && entry.is_dir() {
-            let (x, mid) = (width - 13.0, height / 2.0);
+            let mid = height / 2.0;
             let b = gsk::PathBuilder::new();
-            b.move_to(x - 2.0, mid - 4.0);
-            b.line_to(x + 2.0, mid);
-            b.line_to(x - 2.0, mid + 4.0);
+            b.move_to(self.from_start(width - 15.0, 0.0), mid - 4.0);
+            b.line_to(self.from_start(width - 11.0, 0.0), mid);
+            b.line_to(self.from_start(width - 15.0, 0.0), mid + 4.0);
             snapshot.append_stroke(&b.to_path(), &gsk::Stroke::builder(1.5).line_cap(gsk::LineCap::Round).line_join(gsk::LineJoin::Round).build(), &soft);
         }
         if faint {
@@ -453,7 +476,7 @@ impl Cell {
         if let Some(length) = length {
             let side = self.side_layout(&length);
             let (tw, th) = side.pixel_size();
-            draw_text(snapshot, side, w - tw as f32 - 9.0, h - th as f32 - 6.0, &gdk::RGBA::WHITE);
+            draw_text(snapshot, side, self.from_start(w - tw as f32 - 9.0, tw as f32), h - th as f32 - 6.0, &gdk::RGBA::WHITE);
             free -= tw as f32 + 10.0;
         }
         if named && free > 20.0 {
@@ -461,12 +484,12 @@ impl Cell {
             side.set_width((free * pango::SCALE as f32) as i32);
             side.set_ellipsize(pango::EllipsizeMode::Middle);
             side.set_alignment(pango::Alignment::Left);
-            draw_text(snapshot, side, 10.0, h - side.pixel_size().1 as f32 - 6.0, &gdk::RGBA::WHITE);
+            self.write(snapshot, side, (10.0, free), h - side.pixel_size().1 as f32 - 6.0, false, &gdk::RGBA::WHITE);
         }
         let mut x = w - 14.0;
         for tag in pane.tags_of(entry).iter().rev() {
-            dot(snapshot, x, 14.0, 5.5, &gdk::RGBA::new(0.0, 0.0, 0.0, 0.35));
-            dot(snapshot, x, 14.0, 4.5, &pane.tag_color(*tag));
+            dot(snapshot, self.from_start(x, 0.0), 14.0, 5.5, &gdk::RGBA::new(0.0, 0.0, 0.0, 0.35));
+            dot(snapshot, self.from_start(x, 0.0), 14.0, 4.5, &pane.tag_color(*tag));
             x -= 13.0;
         }
         if picked {
@@ -492,7 +515,7 @@ impl Cell {
         if !pane.check_boxes() || pane.has_css_class("trail") || !(picked || flags.contains(gtk::StateFlags::PRELIGHT) || pane.selected_count() > 0) {
             return;
         }
-        let area = self.check_area(pane);
+        let area = self.turned(self.check_area(pane));
         let round = gsk::RoundedRect::from_rect(area, 6.0);
         snapshot.push_rounded_clip(&round);
         if picked {
