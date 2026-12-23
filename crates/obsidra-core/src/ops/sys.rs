@@ -1,11 +1,11 @@
 //! The system calls the standard library has no wrapper for, and the mount table.
 
 use std::ffi::{CString, OsStr, OsString};
-use std::fs::{File, Metadata};
+use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub fn c(path: &Path) -> io::Result<CString> {
@@ -139,6 +139,21 @@ pub fn sync_fs(path: &Path) -> io::Result<()> {
     }
 }
 
+/// The same for a few files and folders in `dir` only: the whole filesystem would also have to write what
+/// others are busy with.
+pub fn sync_few(dir: &Path, paths: &[PathBuf]) -> io::Result<()> {
+    for path in paths {
+        match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).and_then(|f| f.sync_all()) {
+            Ok(()) => {}
+            // The kernel tells about a failed write once, so asking in another way could hide it.
+            Err(e) if is(&e, &[libc::EIO, libc::ENOSPC, libc::EDQUOT]) => return Err(e),
+            // A link, or a file nobody may read.
+            Err(_) => return sync_fs(dir),
+        }
+    }
+    Ok(())
+}
+
 pub fn statfs(path: &Path) -> Option<libc::statfs> {
     let path = c(path).ok()?;
     let mut out = std::mem::MaybeUninit::<libc::statfs>::zeroed();
@@ -201,6 +216,11 @@ fn disk(dir: &Path) -> Option<PathBuf> {
 /// A spinning disk, where one stream is faster than eight.
 pub fn is_rotational(dir: &Path) -> bool {
     disk(dir).and_then(|d| std::fs::read(d.join("queue/rotational")).ok()).is_some_and(|v| v.first() == Some(&b'1'))
+}
+
+/// A stick, a card, or a disk in a USB case: it is pulled out once the copy says it is done.
+pub fn is_pluggable(dir: &Path) -> bool {
+    disk(dir).is_some_and(|d| std::fs::read(d.join("removable")).is_ok_and(|v| v.first() == Some(&b'1')) || d.components().any(|c| c.as_os_str().as_bytes().starts_with(b"usb")))
 }
 
 /// The same for every folder on one disk; a network share counts as a disk.

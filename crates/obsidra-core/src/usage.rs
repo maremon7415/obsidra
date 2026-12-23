@@ -294,11 +294,11 @@ mod tests {
         assert!(u.root.size >= 510_000);
         let names = ["a".into(), "b".into()];
         let size = u.root.size;
-        let mut root = u.root;
+        let mut root = Arc::new(u.root);
         assert!(root.at(&names).unwrap().is_dir);
-        let gone = root.remove(&names).unwrap();
+        let gone = Arc::make_mut(&mut root).remove(&names).unwrap();
         assert_eq!(root.size, size - gone.size);
-        assert!(root.at(&names).is_none() && root.remove(&names).is_none());
+        assert!(root.at(&names).is_none() && Arc::make_mut(&mut root).remove(&names).is_none());
     }
 
     #[test]
