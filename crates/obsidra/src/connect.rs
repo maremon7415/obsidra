@@ -57,7 +57,7 @@ fn address(window: &Window, dialog: &adw::Dialog, leave: Rc<dyn Fn()>) -> gtk::W
     kind.connect_selected_notify(glib::clone!(#[weak] port, #[weak] folder, move |k| {
         let (_, _, number, title) = KINDS[k.selected() as usize];
         port.set_value(number.into());
-        folder.set_title(&format!("{title} (optional)"));
+        folder.set_title(&t!("{title} (optional)", title = tr(title)));
     }));
 
     let form = adw::PreferencesGroup::builder().description(t!("You can also paste an address like sftp://host/folder straight into the path bar.")).build();

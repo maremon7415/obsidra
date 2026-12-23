@@ -75,7 +75,7 @@ fn row(line: &Line, now: bool, last: bool) -> gtk::ListBoxRow {
         _ if line.when == 0 => String::new(),
         (false, false) => moment(line.when),
         (false, true) => t!("{when}, as administrator", when = moment(line.when)),
-        (true, false) => format!("{}, undone", moment(line.when)),
+        (true, false) => t!("{when}, undone", when = moment(line.when)),
         (true, true) => t!("{when}, as administrator, undone", when = moment(line.when)),
     };
     if !under.is_empty() {

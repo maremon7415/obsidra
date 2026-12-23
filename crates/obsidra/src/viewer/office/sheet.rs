@@ -2062,7 +2062,7 @@ impl Reader for Sheets {
             }
             Some(Table::Text(t)) => {
                 let t = t.read().unwrap_or_else(|e| e.into_inner());
-                let mark = match t.mark { b'\t' => "tabs", b';' => "semicolons", b'|' => "bars", _ => "commas" };
+                let mark = match t.mark { b'\t' => t!("Tabs"), b';' => t!("Semicolons"), b'|' => t!("Bars"), _ => t!("Commas") };
                 format!("{size} · {mark} · {}", t.coding.name())
             }
             None => String::new(),

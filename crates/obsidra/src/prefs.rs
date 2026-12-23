@@ -41,7 +41,7 @@ fn language(window: &Window) -> adw::PreferencesGroup {
     let names: Vec<&str> = [t!("Same as the system")].into_iter().chain(choices.iter().map(|l| l.name)).collect();
     let now = settings::get().language;
     let row = adw::ComboRow::builder().title(t!("Language")).subtitle(t!("Changes the next time Obsidra starts")).model(&gtk::StringList::new(&names)).selected(codes.iter().position(|c| *c == now).unwrap_or(0) as u32).build();
-    let again = gtk::Button::builder().label(t!("Restart now")).tooltip_text(t!("Your tabs come back")).valign(gtk::Align::Center).visible(lang::changed()).css_classes(["suggested-action"]).build();
+    let again = gtk::Button::builder().label(t!("Restart now")).tooltip_text(t!("Your tabs come back")).valign(gtk::Align::Center).visible(lang::changed()).css_classes(["suggested-action", "pill-small"]).build();
     again.connect_clicked(glib::clone!(#[weak] window, move |_| window.restart()));
     row.add_suffix(&again);
     row.connect_selected_notify(move |r| {

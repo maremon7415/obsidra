@@ -2031,7 +2031,7 @@ msgstr "ফাইলের সাথে ফোল্ডার বাছা য�
 
 #: crates/obsidra/src/chooser/mod.rs
 msgid "In “{here}”"
-msgstr "“{here}” এ"
+msgstr "“{here}” ফোল্ডারে"
 
 #: crates/obsidra/src/chooser/mod.rs
 #: crates/obsidra/src/menu.rs
@@ -2437,6 +2437,10 @@ msgid "{n} file is on the way to {names}. Obsidra closes when that is done. If y
 msgid_plural "{n} files are on the way to {names}. Obsidra closes when that is done. If you quit now, the rest is uploaded the next time you open the drive."
 msgstr[0] "{names} এ {n}টি ফাইল যাচ্ছে। শেষ হলে Obsidra বন্ধ হবে। এখনই বন্ধ করলে, পরের বার ড্রাইভটি খুললে বাকিগুলো আপলোড হবে।"
 msgstr[1] "{names} এ {n}টি ফাইল যাচ্ছে। শেষ হলে Obsidra বন্ধ হবে। এখনই বন্ধ করলে, পরের বার ড্রাইভটি খুললে বাকিগুলো আপলোড হবে।"
+
+#: crates/obsidra/src/cloud.rs
+msgid "{service}, open"
+msgstr "{service}, খোলা আছে"
 
 #: crates/obsidra/src/commands/exec.rs
 msgid "A quotation mark or bracket is not closed."
@@ -3083,6 +3087,10 @@ msgstr "উইন্ডোজ শেয়ার (smb)"
 #: crates/obsidra/src/connect.rs
 msgid "You can also paste an address like sftp://host/folder straight into the path bar."
 msgstr "sftp://host/folder এর মতো ঠিকানা সরাসরি পাথ বারেও পেস্ট করতে পারেন।"
+
+#: crates/obsidra/src/connect.rs
+msgid "{title} (optional)"
+msgstr "{title} (না দিলেও চলে)"
 
 #: crates/obsidra/src/console/mod.rs
 #: crates/obsidra/src/pane/mod.rs
@@ -7753,7 +7761,7 @@ msgstr "বাড়তি ফাঁকা জায়গা মুছুন"
 
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Rename {count}"
-msgstr "{count} এর নাম বদলান"
+msgstr "নাম বদলান: {count}"
 
 #: crates/obsidra/src/transfers/bulk.rs
 msgid "Replace text"
@@ -7996,6 +8004,10 @@ msgstr "{when}, অ্যাডমিন হিসেবে"
 #: crates/obsidra/src/transfers/history.rs
 msgid "{when}, as administrator, undone"
 msgstr "{when}, অ্যাডমিন হিসেবে, আনডু করা"
+
+#: crates/obsidra/src/transfers/history.rs
+msgid "{when}, undone"
+msgstr "{when}, আনডু করা হয়েছে"
 
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Change dates cancelled"
@@ -9329,6 +9341,10 @@ msgid "{n} word"
 msgid_plural "{n} words"
 msgstr[0] "{n}টি শব্দ"
 msgstr[1] "{n}টি শব্দ"
+
+#: crates/obsidra/src/viewer/office/pages.rs
+msgid "{percent}% read"
+msgstr "{percent}% পড়া হয়েছে"
 
 #: crates/obsidra/src/viewer/office/pages.rs
 msgid "{place} · {words} · for viewing only"

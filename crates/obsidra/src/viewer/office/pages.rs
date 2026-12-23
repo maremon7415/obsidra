@@ -912,7 +912,7 @@ impl Reader for Pages {
         let place = if book.set.reading.is_some() {
             let (y, h) = (self.plane.at().1, self.plane.view().1);
             let all = Scene::size(self, self.plane.view()).1;
-            format!("{:.0}% read", if all > h + 1.0 { y / (all - h) * 100.0 } else { 100.0 })
+            t!("{percent}% read", percent = if all > h + 1.0 { (y / (all - h) * 100.0).round() as i64 } else { 100 })
         } else if book.done.get() {
             t!("Page {number} of {count}", number = i + 1, count = book.count())
         } else {

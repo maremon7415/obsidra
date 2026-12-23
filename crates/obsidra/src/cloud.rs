@@ -265,7 +265,7 @@ pub fn page(window: &Window, leave: Rc<dyn Fn()>) -> gtk::Widget {
         let open = mounted();
         have.set_visible(!remotes.is_empty());
         for remote in remotes {
-            let state = if open.contains(&remote.name) { format!("{}, open", remote.service()) } else { remote.service().to_owned() };
+            let state = if open.contains(&remote.name) { t!("{service}, open", service = remote.service()) } else { remote.service().to_owned() };
             let row = adw::ActionRow::builder().use_markup(false).title(&remote.name).subtitle(state).activatable(true).build();
             row.add_prefix(&gtk::Image::from_icon_name("obsidra-cloud-symbolic"));
             row.add_suffix(&gtk::Image::builder().icon_name("go-next-symbolic").css_classes(["soft"]).tooltip_text(t!("Open")).build());

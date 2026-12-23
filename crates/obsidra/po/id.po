@@ -2433,6 +2433,10 @@ msgid "{n} file is on the way to {names}. Obsidra closes when that is done. If y
 msgid_plural "{n} files are on the way to {names}. Obsidra closes when that is done. If you quit now, the rest is uploaded the next time you open the drive."
 msgstr[0] ""
 
+#: crates/obsidra/src/cloud.rs
+msgid "{service}, open"
+msgstr ""
+
 #: crates/obsidra/src/commands/exec.rs
 msgid "A quotation mark or bracket is not closed."
 msgstr ""
@@ -3076,6 +3080,10 @@ msgstr ""
 
 #: crates/obsidra/src/connect.rs
 msgid "You can also paste an address like sftp://host/folder straight into the path bar."
+msgstr ""
+
+#: crates/obsidra/src/connect.rs
+msgid "{title} (optional)"
 msgstr ""
 
 #: crates/obsidra/src/console/mod.rs
@@ -7940,6 +7948,10 @@ msgstr ""
 msgid "{when}, as administrator, undone"
 msgstr ""
 
+#: crates/obsidra/src/transfers/history.rs
+msgid "{when}, undone"
+msgstr ""
+
 #: crates/obsidra/src/transfers/mod.rs
 msgid "Change dates cancelled"
 msgstr ""
@@ -9252,6 +9264,10 @@ msgstr ""
 msgid "{n} word"
 msgid_plural "{n} words"
 msgstr[0] ""
+
+#: crates/obsidra/src/viewer/office/pages.rs
+msgid "{percent}% read"
+msgstr ""
 
 #: crates/obsidra/src/viewer/office/pages.rs
 msgid "{place} · {words} · for viewing only"
