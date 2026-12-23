@@ -71,6 +71,15 @@ impl Swipe {
     }
 }
 
+/// Pixels in a millisecond at the end. Fingers that rested before they lifted have none.
+fn speed(pace: &[(u32, f64)], now: u32) -> f64 {
+    let last = &pace[pace.partition_point(|s| now.saturating_sub(s.0) > 90)..];
+    match last {
+        [first, rest @ .., end] => (rest.iter().map(|s| s.1).sum::<f64>() + end.1) / f64::from(end.0.saturating_sub(first.0).max(8)),
+        _ => 0.0,
+    }
+}
+
 /// What lifting the fingers means at this part of the way and this speed towards it.
 fn counts(part: f64, speed: f64) -> bool {
     if part >= 1.0 { speed > -FLICK / 2.0 } else { part > 0.25 && speed > FLICK }
@@ -134,9 +143,7 @@ impl Pane {
             if !matches!(now, Now::Back | Now::Forward) {
                 return;
             }
-            let since = fingers.current_event_time().saturating_sub(90);
-            let speed = swipe.pace.borrow().iter().filter(|s| s.0 >= since).map(|s| s.1).sum::<f64>() / 90.0;
-            let done = counts(swipe.part.get(), speed);
+            let done = counts(swipe.part.get(), speed(&swipe.pace.borrow(), fingers.current_event_time()));
             swipe.end(done);
             match now {
                 Now::Back if done => pane.back(),
@@ -162,6 +169,8 @@ mod tests {
 
     #[test]
     fn lifting() {
+        assert_eq!(speed(&[(100, 9.0), (110, 10.0), (120, 10.0)], 125), 1.0);
+        assert_eq!(speed(&[(100, 9.0), (110, 10.0)], 400), 0.0);
         assert!(counts(1.0, 0.0) && counts(1.4, -0.1) && counts(0.4, 1.0));
         // Too short, slowly there, or on the way back again.
         assert!(!counts(0.1, 3.0) && !counts(0.9, 0.2) && !counts(1.2, -1.0));
