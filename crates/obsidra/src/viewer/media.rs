@@ -104,6 +104,8 @@ struct Player {
     round: Cell<Option<Part>>,
     way: Cell<Way>,
     turned: Cell<i32>,
+    /// Which opening of the panel with facts is the last.
+    facts: Cell<u32>,
     /// We move the line, not the user.
     quiet: Cell<bool>,
     turn: Cell<u64>,
@@ -221,6 +223,7 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         round: Cell::default(),
         way: Cell::new(Way::Copy),
         turned: Cell::default(),
+        facts: Cell::default(),
         quiet: Cell::default(),
         turn: Cell::default(),
         stirred: Cell::default(),

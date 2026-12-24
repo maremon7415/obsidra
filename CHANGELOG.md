@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-24)
 
 Faster everywhere, films on the graphics card, and tools for people who write code, take photos, design or cut films.
 
@@ -42,6 +42,15 @@ Faster everywhere, films on the graphics card, and tools for people who write co
 - A bold font was shown as the regular one in quick look when that is installed too.
 - Tables without row numbers in SQLite databases could be shown in another order than that of their key.
 - A film in the preview pane pushed the list of files aside.
+- Extracting with “Move the archive to the trash afterwards” keeps the archive when a file was skipped or 7-Zip was stopped halfway.
+- Zip and 7z refuse two names that would become the same in them, instead of keeping only one of the files.
+
+### Safer
+
+- A foreign Git repository could run a program of its own when its folder was opened, through a filter with “=” in its name.
+- A link in a hostile archive could point out of the folder it was extracted to.
+- A file that calls itself a film but is a list of web addresses no longer makes the player go online. Playlists of web radio don’t play for the same reason.
+- Small files made to fill the memory (pictures, palettes, programs, tables) are refused.
 
 ## 0.2.0 (2026-12-23)
 

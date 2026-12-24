@@ -1,6 +1,6 @@
 # Builds from a checkout: cd packaging && makepkg -si
 pkgname=obsidra
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Super fast, beautiful file manager'
 arch=(x86_64 aarch64)

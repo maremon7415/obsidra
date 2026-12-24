@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -54,6 +55,10 @@ fn off(root: &Path) -> Option<Vec<OsString>> {
     while let (Some(scope), Some(key)) = (parts.next(), parts.next()) {
         if matches!(scope, b"local" | b"worktree") && key.starts_with(b"filter.") {
             let name = &key[..key.iter().rposition(|&b| b == b'.')?];
+            // "-c" ends a name at its first "=", so a filter "a=b" could not be switched off.
+            if name.contains(&b'=') {
+                return None;
+            }
             for value in [&b".clean="[..], b".process=", b".required=false"] {
                 off.push("-c".into());
                 off.push(OsStr::from_bytes(&[name, value].concat()).to_owned());
@@ -164,11 +169,10 @@ fn encoded(bytes: &[u8]) -> String {
 pub fn ignore(paths: &[PathBuf]) -> io::Result<()> {
     let first = paths.first().and_then(|p| p.parent()?.canonicalize().ok()).ok_or(ErrorKind::NotFound)?;
     let root = root(&first).ok_or(ErrorKind::NotFound)?;
-    let list = root.join(".gitignore");
-    let old = match std::fs::read(&list) {
-        Err(e) if e.kind() == ErrorKind::NotFound => vec![],
-        other => other?,
-    };
+    // Git reads no list that is a link, and a foreign repository's could point at any file of the person.
+    let mut list = std::fs::File::options().read(true).append(true).create(true).custom_flags(libc::O_NOFOLLOW).open(root.join(".gitignore"))?;
+    let mut old = vec![];
+    list.read_to_end(&mut old)?;
     let mut add = vec![];
     if !old.is_empty() && !old.ends_with(b"\n") {
         add.push(b'\n');
@@ -195,7 +199,7 @@ pub fn ignore(paths: &[PathBuf]) -> io::Result<()> {
             add.push(b'\n');
         }
     }
-    std::fs::File::options().append(true).create(true).open(list)?.write_all(&add)
+    list.write_all(&add)
 }
 
 /// A git that runs nothing the repository names, except the filters that `config` has to switch off.
@@ -294,6 +298,33 @@ mod tests {
     fn git(dir: &Path, args: &[&str]) {
         let ok = Command::new("git").arg("-C").arg(dir).args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]).args(args).stdout(Stdio::null()).stderr(Stdio::null()).status();
         assert!(ok.unwrap().success(), "{args:?}");
+    }
+
+    #[test]
+    fn hostile_repositories() {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("in");
+        fs::create_dir(&p).unwrap();
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        git(&p, &["init", "-q"]);
+        fs::write(p.join("file"), "one").unwrap();
+        git(&p, &["add", "."]);
+        git(&p, &["commit", "-q", "-m", "one"]);
+        // The name of the filter holds a "=".
+        let ran = t.path().join("ran");
+        git(&p, &["config", "filter.a=b.clean", &format!("touch '{}'; cat", ran.display())]);
+        fs::write(p.join(".gitattributes"), "* filter=a=b\n").unwrap();
+        fs::write(p.join("file"), "two").unwrap();
+        status(&p);
+        assert!(!ran.exists());
+        // The list of what to ignore is a link to a file of the person.
+        let mine = t.path().join("bashrc");
+        fs::write(&mine, "mine\n").unwrap();
+        std::os::unix::fs::symlink(&mine, p.join(".gitignore")).unwrap();
+        assert!(ignore(&[p.join("file")]).is_err());
+        assert_eq!(fs::read_to_string(&mine).unwrap(), "mine\n");
     }
 
     #[test]

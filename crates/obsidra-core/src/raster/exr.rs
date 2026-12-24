@@ -165,13 +165,17 @@ pub fn read(file: &mut (impl Read + Seek), want: usize) -> Option<Raster> {
     let threads = rayon::current_num_threads().max(1);
     // So many rows of blocks at once that all processors have work.
     let batch = (threads * 2).div_ceil(across).max(1);
+    // Several gigabytes are no picture. What is stored of each pixel, and what is made of it:
+    let deep = part.channels.iter().map(|c| c.bytes()).sum::<usize>() + 4;
+    let band = wide.checked_mul(lines.min(high)).filter(|b| *b <= MOST)? * deep;
+    let batch = batch.min((1 << 30) / band.max(1)).max(1);
     let bands: Vec<usize> = (0..high.div_ceil(lines)).collect();
     let mut some = false;
     for bands in bands.chunks(batch) {
         let mut blocks = vec![];
         for band in bands {
             for i in 0..across {
-                blocks.push(block(file, *offsets.get(band * across + i)?, several, tile, (wide, high), lines, (i, *band)).filter(|b| b.bytes.len() <= 256 << 20));
+                blocks.push(block(file, *offsets.get(band * across + i)?, several, tile, (wide, high), (lines, deep), (i, *band)).filter(|b| b.bytes.len() <= 256 << 20));
             }
         }
         let made: Vec<Option<Vec<u8>>> = blocks.par_iter().map(|b| b.as_ref().and_then(|b| colours(part, b, &picture, &light))).collect();
@@ -212,13 +216,15 @@ fn opaque(r: Raster) -> Raster {
     Raster { bytes, deep: 3, ..r }
 }
 
-fn block(file: &mut (impl Read + Seek), at: u64, several: bool, tile: Option<(usize, usize)>, (wide, high): (usize, usize), lines: usize, (i, band): (usize, usize)) -> Option<Block> {
+fn block(file: &mut (impl Read + Seek), at: u64, several: bool, tile: Option<(usize, usize)>, (wide, high): (usize, usize), (lines, deep): (usize, usize), (i, band): (usize, usize)) -> Option<Block> {
     go(file, at)?;
     skip(file, if several { 4 } else { 0 } + if tile.is_some() { 16 } else { 4 })?;
     let long = u64::from(number(file)?);
-    let bytes = take(file, long)?;
     let (x, y) = (tile.map_or(0, |t| i * t.0), band * lines);
-    Some(Block { x, y, wide: tile.map_or(wide, |t| t.0.min(wide - x)), high: lines.min(high - y), bytes })
+    let (wide, high) = (tile.map_or(wide, |t| t.0.min(wide - x)), lines.min(high - y));
+    // Packed is never much larger than plain, and many blocks can name the same bytes.
+    let bytes = take(file, Some(long).filter(|l| *l <= (wide * high * deep * 2 + 4096) as u64)?)?;
+    Some(Block { x, y, wide, high, bytes })
 }
 
 /// The pixels of a block as a screen shows them.

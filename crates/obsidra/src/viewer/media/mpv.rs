@@ -818,6 +818,8 @@ const OPTIONS: &[(&CStr, &CStr)] = &[
     (c"config", c"no"),
     (c"load-scripts", c"no"),
     (c"ytdl", c"no"),
+    // A file that calls itself a film can be a list of addresses. Looking at it must tell nobody.
+    (c"access-references", c"no"),
     (c"terminal", c"no"),
     (c"vo", c"libmpv"),
     (c"hwdec", c"auto-safe"),

@@ -12,6 +12,8 @@ pub const ENDS: &[&str] = &["gpl", "ase", "aco", "act", "kpl", "soc", "sketchpal
 /// No palette is larger, and none has more colours than can be looked at.
 const LARGEST: u64 = 8 << 20;
 const MOST: usize = 20_000;
+/// Letters of a name. That of a group is kept with each of its colours.
+const NAME: usize = 200;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swatch {
@@ -142,7 +144,7 @@ impl<'a> Bytes<'a> {
 
     fn words(&mut self, n: usize) -> Option<String> {
         let units: Vec<u16> = self.take(n * 2)?.as_chunks::<2>().0.iter().map(|b| u16::from_be_bytes(*b)).take_while(|u| *u != 0).collect();
-        Some(String::from_utf16_lossy(&units).chars().filter(|c| !c.is_control()).collect())
+        Some(String::from_utf16_lossy(&units).chars().filter(|c| !c.is_control()).take(NAME).collect())
     }
 }
 
@@ -155,6 +157,9 @@ fn ase(bytes: &[u8]) -> Option<Palette> {
     let count = all.u32()?;
     let (mut out, mut group) = (Palette::default(), String::new());
     for _ in 0..count.min(100_000) {
+        if out.colours.len() >= MOST {
+            break;
+        }
         let (Some(kind), Some(long)) = (all.u16(), all.u32()) else { break };
         let Some(block) = all.take(long as usize) else { break };
         let mut block = Bytes(block);
@@ -238,7 +243,10 @@ fn krita(path: &Path) -> Option<Palette> {
     zip.by_name("colorset.xml").ok()?.take(LARGEST).read_to_string(&mut text).ok()?;
     let (mut out, mut group, mut name) = (Palette::default(), String::new(), String::new());
     for part in PART.captures_iter(&text) {
-        let get = |want: &str| WORD.captures_iter(&part[2]).find(|w| &w[1] == want).map(|w| crate::raster::unescaped(&w[2]));
+        if out.colours.len() >= MOST {
+            break;
+        }
+        let get = |want: &str| WORD.captures_iter(&part[2]).find(|w| &w[1] == want).map(|w| crate::raster::unescaped(&w[2]).chars().take(NAME).collect::<String>());
         let number = |want| get(want).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
         let colour = match &part[1] {
             "ColorSet" => {

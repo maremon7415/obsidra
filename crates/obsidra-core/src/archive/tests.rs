@@ -159,6 +159,9 @@ fn hostile_tar_stays_inside() {
     // Alone each link stays inside, together they leave.
     tar_member(&mut b, "p/q/r", T::Symlink, "../..", b"", 0o777);
     tar_member(&mut b, "sly", T::Symlink, "p/q/r/../secret", b"", 0o777);
+    // The scratch folder has nothing there, but where the files go in the end there is something.
+    tar_member(&mut b, "late", T::Symlink, "p/q/r/../elsewhere", b"", 0o777);
+    tar_member(&mut b, "p/fine", T::Symlink, "../missing/../ok.txt", b"", 0o777);
     tar_member(&mut b, "hard", T::Link, secret.to_str().unwrap(), b"", 0o644);
     tar_member(&mut b, "hard2", T::Link, "../secret", b"", 0o644);
     tar_member(&mut b, "twin", T::Link, "ok.txt", b"", 0o644);
@@ -181,6 +184,8 @@ fn hostile_tar_stays_inside() {
         assert!(!root.join(gone).exists(), "{gone}");
     }
     assert!(root.join("sly").symlink_metadata().is_err());
+    assert!(root.join("late").symlink_metadata().is_err());
+    assert!(root.join("p/fine").is_symlink());
     assert!(root.join("door").is_dir() && !root.join("door").is_symlink());
     let mut all = vec![root.clone()];
     while let Some(dir) = all.pop() {
@@ -1239,4 +1244,36 @@ fn packs_text_that_only_looks_random() {
         let size = fs::metadata(&to).unwrap().len() as usize;
         assert!(size < text.len() * 80 / 100, "{format:?}: {size}");
     }
+}
+
+#[test]
+fn originals_that_changed_are_noticed() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("in");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("log"), "one").unwrap();
+    let now = || moment(&[dir.clone()], &Cancel::default());
+    let before = now().unwrap();
+    assert!(before == now().unwrap());
+    fs::OpenOptions::new().append(true).open(dir.join("log")).unwrap().write_all(b"two").unwrap();
+    assert!(before != now().unwrap());
+    let before = now().unwrap();
+    fs::write(dir.join("new"), "").unwrap();
+    assert!(before != now().unwrap());
+    let _socket = std::os::unix::net::UnixListener::bind(dir.join("socket")).unwrap();
+    assert!(now().is_err());
+}
+
+#[test]
+fn names_that_are_no_text_stay_apart() {
+    use std::os::unix::ffi::OsStrExt;
+    let t = tempfile::tempdir().unwrap();
+    let files = [&b"caf\xe8"[..], b"caf\xe9"].map(|n| t.path().join(std::ffi::OsStr::from_bytes(n)));
+    for f in &files {
+        fs::write(f, f.as_os_str().as_bytes()).unwrap();
+    }
+    let pack = |name: &str, format, files: &[PathBuf]| create(&t.path().join(name), files, &Options { format, ..Default::default() }, &Cancel::default(), QUIET);
+    assert!(pack("a.zip", Format::Zip, &files).is_err());
+    assert!(pack("b.zip", Format::Zip, &files[..1]).is_ok());
+    assert!(pack("a.tar.gz", Format::TarGz, &files).is_ok());
 }

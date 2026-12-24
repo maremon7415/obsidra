@@ -18,7 +18,7 @@ mod zipped;
 
 pub(crate) use create::dos_time;
 use crate::t;
-pub use create::{Format, Level, Options, create};
+pub use create::{Format, Level, Moment, Options, create, moment};
 pub use details::{Details, details};
 pub use edit::{Change, Clash, Tested, change, clashes, holds, may_change, rewrite, test, write_new};
 pub(crate) use edit::put_in_place;

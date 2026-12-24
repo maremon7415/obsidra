@@ -1,29 +1,6 @@
-# Where the work stands
+# Notes for developers
 
-Notes for whoever goes on with the branch `claude/happy-rubin-ozw880` (pull request #1), so that nothing has to be found out twice. What is new for people is in [CHANGELOG.md](../CHANGELOG.md) under "Unreleased", how the code is laid out and its rules in [CONTRIBUTING.md](../CONTRIBUTING.md). Delete this file when the branch is merged and the list at the end is empty.
-
-State of 23 December 2026: everything planned is built, translated into Bangla (3159 of 3159 texts) and pushed. `cargo clippy --locked --all-targets` has no warnings, 436 tests pass, `packaging/check.sh` passes. These were run by hand on Linux with GTK 4.14 and libadwaita 1.5; no CI has run.
-
-## What to try on a real computer
-
-None of this could be tried where the work was done: a virtual machine without a graphics card, loudspeakers or sticks.
-
-```bash
-git fetch origin && git switch claude/happy-rubin-ozw880 && git pull --ff-only
-cargo build --release --locked
-OBSIDRA_NEW_INSTANCE=1 OBSIDRA_CONFIG_DIR=/tmp/obsidra-try ./target/release/obsidra
-```
-
-Without `OBSIDRA_NEW_INSTANCE` an installed Obsidra that is running opens the window instead of the new one. The second variable leaves your settings alone. Files are real: what is deleted there is deleted.
-
-- [ ] A film opens at once with its small picture, plays smoothly in 1080p and 4K, and its window closes at once. The same with <kbd>Space</kbd>.
-- [ ] From film to film with <kbd>Alt</kbd> + <kbd>→</kbd>, twenty times: no stutter, and the memory does not keep growing.
-- [ ] A song in the compact player; sound through PipeWire and through Bluetooth.
-- [ ] A very small window (<kbd>W</kbd>), full screen, and a screen scaled to 125 or 150 %.
-- [ ] Copying to a real stick, pulling it out in between, and a network share that is switched off while it is open.
-- [ ] A folder with thousands of your own photos: scrolling, zoom, small pictures.
-- [ ] zip, 7z and rar files of your own, with and without a password.
-- [ ] The Bangla texts, technical words above all.
+Why some things are as they are, how to measure, and what is known not to work. The layout of the code and its rules are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Decisions, and why
 
@@ -31,15 +8,15 @@ Without `OBSIDRA_NEW_INSTANCE` an installed Obsidra that is running opens the wi
 - **Nothing on the interface thread asks mpv and waits.** mpv answers nothing while it opens the loudspeakers (0.3 s here), and lets go of its last picture 0.2 s after a film is closed. So `ask` runs on another thread, and `dispose` leaves the end to the thread "film over".
 - **Whatever `engine::open` realizes, `engine::close` has to unrealize.** GTK's stream holds on to itself in between; that kept every film in memory.
 - **Nothing is drawn before mpv has had a picture** (`begun`): what it draws until then is black and would replace the small picture.
-- **Quick look is a card as large as its contents, films and songs have small windows.** Asked for by the owner: nothing opens in a full window by itself.
+- **Quick look is a card as large as its contents, films and songs have small windows.** Nothing opens in a full window by itself.
 - **Fonts are shown in the script they are made for** (`font::words` in the core): one other script beside Latin letters counts as made for it, several mean a font for all the world.
 - **Editors are offered only for what they can edit** (`icons::is_for_editors`).
 
 ## Measured
 
-Release builds of 0.2.0 and of this branch in turns, four cores, no graphics card, median of three to five:
+Release builds of 0.2.0 and 0.3.0 in turns, four cores, no graphics card, median of three to five:
 
-| | 0.2.0 | Now |
+| | 0.2.0 | 0.3.0 |
 |---|---|---|
 | Start with a small folder, until it is over again | 384 ms | 368 ms |
 | Open 100,000 files in a running window | 140 ms | 123 ms |
@@ -80,7 +57,3 @@ cargo run --release -p obsidra-core --example archive_bench -- /some/folder
 - **Fonts:** installing one has no undo in the app.
 - **Developers:** names in programs are shown as the compiler wrote them, Parquet files show their columns and not their rows, and structures stop at 512 MB for JSON and 48 MB for the others.
 - **Network:** a share that does not answer can hold up other shares, though not the window.
-
-## Ideas that were left
-
-Bytes in quick look, exports of the system journal, `.p12` files, and a page for the history of a Git repository.

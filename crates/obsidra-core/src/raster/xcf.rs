@@ -1,8 +1,11 @@
 //! GIMP's XCF: the layers laid over each other as GIMP does it, a tile at a time, so that no layer is ever held as a whole.
 
 use super::*;
+use std::time::{Duration, Instant};
 
 const TILE: usize = 64;
+/// No drawing of a person takes so long.
+const LONGEST: Duration = Duration::from_secs(30);
 
 struct Head {
     wide: usize,
@@ -216,13 +219,18 @@ pub fn read(file: &mut (impl Read + Seek), want: usize) -> Option<Raster> {
     }
     let groups: Vec<(Vec<u64>, bool, f32)> = sheets.iter().filter(|s| s.group).map(|s| (s.path.clone(), s.shown, s.opacity)).collect();
     let mut paper = vec![0u8; wide * high * 4];
+    // A small file can name the same large layer thousands of times.
+    let until = Instant::now() + LONGEST;
     // From below.
     for s in sheets.iter().rev().filter(|s| s.shown && !s.group && s.opacity > 0.0) {
         let around: Vec<_> = groups.iter().filter(|g| s.path.len() > g.0.len() && s.path.starts_with(&g.0)).collect();
         if around.iter().all(|g| g.1) {
             let opacity = around.iter().map(|g| g.2).product::<f32>() * s.opacity;
             // What is damaged is left out.
-            let _ = lay(file, &head, &numbers, s, opacity, &mut paper);
+            let _ = lay(file, &head, &numbers, s, opacity, &mut paper, until);
+            if Instant::now() > until {
+                return None;
+            }
         }
     }
     let mut out = Shrink::new(wide, high, 4, want)?;
@@ -230,7 +238,7 @@ pub fn read(file: &mut (impl Read + Seek), want: usize) -> Option<Raster> {
     Some(out.done().plain())
 }
 
-fn lay(file: &mut (impl Read + Seek), head: &Head, numbers: &Numbers, s: &Sheet, opacity: f32, paper: &mut [u8]) -> Option<()> {
+fn lay(file: &mut (impl Read + Seek), head: &Head, numbers: &Numbers, s: &Sheet, opacity: f32, paper: &mut [u8], until: Instant) -> Option<()> {
     if s.wide == 0 || s.high == 0 || s.wide > SIDE || s.high > SIDE {
         return None;
     }
@@ -251,6 +259,9 @@ fn lay(file: &mut (impl Read + Seek), head: &Head, numbers: &Numbers, s: &Sheet,
     };
     let across = s.wide.div_ceil(TILE);
     for (i, at) in places.iter().enumerate() {
+        if Instant::now() > until {
+            return None;
+        }
         let (left, top) = (i % across * TILE, i / across * TILE);
         let (w, h) = (TILE.min(s.wide - left), TILE.min(s.high.checked_sub(top)?));
         let (x, y) = (i64::from(s.x) + left as i64, i64::from(s.y) + top as i64);

@@ -318,12 +318,15 @@ impl Player {
             return;
         }
         self.panel.set_visible(on);
+        // The loop of the last time may still be asleep.
+        let turn = self.facts.get().wrapping_add(1);
+        self.facts.set(turn);
         if !on {
             return;
         }
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = player)] self, async move {
             let mut were = vec![];
-            while player.panel.is_visible() && player.body.root().is_some() {
+            while player.facts.get() == turn && player.body.root().is_some() {
                 let facts = player.learn().await;
                 if facts != were {
                     while let Some(old) = player.panel.first_child() {

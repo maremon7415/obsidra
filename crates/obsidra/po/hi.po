@@ -1021,6 +1021,10 @@ msgid "This kind of archive can only be read"
 msgstr ""
 
 #: crates/obsidra-core/src/archive/create.rs
+msgid "Two names would be the same in this kind of archive: {name}. A tar.gz keeps both."
+msgstr ""
+
+#: crates/obsidra-core/src/archive/create.rs
 #: crates/obsidra-core/src/archive/zipped.rs
 msgid "{path} can't be put in an archive"
 msgstr ""
@@ -1206,6 +1210,10 @@ msgstr ""
 
 #: crates/obsidra-core/src/archive/names.rs
 msgid "Western European, Windows"
+msgstr ""
+
+#: crates/obsidra-core/src/archive/outside.rs
+msgid "7-Zip was stopped before it was done"
 msgstr ""
 
 #: crates/obsidra-core/src/archive/outside.rs
@@ -7442,6 +7450,10 @@ msgid "The archive is tested first"
 msgstr ""
 
 #: crates/obsidra/src/tools/compress.rs
+msgid "The archive was made, but the originals changed meanwhile and were kept"
+msgstr ""
+
+#: crates/obsidra/src/tools/compress.rs
 msgid "The archive was not created"
 msgstr ""
 
@@ -13589,11 +13601,31 @@ msgid "Drives, phones, cloud drives and network servers in the sidebar, and shar
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Faster everywhere, films on the graphics card, and tools for people who write code, take photos, design or cut films."
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Films and songs play in small windows of their own, with chapters, single pictures and parts to save"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "For developers: Git, logs, the structure of JSON and YAML, any file as bytes, and a terminal"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Foreign archives, repositories and films can do less harm"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Git in the status bar, any file as its bytes, logs that follow, and the structure of JSON, YAML and TOML"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Its window for opening and saving files in other apps too, when you switch that on"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "More kinds of archives, packed on every core, and damaged ones give out what is still good"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
@@ -13617,7 +13649,15 @@ msgid "Photoshop, GIMP, Krita and camera files with previews, and films in a sma
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Photoshop, GIMP, Krita and camera files, a colour picker, palettes, and a window for fonts"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined"
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Quick look is a small card for every file, and shows its facts"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml

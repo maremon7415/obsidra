@@ -1021,6 +1021,10 @@ msgid "This kind of archive can only be read"
 msgstr "এই ধরনের আর্কাইভ শুধু পড়া যায়"
 
 #: crates/obsidra-core/src/archive/create.rs
+msgid "Two names would be the same in this kind of archive: {name}. A tar.gz keeps both."
+msgstr "এই ধরনের আর্কাইভে দুটি নাম একই হয়ে যাবে: {name}। tar.gz দুটিই রাখে।"
+
+#: crates/obsidra-core/src/archive/create.rs
 #: crates/obsidra-core/src/archive/zipped.rs
 msgid "{path} can't be put in an archive"
 msgstr "{path} আর্কাইভে রাখা যায় না"
@@ -1207,6 +1211,10 @@ msgstr "পশ্চিম ইউরোপীয়, DOS"
 #: crates/obsidra-core/src/archive/names.rs
 msgid "Western European, Windows"
 msgstr "পশ্চিম ইউরোপীয়, Windows"
+
+#: crates/obsidra-core/src/archive/outside.rs
+msgid "7-Zip was stopped before it was done"
+msgstr "কাজ শেষ হওয়ার আগেই 7-Zip থেমে গেছে"
 
 #: crates/obsidra-core/src/archive/outside.rs
 msgid "Archives of this kind with a password can't be opened"
@@ -7442,6 +7450,10 @@ msgid "The archive is tested first"
 msgstr "আগে আর্কাইভটি পরীক্ষা করা হয়"
 
 #: crates/obsidra/src/tools/compress.rs
+msgid "The archive was made, but the originals changed meanwhile and were kept"
+msgstr "আর্কাইভ তৈরি হয়েছে, কিন্তু এর মধ্যে মূল ফাইলগুলো বদলে গেছে, তাই সেগুলো রেখে দেওয়া হয়েছে"
+
+#: crates/obsidra/src/tools/compress.rs
 msgid "The archive was not created"
 msgstr "আর্কাইভটি তৈরি হয়নি"
 
@@ -13589,12 +13601,32 @@ msgid "Drives, phones, cloud drives and network servers in the sidebar, and shar
 msgstr "সাইডবারে ড্রাইভ, ফোন, ক্লাউড ড্রাইভ আর নেটওয়ার্ক সার্ভার, আর লিংক বা QR কোড দিয়ে শেয়ার"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Faster everywhere, films on the graphics card, and tools for people who write code, take photos, design or cut films."
+msgstr "সবখানে আরও দ্রুত, গ্রাফিক্স কার্ডে ভিডিও, আর যারা কোড লেখেন, ছবি তোলেন, ডিজাইন বা ভিডিও সম্পাদনা করেন তাদের জন্য টুল।"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Films and songs play in small windows of their own, with chapters, single pictures and parts to save"
+msgstr "ভিডিও আর গান নিজের ছোট উইন্ডোতে চলে; অধ্যায় আছে, আর একটি ছবি বা একটি অংশ সেভ করা যায়"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "For developers: Git, logs, the structure of JSON and YAML, any file as bytes, and a terminal"
 msgstr "ডেভেলপারদের জন্য: Git, লগ, JSON আর YAML-এর গঠন, যেকোনো ফাইল বাইট হিসেবে, আর টার্মিনাল"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Foreign archives, repositories and films can do less harm"
+msgstr "অচেনা আর্কাইভ, রিপোজিটরি আর ভিডিও এখন কম ক্ষতি করতে পারে"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Git in the status bar, any file as its bytes, logs that follow, and the structure of JSON, YAML and TOML"
+msgstr "স্ট্যাটাস বারে Git, যেকোনো ফাইলের বাইট, চলমান লগ, আর JSON, YAML ও TOML-এর গঠন"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Its window for opening and saving files in other apps too, when you switch that on"
 msgstr "চাইলে অন্য অ্যাপেও ফাইল খোলা আর সেভ করার জন্য এর উইন্ডো"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "More kinds of archives, packed on every core, and damaged ones give out what is still good"
+msgstr "আরও ধরনের আর্কাইভ, সব কোর ব্যবহার করে তৈরি হয়, আর নষ্ট আর্কাইভ থেকেও ভালো অংশ বের করা যায়"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Much more in one place, and faster."
@@ -13617,8 +13649,16 @@ msgid "Photoshop, GIMP, Krita and camera files with previews, and films in a sma
 msgstr "Photoshop, GIMP, Krita আর ক্যামেরার ফাইলের প্রিভিউ, আর ছোট উইন্ডোতে ভিডিও, সঙ্গে অংশ কেটে সেভ করার সুবিধা"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Photoshop, GIMP, Krita and camera files, a colour picker, palettes, and a window for fonts"
+msgstr "Photoshop, GIMP, Krita আর ক্যামেরার ফাইল, রং বাছার টুল, প্যালেট, আর ফন্টের জন্য আলাদা উইন্ডো"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Pictures can be cropped, straightened, drawn on and brightened; pages of a PDF can be moved, marked, filled in and joined"
 msgstr "ছবি ক্রপ, সোজা, আঁকা আর উজ্জ্বল করা যায়; PDF-এর পাতা সরানো, দাগানো, ফর্ম পূরণ আর জোড়া দেওয়া যায়"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Quick look is a small card for every file, and shows its facts"
+msgstr "কুইক লুক এখন সব ফাইলের জন্য একটি ছোট কার্ড, ফাইলের তথ্যও দেখায়"
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Quick look with the space bar"

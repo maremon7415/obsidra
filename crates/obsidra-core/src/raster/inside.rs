@@ -54,17 +54,16 @@ pub fn layers(path: &Path) -> Option<Vec<Layer>> {
     let mut zip = open(path)?;
     let text = member(&mut zip, "maindoc.xml", 16 << 20).or_else(|| member(&mut zip, "stack.xml", 16 << 20))?;
     let text = String::from_utf8_lossy(&text);
-    let (mut out, mut open) = (vec![], vec![]);
+    let (mut out, mut open, mut depth) = (vec![], vec![], 0);
     for tag in TAG.captures_iter(&text) {
         if &tag[2] == "mask" {
             continue;
         }
         if !tag[1].is_empty() {
-            open.pop();
+            depth -= usize::from(open.pop() == Some(true));
             continue;
         }
         let part = |name: &str| PART.captures_iter(&tag[3]).find(|p| &p[1] == name).map(|p| p.get(2).or(p.get(3)).map_or("", |m| m.as_str()).to_owned());
-        let depth = open.iter().filter(|o| **o).count();
         let group = &tag[2] == "stack" || part("nodetype").as_deref() == Some("grouplayer");
         // The outermost stack is the drawing itself.
         let listed = !(&tag[2] == "stack" && open.is_empty());
@@ -74,6 +73,7 @@ pub fn layers(path: &Path) -> Option<Vec<Layer>> {
         }
         if tag[4].is_empty() {
             open.push(listed);
+            depth += usize::from(listed);
         }
     }
     Some(out)

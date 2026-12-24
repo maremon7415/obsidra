@@ -115,6 +115,32 @@ pub(super) fn collect(sources: &[PathBuf], into: &Path, leave_out: &[String], ca
     Ok(items)
 }
 
+/// What `sources` were like at one moment, to see later that nobody changed them.
+#[derive(PartialEq)]
+pub struct Moment(Vec<(PathBuf, [i128; 5])>);
+
+/// An error when something in there can't be put in an archive, such as a socket.
+pub fn moment(sources: &[PathBuf], cancel: &Cancel) -> Result<Moment> {
+    let (mut all, mut todo) = (vec![], sources.to_vec());
+    while let Some(path) = todo.pop() {
+        if cancel.is_cancelled() {
+            bail!(Stopped);
+        }
+        let about = || t!("Could not read {path}", path = path.display());
+        let m = path.symlink_metadata().with_context(about)?;
+        if m.is_dir() {
+            for entry in std::fs::read_dir(&path).with_context(about)? {
+                todo.push(entry.with_context(about)?.path());
+            }
+        } else if !m.is_file() && !m.is_symlink() {
+            bail!(t!("{path} can't be put in an archive", path = path.display()));
+        }
+        all.push((path, [m.dev().into(), m.ino().into(), m.len().into(), m.mtime().into(), m.mtime_nsec().into()]));
+    }
+    all.sort_unstable();
+    Ok(Moment(all))
+}
+
 pub(super) fn total(items: &[Item]) -> u64 {
     items.iter().filter(|i| i.meta.is_file()).map(|i| i.meta.len()).sum()
 }
@@ -177,6 +203,13 @@ pub fn create(to: &Path, sources: &[PathBuf], how: &Options, cancel: &Cancel, te
     let items = collect(sources, Path::new(""), &how.leave_out, cancel)?;
     if items.is_empty() {
         bail!(t!("There is nothing left to put in the archive"));
+    }
+    if how.format.can_encrypt() && items.iter().any(|i| i.name.to_str().is_none()) {
+        // Names that are no text are written with a sign in place of what can't be read, and then two can be the same.
+        let mut used = std::collections::HashSet::new();
+        if let Some(twice) = items.iter().map(Item::text).find(|n| !used.insert(n.clone())) {
+            bail!(t!("Two names would be the same in this kind of archive: {name}. A tar.gz keeps both.", name = twice));
+        }
     }
     let scratch = Scratch::new(dir)?;
     let part = scratch.0.join("part");

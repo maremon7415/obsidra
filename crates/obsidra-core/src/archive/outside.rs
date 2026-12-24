@@ -162,7 +162,9 @@ fn watch(mut child: Child, meter: &Meter, dir: &Path, total: u64) -> Result<Stri
         };
         let said = said.join().unwrap_or_default();
         let real: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty() && !l.contains("Dangerous link")).collect();
-        if ended.code().is_none_or(|c| c > 1) && !real.is_empty() {
+        // Killed, by the system when memory runs out: it says nothing, and the last file is cut.
+        let Some(code) = ended.code() else { bail!(t!("7-Zip was stopped before it was done")) };
+        if code > 1 && (!real.is_empty() || said.trim().is_empty()) {
             return Err(why(&real.join("\n")));
         }
         Ok(said)

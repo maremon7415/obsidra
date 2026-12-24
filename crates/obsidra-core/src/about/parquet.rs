@@ -24,7 +24,7 @@ impl Item {
     }
 
     fn text(&self, field: i64) -> String {
-        if let Some(Item::Bytes(b)) = self.get(field) { String::from_utf8_lossy(b).into_owned() } else { String::new() }
+        if let Some(Item::Bytes(b)) = self.get(field) { short(b) } else { String::new() }
     }
 
     fn list(&self, field: i64) -> &[Item] {
@@ -106,6 +106,11 @@ impl Thrift<'_> {
     }
 }
 
+/// A name, cut: it is written again for everything that lies below it.
+fn short(name: &[u8]) -> String {
+    String::from_utf8_lossy(&name[..name.len().min(300)]).into_owned()
+}
+
 pub fn read(source: &Source) -> Read<About> {
     let end = source.at(source.len.saturating_sub(8), 8);
     if end.len() < 8 || &end[4..] != b"PAR1" {
@@ -123,7 +128,7 @@ pub fn read(source: &Source) -> Read<About> {
     // The size of each column over all groups of rows, by its way through the table.
     let mut sizes = std::collections::HashMap::<Vec<String>, (u64, i64)>::new();
     for column in groups.iter().flat_map(|g| g.list(1)).filter_map(|c| c.get(3)) {
-        let way = column.list(3).iter().map(|n| if let Item::Bytes(b) = n { String::from_utf8_lossy(b).into_owned() } else { String::new() }).collect();
+        let way = column.list(3).iter().map(|n| if let Item::Bytes(b) = n { short(b) } else { String::new() }).collect();
         let entry = sizes.entry(way).or_default();
         *entry = (entry.0.saturating_add(column.number(7).unwrap_or(0).max(0) as u64), column.number(4).unwrap_or(-1));
     }
@@ -141,7 +146,7 @@ pub fn read(source: &Source) -> Read<About> {
         let kids = column.number(5).unwrap_or(0);
         let size = sizes.get(&way);
         let row = vec![
-            Value::Code(way.join(".")),
+            Value::Code(way.join(".").chars().take(1000).collect()),
             Value::Text(kind(column).into()),
             Value::Text(match column.number(3) { Some(1) => t!("Yes"), Some(2) => t!("Several values"), _ => t!("No") }.into()),
             size.map_or(Value::Text(String::new()), |s| Value::Size(s.0)),

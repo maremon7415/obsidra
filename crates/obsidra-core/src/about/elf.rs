@@ -38,7 +38,7 @@ struct Section {
 /// A name in a table of names.
 fn name(names: &[u8], at: u64) -> String {
     let part = names.get(at as usize..).unwrap_or_default();
-    let part = &part[..part.len().min(4096)];
+    let part = &part[..part.len().min(512)];
     String::from_utf8_lossy(&part[..memchr::memchr(0, part).unwrap_or(part.len())]).into_owned()
 }
 
@@ -95,7 +95,7 @@ pub fn read(source: &Source, path: &Path) -> Read<About> {
             1 => loaded.push((address, at, size)),
             2 => dynamic = Some((at, size)),
             3 => starter = name(&source.at(at, size.min(4096)), 0),
-            4 => notes.push(source.at(at, size.min(64 << 10))),
+            4 if notes.len() < 16 => notes.push(source.at(at, size.min(64 << 10))),
             0x6474_e551 => stack = Some(p.number(if wide { 4 } else { 24 }, 4)),
             0x6474_e552 => locked = true,
             _ => {}
@@ -109,7 +109,8 @@ pub fn read(source: &Source, path: &Path) -> Read<About> {
     let one = |tag| told.iter().find(|t| t.0 == tag).map(|t| t.1);
     let names = one(5).and_then(place).map(|at| source.at(at, one(10).unwrap_or(0).min(LARGEST_SMALL))).unwrap_or_default();
     let named = |tag| told.iter().filter(move |t| t.0 == tag).map(|t| name(&names, t.1)).collect::<Vec<_>>();
-    let needed = named(1);
+    let mut needed = named(1);
+    needed.truncate(1000);
     let (flags, flags_1) = (one(30).unwrap_or(0), one(0x6fff_fffb).unwrap_or(0));
     let at_once = one(24).is_some() || flags & 8 != 0 || flags_1 & 1 != 0;
     let pie = kind == 3 && (flags_1 & 0x0800_0000 != 0 || !starter.is_empty() && one(14).is_none());
@@ -147,9 +148,10 @@ pub fn read(source: &Source, path: &Path) -> Read<About> {
         let made: Vec<_> = all.split(|b| *b == 0).map(|p| String::from_utf8_lossy(p).trim().to_owned()).filter(|p| !p.is_empty() && seen.insert(p.clone())).take(6).collect();
         card.text(t!("Made with"), made.join("\n"));
     }
+    let mut build = false;
     for note in &notes {
         each_note(note, &of, &mut |from, kind, data| match (from, kind) {
-            (b"GNU", 3) => card.add(t!("Build ID"), Value::Code(data.iter().map(|b| format!("{b:02x}")).collect())),
+            (b"GNU", 3) if !std::mem::replace(&mut build, true) => card.add(t!("Build ID"), Value::Code(data.iter().map(|b| format!("{b:02x}")).collect())),
             (b"GNU", 1) => {
                 let d = of(data);
                 card.text(t!("Oldest Linux it runs on"), format!("{}.{}.{}", d.number(4, 4), d.number(8, 4), d.number(12, 4)));

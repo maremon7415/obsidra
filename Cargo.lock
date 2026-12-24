@@ -1587,7 +1587,7 @@ dependencies = [
 
 [[package]]
 name = "obsidra"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes 0.9.4",
  "anyhow",
@@ -1616,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "obsidra-admin"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
  "obsidra-core",
@@ -1626,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "obsidra-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "bcdec_rs",

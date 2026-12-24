@@ -105,18 +105,21 @@ impl File<'_> {
             }
             kind @ (10..=13) => {
                 let dict = kind == 13;
-                let ids: Vec<usize> = self.get(at, len.checked_mul(self.names)?.checked_mul(if dict { 2 } else { 1 })?)?.chunks_exact(self.names).filter_map(number).collect();
+                self.get(at, len.checked_mul(self.names)?.checked_mul(if dict { 2 } else { 1 })?)?;
+                // Read one by one: a part can lie in itself, and a list of all of them would be held at every depth.
+                let (bytes, names) = (self.bytes, self.names);
+                let id = |i: usize| number(&bytes[at + i * names..][..names]);
                 let name = if dict { "dict" } else { "array" };
                 let _ = writeln!(self.out, "{:depth$}<{name}>", "");
                 for i in 0..len {
                     if dict {
                         let from = self.out.len();
-                        self.part(ids[i], depth + 1)?;
+                        self.part(id(i)?, depth + 1)?;
                         // Names are texts, written as such.
                         let key = self.out.split_off(from).replacen("<string>", "<key>", 1).replacen("</string>", "</key>", 1);
                         self.out.push_str(&key);
                     }
-                    self.part(ids[if dict { len + i } else { i }], depth + 1)?;
+                    self.part(id(if dict { len + i } else { i })?, depth + 1)?;
                 }
                 let _ = writeln!(self.out, "{:depth$}</{name}>", "");
             }
@@ -129,6 +132,22 @@ impl File<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_that_lies_in_itself() {
+        // One array of 200,000 parts, each of which is that array again.
+        let many = 200_000u32;
+        let mut bytes = b"bplist00\xaf\x12".to_vec();
+        bytes.extend(many.to_be_bytes());
+        bytes.resize(bytes.len() + many as usize, 0);
+        let table = bytes.len() as u64;
+        bytes.push(8);
+        bytes.extend([0, 0, 0, 0, 0, 0, 1, 1]);
+        for n in [1, 0, table] {
+            bytes.extend(n.to_be_bytes());
+        }
+        assert_eq!(as_xml(&bytes), None);
+    }
 
     #[test]
     fn what_python_writes() {

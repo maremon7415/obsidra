@@ -15,6 +15,8 @@ pub struct Extracted {
     pub items: Vec<PathBuf>,
     /// Members left out: unsafe paths, links out of the archive, devices, names used twice.
     pub skipped: Vec<String>,
+    /// How many files the person chose not to take because their name was taken.
+    pub declined: usize,
     /// Out of a damaged archive: files that are incomplete, not as they were packed, or missing.
     pub damaged: Vec<String>,
     /// What undoes it.
@@ -155,9 +157,9 @@ impl Job<'_> {
         let root = self.root.canonicalize()?;
         for (path, full, to) in made {
             // A target that does not exist yet still has a folder it would be in.
-            let folder = full.parent().expect("below root").join(to);
+            let folder = full.parent().expect("below root").join(&to);
             let leaves = |p: Option<&Path>| p.and_then(|p| p.canonicalize().ok()).is_some_and(|real| !real.starts_with(&root));
-            if leaves(Some(&full)) || leaves(folder.parent()) {
+            if leaves(Some(&full)) || leaves(folder.parent()) || climbs_out(&root, &full, &to) {
                 std::fs::remove_file(&full)?;
                 self.skip(path.as_os_str().as_bytes());
             }
@@ -186,6 +188,25 @@ fn stays_inside(path: &Path, to: &Path) -> bool {
         };
         depth >= 0
     })
+}
+
+/// Whether the way from the link `full` to its target `to` leaves `root` at any step. A target that is missing here can
+/// exist where the files go in the end, and behind a link ".." is not the folder that the text names.
+fn climbs_out(root: &Path, full: &Path, to: &Path) -> bool {
+    let mut at = full.parent().expect("below root").to_path_buf();
+    for part in to.components() {
+        if part != Component::ParentDir {
+            at.push(part);
+        } else if let Ok(real) = at.canonicalize() {
+            let Some(up) = real.parent().filter(|up| up.starts_with(root)) else { return true };
+            at = up.to_path_buf();
+        } else if at.ancestors().take_while(|a| *a != root).any(Path::is_symlink) {
+            return true;
+        } else {
+            at.pop();
+        }
+    }
+    false
 }
 
 pub(super) fn free_space(dir: &Path) -> io::Result<u64> {
@@ -479,6 +500,7 @@ pub fn extract_how(file: &Path, members: Option<&[PathBuf]>, dest: &Path, how: H
                 bail!("{}", first.why);
             }
             out.skipped.extend(report.failed.iter().map(|f| f.path.file_name().unwrap_or_default().to_string_lossy().into_owned()));
+            out.declined = report.skipped;
             out.items = report.made;
             out.steps = report.undo.map_or_else(Vec::new, |u| u.steps).into_iter().filter_map(|step| match step {
                 Step::Moved { to, .. } => Some(Step::Made(to)),

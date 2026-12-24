@@ -161,7 +161,7 @@ fn go(window: &Window, plan: Plan) {
                 break;
             }
             // Only what came out whole makes the archive superfluous.
-            if plan.trash && done.as_ref().is_ok_and(|d| d.skipped.is_empty() && d.damaged.is_empty() && !d.items.is_empty()) {
+            if plan.trash && done.as_ref().is_ok_and(|d| d.skipped.is_empty() && d.declined == 0 && d.damaged.is_empty() && !d.items.is_empty()) {
                 put.extend(archive::volumes(&one.0.file));
             }
             let stop = cancel.is_cancelled();

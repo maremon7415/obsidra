@@ -279,15 +279,19 @@ fn make(window: &Window, all: Vec<(PathBuf, Vec<PathBuf>)>, options: Options, tr
         let mut round = 0;
         let share = |round: u64, p: archive::Progress| if rounds == 1 { tell(p) } else { tell(archive::Progress { done: round * 1000 + p.done * 1000 / p.total.max(1).max(p.done), total: rounds * 1000, name: p.name }) };
         for (to, sources) in all {
+            let before = trash.then(|| archive::moment(&sources, cancel));
             let result = archive::create(&to, &sources, &options, cancel, &|p| share(round, p)).and_then(|path| {
                 // Undo takes all parts of a split archive.
                 steps.extend(archive::parts(&path).unwrap_or_else(|_| vec![path.clone()]).into_iter().map(Step::Made));
                 made.push(path.clone());
-                if trash {
+                if let Some(before) = before {
                     if let Some(password) = &options.password {
                         archive::unlock(&path, password)?;
                     }
                     archive::test(&path, cancel, &|p| share(round + 1, p))?;
+                    if before? != archive::moment(&sources, cancel)? {
+                        anyhow::bail!(t!("The archive was made, but the originals changed meanwhile and were kept"));
+                    }
                     let report = ops::run(&Request::Trash(sources), &Control::default(), &|_| unreachable!("nothing is in the way in the trash"));
                     steps.extend(report.undo.map_or_else(Vec::new, |u| u.steps));
                     if let Some(first) = report.failed.first() {

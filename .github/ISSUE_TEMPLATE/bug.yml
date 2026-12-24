@@ -24,7 +24,7 @@ body:
     attributes:
       label: Version of Obsidra
       description: The output of `obsidra --version`
-      placeholder: obsidra 0.2.0
+      placeholder: obsidra 0.3.0
     validations:
       required: true
   - type: dropdown
