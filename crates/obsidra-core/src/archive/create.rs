@@ -2,6 +2,7 @@
 
 use crate::t;
 use super::*;
+use super::cores::{Pieces, Way};
 use crate::ops::sys;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,10 @@ pub struct Options {
     pub password: Option<String>,
     /// zip and 7z only: the most bytes one file may have, as "name.7z.001", "name.7z.002" and so on.
     pub split: Option<u64>,
+    /// 7z only: files are packed in small groups, so that one of them opens quickly and damage stays small.
+    pub apart: bool,
+    /// Files and folders with these names stay out, at any depth. `*` stands for anything.
+    pub leave_out: Vec<String>,
 }
 
 pub(super) struct Item {
@@ -79,11 +84,13 @@ impl Item {
 }
 
 /// Everything below `sources`, folders before what is in them. Links are kept as links; sockets and devices are left out.
-pub(super) fn collect(sources: &[PathBuf], into: &Path, cancel: &Cancel) -> Result<Vec<Item>> {
+pub(super) fn collect(sources: &[PathBuf], into: &Path, leave_out: &[String], cancel: &Cancel) -> Result<Vec<Item>> {
     let mut items = vec![];
     let mut used = std::collections::HashSet::new();
     let mut todo = vec![];
-    for source in sources.iter().rev() {
+    let leave_out: Vec<Vec<char>> = leave_out.iter().map(|p| p.trim().trim_end_matches('/').to_lowercase().chars().collect()).filter(|p: &Vec<char>| !p.is_empty()).collect();
+    let stays = |name: &OsStr| leave_out.is_empty() || { let name = name.to_string_lossy().to_lowercase(); !leave_out.iter().any(|p| crate::search::glob(p, &name)) };
+    for source in sources.iter().rev().filter(|s| s.file_name().is_none_or(&stays)) {
         let name = source.file_name().with_context(|| t!("{path} can't be put in an archive", path = source.display()))?;
         // Files picked from a search can share a name.
         let name = (1..).map(|n| numbered(name, n, false)).find(|n| used.insert(n.clone())).expect("some number is free");
@@ -97,6 +104,7 @@ pub(super) fn collect(sources: &[PathBuf], into: &Path, cancel: &Cancel) -> Resu
         let kind = meta.file_type();
         if kind.is_dir() {
             let mut inside = std::fs::read_dir(&path).and_then(|d| d.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>()).with_context(|| t!("Could not read {path}", path = path.display()))?;
+            inside.retain(|n| stays(n));
             inside.sort_unstable_by(|a, b| b.cmp(a));
             todo.extend(inside.into_iter().map(|n| (path.join(&n), name.join(n))));
         }
@@ -105,6 +113,32 @@ pub(super) fn collect(sources: &[PathBuf], into: &Path, cancel: &Cancel) -> Resu
         }
     }
     Ok(items)
+}
+
+/// What `sources` were like at one moment, to see later that nobody changed them.
+#[derive(PartialEq)]
+pub struct Moment(Vec<(PathBuf, [i128; 5])>);
+
+/// An error when something in there can't be put in an archive, such as a socket.
+pub fn moment(sources: &[PathBuf], cancel: &Cancel) -> Result<Moment> {
+    let (mut all, mut todo) = (vec![], sources.to_vec());
+    while let Some(path) = todo.pop() {
+        if cancel.is_cancelled() {
+            bail!(Stopped);
+        }
+        let about = || t!("Could not read {path}", path = path.display());
+        let m = path.symlink_metadata().with_context(about)?;
+        if m.is_dir() {
+            for entry in std::fs::read_dir(&path).with_context(about)? {
+                todo.push(entry.with_context(about)?.path());
+            }
+        } else if !m.is_file() && !m.is_symlink() {
+            bail!(t!("{path} can't be put in an archive", path = path.display()));
+        }
+        all.push((path, [m.dev().into(), m.ino().into(), m.len().into(), m.mtime().into(), m.mtime_nsec().into()]));
+    }
+    all.sort_unstable();
+    Ok(Moment(all))
 }
 
 pub(super) fn total(items: &[Item]) -> u64 {
@@ -152,10 +186,7 @@ impl Read for Source<'_> {
 /// Threads for LZMA. Each holds about twelve dictionaries, and two blocks of three.
 fn lzma_threads(level: u32) -> u32 {
     let dictionary = u64::from(lzma_rust2::LzmaOptions::with_preset(level).dict_size);
-    let free = std::fs::read_to_string("/proc/meminfo").ok().and_then(|t| {
-        t.lines().find_map(|l| l.strip_prefix("MemAvailable:")?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok())
-    });
-    let room = free.map_or(1 << 30, |kb| kb * 1024) / 2 / (dictionary * 18);
+    let room = cores::free_memory() / 2 / (dictionary * 18);
     (rarchive::threads() as u64).min(room).max(1) as u32
 }
 
@@ -169,10 +200,20 @@ pub fn create(to: &Path, sources: &[PathBuf], how: &Options, cancel: &Cancel, te
     if how.split.is_some() && !how.format.can_split() {
         bail!(t!("Only zip and 7z archives can be split into parts"));
     }
-    let items = collect(sources, Path::new(""), cancel)?;
+    let items = collect(sources, Path::new(""), &how.leave_out, cancel)?;
+    if items.is_empty() {
+        bail!(t!("There is nothing left to put in the archive"));
+    }
+    if how.format.can_encrypt() && items.iter().any(|i| i.name.to_str().is_none()) {
+        // Names that are no text are written with a sign in place of what can't be read, and then two can be the same.
+        let mut used = std::collections::HashSet::new();
+        if let Some(twice) = items.iter().map(Item::text).find(|n| !used.insert(n.clone())) {
+            bail!(t!("Two names would be the same in this kind of archive: {name}. A tar.gz keeps both.", name = twice));
+        }
+    }
     let scratch = Scratch::new(dir)?;
     let part = scratch.0.join("part");
-    let written = write(&part, &items, how, &Meter::new(total(&items), cancel, tell));
+    let written = cores::aside(|| write(&part, &items, how, &Meter::new(total(&items), cancel, tell)));
     // Whatever a compressor makes of being stopped, this is what happened.
     if cancel.is_cancelled() {
         bail!(Stopped);
@@ -187,13 +228,23 @@ pub fn create(to: &Path, sources: &[PathBuf], how: &Options, cancel: &Cancel, te
 fn write(part: &Path, items: &[Item], how: &Options, meter: &Meter) -> Result<usize> {
     let out = out(part, how.split.unwrap_or(u64::MAX), meter.cancel)?;
     let done = match how.format {
-        Format::Zip => {
-            let mut zip = zip::ZipWriter::new(out).set_auto_large_file();
-            write_zip(&mut zip, items, how.level, how.password.as_deref().map(|p| (p, ZipLock::Aes(zip::AesMode::Aes256))), meter)?;
-            zip.finish()?
-        }
+        Format::Zip => match &how.password {
+            Some(password) => {
+                let mut zip = zip::ZipWriter::new(out).set_auto_large_file();
+                write_zip(&mut zip, items, how.level, Some((password, ZipLock::Aes(zip::AesMode::Aes256))), meter)?;
+                zip.finish()?
+            }
+            None => {
+                let mut zip = zipped::NewZip::new(out);
+                zip.push(items, [1, 6, 9][how.level as usize], meter)?;
+                zip.finish()?
+            }
+        },
         Format::SevenZ => {
             let mut writer = SevenZ::new(out, how.level, how.password.as_deref().map(|p| (p, true, ROUNDS)), meter.cancel)?;
+            if how.apart {
+                writer.together = 4 << 20;
+            }
             writer.push(items, meter)?;
             writer.finish()?
         }
@@ -326,8 +377,7 @@ impl Seek for Stoppable<'_> {
 /// The compression around a tar, or around a single file.
 pub(super) enum Squeezer<'a> {
     None(Stoppable<'a>),
-    Gz(flate2::write::GzEncoder<Stoppable<'a>>),
-    Bz2(bzip2::write::BzEncoder<Stoppable<'a>>),
+    Pieces(Pieces<Stoppable<'a>>),
     Xz(Box<lzma_rust2::XzWriterMt<Stoppable<'a>>>),
     Zst(zstd::Encoder<'static, Stoppable<'a>>),
 }
@@ -337,8 +387,8 @@ impl<'a> Squeezer<'a> {
         let preset = [1, 6, 9][level as usize];
         Ok(match packing {
             Packing::None => Squeezer::None(out),
-            Packing::Gz => Squeezer::Gz(flate2::write::GzEncoder::new(out, flate2::Compression::new(preset))),
-            Packing::Bz2 => Squeezer::Bz2(bzip2::write::BzEncoder::new(out, bzip2::Compression::new(preset))),
+            Packing::Gz => Squeezer::Pieces(Pieces::new(out, Way::Gz, preset)?),
+            Packing::Bz2 => Squeezer::Pieces(Pieces::new(out, Way::Bz2, preset)?),
             Packing::Xz => {
                 let mut options = lzma_rust2::XzOptions::with_preset(preset);
                 options.set_block_size(NonZeroU64::new(u64::from(options.lzma_options.dict_size) * 3));
@@ -351,15 +401,14 @@ impl<'a> Squeezer<'a> {
                 packed.multithread(rarchive::threads() as u32)?;
                 Squeezer::Zst(packed)
             }
-            Packing::Deb | Packing::Bsdtar => bail!(t!("This kind of archive can only be read")),
+            _ => bail!(t!("This kind of archive can only be read")),
         })
     }
 
     pub fn finish(self) -> Result<Stoppable<'a>> {
         Ok(match self {
             Squeezer::None(out) => out,
-            Squeezer::Gz(w) => w.finish()?,
-            Squeezer::Bz2(w) => w.finish()?,
+            Squeezer::Pieces(w) => w.finish()?.0,
             Squeezer::Xz(w) => w.finish()?,
             Squeezer::Zst(w) => w.finish()?,
         })
@@ -370,8 +419,7 @@ impl Write for Squeezer<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match self {
             Squeezer::None(w) => w.write(buf),
-            Squeezer::Gz(w) => w.write(buf),
-            Squeezer::Bz2(w) => w.write(buf),
+            Squeezer::Pieces(w) => w.write(buf),
             Squeezer::Xz(w) => w.write(buf),
             Squeezer::Zst(w) => w.write(buf),
         }
@@ -380,8 +428,7 @@ impl Write for Squeezer<'_> {
     fn flush(&mut self) -> io::Result<()> {
         match self {
             Squeezer::None(w) => w.flush(),
-            Squeezer::Gz(w) => w.flush(),
-            Squeezer::Bz2(w) => w.flush(),
+            Squeezer::Pieces(w) => w.flush(),
             Squeezer::Xz(w) => w.flush(),
             Squeezer::Zst(w) => w.flush(),
         }
@@ -421,7 +468,7 @@ pub(super) enum ZipLock {
 
 pub(super) fn write_zip<W: Write + Seek>(zip: &mut zip::ZipWriter<W>, items: &[Item], level: Level, lock: Option<(&str, ZipLock)>, meter: &Meter) -> Result<()> {
     use zip::unstable::write::FileOptionsExt;
-    use zip::write::{ExtendedFileOptions, FileOptions, ZipFileBuilder};
+    use zip::write::{ExtendedFileOptions, FileOptions};
     let options = |item: &Item| -> Result<FileOptions<'_, '_, ExtendedFileOptions>> {
         let mut o = FileOptions::<ExtendedFileOptions>::default()
             .compression_method(zip::CompressionMethod::Deflated)
@@ -447,20 +494,21 @@ pub(super) fn write_zip<W: Write + Seek>(zip: &mut zip::ZipWriter<W>, items: &[I
         } else if first.meta.is_symlink() {
             zip.add_symlink(first.text(), std::fs::read_link(&first.path)?.to_string_lossy(), options(first)?)?;
         } else {
-            // A run of small files is compressed on every core, then written in order.
+            // A run of small files is packed on every core, each in a zip of its own, and copied over in order.
             let mut bytes = 0;
             let run = rest.iter().take_while(|i| i.meta.is_file() && { bytes += i.meta.len(); bytes <= AT_ONCE }).count();
-            if lock.is_some() || run < 2 {
+            if run < 2 {
                 zip.start_file(first.text(), options(first)?.large_file(first.meta.len() >= u32::MAX as u64))?;
                 io::copy(&mut Source::new(first, meter), zip)?;
             } else {
-                let packed = rest[..run].par_iter().map(|i| {
-                    let mut one = ZipFileBuilder::new(i.text(), options(i)?)?;
+                let pack = |i: &Item| {
+                    let mut one = zip::ZipWriter::new(io::Cursor::new(vec![]));
+                    one.start_file(i.text(), options(i)?)?;
                     io::copy(&mut Source::new(i, meter), &mut one)?;
-                    Ok(one.finish()?)
-                });
-                for one in packed.collect::<Result<Vec<_>>>()? {
-                    zip.add_prepared_file(one)?;
+                    Ok(zip::ZipArchive::new(one.finish()?)?)
+                };
+                for mut one in cores::pool().install(|| rest[..run].par_iter().map(pack).collect::<Result<Vec<_>>>())? {
+                    zip.raw_copy_file(one.by_index_raw(0)?)?;
                 }
                 rest = &rest[run..];
                 continue;
@@ -469,6 +517,12 @@ pub(super) fn write_zip<W: Write + Seek>(zip: &mut zip::ZipWriter<W>, items: &[I
         rest = &rest[1..];
     }
     Ok(())
+}
+
+/// The same as the number that stands in a zip.
+pub(super) fn dos(secs: i64) -> u32 {
+    let t = dos_time(secs);
+    u32::from(t.datepart()) << 16 | u32::from(t.timepart())
 }
 
 /// Local time in the two-second steps zip uses. The exact time goes in an extra field.
@@ -492,7 +546,23 @@ pub(super) struct SevenZ<'a, W: Write + Seek> {
     pub writer: sevenz_rust2::ArchiveWriter<W>,
     level: u32,
     aes: Option<sevenz_rust2::encoder_options::AesEncoderOptions>,
+    /// Bytes of files that compress together in a block, so that one of them opens without unpacking everything.
+    together: u64,
     cancel: &'a Cancel,
+}
+
+/// Whether a file's contents are compressed as they are. Small ones are not worth the look.
+fn already_packed(item: &Item) -> bool {
+    const LOOK: usize = 16 << 10;
+    let len = item.meta.len();
+    if !item.meta.is_file() || len < 64 << 10 {
+        return false;
+    }
+    let Ok(file) = File::open(&item.path) else { return false };
+    [0, len / 3, len / 3 * 2, len - LOOK as u64].iter().all(|&at| {
+        let mut bytes = vec![0; LOOK];
+        file.read_exact_at(&mut bytes, at).is_ok() && cores::hopeless(&bytes)
+    })
 }
 
 impl<'a, W: Write + Seek> SevenZ<'a, W> {
@@ -505,28 +575,32 @@ impl<'a, W: Write + Seek> SevenZ<'a, W> {
             aes.num_cycles_power = rounds;
             aes
         });
-        Ok(SevenZ { writer, level: [1, 5, 9][level as usize], aes, cancel })
+        Ok(SevenZ { writer, level: [1, 5, 9][level as usize], aes, together: 256 << 20, cancel })
     }
 
-    /// Compression for the next block. Each block gets a start value of its own, or equal beginnings would show.
-    fn next_block(&mut self) {
+    /// Compression for the next block, or none. Each block gets a start value of its own, or equal beginnings would show.
+    fn next_block(&mut self, packed: bool) {
         use sevenz_rust2::{EncoderConfiguration, EncoderMethod, encoder_options as options};
-        let threads = lzma_threads(self.level);
-        let dictionary = u64::from(lzma_rust2::LzmaOptions::with_preset(self.level).dict_size);
-        let mut lzma = if threads > 1 { options::Lzma2Options::from_level_mt(self.level, threads, dictionary * 3) } else { options::Lzma2Options::from_level(self.level) };
-        lzma.set_cancellation(self.cancel.0.clone());
         let mut methods = vec![];
         if let Some(aes) = &mut self.aes {
             aes.iv = options::AesEncoderOptions::new("".into()).iv;
             methods.push(aes.clone().into());
         }
-        methods.push(EncoderConfiguration::new(EncoderMethod::LZMA2).with_options(lzma.into()));
+        if packed {
+            let threads = lzma_threads(self.level);
+            let dictionary = u64::from(lzma_rust2::LzmaOptions::with_preset(self.level).dict_size);
+            let mut lzma = if threads > 1 { options::Lzma2Options::from_level_mt(self.level, threads, dictionary * 3) } else { options::Lzma2Options::from_level(self.level) };
+            lzma.set_cancellation(self.cancel.0.clone());
+            methods.push(EncoderConfiguration::new(EncoderMethod::LZMA2).with_options(lzma.into()));
+        } else {
+            methods.push(EncoderMethod::COPY.into());
+        }
         self.writer.set_content_methods(methods);
     }
 
-    /// One block of files that compress together.
-    pub fn block<R: Read>(&mut self, entries: Vec<sevenz_rust2::ArchiveEntry>, from: Vec<R>) -> Result<()> {
-        self.next_block();
+    /// One block of files that lie, and compress, together.
+    pub fn block<R: Read>(&mut self, entries: Vec<sevenz_rust2::ArchiveEntry>, from: Vec<R>, packed: bool) -> Result<()> {
+        self.next_block(packed);
         self.writer.push_archive_entries(entries, from.into_iter().map(sevenz_rust2::SourceReader::new).collect())?;
         Ok(())
     }
@@ -543,27 +617,33 @@ impl<'a, W: Write + Seek> SevenZ<'a, W> {
             e.windows_attributes = if item.meta.is_dir() { 0x10 } else { 0x20 } | 0x8000 | (item.mode & 0xffff) << 16;
             e
         };
-        // Files compress together in blocks of up to 256 MB, so one of them opens without unpacking everything.
-        const BLOCK: u64 = 256 << 20;
         let (data, bare): (Vec<&Item>, Vec<&Item>) = items.iter().partition(|i| i.meta.is_symlink() || (i.meta.is_file() && i.meta.len() > 0));
         for item in bare {
             self.writer.push_archive_entry::<&[u8]>(entry(item), None)?;
         }
-        let mut rest = &data[..];
-        while !rest.is_empty() {
-            let mut bytes = 0;
-            let run = rest.iter().take_while(|i| { bytes += i.meta.len(); bytes <= BLOCK }).count().max(1);
-            let readers = rest[..run].iter().map(|i| -> Result<Box<dyn Read>> {
-                Ok(if i.meta.is_symlink() { Box::new(io::Cursor::new(std::fs::read_link(&i.path)?.into_os_string().into_vec())) } else { Box::new(Source::new(i, meter)) })
-            });
-            self.block(rest[..run].iter().map(|i| entry(i)).collect(), readers.collect::<Result<_>>()?)?;
-            rest = &rest[run..];
+        // Films and photos are packed already. Trying again takes minutes and gains nothing worth them.
+        let packable: Vec<bool> = if self.level == 9 { vec![true; data.len()] } else { cores::pool().install(|| data.par_iter().map(|i| !already_packed(i)).collect()) };
+        for packed in [true, false] {
+            let data: Vec<&Item> = data.iter().zip(&packable).filter(|(_, p)| **p == packed).map(|(i, _)| *i).collect();
+            let mut rest = &data[..];
+            while !rest.is_empty() {
+                if self.cancel.is_cancelled() {
+                    bail!(Stopped);
+                }
+                let mut bytes = 0;
+                let run = rest.iter().take_while(|i| { bytes += i.meta.len(); bytes <= self.together }).count().max(1);
+                let readers = rest[..run].iter().map(|i| -> Result<Box<dyn Read>> {
+                    Ok(if i.meta.is_symlink() { Box::new(io::Cursor::new(std::fs::read_link(&i.path)?.into_os_string().into_vec())) } else { Box::new(Source::new(i, meter)) })
+                });
+                self.block(rest[..run].iter().map(|i| entry(i)).collect(), readers.collect::<Result<_>>()?, packed)?;
+                rest = &rest[run..];
+            }
         }
         Ok(())
     }
 
     pub fn finish(mut self) -> Result<W> {
-        self.next_block();
+        self.next_block(true);
         Ok(self.writer.finish()?)
     }
 }

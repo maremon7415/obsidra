@@ -40,7 +40,7 @@ impl Pane {
     }
 
     pub fn open_selected(&self) {
-        self.open(self.selected());
+        self.open(self.selected().to_vec());
     }
 
     pub(super) fn open_in_tabs(&self) {
@@ -62,6 +62,8 @@ impl Pane {
             _ if self.is_choosing() => None,
             // Packages say what they are first; from there a button leads into them.
             _ if obsidra_core::kinds::package::is_package(&entry.display_name()) && viewer::opens(&entry.display_name(), "").is_some() => None,
+            // A packed log is for reading.
+            _ if obsidra_core::text::log::is_log(&entry.display_name()) && viewer::opens(&entry.display_name(), "").is_some() => None,
             _ => archive::is_archive(&entry.display_name()).then(|| Location::Archive { file: entry.path(), inner: PathBuf::new() }),
         }
     }
@@ -153,11 +155,11 @@ impl Pane {
         add("open-app", |pane, id| {
             if id.is_empty() {
                 if let Some(app) = pane.window().and_then(|w| w.application()) {
-                    pane.selected().into_iter().take(30).for_each(|e| viewer::open_some(&app, e, vec![], true));
+                    pane.selected().to_vec().into_iter().take(30).for_each(|e| viewer::open_some(&app, e, vec![], true));
                 }
                 return;
             }
-            let Some(app) = gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|i| i == id)) else { return };
+            let Some(app) = crate::apps::all().iter().find(|a| a.id().is_some_and(|i| i == id)).cloned() else { return };
             if let Some(window) = pane.window() {
                 launch(window.upcast_ref(), &app, pane.selected().iter().map(|e| e.path()).collect());
             }
@@ -168,6 +170,9 @@ impl Pane {
                 crate::transfers::start(&window, obsidra_core::ops::Request::Copy { sources: vec![source], to: to.into() });
             }
         });
+        add("copy-as", crate::tools::handy::copy_as);
+        add("open-in", crate::tools::handy::open_in);
+        add("new-kind", |pane, kind| if let Some(window) = pane.window() { crate::tools::handy::new_of_kind(&window, kind) });
         add("columns-everywhere", |pane, _| pane.columns_everywhere());
         add("columns-standard", |pane, _| pane.standard_columns());
         let choice = |name: &str, run: fn(&Pane, &str)| {
@@ -249,7 +254,7 @@ pub fn open_copy(window: &Window, path: &std::path::Path) {
             {
                 return viewer::open_some(&app, Arc::new(entry), vec![], false);
             }
-            let app = gio::AppInfo::default_for_type(&mime, false).or_else(|| gio::AppInfo::default_for_type("text/plain", false));
+            let app = crate::apps::of(&mime).default.clone().or_else(|| crate::apps::of("text/plain").default.clone());
             match app {
                 Some(app) => launch(window.upcast_ref(), &app, vec![path]),
                 None => app_dialog(window.upcast_ref(), vec![path], &mime),
@@ -273,6 +278,7 @@ pub async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
         if script || program {
             match ask_to_run(&window, one, script).await.as_str() {
                 "run" => return run(&window, one),
+                "terminal" => return crate::tools::handy::run(&window, one),
                 "view" => {}
                 _ => return,
             }
@@ -289,9 +295,12 @@ pub async fn open_files(window: Window, files: Vec<Arc<Entry>>) {
     }
     view(&window, here);
     for (mime, paths) in by_type {
-        match gio::AppInfo::default_for_type(&mime, false) {
+        match crate::apps::of(&mime).default.clone() {
             Some(app) => launch(window.upcast_ref(), &app, paths),
-            None => app_dialog(window.upcast_ref(), paths, &mime),
+            // Nothing is unknown here: what no app opens is shown as what it is made of. Other apps are in its menu.
+            None => if let Some(app) = window.application() {
+                files.iter().filter(|e| paths.contains(&e.path())).for_each(|e| viewer::open_some(&app, e.clone(), vec![], true));
+            },
         }
     }
 }
@@ -308,7 +317,8 @@ fn view(window: &Window, files: Vec<(viewer::Group, Arc<Entry>)>) {
             continue;
         }
         let beside = if one {
-            window.try_pane().map(|p| p.shown()).unwrap_or_default().into_iter().filter(|e| !e.is_dir() && viewer::opens(&e.display_name(), &crate::icons::mime(e)) == Some(*group)).collect()
+            let mut opens = viewer::opens_each();
+            window.try_pane().map(|p| p.shown()).unwrap_or_default().into_iter().filter(|e| !e.is_dir() && opens(e) == Some(*group)).collect()
         } else if together {
             files.iter().filter(|(g, _)| g == group).map(|(_, e)| e.clone()).collect()
         } else {
@@ -322,9 +332,8 @@ async fn ask_to_run(window: &Window, entry: &Entry, readable: bool) -> glib::GSt
     let what = if readable { t!("This is a script. Running it can change your files; viewing it is safe.") } else { t!("This is a program. Only run it if you trust where it came from.") };
     let ask = adw::AlertDialog::new(Some(&t!("Run “{name}”?", name = entry.display_name())), Some(what));
     ask.add_response("cancel", t!("Cancel"));
-    if readable {
-        ask.add_response("view", t!("View"));
-    }
+    ask.add_response("view", t!("View"));
+    ask.add_response("terminal", t!("Run in the terminal"));
     ask.add_response("run", t!("Run"));
     ask.set_close_response("cancel");
     ask.set_default_response(Some(if readable { "view" } else { "cancel" }));
@@ -363,11 +372,11 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
     let name = paths.first().and_then(|p| p.file_name()).unwrap_or(OsStr::new("")).to_string_lossy().into_owned();
     let kind = crate::icons::describe(mime);
     let known = viewer::knows(&name, mime);
-    let mut apps = gio::AppInfo::recommended_for_type(mime);
+    let mut apps = crate::apps::of(mime).recommended.clone();
     apps.retain(|a| a.should_show() && !viewer::ours(a));
     let fitting = apps.len();
-    let mut rest: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && !viewer::ours(a) && !apps.iter().any(|b| b.id() == a.id())).collect();
-    rest.sort_by_key(|a| a.display_name().to_lowercase());
+    let mut rest: Vec<_> = crate::apps::all().iter().filter(|a| a.should_show() && !viewer::ours(a) && !apps.iter().any(|b| b.id() == a.id())).cloned().collect();
+    rest.sort_by_cached_key(|a| a.display_name().to_lowercase());
     apps.extend(rest);
     // None is Obsidra itself.
     let mut apps: Vec<Option<gio::AppInfo>> = apps.into_iter().map(Some).collect();
@@ -376,7 +385,7 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
 
     let search = gtk::SearchEntry::builder().placeholder_text(t!("Search apps")).hexpand(true).build();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::Single).build();
-    for app in &apps {
+    let add = glib::clone!(#[weak] list, move |app: &Option<gio::AppInfo>| {
         let (title, about) = match app {
             Some(app) => (app.display_name(), app.description().unwrap_or_default()),
             None => ("Obsidra".into(), if known { t!("Opens it in a window of its own") } else { t!("Shows its text or its bytes") }.into()),
@@ -387,7 +396,15 @@ pub fn app_dialog(window: &gtk::Window, paths: Vec<PathBuf>, mime: &str) {
             None => row.add_prefix(&gtk::Image::builder().pixel_size(32).icon_name(crate::APP_ID).build()),
         }
         list.append(&row);
-    }
+    });
+    // The ones on the screen, and the many others while nothing else happens.
+    let (now, later) = apps.split_at(apps.len().min(fitting.max(12)));
+    now.iter().for_each(&add);
+    let mut later = Vec::from(later).into_iter();
+    glib::idle_add_local(move || {
+        later.by_ref().take(8).for_each(|app| add(&app));
+        if later.len() > 0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+    });
     let headings = move |row: &gtk::ListBoxRow, _: Option<&gtk::ListBoxRow>| {
         let title = match row.index() as usize {
             0 if fitting > 0 => t!("Fits this file"),

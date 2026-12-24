@@ -1,12 +1,34 @@
 //! The picture itself: zoomed at the pointer, dragged around, turned.
 
-use super::load::Part;
+use super::load::{How, Loaded, Part};
+use crate::settings;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use std::cell::{Cell, RefCell};
 
 type Told = RefCell<Option<Box<dyn Fn()>>>;
+
+/// What stands behind the clear parts of a picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ground {
+    #[default]
+    Squares,
+    Light,
+    Dark,
+}
+
+impl Ground {
+    pub const ALL: [Ground; 3] = [Ground::Squares, Ground::Light, Ground::Dark];
+
+    pub fn word(self) -> &'static str {
+        match self { Ground::Squares => "squares", Ground::Light => "light", Ground::Dark => "dark" }
+    }
+}
+
+/// From so many pixels of the screen on each pixel of the picture gets a line around it.
+const GRID: f64 = 12.0;
 
 mod imp {
     use super::*;
@@ -20,6 +42,8 @@ mod imp {
         pub alpha: Cell<bool>,
         /// May be shown larger than it is, to fit.
         pub grows: Cell<bool>,
+        /// How many pixels of the screen one of its own may take to fit, when that is more than one.
+        pub stretch: Cell<f64>,
         pub fit: Cell<bool>,
         /// Points of the screen for each pixel of the picture.
         pub scale: Cell<f64>,
@@ -91,6 +115,7 @@ impl Canvas {
     pub fn new() -> Self {
         let canvas: Self = glib::Object::builder().property("hexpand", true).property("vexpand", true).property("focusable", true).property("overflow", gtk::Overflow::Hidden).build();
         canvas.imp().scale.set(1.0);
+        canvas.imp().stretch.set(1.0);
         canvas.imp().fit.set(true);
         canvas.gestures();
         canvas
@@ -117,6 +142,14 @@ impl Canvas {
         imp.grows.set(grows);
         imp.turn.set(0);
         self.fit();
+    }
+
+    /// The same picture, only sharper: what is looked at stays where it is.
+    pub fn better(&self, base: gdk::Texture, alpha: bool) {
+        self.imp().alpha.set(alpha);
+        self.imp().base.replace(Some(base));
+        self.queue_draw();
+        self.tell();
     }
 
     /// The next frame of a picture that moves.
@@ -150,12 +183,37 @@ impl Canvas {
         let (pw, ph) = imp.size.get();
         let (pw, ph) = if imp.turn.get() % 2 == 0 { (pw, ph) } else { (ph, pw) };
         let fit = (w / pw).min(h / ph);
-        if imp.grows.get() { fit * 0.94 } else { fit.min(self.real()) }
+        if imp.grows.get() { fit * 0.94 } else { fit.min(self.real() * imp.stretch.get()) }
     }
 
     /// One pixel of the picture on one of the screen.
     fn real(&self) -> f64 {
         1.0 / f64::from(self.scale_factor())
+    }
+
+    /// The same place at the same size as in another one, whatever the two have for pixels.
+    pub fn follow(&self, other: &Canvas) {
+        let (imp, its) = (self.imp(), other.imp());
+        self.stop();
+        let ((w, h), (ow, oh)) = (imp.size.get(), its.size.get());
+        imp.fit.set(its.fit.get());
+        let (x, y) = its.centre.get();
+        self.place(other.scale() * (ow / w).max(oh / h), (x / ow * w, y / oh * h));
+    }
+
+    /// What is missing for the part on the screen to be sharp, with some more on each side for the next few steps of
+    /// a drag, and how many pixels of the screen each of its own has.
+    pub fn lacks(&self, shown: &Loaded) -> Option<(Part, f64)> {
+        let (seen, needed) = (self.seen(), self.sharpness());
+        let has = f64::from(shown.base.width()) / f64::from(shown.size.0);
+        let most = if shown.how == How::Drawn { f64::INFINITY } else { 1.0 };
+        let enough = |has: f64| has * 1.05 >= needed.min(most);
+        if shown.how == How::Small || seen.w <= 0.0 || seen.h <= 0.0 || enough(has) || self.sharp().is_some_and(|(p, has)| p.holds(&seen) && enough(has)) {
+            return None;
+        }
+        let size = (f64::from(shown.size.0), f64::from(shown.size.1));
+        let (x, y) = ((seen.x - seen.w * 0.3).max(0.0), (seen.y - seen.h * 0.3).max(0.0));
+        Some((Part { x, y, w: (seen.w * 1.6).min(size.0 - x), h: (seen.h * 1.6).min(size.1 - y) }, needed))
     }
 
     pub fn scale(&self) -> f64 {
@@ -174,13 +232,21 @@ impl Canvas {
         }
         let least = self.fitting();
         // Small ones up to 40 times their size, and drawings, which have none, as often as they fit.
-        let most = if imp.grows.get() { least * 64.0 } else { (40.0 * self.real()).max(least) };
+        let most = if imp.grows.get() { least * 64.0 } else { (40.0 * self.real() * imp.stretch.get()).max(least) };
         let scale = if imp.fit.get() { least } else { scale.clamp(least, most) };
         let (w, h) = self.screen();
         let half = turned((w / scale / 2.0, h / scale / 2.0), imp.turn.get());
         let room = |centre: f64, half: f64, all: f64| if all <= 2.0 * half { all / 2.0 } else { centre.clamp(half, all - half) };
         let size = imp.size.get();
         let centre = (room(centre.0, half.0.abs(), size.0), room(centre.1, half.1.abs(), size.1));
+        // Its own pixels on whole ones of the screen, not between them, where they would blur.
+        let each = scale / self.real();
+        let (w, h) = if imp.turn.get() % 2 == 0 { (w, h) } else { (h, w) };
+        let on = |centre: f64, all: f64| {
+            let edge = all / 2.0 / self.real() - centre * each;
+            (all / 2.0 / self.real() - edge.round()) / each
+        };
+        let centre = if (each - each.round()).abs() < 1e-6 && each > 0.5 { (on(centre.0, w), on(centre.1, h)) } else { centre };
         imp.scale.set(scale);
         imp.centre.set(centre);
         self.queue_draw();
@@ -188,7 +254,7 @@ impl Canvas {
     }
 
     /// The place in the picture under a point of the widget.
-    fn under(&self, (x, y): (f64, f64)) -> (f64, f64) {
+    pub fn under(&self, (x, y): (f64, f64)) -> (f64, f64) {
         let (w, h) = self.screen();
         let (dx, dy) = turned((x - w / 2.0, y - h / 2.0), -self.imp().turn.get());
         let (cx, cy) = self.imp().centre.get();
@@ -204,6 +270,11 @@ impl Canvas {
     fn zoom_at(&self, scale: f64, at: (f64, f64)) {
         let spot = self.under(at);
         self.zoom_on(scale, at, spot);
+    }
+
+    /// Pixels of the screen for each of its own.
+    pub fn enlarge(&self, sharpness: f64, at: (f64, f64)) {
+        self.zoom_at(sharpness * self.real(), at);
     }
 
     fn zoom_on(&self, scale: f64, at: (f64, f64), spot: (f64, f64)) {
@@ -276,6 +347,14 @@ impl Canvas {
         Part { x, y, w: a.0.max(b.0).clamp(0.0, size.0) - x, h: a.1.max(b.1).clamp(0.0, size.1) - y }
     }
 
+    /// What of the widget it takes.
+    pub fn covers(&self) -> graphene::Rect {
+        let ((w, h), seen) = (self.screen(), self.seen());
+        let (sw, sh) = if self.turned() % 2 == 0 { (seen.w, seen.h) } else { (seen.h, seen.w) };
+        let (sw, sh) = ((sw * self.scale()).min(w), (sh * self.scale()).min(h));
+        graphene::Rect::new(((w - sw) / 2.0) as f32, ((h - sh) / 2.0) as f32, sw as f32, sh as f32)
+    }
+
     fn draw(&self, snapshot: &gtk::Snapshot) {
         let imp = self.imp();
         let base = imp.base.borrow();
@@ -291,7 +370,12 @@ impl Canvas {
         let on = |p: &Part| graphene::Rect::new(((p.x - cx) * scale) as f32, ((p.y - cy) * scale) as f32, (p.w * scale) as f32, (p.h * scale) as f32);
         let all = on(&Part { x: 0.0, y: 0.0, w: pw, h: ph });
         if imp.alpha.get() {
-            squares(snapshot, &all, &on(&self.seen()));
+            let seen = on(&self.seen());
+            match settings::get().viewer_ground {
+                Ground::Squares => squares(snapshot, &all, &seen),
+                Ground::Light => snapshot.append_color(&gdk::RGBA::WHITE, &seen),
+                Ground::Dark => snapshot.append_color(&gdk::RGBA::new(0.07, 0.07, 0.07, 1.0), &seen),
+            }
         }
         let put = |texture: &gdk::Texture, rect: &graphene::Rect| {
             let one = f64::from(rect.width()) / f64::from(texture.width()) * f64::from(self.scale_factor());
@@ -301,13 +385,30 @@ impl Canvas {
         };
         let seen = self.seen();
         let sharp = imp.sharp.borrow();
-        let covers = sharp.as_ref().is_some_and(|(p, _)| p.x <= seen.x + 0.5 && p.y <= seen.y + 0.5 && p.x + p.w >= seen.x + seen.w - 0.5 && p.y + p.h >= seen.y + seen.h - 0.5);
+        let covers = sharp.as_ref().is_some_and(|(p, _)| p.holds(&seen));
         // Two layers of something half transparent would look different from one.
         if !covers {
             put(base, &all);
         }
         if let Some((part, texture)) = sharp.as_ref().filter(|_| covers || !imp.alpha.get()) {
             put(texture, &on(part));
+        }
+        if self.sharpness() >= GRID && !imp.grows.get() {
+            // Half black, half white, so that it shows on every colour.
+            let (line, faint) = (self.real(), (((self.sharpness() - GRID) / 6.0).clamp(0.3, 1.0) * 0.22) as f32);
+            let seen = seen.on_pixels();
+            let area = on(&seen);
+            for (from, count, upright) in [(seen.x, seen.w, true), (seen.y, seen.h, false)] {
+                for i in 0..=count as i64 {
+                    let at = from + i as f64;
+                    let put = |by: f64, grey: f32| {
+                        let rect = if upright { graphene::Rect::new(((at - cx) * scale + by) as f32, area.y(), line as f32, area.height()) } else { graphene::Rect::new(area.x(), ((at - cy) * scale + by) as f32, area.width(), line as f32) };
+                        snapshot.append_color(&gdk::RGBA::new(grey, grey, grey, faint), &rect);
+                    };
+                    put(-line, 0.0);
+                    put(0.0, 1.0);
+                }
+            }
         }
         snapshot.restore();
     }

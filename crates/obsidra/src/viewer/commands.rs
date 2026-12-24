@@ -1,7 +1,7 @@
 //! What the window can do with the file itself, whatever is in it.
 
 use obsidra_core::t;
-use super::{Done, Frame, always, open};
+use super::{Done, Frame, Group, Way, always, kind_of, open};
 use crate::chooser::{self, Ask, What};
 use crate::pane::{app_dialog, content_type, start_app};
 use crate::{dbus, ui};
@@ -30,9 +30,10 @@ fn is_ours(app: &gio::AppInfo) -> bool {
 /// The apps for a type, the usual one first, without ourselves.
 fn apps(mime: &str) -> Vec<gio::AppInfo> {
     let mut all: Vec<gio::AppInfo> = vec![];
-    for app in gio::AppInfo::default_for_type(mime, false).into_iter().chain(gio::AppInfo::recommended_for_type(mime)) {
-        if !is_ours(&app) && !all.iter().any(|a| a.id() == app.id()) {
-            all.push(app);
+    let known = crate::apps::of(mime);
+    for app in known.default.iter().chain(&known.recommended) {
+        if !is_ours(app) && !all.iter().any(|a| a.id() == app.id()) {
+            all.push(app.clone());
         }
     }
     all
@@ -60,6 +61,9 @@ impl Frame {
             f.window.clipboard().set_text(&f.path().to_string_lossy());
             f.toast(t!("Copied the path"));
         });
+        add("as-usual", "", |f| f.show_way(Way::Usual));
+        add("as-text", "", |f| f.show_way(Way::Text));
+        add("as-bytes", "", |f| f.show_way(Way::Bytes));
         add("rename", "F2", Frame::rename);
         add("save-as", "<Ctrl><Shift>s", Frame::save_as);
         add("properties", "<Alt>Return", |f| if let Some(app) = f.app() {
@@ -113,6 +117,11 @@ impl Frame {
             menu.append_section(None, &own);
         }
         let mime = self.mime.borrow().clone();
+        let way = self.reader().map(|r| r.way()).unwrap_or_default();
+        let special = kind_of(&self.entry.borrow().display_name(), &mime).is_some_and(|k| k.group != Group::Text) || obsidra_core::text::log::is_log(&self.entry.borrow().display_name());
+        let ways = [(Way::Usual, t!("Show as usual"), "as-usual"), (Way::Text, t!("Show as text"), "as-text"), (Way::Bytes, t!("Show the bytes"), "as-bytes")];
+        let ways: Vec<_> = ways.into_iter().filter(|w| w.0 != way && (w.0 != Way::Usual || special)).map(|w| (w.1, w.2)).collect();
+        menu.append_section(None, &section(&ways));
         let apps = apps(&mime);
         let choice = |to: &gio::Menu, label: &str, action: &str, id: &str| {
             let item = gio::MenuItem::new(Some(label), None);

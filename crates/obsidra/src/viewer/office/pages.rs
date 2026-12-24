@@ -131,7 +131,7 @@ impl Pages {
 
     /// Shows what is made of a file in another way.
     pub fn of(frame: Weak<Frame>, path: PathBuf, read: Reading) -> Rc<Self> {
-        let shown = settings::get().documents;
+        let shown = settings::get().documents.clone();
         let plane = Plane::new();
         plane.add_css_class("paper-ground");
         plane.update_property(&[gtk::accessible::Property::Label(t!("Document"))]);
@@ -594,7 +594,7 @@ impl Pages {
                 p.split.set_show_sidebar(false);
             }
         }));
-        adw::StyleManager::default().connect_dark_notify(glib::clone!(#[weak(rename_to = p)] self, move |_| if p.column.get() && settings::get().documents.tone.is_none() {
+        ui::on_dark(&self.plane, glib::clone!(#[weak(rename_to = p)] self, move || if p.column.get() && settings::get().documents.tone.is_none() {
             p.lay_out();
         }));
     }

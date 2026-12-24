@@ -1,12 +1,14 @@
 //! The parts of Obsidra that need no window. Nothing here touches GTK, and every
 //! function that reads the disk blocks: call it from a worker thread.
 
+pub mod about;
 pub mod admin;
 pub mod archive;
 pub mod below;
 pub mod child;
 pub mod cleanup;
 pub mod cloud;
+pub mod colour;
 pub mod compare;
 pub mod convert;
 pub mod covers;
@@ -14,6 +16,9 @@ pub mod diff;
 pub mod doc;
 pub mod dupes;
 pub mod entry;
+pub mod far;
+pub mod film;
+pub mod font;
 pub mod format;
 pub mod git;
 pub mod group;
@@ -29,7 +34,9 @@ pub mod meta;
 pub mod notes;
 pub mod ops;
 pub mod paper;
+pub mod palette;
 pub mod picture;
+pub mod raster;
 pub mod recent;
 pub mod rename;
 pub mod retouch;

@@ -1,5 +1,6 @@
 //! Archives, disk usage, duplicates, tags and the terminal.
 
+mod alphabet;
 mod arrange;
 mod cleanup;
 mod compress;
@@ -7,6 +8,7 @@ mod convert;
 mod disc;
 mod dupes;
 mod extract;
+pub mod handy;
 mod inside;
 pub mod join;
 mod link;
@@ -14,10 +16,11 @@ mod job;
 mod lists;
 mod nearby;
 mod parts;
+pub mod repo;
 mod send;
 mod sums;
 mod terminal;
-mod treemap;
+pub mod treemap;
 mod usage;
 
 use obsidra_core::mark;
@@ -37,13 +40,17 @@ use crate::window::Window;
 use gtk::{gio, glib};
 use obsidra_core::{Entry, Location, archive, tags};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
 
 pub const ACTIONS: &[Action] = &[
-    Action { name: "compress", label: mark!("Compress…"), group: mark!("Archives"), icon: "obsidra-compress-symbolic", keys: &["<Ctrl><Alt>c"], run: compress::open, enabled: Some(|w| !picked_files(w).is_empty()) },
-    Action { name: "extract-here", label: mark!("Extract here"), group: mark!("Archives"), icon: "obsidra-extract-symbolic", keys: &["<Ctrl><Alt>x"], run: extract::here, enabled: Some(|w| !extract::wanted(w).is_empty()) },
-    Action { name: "extract-to", label: mark!("Extract to…"), group: mark!("Archives"), icon: "obsidra-extract-to-symbolic", keys: &["<Ctrl><Alt>e"], run: extract::to, enabled: Some(|w| !extract::wanted(w).is_empty()) },
-    Action { name: "extract-own", label: mark!("Extract to own folder"), group: mark!("Archives"), icon: "obsidra-extract-folder-symbolic", keys: &[], run: extract::own, enabled: Some(|w| extract::wanted(w).iter().any(|a| a.members.is_none())) },
-    Action { name: "test-archive", label: mark!("Test for damage"), group: mark!("Archives"), icon: "obsidra-archive-test-symbolic", keys: &[], run: extract::test, enabled: Some(|w| !extract::wanted(w).is_empty()) },
+    Action { name: "compress", label: mark!("Compress…"), group: mark!("Archives"), icon: "obsidra-compress-symbolic", keys: &["<Ctrl><Alt>c"], run: compress::open, enabled: Some(|w| !picked(w).is_empty()) },
+    Action { name: "extract-here", label: mark!("Extract here"), group: mark!("Archives"), icon: "obsidra-extract-symbolic", keys: &["<Ctrl><Alt>x"], run: extract::here, enabled: Some(extract::possible) },
+    Action { name: "extract-to", label: mark!("Extract to…"), group: mark!("Archives"), icon: "obsidra-extract-to-symbolic", keys: &["<Ctrl><Alt>e"], run: extract::to, enabled: Some(extract::possible) },
+    Action { name: "extract-own", label: mark!("Extract to own folder"), group: mark!("Archives"), icon: "obsidra-extract-folder-symbolic", keys: &[], run: extract::own, enabled: Some(extract::possible_own) },
+    Action { name: "look-inside", label: mark!("Look inside"), group: mark!("Archives"), icon: "obsidra-look-inside-symbolic", keys: &[], run: extract::look_inside, enabled: Some(|w| extract::insides(w).is_some()) },
+    Action { name: "test-archive", label: mark!("Test for damage"), group: mark!("Archives"), icon: "obsidra-archive-test-symbolic", keys: &[], run: extract::test, enabled: Some(extract::possible) },
+    Action { name: "read-names", label: mark!("Read names as…"), group: mark!("Archives"), icon: "obsidra-read-names-symbolic", keys: &[], run: alphabet::pick, enabled: Some(alphabet::can_pick) },
     Action { name: "split-file", label: mark!("Split file…"), group: mark!("Archives"), icon: "obsidra-split-file-symbolic", keys: &[], run: parts::split, enabled: Some(parts::can_split) },
     Action { name: "join-parts", label: mark!("Join parts"), group: mark!("Archives"), icon: "obsidra-join-parts-symbolic", keys: &[], run: parts::join, enabled: Some(|w| parts::joinable(w).is_some()) },
     Action { name: "convert", label: mark!("Convert to…"), group: mark!("Tools"), icon: "obsidra-convert-symbolic", keys: &["<Ctrl><Alt>f"], run: convert::open, enabled: Some(convert::can_convert) },
@@ -53,8 +60,8 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "strip-details", label: mark!("Remove details…"), group: mark!("Pictures"), icon: "obsidra-strip-details-symbolic", keys: &[], run: convert::strip, enabled: Some(convert::can_strip) },
     Action { name: "join-pdf", label: mark!("Join into one PDF…"), group: mark!("Tools"), icon: "obsidra-join-pdf-symbolic", keys: &[], run: join::join, enabled: Some(join::can_join) },
     Action { name: "make-pdf", label: mark!("Make a PDF"), group: mark!("Pictures"), icon: "obsidra-make-pdf-symbolic", keys: &[], run: join::make, enabled: Some(join::can_make) },
-    Action { name: "send-to", label: mark!("Send to…"), group: mark!("Tools"), icon: "document-send-symbolic", keys: &["<Ctrl><Alt>s"], run: send::open, enabled: Some(|w| !picked_files(w).is_empty()) },
-    Action { name: "share-link", label: mark!("Share by link…"), group: mark!("Tools"), icon: "obsidra-share-link-symbolic", keys: &["<Ctrl><Alt>l"], run: link::open, enabled: Some(|w| !link::wanted(w).is_empty()) },
+    Action { name: "send-to", label: mark!("Send to…"), group: mark!("Tools"), icon: "document-send-symbolic", keys: &["<Ctrl><Alt>s"], run: send::open, enabled: Some(|w| !picked(w).is_empty()) },
+    Action { name: "share-link", label: mark!("Share by link…"), group: mark!("Tools"), icon: "obsidra-share-link-symbolic", keys: &["<Ctrl><Alt>l"], run: link::open, enabled: Some(|w| !picked(w).is_empty() || w.pane().location().folder().is_some()) },
     Action { name: "mount-image", label: mark!("Mount as a drive"), group: mark!("Tools"), icon: "media-optical-symbolic", keys: &[], run: disc::mount, enabled: Some(|w| disc::picked(w).is_some()) },
     Action { name: "verify-checksums", label: mark!("Verify checksums…"), group: mark!("Tools"), icon: "obsidra-checksum-symbolic", keys: &[], run: sums::verify, enabled: Some(only_files) },
     Action { name: "create-checksums", label: mark!("Create checksum file"), group: mark!("Tools"), icon: "obsidra-checksum-new-symbolic", keys: &[], run: sums::create, enabled: Some(only_files) },
@@ -75,19 +82,29 @@ pub const ACTIONS: &[Action] = &[
 ];
 
 const fn tag(icon: &'static str, name: &'static str, label: &'static str, keys: &'static [&'static str], run: fn(&Window)) -> Action {
-    Action { name, label, group: mark!("Tags"), icon, keys, run, enabled: Some(|w| !picked_files(w).is_empty()) }
+    Action { name, label, group: mark!("Tags"), icon, keys, run, enabled: Some(|w| !picked(w).is_empty()) }
 }
 
 /// The selected files, when they are real ones (not inside an archive or the trash).
-fn picked_files(window: &Window) -> Vec<PathBuf> {
+fn picked(window: &Window) -> Rc<Vec<Arc<Entry>>> {
     match window.pane().location() {
-        Location::Archive { .. } | Location::Trash => vec![],
-        _ => window.pane().selected().iter().map(|e| e.path()).collect(),
+        Location::Archive { .. } | Location::Trash => Rc::default(),
+        _ => window.pane().selected(),
     }
 }
 
+fn picked_files(window: &Window) -> Vec<PathBuf> {
+    picked(window).iter().map(|e| e.path()).collect()
+}
+
 fn only_files(window: &Window) -> bool {
-    !picked_files(window).is_empty() && window.pane().selected().iter().all(|e| !e.is_dir())
+    all_are(window, |_| true)
+}
+
+/// Whether files are selected, no folders, and all of them are of this kind.
+fn all_are(window: &Window, fits: impl Fn(&Entry) -> bool) -> bool {
+    let picked = picked(window);
+    !picked.is_empty() && picked.iter().all(|e| !e.is_dir() && fits(e))
 }
 
 /// The one selected folder, or else the folder on screen.

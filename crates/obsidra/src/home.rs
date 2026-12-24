@@ -10,7 +10,7 @@ use crate::ui::{self, Meter};
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
-use obsidra_core::{Entry, Location, format, list, recent};
+use obsidra_core::{Entry, Location, format, recent};
 use std::path::{Path, PathBuf};
 
 const FILES: usize = 14;
@@ -33,7 +33,7 @@ impl Home {
         page.append(&folders());
 
         // Two columns when there is room; the drives go under the files when there isn't.
-        let halves = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(1).max_children_per_line(2).column_spacing(36).homogeneous(false).css_classes(["home-halves"]).build();
+        let halves = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(1).max_children_per_line(2).column_spacing(36).row_spacing(24).homogeneous(false).css_classes(["home-halves"]).build();
         halves.set_focusable(false);
         for column in [files(), rest()] {
             halves.append(&gtk::FlowBoxChild::builder().child(&column).focusable(false).valign(gtk::Align::Start).build());
@@ -49,7 +49,7 @@ fn folders() -> gtk::Box {
     let section = gtk::Box::new(gtk::Orientation::Vertical, 10);
     let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(2).max_children_per_line(4).row_spacing(8).column_spacing(8).css_classes(["tiles"]).build();
     let mut all = vec![glib::home_dir()];
-    all.extend(settings::get().bookmarks.into_iter().take(11).filter(|p| *p != glib::home_dir()));
+    all.extend(settings::get().bookmarks.iter().take(11).filter(|p| **p != glib::home_dir()).cloned());
     for path in all {
         let at = Location::Path(path.clone());
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -66,7 +66,7 @@ fn folders() -> gtk::Box {
         places::accept_files(&tile, move || Some(at.clone()));
         grid.append(&gtk::FlowBoxChild::builder().child(&tile).focusable(false).build());
         glib::spawn_future_local(async move {
-            let count = gio::spawn_blocking(move || list::list_dir(&path).map(|l| l.iter().filter(|e| !e.is_hidden()).count())).await;
+            let count = gio::spawn_blocking(move || std::fs::read_dir(&path).map(|d| d.flatten().filter(|e| !e.file_name().as_encoded_bytes().starts_with(b".")).count())).await;
             under.set_label(&match count {
                 Ok(Ok(0)) => t!("Empty").into(),
                 Ok(Ok(n)) => tn!("{n} item", "{n} items", n = n),
@@ -182,7 +182,7 @@ fn rest() -> gtk::Box {
         glib::timeout_add_local(std::time::Duration::from_millis(150), move || if fill() || drives_gone(&drives) { glib::ControlFlow::Break } else { glib::ControlFlow::Continue });
     }
 
-    let pins = settings::get().bookmarks;
+    let pins = settings::get().bookmarks.clone();
     let visited: Vec<PathBuf> = session::folders().into_iter().filter(|f| !pins.contains(f) && *f != glib::home_dir() && f.parent().is_some()).take(6).collect();
     if !visited.is_empty() {
         column.append(&text(t!("Folders you were in"), &["home-title", "second"]));

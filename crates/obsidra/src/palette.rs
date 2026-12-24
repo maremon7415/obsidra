@@ -69,12 +69,12 @@ fn items(window: &Window) -> Vec<Item> {
             all.push(go(Location::Path(folder.clone()), Location::Path(folder.clone()).title(), places::short(&folder), 4));
         }
     }
-    for path in settings::get().bookmarks {
+    for path in settings::get().bookmarks.clone() {
         let label = places::label(&path);
         all.retain(|i| !matches!(&i.what, Do::Go(Location::Path(p)) if *p == path));
         all.push(go(Location::Path(path.clone()), label, places::short(&path), 5));
     }
-    for saved in settings::get().searches {
+    for saved in settings::get().searches.clone() {
         all.push(go(saved.at, saved.name, t!("Saved search").into(), 4));
     }
     // The home page is among the actions below, with its shortcut.
@@ -94,7 +94,7 @@ fn items(window: &Window) -> Vec<Item> {
     for action in actions::all().filter(|a| a.name != "palette" && a.enabled.is_none_or(|on| on(window))) {
         all.push(Item { what: Do::Action(action.name), icon: themed(action.icon), title: action.title().into(), english: action.label, note: tr(action.group).into(), keys: action.key_label(), rank: 2 });
     }
-    for (i, own) in settings::get().commands.into_iter().enumerate() {
+    for (i, own) in settings::get().commands.clone().into_iter().enumerate() {
         let keys = gtk::accelerator_parse(&own.key).map(|(k, m)| actions::key_label(k, m));
         all.push(Item { what: Do::Own(i), icon: themed(own.icon()), title: own.name, note: t!("My command").into(), english: "", keys, rank: 2 });
     }
@@ -271,8 +271,12 @@ pub fn present(window: &Window) {
             });
             let Ok(Some(found)) = found.await else { return };
             if !cancel.is_cancelled() {
-                files.replace(found.into_iter().map(Arc::new).collect());
-                fill(&query, &files.borrow(), true);
+                let found: Vec<_> = found.into_iter().map(Arc::new).collect();
+                // Often the letter changed nothing.
+                if *files.borrow() != found {
+                    files.replace(found);
+                    fill(&query, &files.borrow(), true);
+                }
             }
         }));
     });

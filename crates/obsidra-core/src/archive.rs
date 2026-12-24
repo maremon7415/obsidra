@@ -2,20 +2,29 @@
 //! reading and writing. zip, 7z and rar are read by `rarchive`; everything that is a tar inside
 //! some compression goes through `tar`. Nothing in an archive is trusted.
 
+mod cores;
 mod create;
+mod details;
 mod edit;
 mod extract;
+mod names;
+mod old;
+mod outside;
 mod parts;
+mod salvage;
 #[cfg(test)]
 mod tests;
+mod zipped;
 
 pub(crate) use create::dos_time;
 use crate::t;
-pub use create::{Format, Level, Options, create};
+pub use create::{Format, Level, Moment, Options, create, moment};
+pub use details::{Details, details};
 pub use edit::{Change, Clash, Tested, change, clashes, holds, may_change, rewrite, test, write_new};
 pub(crate) use edit::put_in_place;
-pub use extract::{Extracted, cache_file, convert, extract, extract_to_own_folder, files, open_member, origin, read_members, take_out};
-pub use parts::{is_part, join, parts, split};
+pub use names::{Alphabet, read_names_as};
+pub use extract::{Extracted, How, cache_file, convert, extract, extract_how, files, open_member, origin, read_members, take_out};
+pub use parts::{is_part, join, parts, split, volumes};
 
 use crate::{Cancel, Entry, Kind};
 use anyhow::{Context, Result, bail};
@@ -57,10 +66,22 @@ enum Packing {
     Bz2,
     Xz,
     Zst,
-    /// Read by `bsdtar`, which turns the archive into a tar stream: iso, lz4, cab, rpm, cpio.
+    Lz4,
+    Lzip,
+    Lzma,
+    Brotli,
+    /// The `.Z` files of the old `compress`.
+    Lzw,
+    /// Read by `bsdtar`, which turns the archive into a tar stream: iso, cab, rpm, cpio, xar, lha.
     Bsdtar,
     /// The files of a Debian package: a tar inside of an "ar".
     Deb,
+}
+
+impl Packing {
+    fn can_be_written(self) -> bool {
+        matches!(self, Packing::None | Packing::Gz | Packing::Bz2 | Packing::Xz | Packing::Zst)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,22 +91,50 @@ enum Family {
     Tar(Packing),
     /// One compressed file, like `notes.txt.gz`.
     Single(Packing),
+    /// Read by an installed 7-Zip.
+    Outside,
 }
 
-const NAMES: [&str; 21] =
-    ["zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "zip.001", "7z.001", "tar.gz", "tar.bz2", "tar.xz", "tar.zst", "deb", "apk"];
-const BSDTAR_NAMES: [&str; 5] = ["iso", "tar.lz4", "cab", "rpm", "cpio"];
+/// Short names for a tar in some compression.
+const TARS: [&str; 10] = ["tgz", "tbz", "tbz2", "txz", "tzst", "tlz", "tlz4", "taz", "tbr", "tlzma"];
+const NAMES: [&str; 17] = ["zip", "7z", "rar", "tar", "gz", "bz2", "xz", "zst", "lz", "lz4", "lzma", "br", "z", "zip.001", "7z.001", "deb", "apk"];
+const BSDTAR_NAMES: [&str; 9] = ["iso", "cab", "rpm", "cpio", "xar", "pkg", "lha", "lzh", "a"];
+/// Those of the names above that 7-Zip reads as well.
+const EITHER_NAMES: [&str; 6] = ["iso", "cab", "xar", "pkg", "lha", "lzh"];
+const SEVENZIP_NAMES: [&str; 7] = ["wim", "esd", "swm", "squashfs", "sfs", "arj", "udf"];
+/// Files that something else opens, but that have an archive inside worth a look.
+const INSIDE_NAMES: [&str; 56] = [
+    "jar", "war", "ear", "aar", "xpi", "crx", "nupkg", "vsix", "ipa", "aab", "appx", "msix", "epub", "docx", "docm", "xlsx", "xlsm", "pptx", "pptm", "odt", "ods", "odp", "odg", "cbz", "cbr", "cb7", "cbt",
+    "kra", "ora", "sketch", "3mf", "usdz", "kmz", "sb3", "love", "mcpack", "xapk", "apks", "idml", "whl", "exe", "msi", "msp", "chm", "vhd", "vhdx", "qcow2", "vmdk", "vdi", "dmg", "img", "doc", "xls",
+    "ppt", "swf", "snap",
+];
+
+fn on_path(program: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(program)).find(|p| p.is_file())
+}
 
 fn has_bsdtar() -> bool {
     static FOUND: OnceLock<bool> = OnceLock::new();
-    *FOUND.get_or_init(|| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("bsdtar").is_file())))
+    *FOUND.get_or_init(|| on_path("bsdtar").is_some())
+}
+
+/// Whether `name` ends in a dot and one of these. A name is more than its ending.
+fn ends(name: &str, list: &[&str]) -> bool {
+    list.iter().any(|e| name.strip_suffix(e).is_some_and(|rest| rest.len() > 1 && rest.ends_with('.')))
+}
+
+/// By name only: files that open somewhere else, and that `entries` can probably look into.
+pub fn has_inside(name: &str) -> bool {
+    ends(&name.to_lowercase(), &INSIDE_NAMES)
 }
 
 /// By name only, so it is cheap enough for every row.
 pub fn is_archive(name: &str) -> bool {
     let name = name.to_lowercase();
-    let ends = |list: &[&str]| list.iter().any(|e| name.strip_suffix(e).is_some_and(|rest| rest.len() > 1 && rest.ends_with('.')));
-    ends(&NAMES) || (ends(&BSDTAR_NAMES) && has_bsdtar())
+    ends(&name, &NAMES)
+        || ends(&name, &TARS)
+        || (ends(&name, &BSDTAR_NAMES) && (has_bsdtar() || (ends(&name, &EITHER_NAMES) && outside::installed())))
+        || (ends(&name, &SEVENZIP_NAMES) && outside::installed())
 }
 
 /// "photos.tar.gz" -> "photos", "disc.part1.rar" -> "disc".
@@ -132,6 +181,7 @@ fn family(file: &Path) -> Result<Family> {
     if starts(b"!<arch>\ndebian-binary") {
         return Ok(Family::Tar(Packing::Deb));
     }
+    let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     let packing = if starts(b"\x1f\x8b") {
         Packing::Gz
     } else if starts(b"BZh") {
@@ -140,25 +190,58 @@ fn family(file: &Path) -> Result<Family> {
         Packing::Xz
     } else if starts(b"\x28\xb5\x2f\xfd") {
         Packing::Zst
+    } else if starts(b"\x04\x22\x4d\x18") || starts(b"\x02\x21\x4c\x18") {
+        Packing::Lz4
+    } else if starts(b"LZIP") {
+        Packing::Lzip
+    } else if starts(b"\x1f\x9d") {
+        Packing::Lzw
+    // These two have nothing that says what they are.
+    } else if ends(&name, &["lzma", "tlzma"]) {
+        Packing::Lzma
+    } else if ends(&name, &["br", "tbr"]) {
+        Packing::Brotli
     } else {
-        let mut iso = [0; 5];
-        let is_iso = f.seek(SeekFrom::Start(32769)).is_ok() && f.read_exact(&mut iso).is_ok() && &iso == b"CD001";
-        let other = [&b"\x04\x22\x4d\x18"[..], b"MSCF", b"\xed\xab\xee\xdb", b"070701", b"070702", b"070707"].iter().any(|m| starts(m));
-        if is_iso || other {
-            if !has_bsdtar() {
-                bail!(t!("Install bsdtar (libarchive) to open this kind of archive"));
-            }
-            return Ok(Family::Tar(Packing::Bsdtar));
-        }
-        // Zips with a program in front are found by their end. Anything else fails there with a clear message.
-        return Ok(Family::Packed);
+        return other(file, &mut f, &head);
     };
     let mut first = Vec::new();
     unpack(file, packing, &Arc::default())?.take(512).read_to_end(&mut first)?;
-    let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     // An empty tar is nothing but zeros.
-    let named_tar = (name.contains(".tar.") || [".tgz", ".tbz", ".tbz2", ".txz", ".tzst"].iter().any(|e| name.ends_with(e))) && first.iter().all(|&b| b == 0) && !first.is_empty();
+    let named_tar = (name.contains(".tar.") || ends(&name, &TARS)) && first.iter().all(|&b| b == 0) && !first.is_empty();
     Ok(if is_tar_header(&first) || named_tar { Family::Tar(packing) } else { Family::Single(packing) })
+}
+
+/// The kinds that other programs read.
+fn other(file: &Path, f: &mut File, head: &[u8]) -> Result<Family> {
+    let has = |at: usize, magic: &[u8]| head.get(at..).is_some_and(|h| h.starts_with(magic));
+    let mut look = |at: SeekFrom, len: usize| {
+        let mut bytes = vec![0; len];
+        f.seek(at).and_then(|_| f.read_exact(&mut bytes)).map(|()| bytes).unwrap_or_default()
+    };
+    // The descriptions of a disc, 2 KB each. Discs of Windows show only a note to those who don't know UDF.
+    let disc = look(SeekFrom::Start(16 * 2048), 16 * 2048);
+    let says = |what: &[u8]| disc.chunks(2048).any(|d| d.get(1..6) == Some(what));
+    let (iso, udf) = (says(b"CD001"), says(b"NSR02") || says(b"NSR03"));
+    let lha = has(2, b"-lh") && has(6, b"-");
+    let either = iso || lha || has(0, b"MSCF") || has(0, b"xar!");
+    let bsdtar = [&b"\xed\xab\xee\xdb"[..], b"070701", b"070702", b"070707", b"!<arch>\n"].iter().any(|m| has(0, m));
+    let sevenzip = [&b"MSWIM\0\0\0"[..], b"hsqs", b"\x60\xea", b"ITSF", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"conectix", b"vhdxfile", b"QFI\xfb", b"KDMV"].iter().any(|m| has(0, m));
+    if (either || bsdtar) && has_bsdtar() && !(udf && outside::installed()) {
+        return Ok(Family::Tar(Packing::Bsdtar));
+    }
+    if bsdtar {
+        bail!(t!("Install bsdtar (libarchive) to open this kind of archive"));
+    }
+    if either || udf || sevenzip {
+        return Ok(Family::Outside);
+    }
+    // A disk image says little about itself, and an installer is a program first. Zips with a program in front are found by their end.
+    let image = has(510, b"\x55\xaa") || has(64, b"\x7f\x10\xda\xbe") || look(SeekFrom::Start(1080), 2) == b"\x53\xef" || look(SeekFrom::Start(512), 8) == b"EFI PART" || look(SeekFrom::End(-512), 4) == b"koly" || look(SeekFrom::End(-512), 8) == b"conectix";
+    if (image || has(0, b"MZ") || has(0, b"FWS") || has(0, b"CWS")) && outside::installed() && matches!(rarchive::Archive::open(file), Err(rarchive::Error::NotArchive)) {
+        return Ok(Family::Outside);
+    }
+    // Anything else fails there with a clear message.
+    Ok(Family::Packed)
 }
 
 fn is_tar_header(block: &[u8]) -> bool {
@@ -199,7 +282,7 @@ impl Read for Piped {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = self.0.stdout.as_mut().expect("piped").read(buf)?;
         if n == 0 && !buf.is_empty() && !self.0.wait()?.success() {
-            return Err(io::Error::other(t!("The archive is damaged or of a kind that can't be read")));
+            return Err(io::Error::new(io::ErrorKind::InvalidData, t!("The archive is damaged or of a kind that can't be read")));
         }
         Ok(n)
     }
@@ -222,21 +305,45 @@ fn unpack(file: &Path, packing: Packing, at: &Arc<AtomicU64>) -> Result<Box<dyn 
             Ok(Box::new(Piped(child)))
         }
         Packing::Deb => debian(file, "data.tar", at),
-        _ => decode(BufReader::with_capacity(256 << 10, Tracked { file: File::open(file)?, at: at.clone() }), packing),
+        _ => {
+            let mut raw = File::open(file)?;
+            let plan = if packing == Packing::Xz { cores::xz_plan(&mut raw) } else { None };
+            raw.seek(SeekFrom::Start(if plan.is_some() { 12 } else { 0 }))?;
+            let raw = BufReader::with_capacity(256 << 10, Tracked { file: raw, at: at.clone() });
+            Ok(match plan {
+                Some(plan) => Box::new(cores::XzBlocks::new(raw, plan)),
+                None => decode(raw, packing)?,
+            })
+        }
     }
 }
 
+/// What is in a compressed file, as a file in `dir` that has no name and is gone when nobody reads it any more.
+pub fn unpacked(file: &Path, dir: &Path, most: u64) -> io::Result<File> {
+    let Ok(Family::Single(packing)) = family(file) else { return Err(io::Error::other(t!("This is not an archive Obsidra can read"))) };
+    let mut from = unpack(file, packing, &Arc::default()).map_err(io::Error::other)?.take(most + 1);
+    let mut to = crate::ops::nameless(dir)?;
+    if io::copy(&mut from, &mut to)? > most {
+        return Err(io::Error::other(t!("This is too large to unpack")));
+    }
+    Ok(to)
+}
+
 pub(crate) fn decode_as(raw: impl BufRead + 'static, name: &str) -> Result<Box<dyn Read>> {
-    decode(raw, match name { "gz" | "gzip" => Packing::Gz, "bz2" | "bzip2" => Packing::Bz2, "xz" | "lzma" => Packing::Xz, "zst" | "zstd" => Packing::Zst, "" => Packing::None, _ => bail!(t!("This is not an archive Obsidra can read")) })
+    decode(raw, match name { "gz" | "gzip" => Packing::Gz, "bz2" | "bzip2" => Packing::Bz2, "xz" => Packing::Xz, "lzma" => Packing::Lzma, "zst" | "zstd" => Packing::Zst, "" => Packing::None, _ => bail!(t!("This is not an archive Obsidra can read")) })
 }
 
 fn decode(raw: impl BufRead + 'static, packing: Packing) -> Result<Box<dyn Read>> {
     Ok(match packing {
         Packing::Gz => Box::new(flate2::bufread::MultiGzDecoder::new(raw)),
         Packing::Bz2 => Box::new(bzip2::bufread::MultiBzDecoder::new(raw)),
-        // A hostile header can ask for a 4 GB dictionary.
-        Packing::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(raw, true, 1 << 20)),
+        Packing::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(raw, true, cores::DICTIONARY_MAX)),
         Packing::Zst => Box::new(zstd::Decoder::with_buffer(raw)?),
+        Packing::Lz4 => Box::new(old::Lz4::new(raw)),
+        Packing::Lzip => Box::new(lzma_rust2::LzipReader::new(raw)),
+        Packing::Lzma => Box::new(lzma_rust2::LzmaReader::new_mem_limit(raw, cores::DICTIONARY_MAX, None)?),
+        Packing::Brotli => Box::new(brotli_decompressor::Decompressor::new(raw, 64 << 10)),
+        Packing::Lzw => Box::new(old::Lzw::new(raw)?),
         _ => Box::new(raw),
     })
 }
@@ -314,7 +421,8 @@ impl Seek for TarSource<'_> {
 
 type TarEntry<'a, 'b> = tar::Entry<'a, TarSource<'b>>;
 
-fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cancel: &'b Cancel, mut each: impl FnMut(&mut TarEntry<'_, 'b>) -> Result<()>) -> Result<()> {
+/// With `whole` it reads to the very end, where the compression has its own checksum.
+fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cancel: &'b Cancel, whole: bool, mut each: impl FnMut(&mut TarEntry<'_, 'b>) -> Result<()>) -> Result<()> {
     let from = match packing {
         Packing::None => From::Plain(BufReader::with_capacity(64 << 10, Tracked { file: File::open(file)?, at: at.clone() })),
         other => From::Stream(unpack(file, other, at)?),
@@ -324,11 +432,16 @@ fn each_tar_member<'b>(file: &Path, packing: Packing, at: &Arc<AtomicU64>, cance
     let mut members = tar.entries_with_seek()?;
     loop {
         budget.set(HEADERS_MAX);
-        let Some(member) = members.next() else { return Ok(()) };
+        let Some(member) = members.next() else { break };
         let mut member = member.map_err(damaged)?;
         budget.set(u64::MAX);
         each(&mut member)?;
     }
+    if whole && packing != Packing::None {
+        budget.set(u64::MAX);
+        io::copy(&mut tar.into_inner(), &mut io::sink()).map_err(damaged)?;
+    }
+    Ok(())
 }
 
 /// Every file of a package or of the part of one that describes it: its path, its size and its bytes.
@@ -370,9 +483,21 @@ impl std::fmt::Display for Stopped {
 
 impl std::error::Error for Stopped {}
 
+/// The archive itself is broken. `How::broken` gets out what is still good.
+#[derive(Debug)]
+pub struct Damaged(String);
+
+impl std::fmt::Display for Damaged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Damaged {}
+
 fn damaged(e: io::Error) -> anyhow::Error {
     match e.kind() {
-        io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput => anyhow::anyhow!(t!("The archive is damaged or incomplete ({e})", e)),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput => Damaged(t!("The archive is damaged or incomplete ({e})", e)).into(),
         _ => e.into(),
     }
 }
@@ -386,27 +511,79 @@ fn explain(e: rarchive::Error) -> anyhow::Error {
         E::NotArchive => anyhow::anyhow!(t!("This is not an archive Obsidra can read")),
         E::OldFormat => anyhow::anyhow!(t!("RAR 1.3 and 1.4 archives are too old to read")),
         E::Unsupported(what) => anyhow::anyhow!(t!("This archive uses something Obsidra can't read: {what}", what)),
-        E::Corrupt(what) => anyhow::anyhow!(t!("The archive is damaged ({what})", what)),
-        E::BadChecksum(name) => anyhow::anyhow!(t!("The archive is damaged: {name} does not match its checksum", name)),
+        E::Corrupt(what) => Damaged(t!("The archive is damaged ({what})", what)).into(),
+        E::BadChecksum(name) => Damaged(t!("The archive is damaged: {name} does not match its checksum", name)).into(),
     }
 }
 
-static PASSWORDS: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
+/// `explain` for an archive whose password was found to be right: what still looks wrong is damage.
+fn explain_open(e: rarchive::Error) -> anyhow::Error {
+    match e {
+        rarchive::Error::BadPassword => Damaged(t!("The archive is damaged ({what})", what = "checksum")).into(),
+        e => explain(e),
+    }
+}
+
+/// The last one given comes last.
+static PASSWORDS: Mutex<Vec<(PathBuf, String)>> = Mutex::new(vec![]);
 
 /// Checks the password and keeps it in memory until Obsidra closes; every function here uses it.
 pub fn unlock(file: &Path, password: &str) -> Result<()> {
     let archive = rarchive::Archive::open_with_password(file, Some(password)).map_err(explain)?;
     archive.verify_password().map_err(explain)?;
-    PASSWORDS.lock().unwrap().get_or_insert_default().insert(file.into(), password.into());
+    let mut all = PASSWORDS.lock().unwrap();
+    all.retain(|(f, _)| f != file);
+    all.push((file.into(), password.into()));
     Ok(())
 }
 
 fn password(file: &Path) -> Option<String> {
-    PASSWORDS.lock().unwrap().as_ref()?.get(file).cloned()
+    PASSWORDS.lock().unwrap().iter().find(|(f, _)| f == file).map(|(_, p)| p.clone())
 }
 
-fn open_packed(file: &Path) -> Result<rarchive::Archive> {
-    rarchive::Archive::open_with_password(file, password(file).as_deref()).map_err(explain)
+/// Tries what opened other archives, the newest first: what comes from one place mostly has one password.
+fn try_known(file: &Path) -> bool {
+    let mut known: Vec<String> = vec![];
+    for (_, password) in PASSWORDS.lock().unwrap().iter().rev() {
+        // Each try is slow on purpose.
+        if known.len() < 5 && !known.contains(password) {
+            known.push(password.clone());
+        }
+    }
+    known.iter().any(|p| unlock(file, p).is_ok())
+}
+
+fn open_packed(file: &Path) -> Result<Packed> {
+    let own = password(file);
+    let first = open_with(file, own.as_deref());
+    let locked = match &first {
+        Ok(archive) => own.is_none() && archive.needs_password(),
+        Err(e) => e.is::<Locked>(),
+    };
+    if locked && try_known(file) { open_with(file, password(file).as_deref()) } else { first }
+}
+
+fn open_with(file: &Path, password: Option<&str>) -> Result<Packed> {
+    let inner = rarchive::Archive::open_with_password(file, password).map_err(|e| match e {
+        // It begins like one. What a download that stopped early lacks is the end, and there the list is.
+        rarchive::Error::NotArchive if salvage::is_zip(file) => Damaged(t!("The end of this archive is missing. Perhaps the download stopped early.").into()).into(),
+        e => explain(e),
+    })?;
+    Ok(Packed { names: names::Names::new(file, &inner), inner })
+}
+
+/// A zip, 7z or rar with its names in readable form. Nothing should use `Entry::name` itself.
+struct Packed {
+    inner: rarchive::Archive,
+    names: names::Names,
+}
+
+impl std::ops::Deref for Packed {
+    type Target = rarchive::Archive;
+
+    fn deref(&self) -> &rarchive::Archive {
+        &self.inner
+    }
 }
 
 /// A member's path made safe, or None: absolute paths lose their root, `..` is refused,
@@ -461,6 +638,9 @@ struct Index {
     folders: HashMap<PathBuf, Vec<Entry>>,
     /// Where each path's row is: its folder's list and the position there.
     rows: HashMap<PathBuf, usize>,
+    /// Names that are not UTF-8, and how they were read.
+    odd: Vec<Vec<u8>>,
+    alphabet: Option<Alphabet>,
 }
 
 struct Row {
@@ -520,15 +700,17 @@ impl Index {
         index.folders.insert(PathBuf::new(), vec![]);
         match family(file)? {
             Family::Packed => {
-                let archive = rarchive::Archive::open_with_password(file, password).map_err(explain)?;
+                let archive = open_with(file, password)?;
+                index.odd = archive.names.odd.iter().take(20).cloned().collect();
+                index.alphabet = archive.names.alphabet;
                 let rar = is_rar(file);
                 for e in archive.entries() {
-                    let Some(path) = clean(e.name.as_bytes()) else { continue };
+                    let Some(path) = clean(archive.names.of(e).as_bytes()) else { continue };
                     let kind = if e.is_dir { Kind::Dir } else { Kind::File };
                     index.add(file, &path, Row { kind, is_link: e.is_link, size: e.size, modified: seconds(modified(e)), mode: unix_mode(e, rar) })?;
                 }
             }
-            Family::Tar(packing) => each_tar_member(file, packing, &Arc::default(), &Cancel::default(), |e| {
+            Family::Tar(packing) => each_tar_member(file, packing, &Arc::default(), &Cancel::default(), false, |e| {
                 let Some(path) = clean(&e.path_bytes()) else { return Ok(()) };
                 let kind = e.header().entry_type();
                 let row = |kind, is_link| Row {
@@ -547,6 +729,10 @@ impl Index {
                 } else {
                     Ok(())
                 }
+            })?,
+            Family::Outside => outside::list(file, &mut |m| {
+                let kind = if m.dir { Kind::Dir } else { Kind::File };
+                index.add(file, &m.path, Row { kind, is_link: m.link, size: if m.dir || m.link { 0 } else { m.size }, modified: m.modified, mode: m.mode })
             })?,
             Family::Single(packing) => {
                 // shortcut: sizes past 64 MB show the packed size, because only unpacking tells.
@@ -570,14 +756,32 @@ fn is_rar(file: &Path) -> bool {
 
 type Stamp = (PathBuf, SystemTime, u64);
 
+static RECENT: Mutex<Vec<(Stamp, Arc<Index>)>> = Mutex::new(vec![]);
+
+/// Reads the archive anew the next time.
+fn forget(file: &Path) {
+    RECENT.lock().unwrap().retain(|(s, _)| s.0 != file);
+}
+
+/// Some names of an archive on screen that don't say what alphabet they are in, and the one they were read with.
+/// Costs nothing: it knows only archives that were read already.
+pub fn odd_names(file: &Path) -> Option<(Vec<Vec<u8>>, Alphabet)> {
+    let recent = RECENT.lock().unwrap();
+    let (_, index) = recent.iter().find(|(s, _)| s.0 == file)?;
+    Some((index.odd.clone(), index.alphabet?))
+}
+
 fn index(file: &Path) -> Result<Arc<Index>> {
-    static RECENT: Mutex<Vec<(Stamp, Arc<Index>)>> = Mutex::new(vec![]);
     let meta = std::fs::metadata(file).with_context(|| t!("Could not open {file}", file = file.display()))?;
     let stamp: Stamp = (file.into(), meta.modified()?, meta.len());
     if let Some((_, found)) = RECENT.lock().unwrap().iter().find(|(s, _)| *s == stamp) {
         return Ok(found.clone());
     }
-    let index = Arc::new(Index::read(file, password(file).as_deref())?);
+    let index = match Index::read(file, password(file).as_deref()) {
+        Err(e) if e.is::<Locked>() && try_known(file) => Index::read(file, password(file).as_deref()),
+        read => read,
+    };
+    let index = Arc::new(index?);
     let mut recent = RECENT.lock().unwrap();
     recent.retain(|(s, _)| s.0 != stamp.0);
     recent.truncate(3);
@@ -637,11 +841,15 @@ impl Scratch {
     pub(crate) fn new(dir: &Path) -> Result<Self> {
         use std::os::unix::fs::DirBuilderExt;
         static COUNT: AtomicU64 = AtomicU64::new(0);
+        clear_old(dir);
         loop {
             let path = dir.join(format!(".obsidra-{}-{}", std::process::id(), COUNT.fetch_add(1, Relaxed)));
             match std::fs::DirBuilder::new().mode(0o700).create(&path) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                made => return made.with_context(|| t!("Could not write in {folder}", folder = dir.display())).map(|()| Scratch(path)),
+                made => return made.with_context(|| t!("Could not write in {folder}", folder = dir.display())).map(|()| {
+                    LIVE.lock().unwrap().push(path.clone());
+                    Scratch(path)
+                }),
             }
         }
     }
@@ -650,6 +858,30 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+        LIVE.lock().unwrap().retain(|p| *p != self.0);
+    }
+}
+
+static LIVE: Mutex<Vec<PathBuf>> = Mutex::new(vec![]);
+
+/// Takes away the unfinished work of threads that will not end by themselves any more, when Obsidra closes.
+pub fn clean_up() {
+    for path in std::mem::take(&mut *LIVE.lock().unwrap()) {
+        let _ = std::fs::remove_dir_all(path);
+    }
+}
+
+/// What a crash or a power cut left behind in `dir`. A day old, because another sandbox may have the same numbers.
+fn clear_old(dir: &Path) {
+    let day = std::time::Duration::from_secs(86400);
+    for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = old.file_name();
+        let numbers = name.to_str().and_then(|n| n.strip_prefix(".obsidra-")).and_then(|n| n.split_once('-'));
+        let Some((Ok(process), Ok(_))) = numbers.map(|(p, n)| (p.parse::<u32>(), n.parse::<u64>())) else { continue };
+        let left = old.metadata().is_ok_and(|m| m.is_dir() && m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day)));
+        if left && !Path::new(&format!("/proc/{process}")).exists() {
+            let _ = std::fs::remove_dir_all(old.path());
+        }
     }
 }
 

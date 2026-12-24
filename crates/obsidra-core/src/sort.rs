@@ -72,8 +72,33 @@ impl Default for Sort {
     }
 }
 
-pub fn sort<T: std::ops::Deref<Target = Entry> + Send>(entries: &mut [T], how: Sort) {
-    entries.par_sort_unstable_by(|a, b| compare(a, b, how));
+pub fn sort<T: std::ops::Deref<Target = Entry> + Send + Sync>(entries: &mut [T], how: Sort) {
+    let ending = matches!(how.by, SortBy::Type | SortBy::Extension);
+    if !ending && entries.iter().all(|e| e.name.as_encoded_bytes().is_ascii()) {
+        return entries.par_sort_unstable_by(|a, b| compare(a, b, how));
+    }
+    // What a comparison would have to write down first is written down once for each file.
+    type Key = (Option<Vec<u8>>, String, usize);
+    fn name<'a>(key: &'a Key, e: &'a Entry) -> &'a [u8] {
+        key.0.as_deref().unwrap_or(e.name.as_encoded_bytes())
+    }
+    let mut keys: Vec<Key> = entries.par_iter().enumerate().map(|(i, e)| {
+        let name = e.name.as_encoded_bytes();
+        ((!name.is_ascii()).then(|| fold(name)), if ending { e.extension() } else { String::new() }, i)
+    }).collect();
+    keys.par_sort_unstable_by(|a, b| {
+        let (one, two) = (&*entries[a.2], &*entries[b.2]);
+        order(one, two, how, || a.1.cmp(&b.1), || natural_bytes(name(a, one), name(b, two)))
+    });
+    let mut to = vec![0; keys.len()];
+    keys.iter().enumerate().for_each(|(at, k)| to[k.2] = at);
+    for i in 0..to.len() {
+        while to[i] != i {
+            let at = to[i];
+            entries.swap(i, at);
+            to.swap(i, at);
+        }
+    }
 }
 
 /// Like `sort`, by a value found elsewhere. Files without one come last whichever way the order goes.
@@ -95,15 +120,19 @@ pub fn sort_with<T: std::ops::Deref<Target = Entry> + Send>(entries: &mut Vec<T>
 }
 
 pub fn compare(a: &Entry, b: &Entry, how: Sort) -> Ordering {
+    order(a, b, how, || a.extension().cmp(&b.extension()), || natural(a.name.as_encoded_bytes(), b.name.as_encoded_bytes()))
+}
+
+fn order(a: &Entry, b: &Entry, how: Sort, endings: impl Fn() -> Ordering, names: impl Fn() -> Ordering) -> Ordering {
     if how.folders_first && a.is_dir() != b.is_dir() {
         return b.is_dir().cmp(&a.is_dir());
     }
     // Files from many folders can share a name; then the folder keeps the order the same every time.
-    let names = || natural(a.name.as_encoded_bytes(), b.name.as_encoded_bytes()).then_with(|| a.name.cmp(&b.name)).then_with(|| a.dir.cmp(&b.dir));
+    let names = || names().then_with(|| a.name.cmp(&b.name)).then_with(|| a.dir.cmp(&b.dir));
     let main = match how.by {
         SortBy::Size => a.size.cmp(&b.size),
         SortBy::Modified => a.modified.cmp(&b.modified),
-        SortBy::Type | SortBy::Extension => a.extension().cmp(&b.extension()),
+        SortBy::Type | SortBy::Extension => endings(),
         SortBy::Created => a.created.cmp(&b.created),
         SortBy::Folder if a.dir != b.dir => natural(a.dir.as_os_str().as_encoded_bytes(), b.dir.as_os_str().as_encoded_bytes()).then_with(|| a.dir.cmp(&b.dir)),
         SortBy::Permissions => (a.mode & 0o7777).cmp(&(b.mode & 0o7777)),
@@ -117,10 +146,13 @@ pub fn compare(a: &Entry, b: &Entry, how: Sort) -> Ordering {
 /// "a (copy 2).txt": where a name or a bracket ends counts before everything that could follow.
 pub fn natural(a: &[u8], b: &[u8]) -> Ordering {
     if !a.is_ascii() || !b.is_ascii() {
-        let fold = |s: &[u8]| String::from_utf8_lossy(s).to_lowercase().into_bytes();
         return natural_bytes(&fold(a), &fold(b));
     }
     natural_bytes(a, b)
+}
+
+fn fold(name: &[u8]) -> Vec<u8> {
+    String::from_utf8_lossy(name).to_lowercase().into_bytes()
 }
 
 fn natural_bytes(a: &[u8], b: &[u8]) -> Ordering {
@@ -171,6 +203,22 @@ mod tests {
         };
         assert_eq!(order(false), ["a9", "c10", "d10", "b"]);
         assert_eq!(order(true), ["c10", "d10", "a9", "b"]);
+    }
+
+    #[test]
+    fn many_are_sorted_as_two_are_compared() {
+        let names = ["b.TXT", "Édith.jpg", "a10.txt", "a2.txt", "éa.jpg", "ছবি ১০.png", "ছবি ২.png", ".hidden", "Zoo", "zoo", "x.JPG", "\u{1f600}"];
+        let file = |name: &str| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: if name.contains('.') { crate::Kind::File } else { crate::Kind::Dir }, is_link: false, broken: false, size: 0, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
+        for by in [SortBy::Name, SortBy::Type, SortBy::Size] {
+            for descending in [false, true] {
+                let how = Sort { by, descending, folders_first: true };
+                let mut all: Vec<_> = names.map(|n| Box::new(file(n))).into();
+                let mut plain = all.clone();
+                sort(&mut all, how);
+                plain.sort_by(|a, b| compare(a, b, how));
+                assert_eq!(all, plain);
+            }
+        }
     }
 
     #[test]

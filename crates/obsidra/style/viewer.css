@@ -27,12 +27,51 @@
 @define-color found_now alpha(#e08a3c, 0.62);
 @define-color cover alpha(@view_fg_color, 0.10);
 
+/* The tree beside the text of JSON and the like. */
+.outline-side { border-left: 1px solid @hairline; background-color: @view_bg_color; }
+.outline { background: none; padding: 6px 4px; }
+.outline > row { min-height: 24px; padding: 0 6px; border-radius: 5px; font-size: 0.94em; }
+.outline-means { padding: 8px 12px; border-top: 1px solid @hairline; }
+.outline-foot { padding: 4px 6px 4px 12px; border-top: 1px solid @hairline; min-height: 34px; }
+.flaw { color: @error_color; font-size: 0.9em; padding: 0 8px; min-height: 24px; }
+
+/* Above a log. */
+.log-bar { padding: 6px 8px; border-bottom: 1px solid @hairline; }
+.log-bar button { padding: 0 10px; min-height: 30px; font-weight: 400; }
+.log-count { font-size: 0.86em; font-feature-settings: "tnum"; }
+
+/* What the bytes at the cursor mean. */
+.byte-side { min-width: 292px; border-left: 1px solid @hairline; }
+.byte-values { padding: 10px 10px 14px 10px; }
+.byte-values .linked { margin-bottom: 8px; }
+.byte-values .linked > button { min-height: 28px; padding: 0 8px; }
+.byte-place { padding: 0 8px 4px 8px; }
+.byte-value { padding: 3px 8px; min-height: 22px; border-radius: 6px; font-weight: 400; }
+.byte-value .monospace { font-size: 0.94em; }
+
 /* Pictures. */
 .strip { background: none; padding: 6px 10px; border-top: 1px solid @hairline; }
 .strip > row { padding: 0; margin: 0 2px; border-radius: 9px; background: none; opacity: 0.62; transition: opacity 120ms ease-out, box-shadow 120ms ease-out; }
 .strip > row:hover { opacity: 0.9; }
 .strip > row:selected { opacity: 1; background: none; box-shadow: 0 0 0 2px @accent_bg_color; }
 .small-picture { border-radius: 7px; background-color: @hover; }
+/* Small bars that lie over a picture. */
+.over-bar { margin: 12px; padding: 4px; border-radius: 10px; background-color: @popover_bg_color; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3); }
+.over-bar button { min-height: 28px; padding: 0 12px; font-weight: 500; }
+.over-bar button:checked { background-color: @picked; color: @accent_color; }
+.over-bar button.image-button, .over-bar button.swatch { min-width: 28px; padding: 0; }
+.patch { border-radius: 6px; box-shadow: inset 0 0 0 1px @hairline; }
+.swatches { border-spacing: 4px; }
+button.swatch { padding: 0; min-height: 0; min-width: 0; border-radius: 6px; }
+button.swatch:hover { box-shadow: 0 0 0 2px @accent_bg_color; }
+.spread { border-radius: 8px; background-color: @hover; }
+.viewer-window .linked > button.flat { font-weight: 500; }
+.colour-grid { background: none; padding: 14px; }
+.colour-grid > child { padding: 0; margin: 5px; border-radius: 10px; }
+.colour-card { min-width: 118px; border-radius: 10px; background-color: @hover; }
+.colour-card .patch { border-radius: 10px 10px 0 0; }
+.colour-words { padding: 7px 10px 8px 10px; }
+.colour-name { font-weight: 500; }
 .picture-facts { padding: 18px; min-width: 250px; }
 
 /* Changing the pages of a PDF. */
@@ -77,8 +116,22 @@ board:focus-visible { outline: none; }
 .player { outline: none; }
 .player.dark-stage > overlay { background-color: #000000; }
 .film { background-color: #000000; }
-.song { margin: 24px; margin-bottom: 110px; }
-.cover { border-radius: 14px; background-color: @hover; margin-bottom: 12px; box-shadow: 0 6px 24px @glass_shade; }
+.song { margin: 24px; margin-bottom: 96px; }
+.song.flat-song { margin: 12px 20px 88px 20px; }
+.cover { border-radius: 14px; background-color: @hover; box-shadow: 0 6px 24px @glass_shade; }
+.flat-song .cover { border-radius: 10px; box-shadow: 0 3px 12px @glass_shade; }
+
+/* A film has its window for itself; the bar above lies over it. */
+.film-window { background-color: #000000; }
+.film-window .slab { margin: 0; border-radius: 0; box-shadow: none; background: none; }
+.film-window headerbar { transition: opacity 220ms ease-out; background-color: transparent; background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0)); color: #ffffff; box-shadow: none; border: none; }
+.film-window headerbar.away { opacity: 0; }
+.film-window headerbar button { color: #ffffff; }
+.film-window headerbar button:hover, .film-window headerbar button:checked { background-color: rgba(255, 255, 255, 0.16); }
+.film-window .player-told { margin-top: 56px; }
+.film-window .player-facts, .film-window .player-job { margin-top: 54px; }
+.film-window .viewer-tools, .song-window .viewer-tools { padding: 0; }
+.song-window .slab { margin-bottom: 8px; }
 .player-bar { padding: 4px 12px 8px 12px; transition: opacity 220ms ease-out; }
 .player-bar.away { opacity: 0; }
 .player-bar.dark-stage { padding-top: 34px; color: #ffffff; background-image: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0)); }
@@ -90,8 +143,23 @@ board:focus-visible { outline: none; }
 .player-line highlight { background-image: linear-gradient(90deg, @sheen_a, @sheen_b 45%, @sheen_c); border-radius: 3px; }
 .player-bar.dark-stage scale trough { background-color: rgba(255, 255, 255, 0.24); }
 .player-time { margin-left: 8px; }
-.player-hint { padding: 3px 8px; border-radius: 7px; font-size: 0.86em; }
+.player-hint { padding: 4px; border-radius: 9px; font-size: 0.86em; }
+.player-hint .player-time { margin: 0; padding: 0 6px; }
+.glimpse { border-radius: 6px; background-color: #000000; }
+.glimpse-title { font-weight: 600; padding: 0 6px; }
+.player-marks { color: @view_fg_color; }
+.dark-stage .player-marks { color: #ffffff; }
+.player-told { margin-top: 18px; padding: 7px 16px; border-radius: 12px; font-weight: 600; }
+.player-facts { margin: 14px; padding: 12px 16px; border-radius: 12px; font-size: 0.9em; background-color: rgba(12, 14, 18, 0.82); color: #ffffff; }
+.player-facts .what { opacity: 0.66; }
+.player-job { margin: 14px; padding: 6px 8px 6px 14px; border-radius: 12px; }
 .player-list { background: none; padding: 8px; }
+.film-window .player-aside { color: #ffffff; background-color: #14161a; }
+.film-window .player-aside.beside { padding-top: 40px; }
+.film-window .player-list, .film-window .player-list > row { color: #ffffff; }
+.film-window .player-list > row:selected { color: #ffffff; background-color: rgba(255, 255, 255, 0.16); }
+.film-window .player-list > row:hover { background-color: rgba(255, 255, 255, 0.08); }
+.song-window .player-aside { border-top: 1px solid @hairline; }
 .player-list > row { border-radius: 7px; padding: 7px 8px; }
 .said { margin: 0 32px 24px 32px; padding: 4px 12px; border-radius: 7px; font-size: 1.5em; font-weight: 500; color: #ffffff; background-color: rgba(0, 0, 0, 0.55); transition: margin 180ms ease-out; }
 .said.raised { margin-bottom: 116px; }
@@ -150,6 +218,17 @@ sheets { background-color: @window_bg_color; }
 .fact { padding: 7px 10px; border-radius: 7px; font-weight: 400; }
 .fact .copy-mark { opacity: 0; transition: opacity 120ms ease-out; }
 .fact:hover .copy-mark, .fact:focus-visible .copy-mark { opacity: 0.62; }
+.fact.code label:not(.soft) { font-family: monospace; font-size: 0.94em; }
+.about-strip { border-bottom: 1px solid @hairline; }
+.about-tabs { margin: 8px 12px; }
+.about-tabs > button { min-height: 28px; padding: 0 14px; }
+.about-note { padding: 9px 14px; border-radius: 10px; background-color: @hover; }
+.about-note.good image { color: @success_color; }
+.about-note.warned image { color: @warning_color; }
+.about-note.bad image { color: @error_color; }
+.about-list { background: none; }
+.about-list > header > button { padding: 2px 12px; }
+.about-list > listview > row > cell { padding: 4px 12px; }
 .letter-head { border-bottom: 1px solid @hairline; }
 .letter-head > box { padding: 16px 20px 12px 20px; }
 .letter-subject { font-size: 1.36em; font-weight: 700; }

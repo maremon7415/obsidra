@@ -5,12 +5,15 @@ use obsidra_core::{lang::tr, t, tn};
 use super::text::{self, Styled};
 use crate::pages::{self, Book, Opened};
 use crate::thumbs::{self, sandbox::Desk};
+use crate::viewer::media::engine;
 use crate::viewer::{kinds, office};
 use crate::viewer::picture::load::{self, Loaded, texture};
 use gtk::{gdk, gio, glib, prelude::*};
+use obsidra_core::meta::{self, Meta, Need};
 use obsidra_core::{Cancel, Entry, Kind, archive, format, list, shot, sort, subtitles};
 use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
 
 /// Text past this is cut: a preview is for a look, not for reading a log of 4 GB.
 const TEXT_BYTES: u64 = 256 * 1024;
@@ -29,10 +32,13 @@ pub enum Shown {
     /// The same for letters, contacts, databases and the like, by their type.
     Own(String),
     /// `cover` for sound, `said` for films: the subtitle files beside it.
-    Media { video: bool, cover: Option<gdk::Texture>, said: Vec<(String, Vec<subtitles::Line>)> },
-    /// What a camera wrote into the picture.
+    /// `song` is its title, artist and album.
+    Media { video: bool, cover: Option<gdk::Texture>, song: [Option<String>; 3], said: Vec<(String, Vec<subtitles::Line>)> },
+    /// What a camera wrote into the picture, or a musician into the song.
     Details(Vec<(&'static str, String)>),
-    Font,
+    /// What there is to say about any file.
+    About(Vec<(&'static str, String)>),
+    Font(super::font::Sample),
     Names { rows: Vec<(String, bool)>, total: usize },
     /// Nothing to draw, and why.
     Nothing(&'static str),
@@ -42,6 +48,7 @@ pub enum Shown {
 pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) -> Vec<String> {
     let path = entry.path();
     let mut facts = vec![];
+    send(Shown::About(about(entry)));
     if entry.kind == Kind::Special {
         send(Shown::Nothing(t!("This is a device or a socket, not a file with contents")));
         return vec![t!("Special file").into()];
@@ -62,11 +69,31 @@ pub fn read(entry: &Entry, dark: bool, cancel: &Cancel, send: &dyn Fn(Shown)) ->
     let head = head(&path, 4096);
     let (guess, _) = gio::content_type_guess(Some(&entry.name), Some(&head[..]));
     let mime = gio::content_type_get_mime_type(&guess).unwrap_or_default().to_string();
-    facts.push(crate::icons::describe(&guess));
+    facts.push(crate::icons::describe_file(entry, &guess));
     facts.extend(contents(entry, &path, &mime, &head, dark, cancel, send));
     facts.push(format::size(entry.size));
     facts.push(date(entry.modified));
     facts
+}
+
+fn about(entry: &Entry) -> Vec<(&'static str, String)> {
+    let target = entry.is_link.then(|| std::fs::read_link(entry.path()).ok()).flatten();
+    let [owner, group] = [(entry.uid, false), (entry.gid, true)].map(|(id, group)| crate::pane::owner(id, group));
+    [
+        (t!("Where"), Some(crate::places::short(&entry.dir).to_string())),
+        (t!("Points to"), target.map(|t| t.to_string_lossy().into_owned())),
+        (t!("Type"), Some(crate::icons::file_type(entry).label.to_string())),
+        (t!("Size"), (!entry.is_dir()).then(|| crate::transfers::exact_size(entry.size))),
+        (t!("Modified"), (entry.modified > 0).then(|| date(entry.modified))),
+        (t!("Created"), entry.created.map(date)),
+        (t!("Permissions"), Some(format!("{}  \u{b7}  {owner}, {group}", crate::pane::permissions(entry.mode)))),
+    ].into_iter().filter_map(|(what, value)| Some((what, value?))).collect()
+}
+
+/// What is written inside a song or a film.
+fn inside(entry: &Entry, cancel: &Cancel) -> Arc<Meta> {
+    meta::learn(&[Arc::new(entry.clone())], Need::MEDIA, None, cancel);
+    meta::known(entry, Need::NOTHING).unwrap_or_default()
 }
 
 /// What `contents` below has a view for, other than text.
@@ -115,13 +142,27 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
             let lines = subtitles::read(&String::from_utf8_lossy(&self::head(&file, 4 << 20)));
             (!lines.is_empty()).then_some((label, lines))
         };
-        crate::viewer::media::engine::prepare();
+        engine::prepare();
+        let song = if video { None } else { Some(inside(entry, cancel)) };
+        let words = |t: &Option<Box<str>>| t.as_deref().map(str::to_owned);
         send(Shown::Media {
             video,
+            song: song.as_deref().map(|m| [words(&m.title), words(&m.artist), words(&m.album)]).unwrap_or_default(),
             cover: if video { None } else { thumbs::cover(path).as_ref().map(texture) },
-            said: if video { subtitles::beside(path).into_iter().take(20).filter_map(said).collect() } else { vec![] },
+            said: if video && !engine::shows_words() { subtitles::beside(path).into_iter().take(20).filter_map(said).collect() } else { vec![] },
         });
-        return None;
+        // Reading a film can take a moment, and it plays already.
+        let meta = song.unwrap_or_else(|| inside(entry, cancel));
+        let details = [
+            (t!("Dimensions"), meta.pixels.map(|(w, h)| format!("{w} \u{d7} {h}"))),
+            (t!("Duration"), meta.seconds.map(meta::length)),
+            (t!("Title"), words(&meta.title)),
+            (t!("Artist"), words(&meta.artist)),
+            (t!("Album"), words(&meta.album)),
+            (t!("Year"), meta.year.map(|y| y.to_string())),
+        ];
+        send(Shown::Details(details.into_iter().filter_map(|(what, value)| Some((what, value?))).collect()));
+        return meta.seconds.map(meta::length);
     }
     if entry.size > 0 && office::knows(path) {
         send(Shown::Office);
@@ -139,7 +180,8 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
     }
     if mime.starts_with("font/") || mime.contains("opentype") || mime.contains("x-font") || ["ttf", "otf", "ttc", "woff", "woff2"].contains(&ext.as_str()) {
         // A font made to break its reader breaks a process of its own, not the app.
-        send(if crate::thumbs::font_is_sound(path) { Shown::Font } else { Shown::Nothing(t!("This font can't be shown")) });
+        let sample = crate::thumbs::font_is_sound(path).then(|| super::font::Sample::of(path)).flatten();
+        send(sample.map_or_else(|| Shown::Nothing(t!("This font can't be shown")), Shown::Font));
         return None;
     }
     if entry.size == 0 {
@@ -151,8 +193,8 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         return None;
     }
     if head.contains(&0) {
-        send(Shown::Nothing(t!("There is no preview for this kind of file")));
-        return None;
+        send(Shown::Text(text::bytes(&head[..head.len().min(2048)], dark)));
+        return (entry.size > 2048).then(|| t!("only the beginning is shown").into());
     }
     let bytes = self::head(path, TEXT_BYTES);
     let cut = entry.size > TEXT_BYTES;
@@ -246,12 +288,12 @@ fn paged(path: &Path, kind: pages::Kind, desk: Option<Desk>, cancel: &Cancel, se
     None
 }
 
-/// One picture at a sensible size, for comparing. None when it is not a picture.
-pub fn still(entry: &Entry) -> Option<gdk::Texture> {
+/// The picture in a file, for comparing. None when it is none.
+pub fn still(entry: &Entry) -> Option<Loaded> {
     let path = entry.path();
     let (mime, _) = gio::content_type_guess(Some(&entry.name), Some(&head(&path, 4096)[..]));
-    if !mime.starts_with("image/") {
+    if !mime.starts_with("image/") && !obsidra_core::raster::knows(&entry.extension()) {
         return None;
     }
-    load::base(&path, &Cancel::default()).ok().map(|l| l.base)
+    load::base(&path, &Cancel::default()).ok()
 }

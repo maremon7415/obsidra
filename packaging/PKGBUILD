@@ -1,6 +1,6 @@
 # Builds from a checkout: cd packaging && makepkg -si
 pkgname=obsidra
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Super fast, beautiful file manager'
 arch=(x86_64 aarch64)
@@ -16,10 +16,11 @@ optdepends=('polkit: working as administrator'
             'gvfs-mtp: phones'
             'udisks2: disc images'
             'vte4: the terminal panel'
-            'gst-plugins-base: sound and video'
-            'gst-plugins-good: sound and video'
-            'gst-plugins-bad: more sound and video formats'
-            'gst-libav: more sound and video formats'
+            'mpv: sound and video, decoded by the graphics card'
+            'gst-plugins-good: sound and video without mpv'
+            'gst-plugins-bad: more sound and video formats without mpv'
+            'gst-libav: more sound and video formats without mpv'
+            'gst-plugin-va: video decoded by the graphics card without mpv'
             'ffmpegthumbnailer: video thumbnails'
             'webp-pixbuf-loader: WebP pictures'
             'libheif: HEIC and AVIF pictures'
@@ -29,6 +30,7 @@ optdepends=('polkit: working as administrator'
             'ghostscript: PostScript'
             'mupdf-tools: XPS'
             'libarchive: disc images and rare archives (bsdtar)'
+            '7zip: Windows images, squashfs, installers and disks of virtual machines'
             'rclone: cloud drives as folders'
             'fuse3: cloud drives as folders'
             'avahi: servers nearby'
@@ -36,7 +38,7 @@ optdepends=('polkit: working as administrator'
             'samba: sharing folders'
             'xdg-desktop-portal: the file window in other apps'
             'git: status marks and earlier versions'
-            'ffmpeg: converting sound and video'
+            'ffmpeg: pictures and parts of films, and converting sound and video'
             'imagemagick: converting pictures'
             'libreoffice: converting documents'
             'xdg-utils: sending by e-mail')

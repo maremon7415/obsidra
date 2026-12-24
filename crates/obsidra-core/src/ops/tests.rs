@@ -351,6 +351,51 @@ fn a_file_changed_during_a_move_is_kept() {
 }
 
 #[test]
+fn many_threads_delete_all_of_it_and_nothing_else() {
+    let place = dir();
+    let top = place.path().join("d");
+    for i in 0..300 {
+        put(&top.join(format!("{}/{}/{i}", i % 7, i % 5)), "x");
+    }
+    put(&top.join("3/3/fixed"), "x");
+    fs::set_permissions(top.join("3/3"), PermissionsExt::from_mode(0o500)).unwrap();
+    fs::hard_link(top.join("0/0/0"), top.join("0/twin")).unwrap();
+    let other = put(&place.path().join("other"), "stays");
+    std::os::unix::fs::symlink(&other, top.join("1/link")).unwrap();
+    let ctl = Control::default();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(8).build().unwrap();
+    let cx = Cx::new(&ctl);
+    // The same in any order of the threads, and the same as with one.
+    let seen = copy::scan(&top, &cx, false).unwrap();
+    let again = pool.install(|| copy::scan(&top, &cx, false)).unwrap();
+    let names = |t: &Tree| t.dirs.iter().chain(&t.files).map(|n| n.rel.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&seen), names(&again));
+    assert_eq!((seen.dirs.len(), seen.files.len(), seen.twins.len()), (1 + 7 + 35, 302, 1));
+    assert!(pool.install(|| copy::delete(&top, &cx)).is_empty());
+    assert_eq!(tree(place.path()), "\"other\"=stays");
+    assert_eq!(ctl.progress().files, seen.count());
+    ctl.canceller().cancel();
+    let failed = pool.install(|| copy::delete(&other, &cx));
+    assert!(copy::is_cancelled(&failed.last().unwrap().1) && other.exists());
+}
+
+#[test]
+fn a_slow_drive_gets_the_same_bytes() {
+    let (from, to) = (dir(), dir());
+    let ctl = Control::default();
+    let cx = Cx::new(&ctl);
+    cx.behind.store(true, Relaxed);
+    let bytes: Vec<u8> = (0..(27usize << 20) + 5).map(|i| (i / 4096) as u8).collect();
+    let source = from.path().join("a");
+    fs::write(&source, &bytes).unwrap();
+    let seen = copy::scan(&source, &cx, false).unwrap();
+    let target = to.path().join("a");
+    copy::copy_tree(&source, &seen, &target, &cx, false).unwrap();
+    assert!(fs::read(&target).unwrap() == bytes);
+    sys::sync_few(to.path(), &[target, to.path().into(), "/proc/self/exe".into()]).unwrap();
+}
+
+#[test]
 fn sparse_and_strange_sizes() {
     let (from, to) = (dir(), far());
     let sparse = from.path().join("sparse");
@@ -418,7 +463,7 @@ fn trash_and_back() {
         assert_eq!(read(&file), "twin");
         let info = trash::info(&file).unwrap();
         assert_eq!(info.original, twin.canonicalize().unwrap_or(twin.clone()));
-        assert!(trash::entries().unwrap().iter().any(|e| e.path() == file));
+        assert!(trash::has_some() && trash::entries().unwrap().iter().any(|e| e.path() == file));
         undo_and_redo(r, &[t.path()], &before);
 
         // Restore, although its folder is gone; with something else in its place, ask.

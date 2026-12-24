@@ -23,7 +23,7 @@ pub fn hides(name: &str) -> Hide {
 }
 
 /// "dbPassword", "API_KEY", "aws-secret-access-key", but not "tokenizer" or "key".
-fn is_secret(key: &str) -> bool {
+pub fn is_secret(key: &str) -> bool {
     let mut words: Vec<String> = vec![String::new()];
     let mut last = ' ';
     for c in key.chars().take(200) {

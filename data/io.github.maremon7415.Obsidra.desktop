@@ -13,7 +13,7 @@ DBusActivatable=true
 Categories=GTK;System;FileTools;FileManager;
 Keywords=folder;manager;explore;disk;filesystem;archive;zip;
 Keywords[bn]=ফোল্ডার;ফাইল;ম্যানেজার;ডিস্ক;আর্কাইভ;folder;manager;explore;disk;filesystem;archive;zip;
-MimeType=inode/directory;application/zip;application/x-tar;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/x-7z-compressed;application/vnd.rar;application/gzip;x-scheme-handler/file;x-scheme-handler/trash;x-scheme-handler/sftp;x-scheme-handler/smb;x-scheme-handler/ftp;x-scheme-handler/dav;x-scheme-handler/davs;x-scheme-handler/nfs;
+MimeType=inode/directory;application/zip;application/x-tar;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/x-7z-compressed;application/vnd.rar;application/gzip;x-scheme-handler/file;x-scheme-handler/trash;x-scheme-handler/sftp;x-scheme-handler/smb;x-scheme-handler/ftp;x-scheme-handler/dav;x-scheme-handler/davs;x-scheme-handler/nfs;application/x-lzip;application/x-lzip-compressed-tar;application/x-lz4;application/x-lz4-compressed-tar;application/x-lzma;application/x-lzma-compressed-tar;application/x-xar;application/x-lha;application/vnd.ms-cab-compressed;application/x-arj;application/x-ms-wim;application/x-cpio;
 Actions=new-window;new-tab;home;trash;
 
 [Desktop Action new-window]

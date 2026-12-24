@@ -7,6 +7,7 @@ use gtk::prelude::*;
 use obsidra_core::Entry;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 mod imp {
@@ -16,6 +17,8 @@ mod imp {
     pub struct EntryList {
         pub entries: RefCell<Vec<Arc<Entry>>>,
         pub picked: RefCell<Option<gtk::Bitset>>,
+        /// The files behind `picked`, once someone asked. Every action asks when the selection changes.
+        pub selected: RefCell<Option<Rc<Vec<Arc<Entry>>>>>,
     }
 
     #[glib::object_subclass]
@@ -112,6 +115,7 @@ impl EntryList {
         for e in edits {
             picked.splice(e.at as u32, e.removed as u32, e.added as u32);
         }
+        self.imp().selected.take();
         self.imp().entries.replace(new);
     }
 
@@ -125,6 +129,15 @@ impl EntryList {
 
     pub fn selection(&self) -> gtk::Bitset {
         self.imp().picked.borrow_mut().get_or_insert_with(gtk::Bitset::new_empty).clone()
+    }
+
+    /// The selected files in the order they are shown.
+    pub fn selected(&self) -> Rc<Vec<Arc<Entry>>> {
+        self.imp().selected.borrow_mut().get_or_insert_with(|| {
+            let (set, entries) = (self.selection(), self.entries());
+            let Some((iter, first)) = gtk::BitsetIter::init_first(&set) else { return Rc::default() };
+            Rc::new(std::iter::once(first).chain(iter).filter_map(|i| entries.get(i as usize).cloned()).collect())
+        }).clone()
     }
 
     pub fn is_selected(&self, at: u32) -> bool {
@@ -149,6 +162,7 @@ impl EntryList {
         new.intersect(&self.all());
         if !new.equals(&self.selection()) {
             self.imp().picked.replace(Some(new));
+            self.imp().selected.take();
             self.emit_by_name::<()>("selection-changed", &[]);
         }
     }
@@ -224,9 +238,12 @@ mod tests {
         list.apply(listing("a b c d e"), &[Edit { at: 0, removed: 0, added: 5 }]);
         list.set_selection(&gtk::Bitset::new_range(3, 9));
         assert_eq!(list.selection().size(), 2);
+        let names = || list.selected().iter().map(|e| e.display_name().into_owned()).collect::<String>();
+        assert_eq!(names(), "de");
         list.apply(listing("a b x c d e"), &[Edit { at: 2, removed: 0, added: 1 }]);
         assert!(!list.is_selected(3) && list.is_selected(4) && list.is_selected(5));
+        assert_eq!(names(), "de");
         list.unselect_all();
-        assert!(list.selection().is_empty());
+        assert!(list.selection().is_empty() && list.selected().is_empty());
     }
 }

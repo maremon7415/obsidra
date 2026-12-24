@@ -1,9 +1,12 @@
-//! Files that are more than their text or bytes: letters, calendars, contacts, databases, packages, torrents and
-//! 3D models. The window and the quick look show the same reader; the quick look has no frame.
+//! Files that are more than their text or bytes: letters, calendars, contacts, databases, packages, torrents,
+//! programs, certificates, 3D models and palettes. The window and the quick look show the same reader; the quick look has no frame.
 
+mod about;
 mod calendar;
+pub(in crate::viewer) mod colours;
 mod contacts;
 mod database;
+mod font;
 mod letter;
 mod model;
 mod package;
@@ -38,11 +41,21 @@ pub const KINDS: &[Kind] = &[
     // "pkg.tar" stands for all endings of Arch.
     kind(&["deb", "rpm", "apk", "appimage", "flatpakref", "pkg.tar"], &["application/vnd.debian.binary-package", "application/x-rpm", "application/vnd.android.package-archive", "application/vnd.appimage", "application/vnd.flatpak.ref"], |f, _| package::make(Rc::downgrade(f), f.path())),
     kind(&["torrent"], &["application/x-bittorrent"], |f, _| torrent::make(Rc::downgrade(f), f.path())),
+    kind(
+        &["so", "o", "ko", "pem", "crt", "cer", "der", "csr", "p7b", "p7c", "pub", "key", "wasm", "pyc", "parquet", "srt", "vtt", "ass", "ssa"],
+        // Scripts count as programs by their type, and are for reading.
+        &["=application/x-executable", "=application/x-pie-executable", "application/x-sharedlib", "application/x-object", "application/x-core", "application/pkix-cert", "application/x-x509-ca-cert", "application/pkcs10", "application/pkcs7-mime", "application/wasm", "application/vnd.apache.parquet"],
+        |f, _| about::make(Rc::downgrade(f), f.path()),
+    ),
     kind(obsidra_core::kinds::model::ENDS, &["model/stl", "model/3mf", "model/obj", "model/gltf-binary", "model/gltf+json"], |f, _| model::make(Rc::downgrade(f), f.path())),
+    kind(obsidra_core::palette::ENDS, &["application/x-gimp-palette"], |f, _| colours::make(Rc::downgrade(f), f.path())),
 ];
 
-/// The same in the same order, for a quick look.
-const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make, package::make, torrent::make, model::make];
+/// The quick look has a lighter way to show these.
+pub const FONTS: &[Kind] = &[kind(obsidra_core::font::ENDS, &["font/", "application/vnd.ms-opentype", "application/x-font-ttf", "application/x-font-otf"], |f, _| font::make(Rc::downgrade(f), f.path()))];
+
+/// The same as `KINDS` in the same order, for a quick look.
+const MADE: &[Make] = &[letter::make, calendar::make, contacts::make, database::make, package::make, torrent::make, about::make, model::make, colours::make];
 
 /// Whether one of the readers here shows it.
 pub fn knows(name: &str, mime: &str) -> bool {
@@ -397,15 +410,4 @@ impl Side {
 
 fn number(item: &gtk::ListItem) -> Option<usize> {
     item.item().and_downcast::<gtk::StringObject>()?.string().parse().ok()
-}
-
-/// The way to the text of the file, for readers that show something made of it.
-fn source_menu(frame: &Weak<Frame>) -> (gio::Menu, gio::SimpleActionGroup) {
-    let (menu, actions) = (gio::Menu::new(), gio::SimpleActionGroup::new());
-    menu.append(Some(t!("Show as text")), Some("read.source"));
-    let source = gio::SimpleAction::new("source", None);
-    let frame = frame.clone();
-    source.connect_activate(move |_, _| if let Some(frame) = frame.upgrade() { frame.show_as(super::text::make) });
-    actions.add_action(&source);
-    (menu, actions)
 }

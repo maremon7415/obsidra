@@ -73,6 +73,7 @@ pub const ACTIONS: &[Action] = &[
 #[derive(Default)]
 struct Status {
     left: gtk::Label,
+    branch: gtk::Label,
     right: gtk::Label,
     meter: OnceCell<Meter>,
 }
@@ -177,15 +178,13 @@ impl Window {
 
     /// `chooser` turns it into a window for choosing files.
     pub fn make(app: &adw::Application, chooser: Option<Rc<Chooser>>) -> Self {
-        let mut s = settings::get();
-        if let Some(chooser) = &chooser {
-            (s.window_size, s.maximized) = (chooser.size(), false);
-        }
+        let s = settings::get();
+        let (size, maximized) = chooser.as_ref().map_or((s.window_size, s.maximized), |c| (c.size(), false));
         let window: Self = glib::Object::builder()
             .property("application", app)
-            .property("default-width", s.window_size.0)
-            .property("default-height", s.window_size.1)
-            .property("maximized", s.maximized)
+            .property("default-width", size.0)
+            .property("default-height", size.1)
+            .property("maximized", maximized)
             .property("width-request", 360)
             .property("height-request", 320)
             .property("title", "Obsidra")
@@ -298,6 +297,15 @@ impl Window {
         status.left.set_xalign(0.0);
         status.left.set_ellipsize(gtk::pango::EllipsizeMode::End);
         bar.append(&status.left);
+        // A long name must not push the rest away.
+        status.branch.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        status.branch.set_max_width_chars(40);
+        let branch = gtk::Box::builder().spacing(5).build();
+        branch.append(&gtk::Image::from_icon_name("obsidra-branch-symbolic"));
+        branch.append(&status.branch);
+        status.branch.bind_property("visible", &branch, "visible").sync_create().build();
+        status.branch.set_visible(false);
+        bar.append(&branch);
         bar.append(&status.right);
         bar.append(status.meter.get().unwrap());
         bar
@@ -322,10 +330,16 @@ impl Window {
         for tab in self.all_tabs() {
             tab.stack_halves(small);
         }
-        self.imp().side_preview.get().unwrap().show(settings::get().show_preview && !narrow);
+        self.show_side(true);
         if let Some(arrange) = self.imp().arrange.get() {
             arrange(small);
         }
+    }
+
+    /// The home page has no files of its own to show at the side.
+    pub fn show_side(&self, sliding: bool) {
+        let home = self.try_pane().is_some_and(|p| p.location() == Location::Home);
+        self.imp().side_preview.get().unwrap().show(settings::get().show_preview && !self.is_narrow() && !home, sliding);
     }
 
     pub fn is_narrow(&self) -> bool {
@@ -377,7 +391,7 @@ impl Window {
                 glib::spawn_future_local(glib::clone!(#[weak] window, #[strong] tabs, #[strong] page, async move {
                     let sure = window.end_programs(&[program], t!("Close this tab?"), t!("Close tab")).await;
                     if let Some(tab) = page.child().downcast_ref::<Tab>().filter(|_| sure) {
-                        window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
+                        window.remember_closed(tab.save(page.is_pinned()));
                     }
                     tabs.close_page_finish(&page, sure);
                     session::save_soon();
@@ -385,7 +399,7 @@ impl Window {
                 return glib::Propagation::Stop;
             }
             if let Some(tab) = page.child().downcast_ref::<Tab>() {
-                window.imp().closed.borrow_mut().push(tab.save(page.is_pinned()));
+                window.remember_closed(tab.save(page.is_pinned()));
             }
             if tabs.n_pages() == 1 {
                 // Closing the last tab closes the window, with the tab still in it so the session keeps it.
@@ -425,7 +439,7 @@ impl Window {
         if self.chooser().is_some() && tabs.n_pages() > 0 {
             return saved.panes.first().into_iter().for_each(|at| self.go(at));
         }
-        let tab = Tab::new(saved);
+        let tab = Tab::new(saved, !select);
         tab.stack_halves(self.has_css_class("small"));
         let page = if saved.pinned { tabs.append_pinned(&tab) } else { tabs.append(&tab) };
         page.set_title(&tab.pane().location().title());
@@ -473,10 +487,7 @@ impl Window {
         for tab in &saved.tabs {
             self.open_saved(tab, false);
         }
-        let tabs = &self.imp().tabs;
-        if saved.selected < tabs.n_pages() as usize {
-            tabs.set_selected_page(&tabs.nth_page(saved.selected as i32));
-        }
+        self.select_tab(saved.selected);
     }
 
     pub fn select_tab(&self, index: usize) {
@@ -497,6 +508,13 @@ impl Window {
         self.with_page(|_, page| if let Some(tab) = page.child().downcast_ref::<Tab>() {
             self.open_saved(&tab.save(false), true);
         });
+    }
+
+    fn remember_closed(&self, tab: session::Tab) {
+        let mut closed = self.imp().closed.borrow_mut();
+        closed.push(tab);
+        let extra = closed.len().saturating_sub(100);
+        closed.drain(..extra);
     }
 
     fn reopen_tab(&self) {
@@ -655,11 +673,13 @@ impl Window {
 
     /// Selects files as soon as the folder being opened has been read.
     pub fn select_when_loaded(&self, names: Vec<std::ffi::OsString>) {
-        let once = Cell::new(Some(names));
-        self.pane().connect("loaded", move |pane| if let Some(names) = once.take() {
+        let id = Rc::new(Cell::new(None));
+        let own = id.clone();
+        id.set(Some(self.pane().connect("loaded", move |pane| if let Some(id) = own.take() {
+            pane.disconnect(id);
             pane.select_names(&names);
             pane.focus_list();
-        });
+        })));
     }
 
     pub fn toast(&self, text: &str) {
@@ -814,6 +834,22 @@ impl Window {
             Some(chooser) => chooser.follow(&pane, &picked, &text),
             None => imp.status.left.set_label(&text),
         }
+        let branch = pane.branch();
+        imp.status.branch.set_visible(branch.is_some());
+        if let Some((name, apart)) = branch {
+            let (ahead, behind) = apart.unwrap_or_default();
+            let count = |mark: char, n: u32| if n > 0 { format!("  {mark}{}", lang::number(n.into())) } else { String::new() };
+            imp.status.branch.set_label(&format!("{name}{}{}", count('\u{2191}', ahead), count('\u{2193}', behind)));
+            let mut says = vec![t!("Git branch {name}", name)];
+            if ahead > 0 {
+                says.push(tn!("{n} commit is only here", "{n} commits are only here", n = ahead));
+            }
+            if behind > 0 {
+                says.push(tn!("{n} commit is only at the other side", "{n} commits are only at the other side", n = behind));
+            }
+            imp.status.branch.set_tooltip_text(Some(&says.join("\n")));
+        }
+        self.show_side(false);
         imp.side_preview.get().unwrap().follow(&picked);
         self.quick().follow(&picked);
         imp.looks.borrow().iter().for_each(|show| show(&pane));

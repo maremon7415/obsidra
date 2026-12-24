@@ -96,7 +96,7 @@ impl Strip {
         }
         glib::idle_add_local_once(glib::clone!(#[weak(rename_to = strip)] self, move || {
             strip.asked.set(false);
-            thumbs::request(strip.owner(), strip.bound.borrow().iter().filter(|b| b.0.paintable().is_none()).map(|b| b.1.clone()).collect());
+            thumbs::request(strip.owner(), strip.bound.borrow().iter().filter(|b| b.0.paintable().is_none()).map(|b| b.1.clone()).collect(), false);
         }));
     }
 
@@ -128,6 +128,6 @@ impl Strip {
     }
 
     pub fn leave(&self) {
-        thumbs::request(self.owner(), vec![]);
+        thumbs::request(self.owner(), vec![], false);
     }
 }

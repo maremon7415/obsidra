@@ -6,10 +6,11 @@ mod keep;
 use crate::archive;
 use crate::convert::Tools;
 use crate::ops::Step;
-use crate::{Cancel, picture, t};
+use crate::{Cancel, picture, raster, t};
 use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 use std::cell::RefCell;
+use std::f64::consts::PI;
 use std::io::{BufReader, BufWriter, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -59,9 +60,93 @@ impl Pixels {
         Some(Pixels { bytes, deep, wide, high, start, right, down })
     }
 
+    /// All of a PNG, in the colours of a screen. `lies` is 0 when the file knows it itself.
+    pub fn of_png(mut from: impl std::io::BufRead + std::io::Seek, lies: u16) -> Option<Self> {
+        let lies = if lies == 0 { keep::Head::of_png(&mut from)?.lies } else { lies };
+        from.rewind().ok()?;
+        let (mut bytes, (w, h), deep, profile) = unpacked(from).ok()??;
+        if let Some(change) = profile.as_deref().and_then(raster::icc::Change::to_screen) {
+            change.apply(&mut bytes, w * deep, w * deep, deep);
+        }
+        Pixels::new(bytes, (w, h), w * deep, deep, lies)
+    }
+
     fn at(&self, x: usize, y: usize) -> &[u8] {
         let at = (self.start + x as isize * self.right + y as isize * self.down) as usize;
         &self.bytes[at..at + self.deep]
+    }
+
+    /// A part as graphics cards want it: one pixel for each square of `step`, blue first, multiplied by its alpha.
+    /// Gives the width, the height and four bytes for each pixel.
+    pub fn for_screen(&self, (x, y): (usize, usize), (w, h): (usize, usize), step: usize) -> (usize, usize, Vec<u8>) {
+        // So many rows at once that those of a photo on its side are read along, and not one pixel from each.
+        const ROWS: usize = 16;
+        let (x, y) = (x.min(self.wide), y.min(self.high));
+        let (w, h) = (w.min(self.wide - x), h.min(self.high - y));
+        let (cols, rows) = (w.div_ceil(step), h.div_ceil(step));
+        let mut out = vec![0u8; cols * rows * 4];
+        if out.is_empty() {
+            return (0, 0, out);
+        }
+        let clear = self.deep == 4;
+        // Most lie the right way up, and then whole rows go through at once, which is five times as fast.
+        if self.right == self.deep as isize && self.down > 0 {
+            out.par_chunks_mut(cols * 4).enumerate().for_each(|(row, out)| {
+                let line = |y: usize| &self.bytes[(self.start + (x as isize * self.right) + y as isize * self.down) as usize..][..w * self.deep];
+                let top = y + row * step;
+                match (step, clear) {
+                    (1, false) => shades::<3>(line(top), out),
+                    (1, true) => shades::<4>(line(top), out),
+                    (_, false) => squares::<3>((top..(top + step).min(y + h)).map(line), step, out),
+                    (_, true) => squares::<4>((top..(top + step).min(y + h)).map(line), step, out),
+                }
+            });
+            return (cols, rows, out);
+        }
+        out.par_chunks_mut(cols * 4 * ROWS).enumerate().for_each(|(band, out)| {
+            let top = band * ROWS;
+            let rows = out.len() / (cols * 4);
+            let mut one = |col: usize, row: usize| {
+                let o = &mut out[(row * cols + col) * 4..][..4];
+                let (left, up) = (x + col * step, y + (top + row) * step);
+                let c = if step == 1 {
+                    let c = self.at(left, up);
+                    [c[0], c[1], c[2], if clear { c[3] } else { 255 }]
+                } else {
+                    // Colours that can't be seen must not count.
+                    let (mut sum, mut all, mut count) = ([0u32; 3], 0u32, 0u32);
+                    for j in up..(up + step).min(y + h) {
+                        for i in left..(left + step).min(x + w) {
+                            let c = self.at(i, j);
+                            let a = if clear { u32::from(c[3]) } else { 1 };
+                            (0..3).for_each(|k| sum[k] += u32::from(c[k]) * a);
+                            all += a;
+                            count += 1;
+                        }
+                    }
+                    let [r, g, b] = if all == 0 { [0; 3] } else { sum.map(|s| (s / all) as u8) };
+                    [r, g, b, if clear { (all / count) as u8 } else { 255 }]
+                };
+                let by = |v: u8| if c[3] == 255 { v } else { (u32::from(v) * u32::from(c[3]) / 255) as u8 };
+                o.copy_from_slice(&[by(c[2]), by(c[1]), by(c[0]), c[3]]);
+            };
+            if self.right.abs() > self.down.abs() {
+                (0..cols).for_each(|col| (0..rows).for_each(|row| one(col, row)));
+            } else {
+                (0..rows).for_each(|row| (0..cols).for_each(|col| one(col, row)));
+            }
+        });
+        (cols, rows, out)
+    }
+
+    /// Whether anything of it can be seen through.
+    pub fn is_clear(&self) -> bool {
+        self.deep == 4 && self.bytes.par_chunks(1 << 16).any(|c| c.as_chunks::<4>().0.iter().any(|p| p[3] != 255))
+    }
+
+    /// The colour of one pixel.
+    pub fn colour(&self, x: usize, y: usize) -> Option<[u8; 4]> {
+        (x < self.wide && y < self.high).then(|| self.at(x, y)).map(|c| [c[0], c[1], c[2], if self.deep == 4 { c[3] } else { 255 }])
     }
 
     /// The colour around a point, from `count` by `count` places within `reach` on each side.
@@ -86,11 +171,135 @@ impl Pixels {
     }
 }
 
+type Unpacked = (Vec<u8>, (usize, usize), usize, Option<Vec<u8>>);
+
+/// The pixels of a PNG with 3 or 4 bytes each, its size, how many bytes, and its colour profile. None when it is too large.
+fn unpacked(from: impl std::io::BufRead + std::io::Seek) -> Result<Option<Unpacked>> {
+    let mut decoder = png::Decoder::new_with_limits(from, png::Limits { bytes: 256 << 20 });
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info()?;
+    let (w, h) = (reader.info().width as usize, reader.info().height as usize);
+    if w as u64 * h as u64 > MOST {
+        return Ok(None);
+    }
+    let profile = reader.info().icc_profile.as_ref().map(|p| p.to_vec());
+    let mut bytes = vec![0; reader.output_buffer_size().context("too large")?];
+    let deep = reader.output_color_type().0.samples();
+    reader.next_frame(&mut bytes)?;
+    if deep < 3 {
+        bytes = bytes.chunks_exact(deep).flat_map(|p| [p[0], p[0], p[0], p[deep - 1]].into_iter().take(deep + 2)).collect();
+    }
+    Ok(Some((bytes, (w, h), if deep < 3 { deep + 2 } else { deep }, profile)))
+}
+
+/// For each new pixel of a row or column: the first old one that counts, and how much each from there does.
+fn shares(from: usize, to: usize) -> Vec<(usize, Vec<f32>)> {
+    let ratio = from as f64 / to as f64;
+    // Three waves of the curve named after Lanczos on each side, wider when several pixels become one.
+    let wide = ratio.max(1.0);
+    let curve = |x: f64| match x.abs() {
+        x if x < 1e-6 => 1.0,
+        x if x < 3.0 => 3.0 * (PI * x).sin() * (PI * x / 3.0).sin() / (PI * PI * x * x),
+        _ => 0.0,
+    };
+    let one = |i: usize| {
+        let middle = (i as f64 + 0.5) * ratio - 0.5;
+        let first = (middle - 3.0 * wide).ceil().max(0.0) as usize;
+        let last = ((middle + 3.0 * wide).floor() as usize).min(from - 1);
+        let all: Vec<f64> = (first..=last).map(|at| curve((at as f64 - middle) / wide)).collect();
+        let sum: f64 = all.iter().sum();
+        (first, all.iter().map(|v| (v / sum) as f32).collect())
+    };
+    (0..to).map(one).collect()
+}
+
+impl Pixels {
+    /// The same picture in another size, upright and without gaps between its rows.
+    pub fn resized(&self, wide: usize, high: usize) -> Option<Self> {
+        // So many new rows at once share the old ones they are made of.
+        const ROWS: usize = 32;
+        if wide == 0 || high == 0 || wide as u64 * high as u64 > MOST {
+            return None;
+        }
+        let (across, down) = (shares(self.wide, wide), shares(self.high, high));
+        let mut out = vec![0u8; wide * high * self.deep];
+        out.par_chunks_mut(wide * self.deep * ROWS).enumerate().for_each(|(band, out)| {
+            let down = &down[band * ROWS..][..out.len() / (wide * self.deep)];
+            let first = down[0].0;
+            let last = down.iter().map(|(at, all)| at + all.len()).max().unwrap_or(first);
+            let mut line = vec![[0f32; 4]; self.wide];
+            let lines: Vec<Vec<[f32; 4]>> = (first..last).map(|y| {
+                for (x, l) in line.iter_mut().enumerate() {
+                    let c = self.at(x, y);
+                    // Colours that can't be seen must not count.
+                    let a = if self.deep == 4 { f32::from(c[3]) / 255.0 } else { 1.0 };
+                    *l = [f32::from(c[0]) * a, f32::from(c[1]) * a, f32::from(c[2]) * a, a];
+                }
+                across.iter().map(|(at, all)| line[*at..].iter().zip(all).fold([0f32; 4], |sum, (c, by)| std::array::from_fn(|i| sum[i] + c[i] * by))).collect()
+            }).collect();
+            for (out, (at, all)) in out.chunks_mut(wide * self.deep).zip(down) {
+                let mut sums = vec![[0f32; 4]; wide];
+                for (line, by) in lines[at - first..].iter().zip(all) {
+                    sums.iter_mut().zip(line).for_each(|(s, c)| (0..4).for_each(|i| s[i] += c[i] * by));
+                }
+                for (o, s) in out.chunks_exact_mut(self.deep).zip(&sums) {
+                    let a = if self.deep == 4 { s[3].clamp(0.0, 1.0) } else { 1.0 };
+                    if a > 0.002 {
+                        (0..3).for_each(|i| o[i] = (s[i] / a + 0.5).clamp(0.0, 255.0) as u8);
+                    }
+                    if self.deep == 4 {
+                        o[3] = (a * 255.0 + 0.5) as u8;
+                    }
+                }
+            }
+        });
+        Pixels::new(out, (wide, high), wide * self.deep, self.deep, 1)
+    }
+}
+
+/// A row of pixels, blue first and multiplied by alpha.
+fn shades<const D: usize>(from: &[u8], out: &mut [u8]) {
+    for (p, o) in from.as_chunks::<D>().0.iter().zip(out.as_chunks_mut::<4>().0) {
+        if D == 3 {
+            *o = [p[2], p[1], p[0], 255];
+        } else {
+            let a = u32::from(p[3]);
+            let by = |v: u8| (u32::from(v) * a / 255) as u8;
+            *o = [by(p[2]), by(p[1]), by(p[0]), p[3]];
+        }
+    }
+}
+
+/// One pixel for each square of several rows. Colours count as much as they can be seen, which is what is wanted here.
+fn squares<'a, const D: usize>(rows: impl ExactSizeIterator<Item = &'a [u8]>, step: usize, out: &mut [u8]) {
+    let tall = rows.len() as u32;
+    let mut sums = vec![[0u32; 4]; out.len() / 4];
+    let mut wide = 0;
+    for line in rows {
+        let pixels = line.as_chunks::<D>().0;
+        wide = pixels.len();
+        for (square, sum) in pixels.chunks(step).zip(&mut sums) {
+            for p in square {
+                let a = if D == 3 { 1 } else { u32::from(p[3]) };
+                (0..3).for_each(|i| sum[i] += u32::from(p[i]) * a);
+                sum[3] += a;
+            }
+        }
+    }
+    for (i, (s, o)) in sums.iter().zip(out.as_chunks_mut::<4>().0).enumerate() {
+        let count = tall * step.min(wide - i * step) as u32;
+        let by = if D == 3 { count } else { count * 255 };
+        *o = [(s[2] / by) as u8, (s[1] / by) as u8, (s[0] / by) as u8, if D == 3 { 255 } else { (s[3] / count) as u8 }];
+    }
+}
+
 /// What a file looks like inside, as far as writing it again needs to know.
 pub struct Source {
     pub pixels: Pixels,
     /// The parts of the file that are kept: colours, camera, place, names.
     head: keep::Head,
+    /// Of a JPEG that is written, when somebody chose it.
+    quality: Option<u8>,
 }
 
 /// Reads the whole picture with its own colours: what GTK reads has been turned into sRGB on some systems, which would
@@ -112,28 +321,15 @@ pub fn read(file: &Path, other: fn(&Path) -> Result<Pixels>) -> Result<Source> {
         let pixels = decoder.decode().ok().context(damaged)?;
         let head = keep::Head::of_jpeg(&bytes);
         let pixels = Pixels::new(pixels, (w, h), w * 3, 3, head.lies).context(damaged)?;
-        return Ok(Source { pixels, head });
+        return Ok(Source { pixels, head, quality: None });
     }
     if &start == b"\x89PNG\r\n\x1a\n" {
         let head = keep::Head::of_png(BufReader::new(std::fs::File::open(file)?)).context(damaged)?;
-        let mut decoder = png::Decoder::new_with_limits(BufReader::with_capacity(1 << 18, std::fs::File::open(file)?), png::Limits { bytes: 256 << 20 });
-        decoder.set_transformations(png::Transformations::normalize_to_color8());
-        let mut reader = decoder.read_info().ok().context(damaged)?;
-        let (w, h) = (reader.info().width as usize, reader.info().height as usize);
-        if w as u64 * h as u64 > MOST {
-            bail!(large);
-        }
-        let mut bytes = vec![0; reader.output_buffer_size().context(damaged)?];
-        let deep = reader.output_color_type().0.samples();
-        reader.next_frame(&mut bytes).ok().context(damaged)?;
-        if deep < 3 {
-            bytes = bytes.chunks_exact(deep).flat_map(|p| [p[0], p[0], p[0], p[deep - 1]].into_iter().take(deep + 2)).collect();
-        }
-        let deep = if deep < 3 { deep + 2 } else { deep };
+        let Some((bytes, (w, h), deep, _)) = unpacked(BufReader::with_capacity(1 << 18, std::fs::File::open(file)?)).ok().context(damaged)? else { bail!(large) };
         let pixels = Pixels::new(bytes, (w, h), w * deep, deep, head.lies).context(damaged)?;
-        return Ok(Source { pixels, head });
+        return Ok(Source { pixels, head, quality: None });
     }
-    Ok(Source { pixels: other(file)?, head: keep::Head::default() })
+    Ok(Source { pixels: other(file)?, head: keep::Head::default(), quality: None })
 }
 
 // ---- the look
@@ -399,9 +595,9 @@ fn write(source: &Source, look: &Look, painter: Option<&Painter>, to: &Path, can
                 bail!(t!("A JPEG can’t have more than 65,535 pixels on a side. Save it as PNG."));
             }
             let mut out = vec![];
-            let mut encoder = jpeg_encoder::Encoder::new(&mut out, head.quality.unwrap_or(0).max(QUALITY));
+            let mut encoder = jpeg_encoder::Encoder::new(&mut out, source.quality.unwrap_or(head.quality.unwrap_or(0).max(QUALITY)));
             // Thin coloured lines need all of their colour.
-            let fine = painter.is_some() || head.fine;
+            let fine = if source.quality.is_some() { painter.is_some() } else { painter.is_some() || head.fine };
             encoder.set_sampling_factor(if fine { jpeg_encoder::SamplingFactor::F_1_1 } else { jpeg_encoder::SamplingFactor::F_2_2 });
             encoder.encode_image(Rows { made: &made, band: RefCell::default(), size: (w, h), cancel }).context(t!("The picture could not be written"))?;
             if cancel.is_cancelled() {
@@ -523,6 +719,35 @@ pub fn save_as(file: &Path, to: &Path, look: &Look, painter: Option<&Painter>, o
         bail!(t!("Pictures can be saved as PNG and JPEG. Choose a name that ends in .png or .jpg."));
     }
     archive::write_new(to, |part| write(&read(file, other)?, look, painter, part, cancel))
+}
+
+/// How a copy differs from its picture.
+pub struct Copy<'a> {
+    /// From the old size to the new one.
+    pub size: &'a dyn Fn((usize, usize)) -> (usize, usize),
+    pub quality: u8,
+    /// Camera, place, date and names. The colours stay right in any case.
+    pub keep: bool,
+    /// Draws on it, once it has its new size.
+    pub painter: Option<Painter>,
+}
+
+/// Writes a copy as JPEG or PNG to a file that is not there yet.
+pub fn copy(file: &Path, to: &Path, how: &Copy, other: fn(&Path) -> Result<Pixels>, cancel: &Cancel) -> Result<()> {
+    let mut source = read(file, other)?;
+    let old = (source.pixels.wide, source.pixels.high);
+    let new = (how.size)(old);
+    if new != old {
+        source.pixels = source.pixels.resized(new.0.max(1), new.1.max(1)).context(t!("This picture is too large to be changed here"))?;
+    }
+    if cancel.is_cancelled() {
+        bail!(t!("Cancelled"));
+    }
+    source.quality = Some(how.quality);
+    if !how.keep {
+        source.head = source.head.only_colours();
+    }
+    write(&source, &Look::default(), how.painter.as_ref(), to, cancel)
 }
 
 #[cfg(test)]

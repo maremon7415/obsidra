@@ -187,7 +187,7 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
         hidden.set_active(s.show_hidden);
         below.set_active(pane.is_flat());
         below.set_sensitive(pane.location().folder().is_some() && !pane.is_admin());
-        size.set_value(s.icon_size as f64);
+        size.set_value(pane.icon_size() as f64);
         quiet.set(false);
     });
     follow(window, show);
@@ -213,7 +213,7 @@ fn view_menu(window: &Window) -> gtk::MenuButton {
         settings::update(|s| s.group = by);
         window.panes().iter().for_each(|p| p.set_group(by));
     }));
-    size.connect_value_changed(move |s| if !quiet.get() { settings::update(|p| p.icon_size = s.value() as i32) });
+    size.connect_value_changed(move |s| if let (false, Some(window)) = (quiet.get(), s.root().and_downcast::<Window>()) { crate::pane::size_icons(&window, s.value() as i32) });
 
     let button = gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").tooltip_text(t!("Sort and view")).css_classes(["flat"]).valign(gtk::Align::Center).popover(&gtk::Popover::builder().child(&column).build()).build();
     button.update_property(&[gtk::accessible::Property::Label(t!("Sort and view"))]);

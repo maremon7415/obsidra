@@ -15,11 +15,11 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 pub const CATEGORIES: [(&str, &[&str]); 6] = [
-    ("image", &["jpg", "jpeg", "png", "gif", "webp", "avif", "heic", "heif", "jxl", "svg", "bmp", "tif", "tiff", "ico", "xcf", "psd", "raw", "cr2", "nef", "arw", "dng", "kra"]),
+    ("image", &["jpg", "jpeg", "png", "gif", "webp", "avif", "heic", "heif", "jxl", "svg", "bmp", "tif", "tiff", "ico", "xcf", "psd", "psb", "raw", "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "kra", "krz", "ora", "procreate", "afphoto", "afdesign", "sketch", "ai", "eps", "jp2", "exr", "hdr", "dds", "tga", "qoi", "icns"]),
     ("video", &["mp4", "mkv", "webm", "mov", "avi", "m4v", "mpg", "mpeg", "wmv", "flv", "ogv", "3gp", "ts", "m2ts"]),
     ("audio", &["mp3", "flac", "ogg", "opus", "wav", "m4a", "aac", "wma", "aiff", "mid", "ape"]),
-    ("document", &["pdf", "doc", "docx", "odt", "rtf", "txt", "md", "epub", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "tex", "djvu", "pages"]),
-    ("archive", &["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "txz", "zst", "lz4", "iso", "cab", "deb", "rpm", "jar", "apk", "dmg", "img"]),
+    ("document", &["pdf", "doc", "docx", "odt", "rtf", "txt", "log", "md", "epub", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "tex", "djvu", "pages"]),
+    ("archive", &["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "tzst", "lz", "lz4", "lzma", "br", "iso", "cab", "xar", "lha", "lzh", "arj", "cpio", "wim", "squashfs", "deb", "rpm", "jar", "apk", "dmg", "img"]),
     (
         "code",
         &[

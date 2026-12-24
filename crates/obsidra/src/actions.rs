@@ -19,7 +19,7 @@ pub struct Action {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Action> {
-    [crate::window::ACTIONS, crate::pane::ACTIONS, crate::searches::ACTIONS, crate::transfers::ACTIONS, crate::tools::ACTIONS, crate::workspaces::ACTIONS].into_iter().flatten()
+    [crate::window::ACTIONS, crate::pane::ACTIONS, crate::searches::ACTIONS, crate::transfers::ACTIONS, crate::tools::ACTIONS, crate::tools::repo::ACTIONS, crate::tools::handy::ACTIONS, crate::workspaces::ACTIONS].into_iter().flatten()
 }
 
 impl Action {

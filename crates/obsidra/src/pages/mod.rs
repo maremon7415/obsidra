@@ -147,11 +147,27 @@ impl Kind {
         Some(match (ending.as_str(), mime) {
             ("cbz" | "cbr" | "cb7" | "cbt", _) => Kind::Comic,
             ("djvu" | "djv", _) => Kind::Djvu,
-            ("ps" | "eps" | "xps" | "oxps", _) => Kind::Print,
+            // Drawings of Illustrator have a PDF inside since 2000. Adobe reads something else in them, so they are only shown.
+            ("ps" | "eps" | "ai" | "xps" | "oxps", _) => Kind::Print,
             ("pdf", _) | (_, "application/pdf") => Kind::Pdf,
             (_, "application/postscript") => Kind::Print,
             _ => return None,
         })
+    }
+
+    /// What it really is, from how it begins.
+    pub fn look_at(self, file: &Path) -> Kind {
+        if !matches!(self, Kind::Pdf | Kind::Print) {
+            return self;
+        }
+        let mut head = [0; 8];
+        let _ = std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut head));
+        match &head {
+            _ if head.starts_with(b"%PDF") => Kind::Pdf,
+            _ if head.starts_with(b"%!PS") => Kind::Print,
+            b"AT&TFORM" => Kind::Djvu,
+            _ => self,
+        }
     }
 }
 
@@ -376,11 +392,7 @@ impl Shared {
             let mut state = self.lock();
             state.password = password.into();
             // Names lie, or say nothing.
-            if state.kind == Kind::Pdf {
-                let mut head = [0; 8];
-                let _ = std::fs::File::open(&state.file).and_then(|mut f| f.read_exact(&mut head));
-                state.kind = if head.starts_with(b"%!PS") { Kind::Print } else if &head == b"AT&TFORM" { Kind::Djvu } else { Kind::Pdf };
-            }
+            state.kind = state.kind.look_at(&state.file);
             (state.file.clone(), state.kind)
         };
         let Some(desk) = &self.desk else { return Opened::Broken };

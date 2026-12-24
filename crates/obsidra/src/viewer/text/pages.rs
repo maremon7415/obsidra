@@ -3,9 +3,11 @@
 
 use obsidra_core::t;
 use super::find::{self, MOST};
+use super::sift::{self, Sift, Wanted};
 use crate::viewer::How;
 use crate::viewer::syntax::{Language, State, find as language_of};
 use obsidra_core::Cancel;
+use obsidra_core::text::log;
 use obsidra_core::text::secret::{Finder, Hide};
 use obsidra_core::text::{Coding, decode, encode, line_feeds};
 use std::fs::File;
@@ -18,7 +20,7 @@ use std::sync::{Arc, Mutex};
 
 /// A longer line goes on in the next row, without a number.
 const ROW: usize = 4000;
-const PIECE: usize = 1 << 20;
+pub const PIECE: usize = 1 << 20;
 /// Places of lines that are remembered; when there are more, every other one is dropped.
 const MARKS: usize = 1 << 15;
 /// Farther than this from a known line nobody counts just to show a number.
@@ -44,6 +46,8 @@ pub struct Row {
     /// Coloured words: bytes of `text` and the kind.
     pub runs: Vec<(u32, u32, u8)>,
     pub secrets: Vec<Range<usize>>,
+    /// Of a line of a log, or of the line that it belongs to.
+    pub level: Option<log::Level>,
 }
 
 impl Row {
@@ -108,6 +112,8 @@ pub enum Ask {
     /// Rows from the line that holds this place.
     At { place: u64, count: usize },
     Line { number: u64, count: usize },
+    /// The first line of a log from this moment on. Of a day that is not said: the one of the line at `near`.
+    Time { time: log::Time, near: u64, count: usize },
     /// The number of the line that begins here.
     Number(u64),
 }
@@ -124,6 +130,8 @@ pub enum Got {
     Counted(u64, bool),
     /// Matches so far, and whether that is all; the first number tells one search from the next.
     Found(u64, Vec<(u64, u32)>, bool),
+    /// More lines were looked at for their levels and the filter, and whether these were all.
+    Sifted(bool),
 }
 
 pub struct Pages {
@@ -135,6 +143,14 @@ pub struct Pages {
     tell: async_channel::Sender<Got>,
     counting: Mutex<Cancel>,
     finding: Mutex<Cancel>,
+    /// The lines of a log. None: this is not one.
+    log: Option<Log>,
+}
+
+struct Log {
+    sift: Arc<Mutex<Sift>>,
+    wanted: Mutex<Arc<Wanted>>,
+    going: Mutex<Cancel>,
 }
 
 /// Blocks. What can't be read is left out.
@@ -152,19 +168,42 @@ pub fn read(file: &File, at: u64, most: usize) -> Vec<u8> {
     out
 }
 
+/// A part of a file as a file of its own. Written beside and renamed.
+pub fn save_part(file: &File, from: u64, to: u64, path: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    let part = obsidra_core::ops::temp_in(path.parent().ok_or(std::io::ErrorKind::NotFound)?);
+    let work = || {
+        let mut new = File::create_new(&part)?;
+        let mut at = from;
+        while at < to {
+            let piece = read(file, at, PIECE.min((to - at) as usize));
+            if piece.is_empty() {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            new.write_all(&piece)?;
+            at += piece.len() as u64;
+        }
+        new.sync_all()?;
+        std::fs::rename(&part, path)
+    };
+    work().inspect_err(|_| _ = std::fs::remove_file(&part))
+}
+
 impl Pages {
-    /// Blocks for as long as opening takes.
-    pub fn open(path: &Path, kind: Kind, name: String, hide: Hide) -> std::io::Result<(Self, async_channel::Receiver<Got>)> {
-        let file = Arc::new(File::open(path)?);
+    /// `written` is when the file was last changed, for a log; None: it is none.
+    pub fn open(file: File, kind: Kind, name: String, hide: Hide, written: Option<i64>) -> std::io::Result<(Self, async_channel::Receiver<Got>)> {
+        let file = Arc::new(file);
         let len = Arc::new(AtomicU64::new(file.metadata()?.len()));
         let (asks, inbox) = channel();
         let (tell, told) = async_channel::unbounded();
         let marks = Arc::new(Mutex::new(Marks::default()));
-        let reader = Reader { file: file.clone(), len: len.clone(), kind, marks: marks.clone(), language: None, hide };
+        let reader = Reader { file: file.clone(), len: len.clone(), kind, marks: marks.clone(), language: None, hide, written, sift: written.map(|_| Arc::default()) };
+        let log = reader.sift.clone().map(|sift| Log { sift, wanted: Mutex::default(), going: Mutex::default() });
         let out = tell.clone();
         std::thread::Builder::new().name("pages".into()).spawn(move || reader.work(&name, &inbox, &out))?;
-        let pages = Pages { asks, len, file, kind, marks, tell, counting: Mutex::default(), finding: Mutex::default() };
+        let pages = Pages { asks, len, file, kind, marks, tell, counting: Mutex::default(), finding: Mutex::default(), log };
         pages.count();
+        pages.go_on();
         Ok((pages, told))
     }
 
@@ -188,7 +227,30 @@ impl Pages {
             *self.marks.lock().unwrap() = Marks::default();
         }
         self.count();
+        self.go_on();
         new >= old
+    }
+
+    pub fn sift(&self) -> Option<std::sync::MutexGuard<'_, Sift>> {
+        self.log.as_ref().map(|l| l.sift.lock().unwrap())
+    }
+
+    /// From now on only these lines of a log are shown.
+    pub fn filter(&self, wanted: Wanted) {
+        let Some(log) = &self.log else { return };
+        log.going.lock().unwrap().cancel();
+        *log.sift.lock().unwrap() = Sift::new(!wanted.is_all());
+        *log.wanted.lock().unwrap() = Arc::new(wanted);
+        self.go_on();
+    }
+
+    /// Looks at the lines of a log that were not looked at yet.
+    fn go_on(&self) {
+        let (Some(log), Kind::Text(coding)) = (&self.log, self.kind) else { return };
+        let stop = Cancel::default();
+        std::mem::replace(&mut *log.going.lock().unwrap(), stop.clone()).cancel();
+        let (file, wanted, sift, tell) = (self.file.clone(), log.wanted.lock().unwrap().clone(), log.sift.clone(), self.tell.clone());
+        let _ = std::thread::Builder::new().name("sift".into()).spawn(move || sift::run(&file, coding, &wanted, &sift, &stop, &tell));
     }
 
     fn count(&self) {
@@ -287,6 +349,9 @@ impl Drop for Pages {
     fn drop(&mut self) {
         self.counting.lock().unwrap().cancel();
         self.finding.lock().unwrap().cancel();
+        if let Some(log) = &self.log {
+            log.going.lock().unwrap().cancel();
+        }
     }
 }
 
@@ -330,7 +395,7 @@ fn pattern(how: &How, kind: Kind) -> Result<regex::bytes::Regex, String> {
 }
 
 /// Where lines end: the place behind each line end, in bytes of `piece`.
-fn ends(piece: &[u8], coding: Coding) -> impl Iterator<Item = usize> {
+pub fn ends(piece: &[u8], coding: Coding) -> impl Iterator<Item = usize> {
     let wide = coding.unit() == 2;
     // Little-endian: the zero comes after. Big-endian: before.
     let after = wide && encode("\n", Coding { mark: false, ..coding }).is_ok_and(|b| b[0] == b'\n');
@@ -348,6 +413,8 @@ struct Reader {
     marks: Arc<Mutex<Marks>>,
     language: Option<Language>,
     hide: Hide,
+    written: Option<i64>,
+    sift: Option<Arc<Mutex<Sift>>>,
 }
 
 impl Reader {
@@ -355,12 +422,16 @@ impl Reader {
         let mut named = false;
         while let Ok(ask) = inbox.recv() {
             let got = match ask {
-                Ask::Below { from, count } => Got::Below(self.below(from, count, u64::MAX)),
-                Ask::Above { to, count } => Got::Above(self.above(to, count)),
-                Ask::At { place, count } => Got::Fresh(self.below(self.start_of(place), count, u64::MAX), place),
+                Ask::Below { from, count } => Got::Below(self.kept(|s| s.before(from)..s.before(from) + count).unwrap_or_else(|| self.below(from, count, u64::MAX))),
+                Ask::Above { to, count } => Got::Above(self.kept(|s| s.before(to).saturating_sub(count)..s.before(to)).unwrap_or_else(|| self.above(to, count))),
+                Ask::At { place, count } => Got::Fresh(self.at(place, count), place),
                 Ask::Line { number, count } => {
                     let place = self.place_of(number);
-                    Got::Fresh(self.below(place, count, u64::MAX), place)
+                    Got::Fresh(self.at(place, count), place)
+                }
+                Ask::Time { time, near, count } => {
+                    let place = self.place_at(time, near);
+                    Got::Fresh(self.at(place, count), place)
                 }
                 Ask::Number(at) => Got::Number(at, self.number_at(at)),
             };
@@ -368,7 +439,7 @@ impl Reader {
                 return;
             }
             // Reading the grammars takes a moment, so the first rows come without colours.
-            if !std::mem::replace(&mut named, true) && matches!(self.kind, Kind::Text(_)) {
+            if !std::mem::replace(&mut named, true) && matches!(self.kind, Kind::Text(_)) && self.written.is_none() {
                 let first = decode(&read(&self.file, 0, 400), Coding::default()).0;
                 self.language = language_of(name, first.lines().next().unwrap_or_default());
                 if self.language.is_some() && out.send_blocking(Got::Coloured).is_err() {
@@ -376,6 +447,86 @@ impl Reader {
                 }
             }
         }
+    }
+
+    fn at(&self, place: u64, count: usize) -> Vec<Row> {
+        self.kept(|s| {
+            let first = s.before(place + 1).saturating_sub(1);
+            first..first + count
+        }).unwrap_or_else(|| self.below(self.start_of(place), count, u64::MAX))
+    }
+
+    /// The rows of these lines out of the ones that the filter keeps. None without a filter.
+    fn kept(&self, which: impl FnOnce(&Sift) -> Range<usize>) -> Option<Vec<Row>> {
+        let lines = {
+            let sift = self.sift.as_ref()?.lock().unwrap();
+            if !sift.on {
+                return None;
+            }
+            sift.lines(which(&sift), self.len.load(Relaxed))
+        };
+        let mut rows: Vec<Row> = vec![];
+        let mut above = None;
+        for (from, to, next) in lines {
+            let mut line = self.below(from, usize::MAX, to);
+            // A trace goes on from the error above it, when nothing between them is hidden.
+            if let (Some(row), Some((end, level))) = (line.first_mut(), above)
+                && end == from && row.level.is_none() && log::time(row.text.as_bytes()).is_none()
+            {
+                row.level = level;
+            }
+            above = line.first().map(|r| (to, r.level));
+            rows.extend(line);
+            if let Some(last) = rows.last_mut() {
+                last.end = next;
+            }
+        }
+        Some(rows)
+    }
+
+    /// Where the first line stands that was written at that moment or later.
+    fn place_at(&self, time: log::Time, near: u64) -> u64 {
+        const STEP: u64 = 64 << 10;
+        let written = self.written.unwrap_or_default();
+        // The first time from here on, and the start of its line.
+        let next = |at: u64| {
+            let piece = read(&self.file, at, 4 * STEP as usize);
+            let Kind::Text(coding) = self.kind else { return None };
+            let mut from = 0;
+            for end in ends(&piece, coding).chain([piece.len()]) {
+                let line = &piece[from..end];
+                let found = if coding.unit() == 1 { log::time(line) } else { log::time(decode(line, coding).0.as_bytes()) };
+                if let Some((time, _)) = found {
+                    return Some((time.at(written), at + from as u64, at + end as u64));
+                }
+                from = end;
+            }
+            None
+        };
+        let mut want = time.at(written);
+        if let log::Time::Clock(clock) = time {
+            // In a log that knows only the clock itself this is day 0.
+            want += next(self.start_of(near)).map_or(0, |n| n.0.div_euclid(86400) * 86400) * i64::from(clock < 86400);
+        }
+        let (mut low, mut high) = (0, self.len.load(Relaxed));
+        while high - low > STEP {
+            let middle = low + (high - low) / 2;
+            match next(self.start_of(middle)) {
+                Some((time, ..)) if time < want => low = middle,
+                _ => high = middle,
+            }
+        }
+        let mut at = self.start_of(low);
+        while let Some((time, from, end)) = next(at) {
+            if time >= want {
+                return from;
+            }
+            if end <= at {
+                break;
+            }
+            at = end;
+        }
+        at
     }
 
     /// At most `count` rows, and none that begins at `until` or later.
@@ -395,7 +546,8 @@ impl Reader {
         let mut first = self.is_start(at);
         let mut number = if first { self.number_at(at) } else { None };
         while rows.len() < count && at < until && at < len {
-            let piece = read(&self.file, at, PIECE.min((count - rows.len()).saturating_mul(200)).max(4 * ROW));
+            let most = (until - at).saturating_add(2 * ROW as u64).min(PIECE as u64) as usize;
+            let piece = read(&self.file, at, most.min((count - rows.len()).saturating_mul(200)).max(4 * ROW));
             let last = at + piece.len() as u64 >= len;
             let mut on = 0;
             while on < piece.len() && rows.len() < count && at + (on as u64) < until {
@@ -442,8 +594,19 @@ impl Reader {
     fn dress(&self, rows: &mut [Row]) {
         let mut finder = Finder::new(self.hide);
         let mut state = self.language.map(State::new);
+        // shortcut: the rows of one reading. A trace that began above them has no colour until it is read again.
+        let mut above = None;
         for row in rows {
             row.secrets = finder.next(&row.text);
+            if self.written.is_some() {
+                let time = log::time(row.text.as_bytes()).filter(|_| row.first);
+                let level = log::level(row.text.as_bytes()).filter(|_| row.first);
+                above = level.as_ref().map(|l| l.0).or(above.filter(|_| time.is_none()));
+                row.level = above;
+                row.runs.extend(time.map(|(_, r)| (r.start as u32, r.end as u32, 1)));
+                // The kinds of words that are red, amber, green and grey elsewhere.
+                row.runs.extend(level.map(|(l, r)| (r.start as u32, r.end as u32, [1, 5, 3, 7][l as usize])));
+            }
             let Some(state) = &mut state else { continue };
             // From characters to bytes.
             let runs = state.line(&mut row.text);
@@ -584,7 +747,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("obsidra-pages-{}-{}", std::process::id(), NEXT.fetch_add(1, Relaxed)));
         std::fs::write(&path, bytes).unwrap();
         let coding = detect(&bytes[..bytes.len().min(4096)], bytes.len() <= 4096).unwrap();
-        let (pages, told) = Pages::open(&path, Kind::Text(coding), "a".into(), Hide::Nothing).unwrap();
+        let (pages, told) = Pages::open(File::open(&path).unwrap(), Kind::Text(coding), "a".into(), Hide::Nothing, None).unwrap();
         std::fs::remove_file(&path).unwrap();
         while !matches!(told.recv_blocking().unwrap(), Got::Counted(_, true)) {}
         (pages, told, coding)
@@ -678,5 +841,34 @@ mod tests {
         assert!(pages.marks.lock().unwrap().places.len() <= MARKS);
         let r = rows(&pages, &told, Ask::Line { number: 8_000_001, count: 1 });
         assert_eq!((r[0].at, r[0].number), (8_000_000, Some(8_000_001)));
+    }
+
+    #[test]
+    fn a_log_by_time_and_by_filter() {
+        let path = std::env::temp_dir().join(format!("obsidra-log-{}", std::process::id()));
+        let text: String = (0..60_000).map(|i| format!("2023-11-{:02} {:02}:{:02}:00 {} line {i}\n{}", 14 + i / 1440, i / 60 % 24, i % 60, if i % 10_000 == 7 { "ERROR" } else { "INFO" }, if i % 9 == 0 { "  more\n" } else { "" })).take(20_000).collect();
+        std::fs::write(&path, &text).unwrap();
+        let (pages, told) = Pages::open(File::open(&path).unwrap(), Kind::Text(Coding::default()), "a.log".into(), Hide::Nothing, Some(1_700_000_000)).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let sifted = || while !matches!(told.recv_blocking().unwrap(), Got::Sifted(true)) {};
+        sifted();
+        assert_eq!(pages.sift().unwrap().counts, [0, 20_000 - 2 + 2223, 0, 2]);
+        let time = |text: &str| log::time(text.as_bytes()).unwrap().0;
+        let row = |ask| rows(&pages, &told, ask).remove(0);
+        let day = row(Ask::Time { time: time("2023-11-20 05:30"), near: 0, count: 1 });
+        assert!(day.text.starts_with("2023-11-20 05:30:00") && day.level == Some(log::Level::Info), "{}", day.text);
+        assert!(row(Ask::Time { time: time("06:00"), near: day.at, count: 1 }).text.starts_with("2023-11-20 06:00:00"));
+        assert!(row(Ask::Time { time: time("2001-01-01"), near: 0, count: 1 }).text.ends_with("line 0"));
+        assert_eq!(rows(&pages, &told, Ask::Time { time: time("2030-01-01"), near: 0, count: 3 }).len(), 1);
+        pages.filter(Wanted::new("error", None).unwrap());
+        sifted();
+        let all = rows(&pages, &told, Ask::Below { from: 0, count: 9 });
+        assert_eq!(all.len(), 2);
+        assert!(all[1].text.ends_with("ERROR line 10007") && all[0].end == all[1].at && all[1].end == pages.len());
+        assert_eq!(rows(&pages, &told, Ask::Above { to: all[1].at, count: 5 })[0].number, all[0].number);
+        assert_eq!(rows(&pages, &told, Ask::At { place: pages.len(), count: 5 })[0].at, all[1].at);
+        pages.filter(Wanted::new("nothing has this", None).unwrap());
+        sifted();
+        assert!(rows(&pages, &told, Ask::At { place: 0, count: 5 }).is_empty());
     }
 }

@@ -18,6 +18,10 @@
       <li xml:lang="bn">চিঠি, ক্যালেন্ডার, কন্টাক্ট, ডেটাবেস, নোটবুক আর 3D মডেলও ভেতরেই খোলে, আর প্যাকেজ ও টরেন্টে কী আছে তা দেখা যায়</li>
       <li>Quick look with the space bar</li>
       <li xml:lang="bn">স্পেস বার চাপলেই ঝটপট প্রিভিউ</li>
+      <li>Photoshop, GIMP, Krita and camera files with previews, and films in a small window with tools to cut and save parts</li>
+      <li xml:lang="bn">Photoshop, GIMP, Krita আর ক্যামেরার ফাইলের প্রিভিউ, আর ছোট উইন্ডোতে ভিডিও, সঙ্গে অংশ কেটে সেভ করার সুবিধা</li>
+      <li>For developers: Git, logs, the structure of JSON and YAML, any file as bytes, and a terminal</li>
+      <li xml:lang="bn">ডেভেলপারদের জন্য: Git, লগ, JSON আর YAML-এর গঠন, যেকোনো ফাইল বাইট হিসেবে, আর টার্মিনাল</li>
       <li>Browse, make and unpack archives</li>
       <li xml:lang="bn">আর্কাইভ দেখা, বানানো আর এক্সট্র্যাক্ট করা</li>
       <li>Search by name or inside files, with filters for type, size and date</li>
@@ -47,6 +51,26 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-24">
+      <description>
+        <p>Faster everywhere, films on the graphics card, and tools for people who write code, take photos, design or cut films.</p>
+        <p xml:lang="bn">সবখানে আরও দ্রুত, গ্রাফিক্স কার্ডে ভিডিও, আর যারা কোড লেখেন, ছবি তোলেন, ডিজাইন বা ভিডিও সম্পাদনা করেন তাদের জন্য টুল।</p>
+        <ul>
+          <li>Films and songs play in small windows of their own, with chapters, single pictures and parts to save</li>
+          <li xml:lang="bn">ভিডিও আর গান নিজের ছোট উইন্ডোতে চলে; অধ্যায় আছে, আর একটি ছবি বা একটি অংশ সেভ করা যায়</li>
+          <li>Quick look is a small card for every file, and shows its facts</li>
+          <li xml:lang="bn">কুইক লুক এখন সব ফাইলের জন্য একটি ছোট কার্ড, ফাইলের তথ্যও দেখায়</li>
+          <li>Photoshop, GIMP, Krita and camera files, a colour picker, palettes, and a window for fonts</li>
+          <li xml:lang="bn">Photoshop, GIMP, Krita আর ক্যামেরার ফাইল, রং বাছার টুল, প্যালেট, আর ফন্টের জন্য আলাদা উইন্ডো</li>
+          <li>Git in the status bar, any file as its bytes, logs that follow, and the structure of JSON, YAML and TOML</li>
+          <li xml:lang="bn">স্ট্যাটাস বারে Git, যেকোনো ফাইলের বাইট, চলমান লগ, আর JSON, YAML ও TOML-এর গঠন</li>
+          <li>More kinds of archives, packed on every core, and damaged ones give out what is still good</li>
+          <li xml:lang="bn">আরও ধরনের আর্কাইভ, সব কোর ব্যবহার করে তৈরি হয়, আর নষ্ট আর্কাইভ থেকেও ভালো অংশ বের করা যায়</li>
+          <li>Foreign archives, repositories and films can do less harm</li>
+          <li xml:lang="bn">অচেনা আর্কাইভ, রিপোজিটরি আর ভিডিও এখন কম ক্ষতি করতে পারে</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-23">
       <description>
         <p>Much more in one place, and faster.</p>

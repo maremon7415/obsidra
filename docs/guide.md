@@ -185,6 +185,62 @@ Every one can be changed in Preferences, Shortcuts. <kbd>Ctrl</kbd> + <kbd>?</kb
 | Save tabs as workspace | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>W</kbd> |
 | Workspaces | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> |
 
+### Quick look
+
+A small card over the folder. With two files selected it shows them side by side.
+
+| | |
+|---|---|
+| Open and close | <kbd>Space</kbd> |
+| File before or after | <kbd>←</kbd> <kbd>→</kbd> |
+| Page before or after | <kbd>Page Up</kbd> <kbd>Page Down</kbd> |
+| Details | <kbd>I</kbd> |
+| Copy the marked text | <kbd>Ctrl</kbd> + <kbd>C</kbd> |
+| Open the file | <kbd>Enter</kbd> |
+
+### Pictures
+
+| | |
+|---|---|
+| File before or after | <kbd>←</kbd> <kbd>→</kbd> |
+| Fit, real size | <kbd>F</kbd>, <kbd>1</kbd> |
+| Turn right, turn left | <kbd>R</kbd>, <kbd>Shift</kbd> + <kbd>R</kbd> |
+| Crop, draw and brighten | <kbd>E</kbd> |
+| Pick colours under a magnifier | <kbd>C</kbd> |
+| Beside the next picture | <kbd>V</kbd> |
+| What is behind clear parts | <kbd>B</kbd> |
+| Details, with the colours and a histogram | <kbd>I</kbd> |
+| Other pictures of the folder | <kbd>T</kbd> |
+| Slide show | <kbd>F5</kbd> |
+
+### Fonts
+
+A font opens with a line of text in eight sizes: type your own words into it, choose a style, or pull the sliders of a variable font. “Characters” shows all it has, and a click copies one. “About” names its designer and licence. “Install” makes it available in all of your programs, for you alone; to take it away again, delete it from `~/.local/share/fonts`.
+
+### Films and songs
+
+They open in small windows: a film fills its own, and its controls come when the pointer moves; a song has a compact player with the other files of its folder below it. Hold a film anywhere to move its window.
+
+| | |
+|---|---|
+| Play or pause | <kbd>Space</kbd> or <kbd>K</kbd> |
+| 5 or 10 seconds back and on | <kbd>←</kbd> <kbd>→</kbd> or <kbd>J</kbd> <kbd>L</kbd> |
+| To a tenth of it | <kbd>0</kbd> to <kbd>9</kbd> |
+| One picture back or on | <kbd>,</kbd> <kbd>.</kbd> |
+| Chapter before or after | <kbd>B</kbd> <kbd>N</kbd> |
+| Slower, faster, usual speed | <kbd>[</kbd> <kbd>]</kbd> <kbd>Backspace</kbd> |
+| Volume, sound off | <kbd>↑</kbd> <kbd>↓</kbd> or the wheel, <kbd>M</kbd> |
+| Save or copy the picture | <kbd>S</kbd>, <kbd>Ctrl</kbd> + <kbd>C</kbd> |
+| Begin and end a part, save it, forget it | <kbd>I</kbd> <kbd>O</kbd>, <kbd>E</kbd>, <kbd>X</kbd> |
+| Subtitles on or off, earlier, later | <kbd>C</kbd>, <kbd>G</kbd>, <kbd>H</kbd> |
+| Again and again (the part, or all of it) | <kbd>R</kbd> |
+| Other files of the folder | <kbd>P</kbd> |
+| Turn right, fill the window | <kbd>T</kbd>, <kbd>Z</kbd> |
+| Very small window, full screen | <kbd>W</kbd>, <kbd>F</kbd> |
+| What the file is made of | <kbd>D</kbd> |
+
+A part is saved without loss and at once, exactly to the picture, as its sound alone, or as a GIF. Drop a subtitle file on a film to show it.
+
 ### Two panes
 
 | | |
@@ -208,6 +264,14 @@ Every one can be changed in Preferences, Shortcuts. <kbd>Ctrl</kbd> + <kbd>?</kb
 | Compress | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd> |
 | Extract here | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>X</kbd> |
 | Extract to | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>E</kbd> |
+
+### Git
+
+In a folder that Git watches, the status bar shows the branch and how many commits are only here (↑) or only at the server (↓), and changed files carry a letter.
+
+| | |
+|---|---|
+| Changes since the last commit | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>G</kbd> |
 
 ### Tools
 

@@ -1,6 +1,7 @@
 //! How each folder was last looked at. Anything not in here uses the preferences.
 
 use super::columns::Columns;
+use crate::save;
 use crate::settings::{self, ViewMode};
 use obsidra_core::Location;
 use obsidra_core::group::GroupBy;
@@ -27,7 +28,7 @@ thread_local! {
 }
 
 fn on_disk() -> Option<HashMap<String, Look>> {
-    std::fs::read(settings::config_dir().join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok())
+    save::read(FILE).and_then(|b| serde_json::from_slice(&b).ok())
 }
 
 /// The file window of other apps is a process of its own and writes the same file.
@@ -91,8 +92,5 @@ pub fn forget_columns() {
 }
 
 fn save() {
-    let bytes = KNOWN.with_borrow(|l| serde_json::to_vec(l).expect("plain data"));
-    if let Err(e) = settings::write_atomic(FILE, &bytes) {
-        eprintln!("obsidra: folder views not saved: {e}");
-    }
+    save::write(FILE, KNOWN.with_borrow(|l| serde_json::to_vec(l).expect("plain data")));
 }

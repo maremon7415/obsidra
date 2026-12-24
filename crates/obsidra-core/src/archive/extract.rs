@@ -1,6 +1,7 @@
 //! Unpacking. Everything is written into a hidden folder of our own first. Links come last, after
 //! every file is in place, so an archive can't make a link and then write through it.
 
+use crate::ops::{self, Choice, Conflict, Control, Request, Step};
 use crate::{lang::tr, mark, t};
 use super::*;
 use std::collections::HashSet;
@@ -8,11 +9,29 @@ use std::fs::{DirBuilder, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 
+#[derive(Default)]
 pub struct Extracted {
     /// What appeared in the destination.
     pub items: Vec<PathBuf>,
     /// Members left out: unsafe paths, links out of the archive, devices, names used twice.
     pub skipped: Vec<String>,
+    /// How many files the person chose not to take because their name was taken.
+    pub declined: usize,
+    /// Out of a damaged archive: files that are incomplete, not as they were packed, or missing.
+    pub damaged: Vec<String>,
+    /// What undoes it.
+    pub steps: Vec<Step>,
+}
+
+/// How to extract. The default never asks: a name that is taken becomes "name (2)".
+#[derive(Clone, Copy, Default)]
+pub struct How<'a> {
+    /// Into a new folder named after the archive, whatever is in it.
+    pub own_folder: bool,
+    /// Keeps what can be read of a damaged archive.
+    pub broken: bool,
+    /// What to do about names that are taken.
+    pub ask: Option<&'a dyn Fn(&Conflict) -> Choice>,
 }
 
 /// Leaves this much of the disk free.
@@ -23,20 +42,23 @@ enum Link {
     Hard(PathBuf),
 }
 
-struct Job<'a> {
-    root: PathBuf,
+pub(super) struct Job<'a> {
+    pub(super) root: PathBuf,
     /// None: everything.
     members: Option<HashSet<&'a Path>>,
-    meter: Meter<'a>,
+    pub(super) meter: Meter<'a>,
     written: AtomicU64,
     links: Mutex<Vec<(PathBuf, Link)>>,
     folders: Mutex<Vec<(PathBuf, SystemTime)>>,
     skipped: Mutex<Vec<String>>,
+    /// Goes on after damage.
+    broken: bool,
+    damaged: Mutex<Vec<String>>,
 }
 
 impl Job<'_> {
     /// Where a member goes below `root`: None when it is not wanted, or not safe.
-    fn target(&self, name: &[u8]) -> Option<PathBuf> {
+    pub(super) fn target(&self, name: &[u8]) -> Option<PathBuf> {
         let Some(path) = clean(name) else {
             // "./" is the folder the archive was made from, not a member.
             if !Path::new(OsStr::from_bytes(name)).components().all(|c| c == Component::CurDir) {
@@ -53,7 +75,7 @@ impl Job<'_> {
         self.skipped.lock().unwrap().push(String::from_utf8_lossy(name).into_owned());
     }
 
-    fn folder(&self, path: &Path, mode: Option<u32>, modified: Option<SystemTime>) -> io::Result<()> {
+    pub(super) fn folder(&self, path: &Path, mode: Option<u32>, modified: Option<SystemTime>) -> io::Result<()> {
         let path = self.root.join(path);
         std::fs::create_dir_all(path.parent().expect("below root"))?;
         match DirBuilder::new().mode(mode.unwrap_or(0o777) | 0o700).create(&path) {
@@ -67,7 +89,7 @@ impl Job<'_> {
     }
 
     /// A new file, or None when something already has that name.
-    fn file(&self, path: &Path, mode: Option<u32>) -> io::Result<Option<File>> {
+    pub(super) fn file(&self, path: &Path, mode: Option<u32>) -> io::Result<Option<File>> {
         let full = self.root.join(path);
         let make = || OpenOptions::new().write(true).create_new(true).mode(mode.unwrap_or(0o666) & 0o777 | 0o600).open(&full);
         let made = match make() {
@@ -96,6 +118,24 @@ impl Job<'_> {
         Ok(())
     }
 
+    pub(super) fn is_damaged(&self, path: &Path) {
+        self.damaged.lock().unwrap().push(path.to_string_lossy().into_owned());
+    }
+
+    /// Damage is the end of a tar, but what came before it is good.
+    fn or_broken(&self, done: Result<()>) -> Result<()> {
+        match done {
+            Err(e) if self.broken && e.is::<Damaged>() && !self.meter.cancel.is_cancelled() => {
+                let mut damaged = self.damaged.lock().unwrap();
+                if damaged.is_empty() {
+                    damaged.push(t!("Everything behind the damage").into());
+                }
+                Ok(())
+            }
+            done => done,
+        }
+    }
+
     fn finish(&self) -> Result<()> {
         // Hard links first: at this point nothing below root is a symbolic link.
         let (hard, soft): (Vec<_>, Vec<_>) = std::mem::take(&mut *self.links.lock().unwrap()).into_iter().partition(|(_, l)| matches!(l, Link::Hard(_)));
@@ -117,9 +157,9 @@ impl Job<'_> {
         let root = self.root.canonicalize()?;
         for (path, full, to) in made {
             // A target that does not exist yet still has a folder it would be in.
-            let folder = full.parent().expect("below root").join(to);
+            let folder = full.parent().expect("below root").join(&to);
             let leaves = |p: Option<&Path>| p.and_then(|p| p.canonicalize().ok()).is_some_and(|real| !real.starts_with(&root));
-            if leaves(Some(&full)) || leaves(folder.parent()) {
+            if leaves(Some(&full)) || leaves(folder.parent()) || climbs_out(&root, &full, &to) {
                 std::fs::remove_file(&full)?;
                 self.skip(path.as_os_str().as_bytes());
             }
@@ -150,6 +190,25 @@ fn stays_inside(path: &Path, to: &Path) -> bool {
     })
 }
 
+/// Whether the way from the link `full` to its target `to` leaves `root` at any step. A target that is missing here can
+/// exist where the files go in the end, and behind a link ".." is not the folder that the text names.
+fn climbs_out(root: &Path, full: &Path, to: &Path) -> bool {
+    let mut at = full.parent().expect("below root").to_path_buf();
+    for part in to.components() {
+        if part != Component::ParentDir {
+            at.push(part);
+        } else if let Ok(real) = at.canonicalize() {
+            let Some(up) = real.parent().filter(|up| up.starts_with(root)) else { return true };
+            at = up.to_path_buf();
+        } else if at.ancestors().take_while(|a| *a != root).any(Path::is_symlink) {
+            return true;
+        } else {
+            at.pop();
+        }
+    }
+    false
+}
+
 pub(super) fn free_space(dir: &Path) -> io::Result<u64> {
     let path = std::ffi::CString::new(dir.as_os_str().as_bytes())?;
     let mut out = std::mem::MaybeUninit::<libc::statvfs>::zeroed();
@@ -166,6 +225,9 @@ pub(super) fn free_space(dir: &Path) -> io::Result<u64> {
 /// One worker's current member of a zip, 7z or rar.
 struct Writer<'j, 'a> {
     job: &'j Job<'a>,
+    names: &'j names::Names,
+    /// Members begun, and whether they came to their end, by address. Only when looking for what is still good.
+    seen: Option<&'j Mutex<HashMap<usize, bool>>>,
     rar: bool,
     out: Out,
 }
@@ -180,19 +242,29 @@ enum Out {
 impl rarchive::Sink for Writer<'_, '_> {
     fn begin(&mut self, e: &rarchive::Entry) -> io::Result<bool> {
         self.out = Out::Nothing;
-        let Some(path) = self.job.target(e.name.as_bytes()) else { return Ok(false) };
+        if self.seen.is_some_and(|s| s.lock().unwrap().contains_key(&std::ptr::from_ref(e).addr())) {
+            return Ok(false);
+        }
+        if let Some(seen) = self.seen {
+            seen.lock().unwrap().insert(std::ptr::from_ref(e).addr(), true);
+        }
+        let Some(path) = self.job.target(self.names.of(e).as_bytes()) else { return Ok(false) };
         let mode = unix_mode(e, self.rar);
         if e.is_dir {
             self.job.folder(&path, mode, modified(e))?;
         } else if e.is_link && self.rar && e.size == 0 {
             // shortcut: rar 5 keeps link targets in a record rarchive does not pass on.
-            self.job.skip(e.name.as_bytes());
+            self.job.skip(self.names.of(e).as_bytes());
         } else if e.is_link {
             self.out = Out::Link(vec![], path);
         } else if let Some(file) = self.job.file(&path, mode)? {
             self.out = Out::File(file, path);
         }
-        Ok(!matches!(self.out, Out::Nothing))
+        let wanted = !matches!(self.out, Out::Nothing);
+        if wanted && let Some(seen) = self.seen {
+            seen.lock().unwrap().insert(std::ptr::from_ref(e).addr(), false);
+        }
+        Ok(wanted)
     }
 
     fn data(&mut self, bytes: &[u8]) -> io::Result<()> {
@@ -220,6 +292,9 @@ impl rarchive::Sink for Writer<'_, '_> {
             Out::Link(to, path) => self.job.links.lock().unwrap().push((path, Link::Symbolic(OsString::from_vec(to).into()))),
             Out::Nothing => {}
         }
+        if let Some(seen) = self.seen {
+            seen.lock().unwrap().insert(std::ptr::from_ref(e).addr(), true);
+        }
         Ok(())
     }
 }
@@ -228,7 +303,7 @@ fn shown(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
-fn copy(job: &Job, from: &mut dyn Read, to: &mut File, path: &Path, size: Option<u64>) -> Result<()> {
+pub(super) fn copy(job: &Job, from: &mut dyn Read, to: &mut File, path: &Path, size: Option<u64>) -> Result<()> {
     let (mut buf, mut done) = (vec![0; 256 << 10], 0);
     loop {
         let n = from.read(&mut buf).map_err(damaged)?;
@@ -251,13 +326,20 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
     let family = family(file)?;
     if family != Family::Packed {
         // How much comes out is unknown until it does, so progress follows the packed file.
-        job.meter.total = if matches!(family, Family::Tar(Packing::Bsdtar)) { 0 } else { std::fs::metadata(file)?.len() };
+        job.meter.total = if matches!(family, Family::Tar(Packing::Bsdtar) | Family::Outside) { 0 } else { std::fs::metadata(file)?.len() };
     }
     let at = job.meter.done.clone();
     match family {
         Family::Packed => {
-            let archive = open_packed(file)?;
-            let wanted = |e: &&rarchive::Entry| clean(e.name.as_bytes()).is_some_and(|p| job.members.as_ref().is_none_or(|m| p.ancestors().any(|a| m.contains(a))));
+            let archive = match open_packed(file) {
+                // A download that stopped early has no list, which comes last in a zip.
+                Err(e) if job.broken && !e.is::<Locked>() && salvage::is_zip(file) => {
+                    job.meter.total = std::fs::metadata(file)?.len();
+                    return salvage::zip(file, job).and_then(|()| job.finish());
+                }
+                archive => archive?,
+            };
+            let wanted = |e: &&rarchive::Entry| clean(archive.names.of(e).as_bytes()).is_some_and(|p| job.members.as_ref().is_none_or(|m| p.ancestors().any(|a| m.contains(a))));
             let mut locked = false;
             let total = archive.entries().iter().filter(wanted).fold(0u64, |sum, e| {
                 locked |= e.encrypted;
@@ -271,9 +353,15 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
             }
             job.meter.total = total;
             let (job, rar) = (&*job, is_rar(file));
-            archive.extract_parallel(rarchive::threads(), || Writer { job, rar, out: Out::Nothing }).map_err(explain)?;
+            let seen = Mutex::default();
+            let unpack = |seen| archive.extract_parallel(rarchive::threads(), || Writer { job, names: &archive.names, seen, rar, out: Out::Nothing }).map_err(explain_open);
+            if job.broken {
+                salvage::rounds(file, &archive, job, &seen, &|| unpack(Some(&seen)))?;
+            } else {
+                unpack(None)?;
+            }
         }
-        Family::Tar(packing) => each_tar_member(file, packing, &at, job.meter.cancel, |e| {
+        Family::Tar(packing) => job.or_broken(each_tar_member(file, packing, &at, job.meter.cancel, true, |e| {
             let name = e.path_bytes().into_owned();
             let Some(path) = job.target(&name) else { return Ok(()) };
             let kind = e.header().entry_type();
@@ -289,7 +377,7 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
                 }
                 if let Some(mut out) = job.file(&path, mode)? {
                     let size = e.size();
-                    copy(job, e, &mut out, &path, Some(size))?;
+                    copy(job, e, &mut out, &path, Some(size)).inspect_err(|_| job.is_damaged(&path))?;
                     if let Some(t) = modified {
                         let _ = out.set_modified(t);
                     }
@@ -309,13 +397,44 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
                 job.skip(&name);
             }
             Ok(())
-        })?,
+        }))?,
+        Family::Outside => {
+            let wanted: Option<Vec<&Path>> = job.members.as_ref().map(|m| m.iter().copied().collect());
+            let mut total = 0u64;
+            outside::list(file, &mut |m| {
+                if wanted.as_ref().is_none_or(|w| w.iter().any(|w| m.path.starts_with(w))) {
+                    total = total.saturating_add(m.size);
+                }
+                Ok(())
+            })?;
+            if total.saturating_add(KEEP_FREE) > free_space(&job.root)? {
+                bail!(tr(NO_ROOM));
+            }
+            job.meter.total = total;
+            // Members land under their own names, so they are moved up out of their folders.
+            let into = if wanted.is_some() { job.root.with_extension("all") } else { job.root.clone() };
+            let _ = std::fs::create_dir(&into);
+            let (links, left_out) = outside::unpack_to(file, wanted.as_deref(), &into, &job.meter, total)?;
+            let up = |path: &Path| match &wanted {
+                None => Some(path.to_path_buf()),
+                Some(w) => w.iter().find_map(|w| path.starts_with(w).then(|| path.strip_prefix(w.parent()?).ok()).flatten()).map(Path::to_path_buf),
+            };
+            for one in wanted.iter().flatten() {
+                let from = into.join(one);
+                if from.symlink_metadata().is_ok() {
+                    std::fs::rename(from, job.root.join(one.file_name().context(t!("Pick a file"))?))?;
+                }
+            }
+            job.links.lock().unwrap().extend(links.into_iter().filter_map(|(path, to)| Some((up(&path)?, Link::Symbolic(to)))));
+            job.skipped.lock().unwrap().extend(left_out);
+        }
         Family::Single(packing) => {
             let name = stem(file);
             if let Some(path) = job.target(name.as_bytes())
                 && let Some(mut out) = job.file(&path, None)?
             {
-                copy(job, &mut *unpack(file, packing, &at)?, &mut out, &path, None)?;
+                let done = copy(job, &mut *unpack(file, packing, &at)?, &mut out, &path, None);
+                job.or_broken(done.inspect_err(|_| job.is_damaged(&path)))?;
                 if let Ok(t) = std::fs::metadata(file)?.modified() {
                     let _ = out.set_modified(t);
                 }
@@ -325,7 +444,8 @@ fn unpack_into(file: &Path, job: &mut Job) -> Result<()> {
     job.finish()
 }
 
-fn run(file: &Path, members: Option<&[PathBuf]>, scratch: &Scratch, cancel: &Cancel, tell: OnProgress) -> Result<(PathBuf, Vec<String>)> {
+/// Unpacks below `scratch`. What it returns has no items yet.
+fn run(file: &Path, members: Option<&[PathBuf]>, scratch: &Scratch, broken: bool, cancel: &Cancel, tell: OnProgress) -> Result<(PathBuf, Extracted)> {
     let root = scratch.0.join("out");
     std::fs::create_dir(&root)?;
     let mut job = Job {
@@ -336,37 +456,64 @@ fn run(file: &Path, members: Option<&[PathBuf]>, scratch: &Scratch, cancel: &Can
         links: Mutex::default(),
         folders: Mutex::default(),
         skipped: Mutex::default(),
+        broken,
+        damaged: Mutex::default(),
     };
-    unpack_into(file, &mut job)?;
+    cores::aside(|| unpack_into(file, &mut job))?;
     if cancel.is_cancelled() {
         bail!(Stopped);
     }
-    Ok((job.root, job.skipped.into_inner().unwrap()))
+    Ok((job.root, Extracted { skipped: job.skipped.into_inner().unwrap(), damaged: job.damaged.into_inner().unwrap(), ..Default::default() }))
 }
 
 /// Unpacks into `dest`. With `members` (paths inside the archive) each of them lands in `dest` under its
 /// own name. Without, a single top-level item goes straight in and several get a folder named after the
 /// archive. Names already taken become "name (2)". A failure or a cancel leaves nothing behind.
 pub fn extract(file: &Path, members: Option<&[PathBuf]>, dest: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Extracted> {
-    let scratch = Scratch::new(dest)?;
-    let (root, skipped) = run(file, members, &scratch, cancel, tell)?;
-    let top = names(&root)?;
-    if top.is_empty() && !skipped.is_empty() {
-        bail!(t!("Nothing in this archive is safe to extract"));
-    }
-    let items = if members.is_none() && top.len() != 1 {
-        vec![place(&root, dest, &stem(file))?]
-    } else {
-        top.iter().map(|name| place(&root.join(name), dest, name)).collect::<Result<_>>()?
-    };
-    Ok(Extracted { items, skipped })
+    extract_how(file, members, dest, How::default(), cancel, tell)
 }
 
-/// Unpacks everything into a new folder named after the archive, whatever is in it.
-pub fn extract_to_own_folder(file: &Path, dest: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Extracted> {
+pub fn extract_how(file: &Path, members: Option<&[PathBuf]>, dest: &Path, how: How, cancel: &Cancel, tell: OnProgress) -> Result<Extracted> {
     let scratch = Scratch::new(dest)?;
-    let (root, skipped) = run(file, None, &scratch, cancel, tell)?;
-    Ok(Extracted { items: vec![place(&root, dest, &stem(file))?], skipped })
+    let (root, mut out) = run(file, members, &scratch, how.broken, cancel, tell)?;
+    let top = names(&root)?;
+    if top.is_empty() && !out.damaged.is_empty() {
+        bail!(t!("Nothing in this archive can still be read"));
+    }
+    if top.is_empty() && !out.skipped.is_empty() {
+        bail!(t!("Nothing in this archive is safe to extract"));
+    }
+    let new: Vec<(PathBuf, OsString)> = if how.own_folder || (members.is_none() && top.len() != 1) { vec![(root, stem(file))] } else { top.into_iter().map(|name| (root.join(&name), name)).collect() };
+    let taken = |(_, name): &(PathBuf, OsString)| dest.join(name).symlink_metadata().is_ok();
+    match how.ask {
+        Some(ask) if new.iter().any(taken) => {
+            // The same work, the same questions and the same undo as for files that are moved here.
+            let ready = scratch.0.join("ready");
+            std::fs::create_dir(&ready)?;
+            let sources = new.iter().map(|(from, name)| { let to = ready.join(name); std::fs::rename(from, &to).map(|()| to) }).collect::<io::Result<Vec<_>>>()?;
+            let report = ops::run(&Request::Move { sources, to: dest.into() }, &Control::default(), &|c| ask(&Conflict { packed: true, ..c.clone() }));
+            if report.cancelled {
+                cancel.cancel();
+                bail!(Stopped);
+            }
+            if let (Some(first), true) = (report.failed.first(), report.made.is_empty()) {
+                bail!("{}", first.why);
+            }
+            out.skipped.extend(report.failed.iter().map(|f| f.path.file_name().unwrap_or_default().to_string_lossy().into_owned()));
+            out.declined = report.skipped;
+            out.items = report.made;
+            out.steps = report.undo.map_or_else(Vec::new, |u| u.steps).into_iter().filter_map(|step| match step {
+                Step::Moved { to, .. } => Some(Step::Made(to)),
+                step if step.path().starts_with(&scratch.0) => None,
+                step => Some(step),
+            }).collect();
+        }
+        _ => {
+            out.items = new.iter().map(|(from, name)| place(from, dest, name)).collect::<Result<_>>()?;
+            out.steps = out.items.iter().cloned().map(Step::Made).collect();
+        }
+    }
+    Ok(out)
 }
 
 fn names(dir: &Path) -> io::Result<Vec<OsString>> {
@@ -377,13 +524,13 @@ fn names(dir: &Path) -> io::Result<Vec<OsString>> {
 /// along when the new kind can have one. `skipped` is as in `extract`.
 pub fn convert(file: &Path, to: &Path, how: &Options, cancel: &Cancel, tell: OnProgress) -> Result<Extracted> {
     if let Some(made) = edit::repack_tar(file, to, how, cancel, tell)? {
-        return Ok(Extracted { items: vec![made], skipped: vec![] });
+        return Ok(Extracted { items: vec![made], ..Default::default() });
     }
     let scratch = Scratch::new(to.parent().context(t!("Pick a folder for the archive"))?)?;
-    let (root, skipped) = run(file, None, &scratch, cancel, tell)?;
+    let (root, out) = run(file, None, &scratch, false, cancel, tell)?;
     let sources: Vec<PathBuf> = names(&root)?.iter().map(|n| root.join(n)).collect();
     let password = how.password.clone().or_else(|| password(file)).filter(|_| how.format.can_encrypt());
-    Ok(Extracted { items: vec![create(to, &sources, &Options { password, ..how.clone() }, cancel, tell)?], skipped })
+    Ok(Extracted { items: vec![create(to, &sources, &Options { password, ..how.clone() }, cancel, tell)?], ..out })
 }
 
 /// What was unpacked to be opened: each copy with the archive and the member it came from.
@@ -398,7 +545,7 @@ pub fn origin(copy: &Path) -> Option<(PathBuf, PathBuf)> {
 fn to_cache(file: &Path, members: &[PathBuf], cancel: &Cancel, tell: OnProgress) -> Result<PathBuf> {
     let dir = cache()?;
     let scratch = Scratch::new(&dir)?;
-    let (root, _) = run(file, Some(members), &scratch, cancel, tell)?;
+    let (root, _) = run(file, Some(members), &scratch, false, cancel, tell)?;
     place(&root, &dir, OsStr::new("file"))
 }
 
@@ -461,6 +608,7 @@ pub fn open_member(file: &Path, inner: &Path, cancel: &Cancel, tell: OnProgress)
 /// A file of more than `most` bytes comes empty.
 pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, each: &mut dyn FnMut(&Path, Vec<u8>) -> bool) -> Result<()> {
     struct Collect<'a> {
+        names: &'a names::Names,
         wanted: &'a dyn Fn(&Path) -> bool,
         most: usize,
         each: &'a mut dyn FnMut(&Path, Vec<u8>) -> bool,
@@ -472,7 +620,7 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
             if self.done {
                 return Err(cancelled());
             }
-            let path = clean(e.name.as_bytes()).filter(|p| !e.is_dir && !e.is_link && (self.wanted)(p));
+            let path = clean(self.names.of(e).as_bytes()).filter(|p| !e.is_dir && !e.is_link && (self.wanted)(p));
             self.now = path.map(|p| (p, vec![], false));
             Ok(self.now.is_some())
         }
@@ -492,15 +640,16 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
     }
     match family(file)? {
         Family::Packed => {
-            let mut sink = Collect { wanted, most, each, now: None, done: false };
-            match open_packed(file)?.extract(&mut sink) {
+            let archive = open_packed(file)?;
+            let mut sink = Collect { names: &archive.names, wanted, most, each, now: None, done: false };
+            match archive.extract(&mut sink) {
                 Err(_) if sink.done => Ok(()),
                 end => end.map_err(explain),
             }
         }
         Family::Tar(packing) => {
             let mut done = false;
-            let end = each_tar_member(file, packing, &Arc::default(), &Cancel::default(), |e| {
+            let end = each_tar_member(file, packing, &Arc::default(), &Cancel::default(), false, |e| {
                 let Some(path) = clean(&e.path_bytes()).filter(|p| e.header().entry_type().is_file() && wanted(p)) else { return Ok(()) };
                 let mut all = vec![];
                 e.take(most as u64 + 1).read_to_end(&mut all).map_err(damaged)?;
@@ -511,6 +660,18 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
                 if done { Err(cancelled().into()) } else { Ok(()) }
             });
             if done { Ok(()) } else { end }
+        }
+        Family::Outside => {
+            let members: Vec<PathBuf> = files(file)?.into_iter().filter(|(p, size)| *size <= most as u64 && wanted(p)).map(|(p, _)| p).collect();
+            for member in members {
+                let dir = to_cache(file, std::slice::from_ref(&member), &Cancel::default(), &|_| {})?;
+                let bytes = std::fs::read(dir.join(member.file_name().unwrap_or_default()));
+                let _ = std::fs::remove_dir_all(dir);
+                if !each(&member, bytes?) {
+                    break;
+                }
+            }
+            Ok(())
         }
         Family::Single(_) => bail!(t!("This is one packed file, not an archive")),
     }

@@ -26,12 +26,13 @@ pub struct Details {
     kind: String,
 }
 
-fn read(path: &Path) -> Option<Details> {
+/// `look`: at the contents, for what kind of file it is.
+fn read(path: &Path, look: bool) -> Option<Details> {
     use std::os::unix::fs::MetadataExt;
     let mut entry = list::entry_for(path)?;
     let accessed = std::fs::symlink_metadata(path).map_or(0, |m| m.atime());
-    let sort = gio::File::for_path(path).query_info("standard::content-type", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE);
-    let kind = sort.ok().and_then(|i| i.content_type()).map_or_else(|| "application/octet-stream".into(), |t| t.to_string());
+    let sort = look.then(|| gio::File::for_path(path).query_info("standard::content-type", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE));
+    let kind = sort.and_then(Result::ok).and_then(|i| i.content_type()).map_or_else(|| "application/octet-stream".into(), |t| t.to_string());
     // "/" has no name of its own.
     if entry.name.is_empty() {
         entry.name = path.into();
@@ -47,7 +48,7 @@ pub fn show(window: &Window, paths: Vec<PathBuf>) {
 pub fn show_versions(window: &Window, path: PathBuf, found: Found) {
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
         let one = path.clone();
-        if let Ok(Some(item)) = gio::spawn_blocking(move || read(&one)).await {
+        if let Ok(Some(item)) = gio::spawn_blocking(move || read(&one, true)).await {
             build(&window, window.upcast_ref(), vec![path], vec![item], Some(found));
         }
     }));
@@ -60,8 +61,8 @@ pub fn show_on(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>) {
     }
     glib::spawn_future_local(glib::clone!(#[weak] window, #[weak] on, async move {
         let all = paths.clone();
-        // One at a time would be slow over a network, and more than a few thousand only matter as a sum.
-        let read = gio::spawn_blocking(move || all.iter().take(5000).filter_map(|p| read(p)).collect::<Vec<_>>()).await;
+        // More than a few thousand only matter as a sum. Of several, no one asks for the kind.
+        let read = gio::spawn_blocking(move || all.iter().take(5000).filter_map(|p| read(p, all.len() == 1)).collect::<Vec<_>>()).await;
         match read {
             Ok(items) if !items.is_empty() => build(&window, &on, paths, items, None),
             _ => toast(&window, &t!("{what} is no longer there", what = what(&paths)), None),
@@ -79,6 +80,9 @@ fn build(window: &Window, on: &gtk::Widget, paths: Vec<PathBuf>, items: Vec<Deta
     general.add(&sizes((!window.pane().is_admin()).then_some(window), &paths, &items, &control));
     let change_dates = gtk::Button::builder().label(t!("Change…")).css_classes(["flat"]).valign(gtk::Align::Center).sensitive(!window.pane().is_admin()).build();
     change_dates.update_property(&[gtk::accessible::Property::Label(t!("Change the dates"))]);
+    if let Some(one) = single.filter(|i| !i.entry.is_dir() && obsidra_core::archive::is_archive(&i.entry.display_name())) {
+        general.add(&super::packed::group(&one.entry.path()));
+    }
     if let Some(one) = single {
         general.add(&times(one, &change_dates));
         if !one.entry.is_dir() && !one.entry.broken {
@@ -168,7 +172,7 @@ fn hero(paths: &[PathBuf], items: &[Details]) -> adw::PreferencesGroup {
     let (title, kind) = match items {
         [one] => {
             face.append(&picture(&one.entry.path(), one.entry.is_dir(), 96));
-            let kind = if one.entry.broken { t!("Broken link").into() } else { crate::icons::describe(&one.kind) };
+            let kind = if one.entry.broken { t!("Broken link").into() } else { crate::icons::describe_file(&one.entry, &one.kind) };
             (one.entry.display_name().into_owned(), if one.entry.is_link && !one.entry.broken { t!("Link to {kind}", kind = lower_first(&kind)) } else { kind })
         }
         many => {

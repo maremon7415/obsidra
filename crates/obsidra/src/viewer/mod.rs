@@ -9,13 +9,14 @@ pub mod office;
 pub mod pdf;
 pub mod picture;
 mod print;
+mod small;
 pub mod syntax;
 pub mod text;
 
 use obsidra_core::t;
 use crate::pane::content_type;
 use crate::settings;
-use crate::ui;
+use crate::{ui, watch};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use obsidra_core::Entry;
@@ -78,30 +79,46 @@ pub struct Kind {
     pub group: Group,
     /// Endings in lower case, or whole names such as "makefile".
     pub ends: &'static [&'static str],
-    /// "image/" stands for all pictures; "text/plain" for everything that is plain text underneath.
+    /// "image/" stands for all pictures; "text/plain" for everything that is plain text underneath,
+    /// and "=" for this type alone.
     pub mimes: &'static [&'static str],
     pub make: fn(&Rc<Frame>, &Arc<Entry>) -> Rc<dyn Reader>,
 }
 
 /// Every reader adds its table here. Text comes last: by type it takes everything that is plain text underneath.
 fn kinds() -> impl Iterator<Item = &'static Kind> {
-    let all: [&'static [Kind]; 6] = [pdf::KINDS, picture::KINDS, media::KINDS, kinds::KINDS, office::KINDS, text::KINDS];
+    let all: [&'static [Kind]; 7] = [pdf::KINDS, picture::KINDS, media::KINDS, kinds::KINDS, kinds::FONTS, office::KINDS, text::KINDS];
     all.into_iter().flatten()
 }
 
 fn kind_of(name: &str, mime: &str) -> Option<&'static Kind> {
     let name = name.to_lowercase();
     let ending = if obsidra_core::kinds::package::is_arch(&name) { "pkg.tar" } else { name.rsplit_once('.').map_or("", |(_, e)| e) };
+    if obsidra_core::text::log::is_log(&name) {
+        return text::KINDS.first();
+    }
     let by_name = |k: &&Kind| k.ends.iter().any(|e| *e == ending || *e == name);
-    let by_mime = |k: &&Kind| k.mimes.iter().any(|m| if m.ends_with('/') { mime.starts_with(m) } else { gio::content_type_is_a(mime, m) });
+    let by_mime = |k: &&Kind| k.mimes.iter().any(|m| if let Some(only) = m.strip_prefix('=') { mime == only } else if m.ends_with('/') { mime.starts_with(m) } else { gio::content_type_is_a(mime, m) });
     kinds().find(by_name).or_else(|| kinds().find(by_mime))
 }
 
 /// The group a file opens in here, when the user wants that.
 pub fn opens(name: &str, mime: &str) -> Option<Group> {
-    let here = settings::get().open_here;
+    let settings = settings::get();
+    let here = &settings.open_here;
     let said = |list: &[String]| list.iter().any(|m| m == mime);
     kind_of(name, mime).map(|k| k.group).filter(|g| !said(&here.outside) && (here.has(*g) || said(&here.inside)))
+}
+
+/// The same for many files: those with the same ending are asked about once.
+pub fn opens_each() -> impl FnMut(&Entry) -> Option<Group> {
+    let mut known = std::collections::HashMap::new();
+    move |e| {
+        let (name, mime) = (e.display_name(), crate::icons::mime(e));
+        // What has no ending goes by its whole name, and some packages by two of them.
+        let ending = if obsidra_core::kinds::package::is_arch(&name.to_lowercase()) { "pkg.tar" } else { name.rsplit_once('.').map_or(&*name, |(_, e)| e) };
+        *known.entry((ending.to_lowercase(), mime)).or_insert_with_key(|(_, mime)| opens(&name, mime))
+    }
 }
 
 /// Whether there is a reader for it, whatever the user chose.
@@ -118,6 +135,7 @@ pub fn ours(app: &gio::AppInfo) -> bool {
 pub fn always(mime: &str, app: Option<&gio::AppInfo>) -> Result<(), glib::Error> {
     if let Some(app) = app {
         app.set_as_default_for_type(mime)?;
+        crate::apps::forget();
     }
     settings::update(|s| {
         let here = &mut s.open_here;
@@ -156,6 +174,16 @@ pub struct How {
     pub regex: bool,
 }
 
+/// In which form a file is on the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Way {
+    /// As what it is.
+    #[default]
+    Usual,
+    Text,
+    Bytes,
+}
+
 pub type Done = Box<dyn FnOnce(bool)>;
 
 /// Shows one file. It is made on the interface thread, returns at once and loads in the background;
@@ -168,6 +196,9 @@ pub trait Reader {
     /// Its own buttons in the header.
     fn tools(&self) -> Vec<gtk::Widget> {
         vec![]
+    }
+    fn way(&self) -> Way {
+        Way::Usual
     }
     /// The line at the bottom: "Page 3 of 12".
     fn facts(&self) -> String {
@@ -223,6 +254,14 @@ pub trait Reader {
     fn renamed(&self, _old: &Path) {}
     /// Goes on by so many letters, contacts or tables: the arrow keys of the quick look.
     fn turn(&self, _by: i32) {}
+    /// Whether it says itself what its window is like.
+    fn dresses(&self) -> bool {
+        false
+    }
+    /// Files were dropped on it. False when they are none of its business, and open in windows of their own.
+    fn takes(&self, _: &[PathBuf]) -> bool {
+        false
+    }
     /// The files around this one changed.
     fn neighbours(&self) {}
     /// The user does not want the changes: no copy of them is kept.
@@ -248,6 +287,12 @@ pub struct Frame {
     looking: Cell<bool>,
     listing: Cell<bool>,
     title: adw::WindowTitle,
+    header: adw::HeaderBar,
+    dress: Cell<small::Dress>,
+    /// The size a small window was given by us.
+    asked: Cell<(i32, i32)>,
+    /// The height it has beyond that for the list below its player.
+    below: Cell<i32>,
     page: adw::ToolbarView,
     slab: gtk::Box,
     stage: gtk::Stack,
@@ -298,7 +343,23 @@ pub fn open_some(app: &gtk::Application, entry: Arc<Entry>, beside: Vec<Arc<Entr
     if let Some(open) = OPEN.with_borrow(|all| all.iter().find(|f| f.entry.borrow().path() == entry.path()).cloned()) {
         return open.window.present();
     }
+    let mime = crate::icons::mime(&entry);
+    let song = mime.starts_with("audio/");
+    // Two songs at once are no use to anyone.
+    if song && let Some(open) = OPEN.with_borrow(|all| all.iter().find(|f| f.dress.get() == small::Dress::Song).cloned()) {
+        open.beside.replace(beside);
+        open.folder.take();
+        open.go(entry);
+        open.follow_folder();
+        return open.window.present();
+    }
     let frame = Frame::new(app, entry.clone(), beside, grows);
+    if kind_of(&entry.display_name(), &mime).is_some_and(|k| k.group == Group::Media) {
+        // So that the window has its own size from the first moment.
+        let film = obsidra_core::meta::known(&entry, obsidra_core::meta::Need::NOTHING).and_then(|m| m.pixels).map(|(w, h)| (w as i32, h as i32));
+        frame.window.set_maximized(false);
+        frame.dress(if song { small::Dress::Song } else { small::Dress::Film }, film);
+    }
     OPEN.with_borrow_mut(|all| all.push(frame.clone()));
     frame.show(entry);
     frame.window.present();
@@ -392,6 +453,10 @@ impl Frame {
             looking: Cell::default(),
             listing: Cell::default(),
             title: adw::WindowTitle::new("", ""),
+            header: adw::HeaderBar::new(),
+            dress: Cell::default(),
+            asked: Cell::default(),
+            below: Cell::default(),
             page: adw::ToolbarView::new(),
             slab: gtk::Box::builder().orientation(gtk::Orientation::Vertical).overflow(gtk::Overflow::Hidden).css_classes(["slab"]).build(),
             stage: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).hexpand(true).vexpand(true).build(),
@@ -426,7 +491,8 @@ impl Frame {
     }
 
     fn build(&self, button: &dyn Fn(&str, &str, &str) -> gtk::Button) {
-        let header = adw::HeaderBar::builder().title_widget(&self.title).build();
+        let header = &self.header;
+        header.set_title_widget(Some(&self.title));
         header.pack_start(&self.before);
         header.pack_start(&self.after);
         header.pack_end(&self.menu);
@@ -483,7 +549,7 @@ impl Frame {
         self.slab.append(&self.notices);
         self.slab.append(&self.stage);
         self.page.set_content(Some(&self.slab));
-        self.page.add_top_bar(&header);
+        self.page.add_top_bar(header);
         self.page.add_top_bar(&second_line);
         self.page.add_bottom_bar(&foot);
         self.toasts.set_child(Some(&self.page));
@@ -543,6 +609,9 @@ impl Frame {
         drop.set_propagation_phase(gtk::PropagationPhase::Capture);
         drop.connect_drop(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] false, move |_, value, _, _| {
             let paths: Vec<PathBuf> = value.get::<gdk::FileList>().map(|l| l.files().iter().filter_map(|f| f.path()).collect()).unwrap_or_default();
+            if frame.reader().is_some_and(|r| r.takes(&paths)) {
+                return true;
+            }
             let app = frame.window.application().and_downcast::<adw::Application>();
             app.map(|app| open_paths(&app, paths)).is_some()
         }));
@@ -573,7 +642,7 @@ impl Frame {
                 focus_in(&reader.widget());
             }
         }));
-        self.window.connect_close_request(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |window| {
+        self.window.connect_close_request(glib::clone!(#[weak(rename_to = frame)] self, #[upgrade_or] glib::Propagation::Proceed, move |_| {
             if !frame.closing.get() && frame.reader().is_some_and(|r| r.unsaved()) {
                 frame.ask_to_leave(|f| {
                     f.closing.set(true);
@@ -581,12 +650,7 @@ impl Frame {
                 });
                 return glib::Propagation::Stop;
             }
-            settings::update(|s| {
-                s.viewer_maximized = window.is_maximized();
-                if !s.viewer_maximized && !window.is_fullscreen() {
-                    s.viewer_size = (window.width(), window.height());
-                }
-            });
+            frame.keep_size();
             frame.drop_reader();
             frame.folder.take();
             OPEN.with_borrow_mut(|all| all.retain(|f| !Rc::ptr_eq(f, &frame)));
@@ -599,15 +663,12 @@ impl Frame {
     fn connect_fullscreen(self: &Rc<Self>) {
         self.window.connect_fullscreened_notify(glib::clone!(#[weak(rename_to = frame)] self, move |window| {
             let full = window.is_fullscreen();
-            frame.page.set_reveal_top_bars(!full);
-            frame.page.set_reveal_bottom_bars(!full);
-            frame.page.set_extend_content_to_top_edge(full);
-            frame.page.set_extend_content_to_bottom_edge(full);
+            frame.set_bars();
             if full { frame.window.add_css_class("whole-screen") } else { frame.window.remove_css_class("whole-screen") }
         }));
         let motion = gtk::EventControllerMotion::new();
         motion.set_propagation_phase(gtk::PropagationPhase::Capture);
-        motion.connect_motion(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, y| if frame.window.is_fullscreen() {
+        motion.connect_motion(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, y| if frame.window.is_fullscreen() && frame.dress.get() == small::Dress::Usual {
             let (top, bottom) = (frame.page.top_bar_height() as f64, frame.page.bottom_bar_height() as f64);
             let below = frame.window.height() as f64 - y;
             frame.page.set_reveal_top_bars(y < if frame.page.reveals_top_bars() { top + 24.0 } else { 3.0 } || frame.menu.is_active());
@@ -658,11 +719,29 @@ impl Frame {
                 return;
             }
             frame.mime.replace(mime.clone());
-            let name = entry.display_name();
-            // Whatever has neither a reader nor a preview is text, or bytes.
-            let other = if crate::preview::knows(&name, &mime) { glance::make as fn(&Rc<Frame>, &Arc<Entry>) -> _ } else { text::make };
-            frame.show_as(kind_of(&name, &mime).map_or(other, |k| k.make));
+            frame.show_as(frame.usual());
         }));
+    }
+
+    /// The reader for this kind of file.
+    fn usual(&self) -> fn(&Rc<Frame>, &Arc<Entry>) -> Rc<dyn Reader> {
+        let (name, mime) = (self.entry.borrow().display_name().into_owned(), self.mime.borrow());
+        // Whatever has neither a reader nor a preview is text, or bytes.
+        let other = if crate::preview::knows(&name, &mime) { glance::make as fn(&Rc<Frame>, &Arc<Entry>) -> _ } else { text::make };
+        kind_of(&name, &mime).map_or(other, |k| k.make)
+    }
+
+    /// Shows the file as text, as bytes, or as what it is, once nothing is lost by it.
+    fn show_way(self: &Rc<Self>, way: Way) {
+        let make = match way {
+            Way::Usual => self.usual(),
+            Way::Text => text::make_text,
+            Way::Bytes => text::make_bytes,
+        };
+        if self.reader().is_some_and(|r| r.unsaved()) {
+            return self.ask_to_leave(move |f| f.show_as(make));
+        }
+        self.show_as(make);
     }
 
     /// Shows the file with this reader: "Edit the source" and back.
@@ -671,6 +750,9 @@ impl Frame {
         self.bar.set_search_mode(false);
         self.drop_reader();
         let reader = make(self, &entry);
+        if !reader.dresses() {
+            self.dress(small::Dress::Usual, None);
+        }
         let widget = reader.widget();
         self.put_page(&widget);
         reader.tools().iter().for_each(|t| self.tools.append(t));
@@ -694,7 +776,15 @@ impl Frame {
     }
 
     fn watch(self: &Rc<Self>, entry: &Entry) {
-        let Ok(monitor) = gio::File::for_path(entry.path()).monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
+        let path = entry.path();
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
+            if let Some(monitor) = watch::file(path.clone()).await && frame.path() == path {
+                frame.follow_file(monitor);
+            }
+        }));
+    }
+
+    fn follow_file(self: &Rc<Self>, monitor: gio::FileMonitor) {
         monitor.connect_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, _, event| {
             // Programs save in several steps, and some take the file away for a moment.
             if matches!(event, gio::FileMonitorEvent::AttributeChanged | gio::FileMonitorEvent::PreUnmount) || frame.looking.replace(true) {
@@ -731,15 +821,27 @@ impl Frame {
         if self.folder.borrow().is_some() || !self.grows {
             return;
         }
-        if let Ok(monitor) = gio::File::for_path(&*entry.dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
-            monitor.connect_changed(glib::clone!(#[weak(rename_to = frame)] self, move |_, _, _, event| if !matches!(event, gio::FileMonitorEvent::AttributeChanged | gio::FileMonitorEvent::Changed) {
-                frame.read_folder(500);
+        glib::spawn_future_local(glib::clone!(#[weak(rename_to = frame)] self, async move {
+            let Some(monitor) = watch::folder(entry.dir.to_path_buf()).await else { return };
+            monitor.connect_changed(glib::clone!(#[weak] frame, move |_, file, other, event| {
+                use gio::FileMonitorEvent::*;
+                if matches!(event, Created | Deleted | Renamed | MovedIn | MovedOut) && [Some(file), other].into_iter().flatten().filter_map(|f| f.path()).any(|p| frame.could_be_beside(&p)) {
+                    frame.read_folder(500);
+                }
             }));
-            self.folder.replace(Some(monitor));
-        }
+            frame.folder.replace(Some(monitor));
+        }));
         if self.beside.borrow().is_empty() {
             self.read_folder(0);
         }
+    }
+
+    /// Whether a file belongs to the neighbours, by its name.
+    fn could_be_beside(&self, path: &Path) -> bool {
+        let group = |p: &Path| p.file_name().and_then(|n| kind_of(&n.to_string_lossy(), &gio::content_type_guess(Some(n), None::<&[u8]>).0)).map(|k| k.group);
+        // What the open file is was seen from its contents, so a name without a group says nothing against it.
+        let ours = group(&self.path());
+        ours.is_none() || group(path) == ours || self.beside.borrow().iter().any(|e| e.path() == path)
     }
 
     fn read_folder(self: &Rc<Self>, wait: u64) {
@@ -813,6 +915,10 @@ impl Frame {
         if self.reader().is_some_and(|r| r.unsaved()) {
             return self.ask_to_leave(move |f| f.show(next));
         }
+        self.go(next);
+    }
+
+    fn go(self: &Rc<Self>, next: Arc<Entry>) {
         // The same reader may go on with the next file, without a gap in between.
         if let Some(reader) = self.reader()
             && reader.go_on(&next)
@@ -943,7 +1049,11 @@ impl Frame {
     pub fn fail(&self, title: &str, why: &str) {
         let page = adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(glib::markup_escape_text(title)).description(glib::markup_escape_text(why)).build();
         let other = gtk::Button::builder().label(t!("Open in another app")).action_name("view.outside").halign(gtk::Align::Center).css_classes(["pill"]).build();
-        page.set_child(Some(&other));
+        let raw = gtk::Button::builder().label(t!("Show the bytes")).action_name("view.as-bytes").halign(gtk::Align::Center).css_classes(["pill"]).build();
+        let ways = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
+        ways.append(&other);
+        ways.append(&raw);
+        page.set_child(Some(&ways));
         self.put_page(&page);
     }
 

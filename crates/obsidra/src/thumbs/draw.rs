@@ -6,12 +6,17 @@ use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
 use gtk::{cairo, gdk_pixbuf, glib, pango};
 use obsidra_core::Cancel;
+use obsidra_core::raster::preview::{self, Small};
+use obsidra_core::raster::{self, Found};
 use obsidra_core::text::secret;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// More pixels than this are not decoded: a small file can unpack to gigabytes.
 pub const PIXELS: i64 = 64_000_000;
+
+/// A PNG is read row by row, which only costs time.
+const PNG: i64 = 1_000_000_000;
 
 /// `obsidra --thumbnail-worker KIND INPUT OUTPUT PX`: decoders that a hostile file could crash or
 /// keep busy run in a process of their own, inside the sandbox.
@@ -50,6 +55,26 @@ fn sheet(path: &Path, kind: &str, px: i32) -> Option<Pixbuf> {
 
 /// Decodes a picture to fit `px`, the right way up.
 pub fn picture(path: &Path, px: i32) -> Option<Pixbuf> {
+    if let Some(small) = preview::of(path, px as usize).filter(|s| s.sure && s.size.0.max(s.size.1) >= px as usize) {
+        return small_one(small, Some(px));
+    }
+    let made = raster::read(path, Some(px as usize)).or_else(|| {
+        let (format, w, h) = Pixbuf::file_info(path)?;
+        // The library decodes all of a PNG first.
+        (format.name()? == "png" && w.max(h) >= px * 4 && i64::from(w) * i64::from(h) < PNG).then(|| raster::png(path, px as usize * 2)).flatten().map(Found::Pixels)
+    });
+    match made {
+        Some(Found::Pixels(r)) => {
+            let row = r.wide * r.deep;
+            return fitting(Pixbuf::from_mut_slice(r.bytes, gdk_pixbuf::Colorspace::Rgb, r.deep == 4, 8, r.wide as i32, r.high as i32, row as i32), px);
+        }
+        Some(Found::File { bytes, lies, .. }) => {
+            let stream = gtk::gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(bytes));
+            let p = Pixbuf::from_stream_at_scale(&stream, px, px, true, gtk::gio::Cancellable::NONE).ok()?;
+            return if lies == 0 { p.apply_embedded_orientation() } else { turned(p, lies) };
+        }
+        None => {}
+    }
     let (format, w, h) = Pixbuf::file_info(path)?;
     let name = format.name().unwrap_or_default();
     let drawing = name.contains("svg");
@@ -59,6 +84,34 @@ pub fn picture(path: &Path, px: i32) -> Option<Pixbuf> {
     let small = !drawing && w > 0 && w <= px && h <= px;
     let made = if small { Pixbuf::from_file(path) } else { Pixbuf::from_file_at_scale(path, px, px, true) }.ok()?;
     made.apply_embedded_orientation().or(Some(made))
+}
+
+/// What a camera put into the photo, upright and without the black around it.
+pub fn small_one(small: Small, px: Option<i32>) -> Option<Pixbuf> {
+    let (x, y, w, h) = small.inside();
+    let stream = gtk::gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(small.bytes));
+    let p = Pixbuf::from_stream(&stream, gtk::gio::Cancellable::NONE).ok()?;
+    let said = p.option("orientation").and_then(|o| o.parse().ok()).unwrap_or(1);
+    let mut p = p.new_subpixbuf(x as i32, y as i32, (w as i32).min(p.width() - x as i32), (h as i32).min(p.height() - y as i32));
+    if let Some(px) = px {
+        p = fitting(p, px)?;
+    }
+    turned(p, if small.lies == 0 { said } else { small.lies })
+}
+
+/// Not larger than `px`.
+fn fitting(p: Pixbuf, px: i32) -> Option<Pixbuf> {
+    let by = f64::from(px) / f64::from(p.width().max(p.height()));
+    let side = |n: i32| (f64::from(n) * by).round().max(1.0) as i32;
+    if by >= 1.0 { Some(p) } else { p.scale_simple(side(p.width()), side(p.height()), gdk_pixbuf::InterpType::Bilinear) }
+}
+
+/// Set upright, as cameras count the ways a picture can lie.
+fn turned(p: Pixbuf, lies: u16) -> Option<Pixbuf> {
+    if lies == 1 {
+        return Some(p);
+    }
+    p.set_option("orientation", &lies.to_string()).then(|| p.apply_embedded_orientation()).flatten()
 }
 
 pub fn paint(w: i32, h: i32, draw: impl FnOnce(&cairo::Context)) -> Option<Pixbuf> {
@@ -148,17 +201,21 @@ fn attributes(styled: &Styled, dark: bool) -> pango::AttrList {
     list
 }
 
-/// "Ag" in the font itself, or the first letters it has.
+/// Two letters of its script in the font itself, or the first it has.
 fn font(path: &Path, px: i32) -> Option<Pixbuf> {
-    let map = pangocairo::FontMap::new();
-    let family = crate::preview::font::family(path, &map)?;
+    let font = crate::preview::font::Font::open(path)?;
+    let map = font.map()?;
     let context = map.create_context();
     let mut look = pango::FontDescription::new();
-    look.set_family(&family);
+    look.set_family(&font.family);
     look.set_absolute_size(px as f64 * 0.5 * pango::SCALE as f64);
     let loaded = context.load_font(&look)?;
     let has = |c: char| loaded.has_char(c);
-    let letters: String = if has('A') && has('g') { "Ag".into() } else { ('\u{370}'..'\u{ffff}').chain('!'..'\u{370}').filter(|c| c.is_alphanumeric() && has(*c)).take(2).collect() };
+    let letters = match obsidra_core::font::words(has) {
+        Some((letters, _)) => letters.to_owned(),
+        None if has('A') && has('g') => "Ag".into(),
+        None => crate::preview::font::letters(has, 2),
+    };
     let size = px as f64;
     paint(px, (size * 0.8) as i32, |cr| {
         paper(cr, false);

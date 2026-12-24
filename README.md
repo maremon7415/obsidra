@@ -12,6 +12,7 @@ A fast, good-looking file manager for every Linux distro. Written in Rust with G
 | | | |
 |---|---|---|
 | ![Details with the preview pane, light](docs/details-light.png) | ![Marks in a PDF](docs/pdf-dark.png) | ![A picture being cropped](docs/picture-light.png) |
+| ![Quick look at a picture](docs/look-dark.png) | ![A film in its own small window](docs/film.png) | ![The structure of a JSON file beside its text](docs/structure-light.png) |
 
 ## Install
 
@@ -19,16 +20,16 @@ All files are on the [release page](https://github.com/maremon7415/obsidra/relea
 
 | System | File | Install with |
 |---|---|---|
-| Any distro | [AppImage](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/Obsidra-0.2.0-x86_64.AppImage) | `chmod +x Obsidra-0.2.0-x86_64.AppImage`, then start it |
-| Debian 13, Ubuntu 24.04 and newer | [.deb](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra_0.2.0_amd64.deb) | `sudo apt install ./obsidra_0.2.0_amd64.deb` |
-| Fedora | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra-0.2.0.x86_64.rpm) | `sudo dnf install ./obsidra-0.2.0.x86_64.rpm` |
-| openSUSE Tumbleweed | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra-0.2.0.x86_64.rpm) | `sudo zypper install --allow-unsigned-rpm ./obsidra-0.2.0.x86_64.rpm` |
-| Arch | [.pkg.tar.zst](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra-0.2.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U obsidra-0.2.0-1-x86_64.pkg.tar.zst` |
-| Others with GTK 4.14 and libadwaita 1.5 | [.tar.gz](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/obsidra-0.2.0-x86_64.tar.gz) | `sudo tar -xzf obsidra-0.2.0-x86_64.tar.gz --strip-components=1 -C /usr/local` |
+| Any distro | [AppImage](https://github.com/maremon7415/obsidra/releases/download/v0.3.0/Obsidra-0.3.0-x86_64.AppImage) | `chmod +x Obsidra-0.3.0-x86_64.AppImage`, then start it |
+| Debian 13, Ubuntu 24.04 and newer | [.deb](https://github.com/maremon7415/obsidra/releases/download/v0.3.0/obsidra_0.3.0_amd64.deb) | `sudo apt install ./obsidra_0.3.0_amd64.deb` |
+| Fedora | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.3.0/obsidra-0.3.0.x86_64.rpm) | `sudo dnf install ./obsidra-0.3.0.x86_64.rpm` |
+| openSUSE Tumbleweed | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.3.0/obsidra-0.3.0.x86_64.rpm) | `sudo zypper install --allow-unsigned-rpm ./obsidra-0.3.0.x86_64.rpm` |
+| Arch | [.pkg.tar.zst](https://github.com/maremon7415/obsidra/releases/download/v0.3.0/obsidra-0.3.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U obsidra-0.3.0-1-x86_64.pkg.tar.zst` |
+| Others with GTK 4.14 and libadwaita 1.5 | [.tar.gz](https://github.com/maremon7415/obsidra/releases/download/v0.3.0/obsidra-0.3.0-x86_64.tar.gz) | `sudo tar -xzf obsidra-0.3.0-x86_64.tar.gz --strip-components=1 -C /usr/local` |
 
 The AppImage brings its own libraries and runs on distros of the last six years or so, Alpine included. Preferences, General puts it into the applications menu. Working as administrator needs one of the packages.
 
-To check a download, put [SHA256SUMS](https://github.com/maremon7415/obsidra/releases/download/v0.2.0/SHA256SUMS) next to it and run `sha256sum -c --ignore-missing SHA256SUMS`.
+To check a download, put [SHA256SUMS](https://github.com/maremon7415/obsidra/releases/download/v0.3.0/SHA256SUMS) next to it and run `sha256sum -c --ignore-missing SHA256SUMS`.
 
 ### From source
 
@@ -45,16 +46,19 @@ On Arch, `cd packaging && makepkg -si` makes a package. `packaging/build.sh` bui
 
 ### Optional helpers
 
-Obsidra works without them. The packages recommend or suggest them, under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), GStreamer plugins (sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `sqlite` (looking into databases), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `git`, `bsdtar` (iso and other rare archives), ImageMagick, ffmpeg and LibreOffice (converting).
+Obsidra works without them. The packages recommend or suggest them, under the names of each distro: `gvfs` with its SMB and MTP parts (network, phones), VTE for GTK 4 (terminal panel), `mpv` or its library `libmpv` (sound and video; GStreamer plugins do instead), `ffmpeg` (pictures and parts of films, converting sound and video), `ffmpegthumbnailer` (video thumbnails), `bubblewrap` (a sandbox around everything that reads foreign files), `polkit` (administrator), `rclone` and `fuse3` (cloud drives), `avahi` (servers nearby), `sqlite` (looking into databases), `samba` (folder shares), `poppler` (PDF pages with something our own reader can't draw), `djvulibre` and `ghostscript` (DjVu and PostScript), `git`, `bsdtar` (iso and other rare archives), 7-Zip (Windows images, squashfs, installers and disks of virtual machines), ImageMagick and LibreOffice (converting).
 
 ## What it does
 
 - **Browse:** details, grid, compact, columns and photos views, everything below a folder in one list, groups, more than twenty columns to choose from and sort by, folder sizes, tabs that can be kept as workspaces, split view, breadcrumbs you can type in, a home page, pinned folders, drives, network servers, colour tags, stars and comments (the same as in Dolphin), git status.
-- **Open files right here:** PDF and comics (contents, search, two pages side by side, dark paper), Word, Excel, PowerPoint, LibreOffice and e-books, Markdown and Jupyter notebooks, letters (.eml, .mbox), calendars, contacts, SQLite databases with millions of rows, 3D models that turn under the pointer (STL, OBJ, PLY, 3MF, glTF), what is in a package (.deb, .rpm, Arch, Alpine, Android, AppImage) or a torrent, an editor for text, code and tables that hides the secrets in `.env` files, pictures with zoom, turning and a slide show, sound and video. Each in a window of its own, without another program, and on paper with <kbd>Ctrl</kbd>+<kbd>P</kbd>. Everything but text, tables, pictures and PDF is for reading. Files without an extension are known by what is in them.
-- **Look:** quick look on <kbd>Space</kbd> and a preview pane for pictures, code, text, Markdown, PDF, comics, sound, video, fonts, folders and archives. Light and dark, seven accents. On a touchpad two fingers sideways go back and forward, and pinching sizes the icons.
+- **Open files right here:** PDF and comics (contents, search, two pages side by side, dark paper), Word, Excel, PowerPoint, LibreOffice and e-books, Markdown and Jupyter notebooks, letters (.eml, .mbox), calendars, contacts, SQLite databases with millions of rows, 3D models that turn under the pointer (STL, OBJ, PLY, 3MF, glTF), what is in a package (.deb, .rpm, Arch, Alpine, Android, AppImage) or a torrent, an editor for text, code and tables that hides the secrets in `.env` files, pictures with zoom, turning and a slide show, sound and video. Also what other programs made: Photoshop, GIMP, Krita, Illustrator, Affinity, Procreate and Sketch files, photos straight from the camera, OpenEXR and more (of some, the preview that is saved in them). Each in a window of its own, without another program, and on paper with <kbd>Ctrl</kbd>+<kbd>P</kbd>. Everything but text, tables, pictures and PDF is for reading. Files without an extension are known by what is in them.
+- **Films and songs:** in small windows, decoded on the graphics card. One picture back or on, chapters, subtitles that can be moved in time, small pictures above the line, a very small window that stays beside the work, and parts saved without loss, as sound or as a GIF.
+- **For designers:** pick colours under a magnifier, palettes as swatches, the colours, light and layers of a picture, two pictures beside each other, many pictures resized, converted and signed at once, and fonts with your own words, all their styles and characters.
+- **For developers:** the branch, changes and web links of Git, any file as its bytes with what they mean, logs in colour with a filter that follows what is written, the structure of JSON, YAML, TOML and XML with paths to copy, and what is in programs, libraries, certificates, keys and Parquet files.
+- **Look:** quick look on <kbd>Space</kbd>, a small card with a preview or the facts of every file, and a preview pane that also adds up folders and selections by kind. Light and dark, seven accents. On a touchpad two fingers sideways go back and forward, and pinching sizes the icons.
 - **Change:** copy, move, link and trash with a queue, pause, resume after a crash, conflict questions, "Try again", a speed limit, a check of every copy, undo, redo and a history to go back in. Bulk rename with a live preview, sorting into folders, dates, music details. Properties, earlier versions from snapshots and git, permissions, access lists and checksums. Compare two files or two folders and bring them in step.
 - **As administrator:** a folder can be opened with a password, in the same window. Only a small helper runs as root, never the app.
-- **Archives:** zip, 7z, rar and tar open like folders, and files can be added, renamed and removed in them. Create zip, 7z, tar.gz, tar.xz and tar.zst, with a password for zip and 7z, in parts if needed. Disc images mount with a click.
+- **Archives:** zip, 7z, rar, tar and more than twenty other kinds open like folders, and so do apps, e-books and documents. In zip, 7z and tar files can be added, renamed and removed. Create zip, 7z, tar.gz, tar.xz and tar.zst on every core, with a password for zip and 7z, in parts or one for each item if needed. A damaged archive gives out what is still good. Disc images mount with a click.
 - **Cloud and network:** Google Drive, OneDrive, Dropbox and others through rclone, servers nearby, SFTP, Windows shares, FTP and WebDAV. Share files by a link and a QR code that any phone in the same network can open, or a folder with Windows computers through Samba.
 - **Convert and send:** pictures, sound, video, documents and archives into other formats; to phones and computers nearby through LocalSend, KDE Connect, Bluetooth or e-mail, and from them.
 - **Terminal** in the window that follows the folder, a folder tree, a shelf to collect files on, your own menu commands and those of KDE and other file managers.
@@ -75,6 +79,13 @@ Measured on a Ryzen laptop with integrated graphics and an NVMe drive:
 | Work per frame while scrolling it | 2.4 ms typical, 6.7 ms worst |
 | Copy 10,000 small files (btrfs) | 0.36 s (`cp -r`: 0.55 to 0.73 s) |
 
+Archives, measured on a server with four cores and 320 MB of source code in 14,000 files:
+
+| | Pack | Unpack |
+|---|---|---|
+| zip | 0.95 s (`zip`: 5.8 s, `7z`: 7.2 s) | 0.20 s (`unzip`: 1.8 s) |
+| tar.gz | 0.85 s (`tar`: 6.2 s) | 0.70 s (`tar`: 1.5 s) |
+
 ## Privacy
 
 No account, no telemetry, no advertising. Obsidra goes online only for what you ask it to: servers, cloud drives and sharing. The search index, tags and settings stay on your computer. See [SECURITY.md](SECURITY.md) for how it handles administrator rights and foreign files.
@@ -84,6 +95,7 @@ No account, no telemetry, no advertising. Obsidra goes online only for what you 
 - [User guide](docs/guide.md): every shortcut, search filters, sharing, and what to do when something does not work
 - [Report a problem or suggest a feature](https://github.com/maremon7415/obsidra/issues/new/choose)
 - [CONTRIBUTING.md](CONTRIBUTING.md): how the code is laid out, its rules, and how to translate Obsidra
+- [Notes for developers](docs/development.md): why some things are as they are, how to measure, and known limits
 
 ## Licence
 

@@ -10,7 +10,7 @@ mod epub;
 mod escher;
 pub mod grid;
 pub(crate) mod html;
-mod markup;
+pub(crate) mod markup;
 mod msdoc;
 mod msppt;
 mod notebook;

@@ -94,7 +94,7 @@ fn nothing_outside() {
         assert!(status == 404 && !body.contains("SECRET"), "{bad}: {status}");
     }
     let token = t.share.shared.token.clone();
-    for path in ["/".into(), "/x/".into(), format!("/{}/", &token[1..]), format!("/{}0/", &token[..31]), format!("/{token}"), "http://x/".into(), String::new()] {
+    for path in ["/".into(), "/x/".into(), format!("/{}/", &token[1..]), format!("/{}{}/", &token[..31], if token.ends_with('0') { 1 } else { 0 }), format!("/{token}"), "http://x/".into(), String::new()] {
         assert_eq!(t.raw(format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes()).0, 404, "{path}");
     }
     assert_eq!(t.raw(format!("DELETE /{token}/f/0/a.png HTTP/1.1\r\n\r\n").as_bytes()).0, 405);

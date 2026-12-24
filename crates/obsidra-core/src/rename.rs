@@ -107,6 +107,12 @@ pub fn plan(entries: &[Arc<Entry>], rule: &Rule) -> Result<Vec<Line>, String> {
     Ok(lines)
 }
 
+/// The name a template gives to one file, without its ending. For what is written inside, as in `plan`.
+pub fn filled(entry: &Entry, template: &str, number: u64) -> OsString {
+    let (stem, ext) = names::split(&entry.name, false);
+    OsString::from_vec(fill(template, stem, ext, entry, number).0)
+}
+
 fn rename(entry: &Entry, rule: &Rule, find: Option<&Regex>, number: u64) -> (OsString, bool) {
     let (stem, ext) = names::split(&entry.name, entry.is_dir());
     let mut ext = Cow::Borrowed(ext);

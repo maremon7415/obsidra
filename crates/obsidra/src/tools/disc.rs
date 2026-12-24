@@ -1,7 +1,7 @@
 //! Disc images as drives, through UDisks2. Everything is read-only and undone by ejecting.
 
 use obsidra_core::t;
-use super::{job, picked_files};
+use super::job;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -16,10 +16,10 @@ const SERVICE: &str = "org.freedesktop.UDisks2";
 const PATIENCE: i32 = 300_000;
 
 pub fn picked(window: &Window) -> Option<PathBuf> {
-    let one = picked_files(window);
+    let one = super::picked(window);
     let [one] = &one[..] else { return None };
-    let name = one.file_name()?.to_string_lossy().to_lowercase();
-    [".iso", ".img"].iter().any(|e| name.len() > e.len() && name.ends_with(e)).then(|| one.clone())
+    let name = one.display_name().to_lowercase();
+    [".iso", ".img"].iter().any(|e| name.len() > e.len() && name.ends_with(e)).then(|| one.path())
 }
 
 /// Mounted images: where, and the loop device ("loop0") with the image file behind it.

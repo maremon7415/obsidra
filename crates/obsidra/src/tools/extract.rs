@@ -2,13 +2,15 @@
 
 use obsidra_core::{t, tn};
 use super::{is_archive, job, short};
-use crate::chooser::{self, Ask, What};
+use crate::chooser::{self, Ask, Choice, What};
+use crate::transfers;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
-use obsidra_core::archive::{self, Extracted, Locked};
+use obsidra_core::archive::{self, Damaged, Extracted, Locked};
+use obsidra_core::ops::{self, Control, Report, Request};
 use obsidra_core::{Cancel, Location, format};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -35,6 +37,35 @@ pub fn wanted(window: &Window) -> Vec<Wanted> {
     }
 }
 
+/// The selected file that something else opens, but that is an archive underneath: an e-book, an app, a document.
+pub fn insides(window: &Window) -> Option<PathBuf> {
+    let one = window.pane().one_selected().filter(|e| !e.is_dir() && (is_archive(e) || archive::has_inside(&e.display_name())))?;
+    (window.chooser().is_none() && !matches!(window.pane().location(), Location::Archive { .. } | Location::Trash)).then(|| one.path())
+}
+
+pub fn look_inside(window: &Window) {
+    if let Some(file) = insides(window) {
+        window.pane().navigate(&Location::Archive { file, inner: PathBuf::new() });
+    }
+}
+
+/// Whether `wanted` finds something.
+pub fn possible(window: &Window) -> bool {
+    matches!(window.pane().location(), Location::Archive { .. }) || possible_whole(window)
+}
+
+/// Whether it finds whole archives.
+pub fn possible_own(window: &Window) -> bool {
+    match window.pane().location() {
+        Location::Archive { inner, .. } => inner.as_os_str().is_empty() && window.pane().selected().is_empty(),
+        _ => possible_whole(window),
+    }
+}
+
+fn possible_whole(window: &Window) -> bool {
+    super::all_are(window, is_archive)
+}
+
 /// The folder of the archive. For one inside another, whose own copy is private, that of the outer one.
 fn beside(file: &Path) -> PathBuf {
     match archive::origin(file) {
@@ -43,115 +74,213 @@ fn beside(file: &Path) -> PathBuf {
     }
 }
 
+/// One round of extracting, whatever number of archives.
+#[derive(Clone, Default)]
+struct Plan {
+    /// Each with the folder it goes to.
+    all: Vec<(Wanted, PathBuf)>,
+    /// Each into a new folder of its own name.
+    own: bool,
+    /// Keeps what a damaged archive still gives.
+    broken: bool,
+    /// Afterwards: show what came out, and put the archives in the trash.
+    open: bool,
+    trash: bool,
+}
+
 pub fn here(window: &Window) {
-    match &wanted(window)[..] {
-        [one] => run(window, one.clone(), beside(&one.file)),
-        many => each(window, many.iter().map(|w| (w.file.clone(), beside(&w.file))).collect(), false),
-    }
+    go(window, Plan { all: wanted(window).into_iter().map(|w| (w.clone(), beside(&w.file))).collect(), ..Default::default() });
+}
+
+/// Members that were copied or dragged to `dest`.
+pub fn members(window: &Window, one: Wanted, dest: PathBuf) {
+    go(window, Plan { all: vec![(one, dest)], ..Default::default() });
 }
 
 /// Every archive into a new folder of its own name.
 pub fn own(window: &Window) {
-    each(window, wanted(window).into_iter().map(|w| (w.file.clone(), beside(&w.file))).collect(), true);
+    go(window, Plan { all: wanted(window).into_iter().map(|w| (w.clone(), beside(&w.file))).collect(), own: true, ..Default::default() });
 }
 
 pub fn to(window: &Window) {
     let all = wanted(window);
     let Some(first) = all.first() else { return };
-    let question = Ask { what: What::Folder, title: t!("Extract to").into(), accept: t!("_Extract").into(), folder: first.file.parent().map(Into::into), ..Default::default() };
+    let check = |id: &str, label: &str, on: bool| Choice { id: id.into(), label: label.into(), options: vec![], now: on.to_string() };
+    let mut choices = vec![check("open", t!("Open the folder afterwards"), crate::settings::get().unpack_opens)];
+    // An archive inside another is only a copy of ours, and one that is open on screen is still wanted.
+    if first.members.is_none() && archive::origin(&first.file).is_none() && !matches!(window.pane().location(), Location::Archive { .. }) {
+        choices.insert(0, check("own", t!("In a new folder of its own"), false));
+        choices.push(check("trash", &tn!("Move the archive to the trash afterwards", "Move the archives to the trash afterwards", n = all.len()), false));
+    }
+    let question = Ask { what: What::Folder, title: t!("Extract to").into(), accept: t!("_Extract").into(), folder: first.file.parent().map(Into::into), choices, ..Default::default() };
     let window = window.clone();
     glib::spawn_future_local(async move {
-        let Some(dest) = chooser::ask(&window, question).await.and_then(|a| a.path()) else { return };
-        match &all[..] {
-            [one] => run(&window, one.clone(), dest),
-            many => each(&window, many.iter().map(|w| (w.file.clone(), dest.clone())).collect(), false),
-        }
+        let Some(answer) = chooser::ask(&window, question).await else { return };
+        let on = |id: &str| answer.choices.iter().any(|(i, v)| i == id && v == "true");
+        let (own, open, trash) = (on("own"), on("open"), on("trash"));
+        crate::settings::update(|s| s.unpack_opens = open);
+        let Some(dest) = answer.path() else { return };
+        go(&window, Plan { all: all.into_iter().map(|w| (w, dest.clone())).collect(), own, open, trash, broken: false });
     });
 }
 
-pub fn run(window: &Window, one: Wanted, dest: PathBuf) {
-    let name = one.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let (again, folder) = (one.clone(), dest.clone());
-    let places = t!("To {folder}", folder = short(&dest));
-    let work = move |cancel: &Cancel, tell: archive::OnProgress| archive::extract(&one.file, one.members.as_deref(), &dest, cancel, tell);
-    job::start(window, t!("Extracting “{name}”", name), places, work, move |window, done| match done {
-        Ok(out) => finished(window, &out, &name),
-        Err(e) if e.is::<Locked>() => {
-            let file = again.file.clone();
-            ask_password(window, &file, move |window| run(window, again, folder));
-        }
-        Err(e) => job::failed(window, &t!("“{name}” was not extracted", name), &e),
-    });
-}
+type Results = Vec<((Wanted, PathBuf), anyhow::Result<Extracted>)>;
 
 /// One after the other, as one job. Locked ones are asked about at the end, when the rest is done.
-fn each(window: &Window, all: Vec<(PathBuf, PathBuf)>, own: bool) {
-    if all.is_empty() {
-        return;
-    }
-    let title = match &all[..] {
-        [(one, _)] => t!("Extracting “{name}”", name = name(one)),
+fn go(window: &Window, plan: Plan) {
+    let title = match &plan.all[..] {
+        [] => return,
+        [(one, _)] => t!("Extracting “{name}”", name = name(&one.file)),
         many => tn!("Extracting {n} archive", "Extracting {n} archives", n = many.len()),
     };
-    let places = t!("To {folder}", folder = short(&all[0].1));
-    let work = move |cancel: &Cancel, tell: archive::OnProgress| {
-        let mut out = vec![];
-        for (at, (file, dest)) in all.iter().enumerate() {
+    let places = t!("To {folder}", folder = short(&plan.all[0].1));
+    let again = Plan { all: vec![], ..plan.clone() };
+    let work = move |cancel: &Cancel, ask: &transfers::Ask, tell: archive::OnProgress| {
+        let mut out: Results = vec![];
+        let (mut put, count) = (vec![], plan.all.len() as u64);
+        // "Do this for all" means all archives as well.
+        let answers = RefCell::new([None; 2]);
+        let ask = |conflict: &ops::Conflict| {
+            let sort = usize::from(conflict.can_merge());
+            if let Some(answer) = answers.borrow()[sort] {
+                return ops::Choice { answer, for_all: true };
+            }
+            let choice = ask(conflict);
+            if choice.for_all {
+                answers.borrow_mut()[sort] = Some(choice.answer);
+            }
+            choice
+        };
+        for (at, one) in plan.all.into_iter().enumerate() {
             // Every archive counts the same: how much is in the next ones is not known yet.
-            let share = |p: archive::Progress| tell(archive::Progress { done: at as u64 * 1000 + p.done * 1000 / p.total.max(1).max(p.done), total: all.len() as u64 * 1000, name: p.name });
-            let done = if own { archive::extract_to_own_folder(file, dest, cancel, &share) } else { archive::extract(file, None, dest, cancel, &share) };
+            let share = |p: archive::Progress| if count == 1 { tell(p) } else { tell(archive::Progress { done: at as u64 * 1000 + p.done * 1000 / p.total.max(1).max(p.done), total: count * 1000, name: p.name }) };
+            let how = archive::How { own_folder: plan.own, broken: plan.broken, ask: Some(&ask) };
+            let done = archive::extract_how(&one.0.file, one.0.members.as_deref(), &one.1, how, cancel, &share);
             if cancel.is_cancelled() && out.is_empty() {
                 done?;
                 break;
             }
-            out.push((file.clone(), dest.clone(), done));
-            if cancel.is_cancelled() {
+            // Only what came out whole makes the archive superfluous.
+            if plan.trash && done.as_ref().is_ok_and(|d| d.skipped.is_empty() && d.declined == 0 && d.damaged.is_empty() && !d.items.is_empty()) {
+                put.extend(archive::volumes(&one.0.file));
+            }
+            let stop = cancel.is_cancelled();
+            if !stop || done.is_ok() {
+                out.push((one, done));
+            }
+            if stop {
                 break;
             }
         }
-        Ok(out)
+        let trashed = if put.is_empty() { Report::default() } else { ops::run(&Request::Trash(put), &Control::default(), &|_| unreachable!("nothing is in the way in the trash")) };
+        Ok((out, trashed))
     };
-    job::start(window, title, places, work, move |window, done| {
-        let results = match done {
-            Ok(results) => results,
-            Err(e) => return job::failed(window, t!("Nothing was extracted"), &e),
-        };
-        let (mut all, mut locked, mut wrong) = (Extracted { items: vec![], skipped: vec![] }, vec![], vec![]);
-        for (file, dest, result) in results {
-            match result {
-                Ok(out) => {
-                    all.items.extend(out.items);
-                    all.skipped.extend(out.skipped);
-                }
-                Err(e) if e.is::<Locked>() => locked.push((file, dest)),
-                Err(e) => wrong.push(format!("\u{201c}{}\u{201d}: {e:#}", name(&file))),
-            }
-        }
-        if !all.items.is_empty() {
-            finished(window, &all, &what(&all.items));
-        }
-        match &wrong[..] {
-            [] => {}
-            [one] => job::failed(window, t!("An archive was not extracted"), &anyhow::anyhow!(one.clone())),
-            many => job::failed(window, &tn!("{n} archive was not extracted", "{n} archives were not extracted", n = many.len()), &anyhow::anyhow!(many.join("\n\n"))),
-        }
-        ask_each(window, locked, own);
+    job::start_asking(window, title, places, work, move |window, done| match done {
+        Ok((results, trashed)) => finished(window, results, trashed, again),
+        Err(e) => job::failed(window, t!("Nothing was extracted"), &e),
     });
 }
 
-fn ask_each(window: &Window, mut locked: Vec<(PathBuf, PathBuf)>, own: bool) {
-    let Some(one) = locked.pop() else { return };
-    ask_password(window, &one.0.clone(), move |window| {
-        each(window, vec![one], own);
-        ask_each(window, locked, own);
-    });
+fn finished(window: &Window, results: Results, trashed: Report, again: Plan) {
+    let single = if let [((one, _), _)] = &results[..] { Some(name(&one.file)) } else { None };
+    let (mut out, mut locked, mut broken, mut wrong, mut dest) = (Extracted::default(), vec![], vec![], vec![], None);
+    let mut done = 0;
+    for (one, result) in results {
+        match result {
+            Ok(got) => {
+                done += 1;
+                out.items.extend(got.items);
+                out.skipped.extend(got.skipped);
+                out.damaged.extend(got.damaged);
+                out.steps.extend(got.steps);
+                dest = Some(one.1);
+            }
+            Err(e) if e.is::<Locked>() => locked.push(one),
+            Err(e) => {
+                wrong.push((name(&one.0.file), format!("{e:#}")));
+                if e.is::<Damaged>() {
+                    broken.push(one);
+                }
+            }
+        }
+    }
+    if let Some(dest) = dest {
+        let what = match &out.items[..] {
+            // Everything was there, and the person kept that.
+            [] => t!("Nothing new was extracted").into(),
+            [one] => t!("Extracted {name}", name = name(one)),
+            many => tn!("Extracted {n} item", "Extracted {n} items", n = many.len()),
+        };
+        let text = match out.skipped.len() {
+            0 => what,
+            n => tn!("{what}. {n} item was left out as unsafe or unreadable.", "{what}. {n} items were left out as unsafe or unreadable.", n = n, what),
+        };
+        let label = t!("Extract “{name}”", name = single.unwrap_or_else(|| what_of(&out.items)));
+        if again.open && !out.items.is_empty() {
+            let to = match &out.items[..] {
+                [one] if one.is_dir() => one.clone(),
+                _ => dest,
+            };
+            window.pane().navigate(&Location::Path(to));
+        }
+        out.steps.extend(trashed.undo.map_or_else(Vec::new, |u| u.steps));
+        transfers::told_made(window, &text, ops::Undo { label, steps: out.steps }, &out.items);
+        if let Some(failed) = trashed.failed.first() {
+            job::failed(window, t!("The archive was not moved to the trash"), &anyhow::anyhow!(failed.why.clone()));
+        }
+    }
+    if !out.damaged.is_empty() {
+        incomplete(window, &out.damaged);
+    }
+    if !wrong.is_empty() {
+        let heading = match &wrong[..] {
+            [(one, _)] => t!("“{name}” was not extracted", name = one),
+            many => tn!("{n} archive was not extracted", "{n} archives were not extracted", n = many.len()),
+        };
+        let body = if let [(_, why)] = &wrong[..] { why.clone() } else { wrong.iter().map(|(name, why)| format!("“{name}”: {why}")).collect::<Vec<_>>().join("\n\n") };
+        rescue(window, &heading, &body, Plan { all: broken, broken: true, trash: false, ..again.clone() });
+    }
+    if let Some((one, _)) = locked.first() {
+        // The password mostly opens the others too. What it does not open is asked about next.
+        let file = one.file.clone();
+        ask_password(window, &file, move |window| go(window, Plan { all: locked, ..again }));
+    } else if done == 0 && wrong.is_empty() {
+        window.toast(t!("Nothing was extracted"));
+    }
+}
+
+/// Says what went wrong, and offers to get out what is still good.
+fn rescue(window: &Window, heading: &str, body: &str, plan: Plan) {
+    let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+    dialog.add_response("close", t!("Close"));
+    if !plan.all.is_empty() {
+        dialog.add_response("rescue", t!("Extract what is good"));
+        dialog.set_response_appearance("rescue", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("rescue"));
+    }
+    dialog.connect_response(Some("rescue"), glib::clone!(#[weak] window, move |_, _| go(&window, plan.clone())));
+    dialog.present(Some(window));
+}
+
+fn incomplete(window: &Window, damaged: &[String]) {
+    const SHOWN: usize = 12;
+    let mut body = tn!("The archive is damaged. This is incomplete, changed or missing:", "The archive is damaged. These are incomplete, changed or missing:", n = damaged.len());
+    body += "\n\n";
+    body += &damaged[..damaged.len().min(SHOWN)].join("\n");
+    if damaged.len() > SHOWN {
+        body += "\n";
+        body += &tn!("and {n} more", "and {n} more", n = damaged.len() - SHOWN);
+    }
+    let dialog = adw::AlertDialog::new(Some(t!("Not everything came out whole")), Some(&body));
+    dialog.add_response("close", t!("Close"));
+    dialog.present(Some(window));
 }
 
 fn name(file: &Path) -> String {
     file.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
-fn what(paths: &[PathBuf]) -> String {
+fn what_of(paths: &[PathBuf]) -> String {
     match paths {
         [one] => name(one),
         many => tn!("{n} item", "{n} items", n = many.len()),
@@ -207,6 +336,12 @@ fn tested(window: &Window, results: &[(PathBuf, anyhow::Result<archive::Tested>)
         Ok(t) => tn!("{n} file unpacked without an error, {size} in all.", "{n} files unpacked without an error, {size} in all.", n = t.files, size = format::size(t.bytes)),
         Err(e) => format!("{e:#}"),
     };
+    if let [(file, Err(e))] = results
+        && e.is::<Damaged>()
+    {
+        let one = (Wanted { file: file.clone(), members: None }, beside(file));
+        return rescue(window, &heading, &format!("{e:#}"), Plan { all: vec![one], broken: true, ..Default::default() });
+    }
     let dialog = adw::AlertDialog::new(Some(&heading), None);
     if let [(_, one)] = results {
         dialog.set_body(&line(one));
@@ -226,18 +361,6 @@ fn tested(window: &Window, results: &[(PathBuf, anyhow::Result<archive::Tested>)
     }
     dialog.add_response("close", t!("Close"));
     dialog.present(Some(window));
-}
-
-fn finished(window: &Window, out: &Extracted, name: &str) {
-    let what = match &out.items[..] {
-        [one] => t!("Extracted {name}", name = one.file_name().unwrap_or_default().to_string_lossy()),
-        many => tn!("Extracted {n} item", "Extracted {n} items", n = many.len()),
-    };
-    window.toast(&match out.skipped.len() {
-        0 => what,
-        n => tn!("{what}. {n} item was left out as unsafe or unreadable.", "{what}. {n} items were left out as unsafe or unreadable.", n = n, what),
-    });
-    job::made(window, t!("Extract “{name}”", name), &out.items);
 }
 
 /// Unpacks one file of an archive to a private temporary copy and hands over its path.

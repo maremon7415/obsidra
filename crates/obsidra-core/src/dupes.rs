@@ -1,6 +1,7 @@
 //! Files with the same content: same size first, then the same start and end, then the same hash.
 
 use crate::t;
+use crate::ops::sys;
 use crate::{Cancel, search};
 use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
@@ -135,8 +136,10 @@ pub fn find(root: &Path, cancel: &Cancel, tell: &(dyn Fn(Progress) + Sync)) -> R
             tell(p);
         }
     };
+    pool.install(|| rayon::scope(|s| walk(s, root.into(), &found, &seen, cancel)));
+    // Many readers make the head of a spinning disk jump between their files.
+    let pool = if sys::is_rotational(root) { rayon::ThreadPoolBuilder::new().num_threads(1).build()? } else { pool };
     let mut groups = pool.install(|| {
-        rayon::scope(|s| walk(s, root.into(), &found, &seen, cancel));
         tell(Progress::Looking(seen.load(Relaxed)));
         let mut sizes: Vec<_> = found.into_inner().unwrap().into_iter().collect();
         sizes.retain_mut(|(_, files)| {

@@ -37,7 +37,7 @@ pub enum Change {
 /// By name only: whether it is worth offering to change this archive. `change` has the last word.
 pub fn may_change(file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-    is_archive(&name) && ![".rar", ".deb", ".apk"].iter().any(|e| name.ends_with(e)) && !name.ends_with(".001") && !BSDTAR_NAMES.iter().any(|e| name.ends_with(&format!(".{e}")))
+    ends(&name, &["zip", "7z", "jar", "war", "ear", "whl", "nupkg", "vsix", "cbz", "cb7", "cbt", "epub", "docx", "xlsx", "pptx", "odt", "ods", "odp", "odg", "kra", "ora", "tar", "gz", "bz2", "xz", "zst", "tgz", "tbz", "tbz2", "txz", "tzst"])
 }
 
 /// Whether the archive has something at this path. False when it can't be read either.
@@ -105,12 +105,13 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
     let part = scratch.0.join("part");
     let out = create::out(&part, u64::MAX, cancel)?;
     let secret = password.as_deref();
-    let written = match family {
+    let written = cores::aside(|| match family {
         Family::Packed if starts_with(file, b"7z\xbc\xaf\x27\x1c") => edit_7z(file, out, &plan, &items, secret, &meter),
         Family::Packed => edit_zip(file, out, &plan, &items, secret, &meter).map(|()| HashSet::new()),
         Family::Tar(packing) => edit_tar(file, packing, out, &plan, &items, &meter).map(|()| HashSet::new()),
         Family::Single(packing) => edit_single(packing, out, &items, &meter).map(|()| HashSet::new()),
-    };
+        Family::Outside => unreachable!("refused above"),
+    });
     if cancel.is_cancelled() {
         bail!(Stopped);
     }
@@ -128,7 +129,7 @@ fn refuse(file: &Path, family: Family, password: Option<&str>) -> Result<()> {
     if is_rar(file) {
         bail!(t!("Rar archives can only be read. Convert it to zip or 7z to change it."));
     }
-    if family == Family::Tar(Packing::Bsdtar) {
+    if matches!(family, Family::Tar(p) | Family::Single(p) if !p.can_be_written()) || family == Family::Outside {
         bail!(t!("This kind of archive can only be read. Convert it to zip or 7z to change it."));
     }
     if file.extension().is_some_and(|e| e.len() >= 3 && e.as_bytes().iter().all(u8::is_ascii_digit)) {
@@ -203,7 +204,7 @@ fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cance
         }
         Change::Add { sources, into, clash } => {
             is_folder(into)?;
-            items = create::collect(sources, into, cancel)?;
+            items = create::collect(sources, into, &[], cancel)?;
             let tops: Vec<PathBuf> = items.iter().map(|i| i.name.clone()).filter(|n| n.parent() == Some(into) && kind(n).is_some()).collect();
             match clash {
                 Clash::Refuse => {
@@ -243,7 +244,7 @@ fn plan(index: &Index, change: &Change, family: Family, scratch: &Scratch, cance
 // ---- zip
 
 fn edit_zip(file: &Path, out: create::Stoppable, plan: &Plan, items: &[Item], password: Option<&str>, meter: &Meter) -> Result<()> {
-    let known = rarchive::Archive::open_with_password(file, password).map_err(explain)?;
+    let known = open_with(file, password)?;
     if known.is_volume() {
         bail!(t!("This archive is split into parts. Extract it and compress it again to change it."));
     }
@@ -263,12 +264,14 @@ fn edit_zip(file: &Path, out: create::Stoppable, plan: &Plan, items: &[Item], pa
         }
         let member = old.by_index_raw(i)?;
         let size = member.compressed_size();
-        match plan.renamed(&name.name) {
+        // Names in an old alphabet become UTF-8 on the way: half of each would leave both unreadable.
+        let text = known.names.of(name);
+        match plan.renamed(&text) {
             None => {}
-            Some(to) if to == name.name => new.raw_copy_file(member)?,
+            Some(to) if to == text && text == name.name => new.raw_copy_file(member)?,
             Some(to) => new.raw_copy_file_rename(member, to)?,
         }
-        meter.add(size, || shown(&name.name))?;
+        meter.add(size, || shown(&text))?;
     }
     let data = items.iter().any(|i| !i.meta.is_dir());
     let lock = match lock.filter(|_| data) {
@@ -401,7 +404,7 @@ fn repack(file: &Path, old: &sevenz_rust2::Archive, block: usize, secret: &Passw
         let rx = Rc::new(rx);
         let pieces = entries.iter().map(|_| Piece { from: rx.clone(), now: io::Cursor::default(), over: false }).collect();
         drop(rx);
-        let packed = new.block(entries, pieces);
+        let packed = new.block(entries, pieces, true);
         // Its reason comes first: the packing side only sees that the data stopped.
         unpacking.join().map_err(|_| anyhow::anyhow!(t!("Unpacking failed")))??;
         packed
@@ -648,8 +651,8 @@ struct Seen {
 /// Every file with its size and checksum. Folders are left out: one that nobody listed goes with its last file.
 fn files(file: &Path, password: Option<&str>) -> Result<HashMap<PathBuf, Seen>> {
     if family(file)? == Family::Packed {
-        let archive = rarchive::Archive::open_with_password(file, password).map_err(explain)?;
-        return Ok(archive.entries().iter().filter(|e| !e.is_dir).filter_map(|e| Some((clean(e.name.as_bytes())?, Seen { size: e.size, crc: e.crc32 }))).collect());
+        let archive = open_with(file, password)?;
+        return Ok(archive.entries().iter().filter(|e| !e.is_dir).filter_map(|e| Some((clean(archive.names.of(e).as_bytes())?, Seen { size: e.size, crc: e.crc32 }))).collect());
     }
     let index = Index::read(file, password)?;
     let rows = index.folders.iter().flat_map(|(dir, rows)| rows.iter().filter(|e| !e.is_dir()).map(move |e| (dir.join(&e.name), Seen { size: e.size, crc: None })));
@@ -760,8 +763,13 @@ pub struct Tested {
 
 /// Unpacks everything into nothing. An error names what is damaged.
 pub fn test(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
+    cores::aside(|| test_here(file, cancel, tell))
+}
+
+fn test_here(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
     let family = family(file)?;
-    let mut meter = Meter::new(std::fs::metadata(file)?.len(), cancel, tell);
+    // How far `bsdtar` is in the file, nothing tells.
+    let mut meter = Meter::new(if matches!(family, Family::Tar(Packing::Bsdtar) | Family::Outside) { 0 } else { std::fs::metadata(file)?.len() }, cancel, tell);
     let (files, bytes) = (AtomicU64::new(0), AtomicU64::new(0));
     let mut buf = vec![0; 256 << 10];
     let mut drain = |from: &mut dyn Read, size: Option<u64>| -> Result<()> {
@@ -785,18 +793,16 @@ pub fn test(file: &Path, cancel: &Cancel, tell: OnProgress) -> Result<Tested> {
             }
             meter.total = archive.entries().iter().fold(0, |sum, e| sum.saturating_add(e.size));
             let meter = &meter;
-            archive.extract_parallel(rarchive::threads(), || Reader { only: None, cancel, bytes: &bytes, files: &files, tell: Some(meter) }).map_err(explain)
+            archive.extract_parallel(rarchive::threads(), || Reader { only: None, cancel, bytes: &bytes, files: &files, tell: Some(meter) }).map_err(explain_open)
         }
-        Family::Tar(Packing::Bsdtar) => each_tar_member(file, Packing::Bsdtar, &Arc::default(), cancel, |e| if e.header().entry_type().is_file() { let size = e.size(); drain(e, Some(size)) } else { Ok(()) }),
-        Family::Tar(packing) => {
-            let done = each_tar_member(file, packing, &meter.done, cancel, |e| if e.header().entry_type().is_file() { let size = e.size(); drain(e, Some(size)) } else { Ok(()) });
-            // The compression's own checksum comes behind the tar's end.
-            done.and_then(|()| match packing {
-                Packing::None => Ok(()),
-                _ => io::copy(&mut unpack(file, packing, &Arc::default())?, &mut io::sink()).map(drop).map_err(damaged),
-            })
-        }
+        Family::Tar(packing) => each_tar_member(file, packing, &meter.done, cancel, true, |e| if e.header().entry_type().is_file() { let size = e.size(); drain(e, Some(size)) } else { Ok(()) }),
         Family::Single(packing) => drain(&mut *unpack(file, packing, &meter.done)?, None),
+        Family::Outside => outside::list(file, &mut |m| {
+            files.fetch_add(u64::from(!m.dir), Relaxed);
+            bytes.fetch_add(m.size, Relaxed);
+            Ok(())
+        })
+        .and_then(|()| outside::test(file, &meter, meter.total)),
     };
     if cancel.is_cancelled() {
         bail!(Stopped);
@@ -826,18 +832,21 @@ pub(super) fn repack_tar(file: &Path, to: &Path, how: &Options, cancel: &Cancel,
     let (dir, name) = (to.parent().context(t!("Pick a folder for the archive"))?, to.file_name().context(t!("Give the archive a name"))?);
     let scratch = Scratch::new(dir)?;
     let part = scratch.0.join("part");
-    let meter = Meter::new(std::fs::metadata(file)?.len(), cancel, tell);
-    let mut from = unpack(file, from, &meter.done)?;
-    let mut out = Squeezer::new(create::out(&part, u64::MAX, cancel)?, packing, how.level, cancel)?;
-    let mut buf = vec![0; 256 << 10];
-    loop {
-        let n = from.read(&mut buf).map_err(damaged)?;
-        if n == 0 {
-            break;
+    cores::aside(|| -> Result<()> {
+        let meter = Meter::new(std::fs::metadata(file)?.len(), cancel, tell);
+        let mut from = unpack(file, from, &meter.done)?;
+        let mut out = Squeezer::new(create::out(&part, u64::MAX, cancel)?, packing, how.level, cancel)?;
+        let mut buf = vec![0; 256 << 10];
+        loop {
+            let n = from.read(&mut buf).map_err(damaged)?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(&buf[..n])?;
+            meter.add(0, || name.to_string_lossy().into_owned())?;
         }
-        out.write_all(&buf[..n])?;
-        meter.add(0, || name.to_string_lossy().into_owned())?;
-    }
-    out.finish()?.finish()?;
+        out.finish()?.finish()?;
+        Ok(())
+    })?;
     place(&create::nth(&part, 1), dir, name).map(Some)
 }

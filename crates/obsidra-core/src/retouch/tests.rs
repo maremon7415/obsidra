@@ -88,7 +88,7 @@ fn light_and_colour() {
 
 /// A photo that lies on its side, with a small picture of itself, a profile and something behind its end.
 fn photo(file: &Path) {
-    let source = Source { pixels: numbered(64, 48, 1), head: keep::Head::default() };
+    let source = Source { pixels: numbered(64, 48, 1), head: keep::Head::default(), quality: None };
     write(&source, &Look::default(), None, file, &Cancel::default()).unwrap();
     let plain = std::fs::read(file).unwrap();
     let exif = keep::tests::exif();
@@ -167,5 +167,58 @@ fn a_square_stays_one() {
         let area = look.area((2400.0, 1500.0));
         assert_eq!(area.w, area.h, "{x} {angle}");
         assert!(area.w >= 593.0 && area.x + 1200.0 >= 0.0 && area.y + 750.0 >= 0.0 && area.y + 750.0 + area.h <= 1500.0);
+    }
+}
+
+#[test]
+fn a_part_for_the_screen() {
+    // Two by three, half of it to be seen, and the same lying on its side.
+    let clear = Pixels::new([[200, 100, 50, 255], [0, 0, 0, 0], [10, 20, 30, 128], [40, 50, 60, 255], [9, 8, 7, 255], [1, 2, 3, 255]].concat(), (2, 3), 8, 4, 1).unwrap();
+    assert_eq!(clear.for_screen((0, 0), (9, 9), 1), (2, 3, vec![50, 100, 200, 255, 0, 0, 0, 0, 15, 10, 5, 128, 60, 50, 40, 255, 7, 8, 9, 255, 3, 2, 1, 255]));
+    assert_eq!(clear.for_screen((1, 1), (1, 1), 1), (1, 1, vec![60, 50, 40, 255]));
+    let (w, h, small) = clear.for_screen((0, 0), (2, 3), 2);
+    assert_eq!((w, h, &small[..4], &small[4..]), (1, 2, &[31, 40, 61, 159][..], &[5, 5, 5, 255][..]));
+    let wide: Vec<u8> = (0..60).collect();
+    let on_its_side = Pixels::new(wide.clone(), (5, 4), 15, 3, 6).unwrap();
+    let upright: Vec<u8> = (0..5).flat_map(|x| (0..4).rev().flat_map(move |y| (0..3).map(move |c| (y * 15 + x * 3 + c) as u8))).collect();
+    let upright = Pixels::new(upright, (4, 5), 12, 3, 1).unwrap();
+    for (from, size, step) in [((0, 0), (4, 5), 1), ((1, 2), (2, 2), 1), ((0, 0), (4, 5), 2), ((0, 0), (4, 5), 3)] {
+        assert_eq!(on_its_side.for_screen(from, size, step), upright.for_screen(from, size, step), "{from:?} {step}");
+    }
+}
+
+#[test]
+fn another_size() {
+    let flat = Pixels::new(vec![77; 90 * 60 * 3], (90, 60), 270, 3, 1).unwrap();
+    for (w, h) in [(45, 30), (31, 7), (1, 1), (200, 133)] {
+        let made = flat.resized(w, h).unwrap();
+        assert_eq!((made.wide, made.high, made.bytes.iter().all(|v| *v == 77)), (w, h, true));
+    }
+    // Black on the left, white on the right: it stays so, and an edge stays an edge. Clear parts lend no colour.
+    let halves: Vec<u8> = (0..80 * 40).flat_map(|i| if i % 80 < 40 { [0, 0, 0, 255] } else { [255, 255, 255, 255] }).collect();
+    let made = Pixels::new(halves, (80, 40), 320, 4, 6).unwrap().resized(10, 20).unwrap();
+    assert_eq!((made.at(5, 2), made.at(5, 17)), (&[0, 0, 0, 255][..], &[255; 4][..]));
+    let spot: Vec<u8> = (0..64).flat_map(|i| if i % 2 == 0 { [200, 10, 10, 255] } else { [0, 255, 0, 0] }).collect();
+    let made = Pixels::new(spot, (8, 8), 32, 4, 1).unwrap().resized(2, 2).unwrap();
+    let [r, g, b, a] = made.at(0, 0) else { unreachable!() };
+    assert!(r.abs_diff(200) < 2 && g.abs_diff(10) < 2 && b.abs_diff(10) < 2 && (100..156).contains(a), "{:?}", made.at(0, 0));
+    assert!(flat.resized(0, 5).is_none() && flat.resized(100_000, 100_000).is_none());
+}
+
+#[test]
+fn a_copy_tells_nothing_about_anybody() {
+    let t = tempfile::tempdir().unwrap();
+    let file = t.path().join("a.jpg");
+    photo(&file);
+    let has = |f: &Path, what: &[u8]| memchr::memmem::find(&std::fs::read(f).unwrap(), what).is_some();
+    for (keep, end) in [(true, "jpg"), (false, "jpg"), (true, "png"), (false, "png")] {
+        let to = t.path().join(format!("{keep}.{end}"));
+        copy(&file, &to, &Copy { size: &|(w, h)| (w / 2, h / 2), quality: 80, keep, painter: None }, no_other, &Cancel::default()).unwrap();
+        assert_eq!((has(&to, b"note"), has(&to, b"Exif\0\0") || has(&to, b"eXIf")), (keep, keep), "{end}");
+        // Without its profile the colours would be wrong.
+        assert!(has(&to, if end == "jpg" { b"RGB and so on" } else { b"iCCP" }), "{end}");
+        // It stands upright either way.
+        let made = read(&to, no_other).unwrap().pixels;
+        assert_eq!((made.wide, made.high), (24, 32));
     }
 }

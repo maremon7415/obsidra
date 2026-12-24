@@ -7,15 +7,18 @@ mod conflict;
 mod dates;
 mod history;
 mod panel;
+mod packed;
 mod parts;
 mod properties;
 mod queue;
 mod sharing;
 mod versions;
+pub use access::allow_running;
+pub use versions::show_changes;
 mod songs;
 
 use obsidra_core::{mark, t, tn};
-use crate::actions::{self, Action};
+use crate::actions::Action;
 use crate::settings;
 use crate::window::Window;
 use adw::prelude::*;
@@ -24,10 +27,12 @@ use obsidra_core::admin as wire;
 use obsidra_core::ops::{self, Choice, Conflict, Control, Failure, Report, Request, Step, Undo, names};
 use obsidra_core::{Location, format, tags};
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 #[allow(unused_imports)] // For the header and the close button of the window.
 pub use panel::{indicator, is_busy};
+pub use parts::exact_size;
 pub use properties::show as properties;
 pub use properties::show_on as properties_on;
 pub use sharing::{begin as begin_shares, is_shared};
@@ -44,7 +49,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "new-folder", label: mark!("New folder"), group: mark!("Files"), icon: "folder-new-symbolic", keys: &["<Ctrl><Shift>n"], run: |w| ask_name(w, true), enabled: Some(|w| new_in(w).is_some() && !w.pane().is_flat()) },
     Action { name: "new-file", label: mark!("New file"), group: mark!("Files"), icon: "document-new-symbolic", keys: &[], run: |w| ask_name(w, false), enabled: Some(|w| new_in(w).is_some()) },
     Action { name: "duplicate", label: mark!("Duplicate"), group: mark!("Files"), icon: "obsidra-duplicate-symbolic", keys: &["<Ctrl>d"], run: |w| if !typing(w, "") { start(w, Request::Duplicate(selected(w))) }, enabled: Some(|w| in_folder(w) && picked(w)) },
-    Action { name: "bulk-rename", label: mark!("Rename many"), group: mark!("Files"), icon: "obsidra-rename-many-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected()), enabled: Some(removable) },
+    Action { name: "bulk-rename", label: mark!("Rename many"), group: mark!("Files"), icon: "obsidra-rename-many-symbolic", keys: &["<Ctrl>F2"], run: |w| bulk::show(w, w.pane().selected().to_vec()), enabled: Some(removable) },
     Action { name: "change-dates", label: mark!("Change dates…"), group: mark!("Files"), icon: "obsidra-dates-symbolic", keys: &["<Ctrl><Alt>j"], run: |w| dates::show(w, w.upcast_ref(), selected(w)), enabled: Some(|w| on_disk(w) && !w.pane().is_admin()) },
     Action { name: "music-details", label: mark!("Music details…"), group: mark!("Files"), icon: "obsidra-song-symbolic", keys: &["<Ctrl><Alt>a"], run: |w| songs::show(w, selected(w)), enabled: Some(songs::can_edit) },
     Action { name: "trash", label: mark!("Move to trash"), group: mark!("Files"), icon: "user-trash-symbolic", keys: &["Delete"], run: trash, enabled: Some(|w| removable(w) || in_trash(w) && picked(w)) },
@@ -196,7 +201,7 @@ fn go(window: &Window, requests: Vec<Request>, admin: bool) {
             Stack::Redo.with(Vec::clear);
             (t!("Undo"), Stack::Undo, Stack::Undo.push(undo, admin))
         });
-        settle(window, &report.made);
+        settle(window, &report.made, touched(&requests, &report.made));
         // A new or renamed item is its own message.
         let quiet = matches!(&requests[0], Request::NewFolder(_) | Request::NewFile { .. }) || matches!(&requests[0], Request::Rename(p) if p.len() == 1);
         if !report.failed.is_empty() {
@@ -418,6 +423,9 @@ fn run_numbered(
     });
 }
 
+/// Paths that can be undone before older work is forgotten.
+const MOST_STEPS: usize = 300_000;
+
 struct Entered {
     id: u64,
     undo: Undo,
@@ -448,8 +456,14 @@ impl Stack {
         let id = NEXT.replace(NEXT.get() + 1);
         self.with(|s| {
             s.push(Entered { id, undo, when: glib::real_time() / 1_000_000, admin });
-            let extra = s.len().saturating_sub(100);
-            s.drain(..extra);
+            // Moving a hundred thousand files a few times is all right to keep, a hundred times is not.
+            let mut steps = 0;
+            let kept = s.iter().rev().take(100).take_while(|e| {
+                let fits = steps < MOST_STEPS;
+                steps += e.undo.steps.len();
+                fits
+            }).count();
+            s.drain(..s.len() - kept);
         });
         id
     }
@@ -460,17 +474,26 @@ pub fn remember(window: &Window, undo: Undo) {
     Stack::Redo.with(Vec::clear);
     let made: Vec<_> = undo.steps.iter().filter_map(|s| if let ops::Step::Made(p) = s { Some(p.clone()) } else { None }).collect();
     Stack::Undo.push(undo, false);
-    settle(window, &made);
+    settle(window, &made, None);
 }
 
 /// The same, with a message that has the Undo button.
 pub fn told(window: &Window, text: &str, undo: Undo) {
+    tell(window, text, undo, &[]);
+}
+
+/// The same for new files, which are selected then.
+pub fn told_made(window: &Window, text: &str, undo: Undo, made: &[PathBuf]) {
+    tell(window, text, undo, made);
+}
+
+fn tell(window: &Window, text: &str, undo: Undo, made: &[PathBuf]) {
     // A drive without a trash keeps nothing to go back to.
     let button = (!undo.steps.is_empty()).then(|| {
         Stack::Redo.with(Vec::clear);
         (t!("Undo"), Stack::Undo, Stack::Undo.push(undo, false))
     });
-    settle(window, &[]);
+    settle(window, made, None);
     toast(window, text, button);
 }
 
@@ -496,7 +519,7 @@ fn turn_back(window: &Window, stack: Stack, id: Option<u64>, more: usize) {
 fn turn_back_now(window: &Window, stack: Stack, id: u64, more: usize) {
     let entry = stack.with(|s| s.iter().position(|e| e.id == id).map(|at| s.remove(at)));
     let Some(Entered { undo, admin, .. }) = entry else { return };
-    settle(window, &[]);
+    windows(window).for_each(|w| w.queue_status());
     let undoing = stack == Stack::Undo;
     let label = undo.label.clone();
     let title = if undoing { t!("Undoing: {label}", label = &label) } else { t!("Redoing: {label}", label = &label) };
@@ -507,7 +530,7 @@ fn turn_back_now(window: &Window, stack: Stack, id: u64, more: usize) {
         }
         let other = if undoing { Stack::Redo } else { Stack::Undo };
         let id = report.undo.take().map(|back| other.push(back, admin));
-        settle(window, &report.made);
+        settle(window, &report.made, None);
         if !report.failed.is_empty() {
             let failed = move |n: usize, what: String| if undoing { tn!("{what} was not undone", "{what} were not undone", n = n, what) } else { tn!("{what} was not done again", "{what} were not done again", n = n, what) };
             show_failures(window, &failed, report);
@@ -591,14 +614,41 @@ pub fn offer_unfinished(window: &Window) {
     }));
 }
 
+fn windows(window: &Window) -> impl Iterator<Item = Window> {
+    window.application().into_iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast().ok())
+}
+
+fn parents<'a>(paths: impl IntoIterator<Item = &'a PathBuf>) -> impl Iterator<Item = PathBuf> {
+    paths.into_iter().filter_map(|p| p.parent().map(Path::to_path_buf))
+}
+
+/// The folders these change; None when only the disk knows.
+fn touched(requests: &[Request], made: &[PathBuf]) -> Option<HashSet<PathBuf>> {
+    let mut all: HashSet<PathBuf> = parents(made).collect();
+    for request in requests {
+        match request {
+            Request::Move { sources, to } => {
+                all.extend(parents(sources));
+                all.insert(to.clone());
+            }
+            Request::Copy { to, .. } | Request::Link { to, .. } | Request::RelativeLink { to, .. } | Request::HardLink { to, .. } => _ = all.insert(to.clone()),
+            Request::Duplicate(paths) | Request::Trash(paths) | Request::Delete(paths) | Request::Dates { paths, .. } | Request::Songs { files: paths, .. } => all.extend(parents(paths)),
+            Request::Rename(pairs) | Request::Sort(pairs) => all.extend(parents(pairs.iter().flat_map(|(a, b)| [a, b]))),
+            Request::NewFolder(path) | Request::NewFile { path, .. } | Request::Relink { path, .. } => all.extend(parents([path])),
+            Request::Restore(_) | Request::EmptyTrash | Request::Batch(_) => return None,
+        }
+    }
+    Some(all)
+}
+
 /// After a change: fresh listings, and undo and redo greyed out or not, in every window.
-/// What was made is selected where its folder is open.
-fn settle(window: &Window, made: &[PathBuf]) {
-    for window in window.application().iter().flat_map(|a| a.windows()).filter_map(|w| w.downcast::<Window>().ok()) {
-        actions::refresh(&window);
+/// What was made is selected where its folder is open. `touched`: the folders that changed, when they are known.
+fn settle(window: &Window, made: &[PathBuf], touched: Option<HashSet<PathBuf>>) {
+    for window in windows(window) {
+        window.queue_status();
         for pane in window.panes() {
             pane.select_made(made);
-            pane.reload();
+            pane.reload_after(touched.as_ref());
         }
     }
 }
@@ -677,12 +727,23 @@ fn show_failures(window: &Window, failed: &dyn Fn(usize, String) -> String, repo
     }));
 }
 
-/// Asks for the name of a new folder or file, filled in with one that is free.
+/// Asks for the name of a new folder or file.
 fn ask_name(window: &Window, folder: bool) {
+    ask_new_item(window, folder, if folder { t!("New folder") } else { t!("New file.txt") }, "");
+}
+
+/// The same for a file that begins with something.
+pub fn ask_new(window: &Window, name: &str, contents: &'static str) {
+    ask_new_item(window, false, name, contents);
+}
+
+/// The name is filled in with one that is free.
+fn ask_new_item(window: &Window, folder: bool, name: &str, contents: &'static str) {
     let Some(dir) = new_in(window) else { return };
     let packed = if let Location::Archive { file, .. } = window.pane().location() { Some(file) } else { None };
+    let name = name.to_owned();
     glib::spawn_future_local(glib::clone!(#[weak] window, async move {
-        let first = dir.join(if folder { t!("New folder") } else { t!("New file.txt") });
+        let first = dir.join(name);
         let there = move |path: &Path| match &packed {
             Some(file) => path.strip_prefix(file).is_ok_and(|inner| obsidra_core::archive::holds(file, inner)),
             None => std::fs::symlink_metadata(path).is_ok(),
@@ -737,7 +798,20 @@ fn ask_name(window: &Window, folder: bool) {
         });
         if dialog.choose_future(Some(&window)).await == "create" {
             let path = dir.join(entry.text().trim());
-            start(&window, if folder { Request::NewFolder(path) } else { Request::NewFile { path, contents: vec![] } });
+            if contents.starts_with("#!") && window.pane().on_disk() && !window.pane().is_admin() {
+                let new = path.clone();
+                let made = gio::spawn_blocking(move || crate::tools::handy::write_script(&new, contents)).await;
+                return match made {
+                    Ok(Ok(())) => {
+                        let what = what(std::slice::from_ref(&path));
+                        toast(&window, &t!("Created {what}", what), None);
+                        remember(&window, ops::Undo { label: t!("Create {what}", what), steps: vec![Step::Made(path)] });
+                    }
+                    Ok(Err(e)) => window.toast(&ops::explain(&e)),
+                    Err(_) => window.toast(t!("Something went wrong.")),
+                };
+            }
+            start(&window, if folder { Request::NewFolder(path) } else { Request::NewFile { path, contents: contents.into() } });
         }
     }));
 }

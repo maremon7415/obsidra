@@ -1,24 +1,31 @@
 //! Text of every kind: an editor, and for what is too big or no text at all a page that reads only what is on the screen.
 
+mod bar;
+pub mod bytes;
 mod editor;
 mod find;
 mod lines;
+mod outline;
 mod pages;
 mod paint;
 mod paper;
+mod repo;
 mod sheet;
+mod sift;
 
 use obsidra_core::t;
-use super::{Can, Done, Frame, Group, How, Kind, Reader, Zoom};
+use super::{Can, Done, Frame, Group, How, Kind, Reader, Way, Zoom};
 use crate::chooser::{self, Ask, What};
 use crate::settings;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use obsidra_core::text::secret::{Finder, hides};
-use obsidra_core::text::{self, CODINGS, Coding, Ends, Indent, Stamp, keep};
+use obsidra_core::text::tree::Form;
+use obsidra_core::text::{self, log, CODINGS, Coding, Ends, Indent, Stamp, keep};
 use obsidra_core::{Entry, format, ops};
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -42,20 +49,28 @@ pub const KINDS: &[Kind] = &[Kind {
 const EDIT: u64 = 5 << 20;
 /// Characters in a line. Every change lays out the whole line again, and with it the typing begins to lag.
 const LONG: usize = 20_000;
+/// A packed log is unpacked up to this size.
+const UNPACKED: u64 = 8 << 30;
 
 /// How the user likes the page, in all windows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
     pub wrap: bool,
+    pub wrap_logs: bool,
     pub numbers: bool,
     /// Steps up or down from the usual size.
     pub zoom: i32,
+    /// How numbers are read on a page of bytes, and whether they are shown at its side.
+    pub big_endian: bool,
+    pub byte_values: bool,
+    /// The tree beside JSON and the like.
+    pub outline: bool,
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Look { wrap: true, numbers: true, zoom: 0 }
+        Look { wrap: true, wrap_logs: false, numbers: true, zoom: 0, big_endian: false, byte_values: true, outline: true }
     }
 }
 
@@ -93,8 +108,12 @@ fn zoom(how: Zoom) {
 struct Wish {
     coding: Option<Coding>,
     bytes: bool,
+    /// As text, even when it looks like none.
+    text: bool,
     /// JSON with every value on a line of its own.
     format: bool,
+    /// From the end of the file on.
+    follow: bool,
 }
 
 /// What the editor needs to know about a file.
@@ -117,8 +136,10 @@ struct Doc {
 enum Loaded {
     Doc(Box<Doc>),
     /// Too big, or with a line that is too long.
-    Pages(Coding, String),
-    Bytes,
+    Pages(Coding, String, std::fs::File),
+    Bytes(std::fs::File),
+    /// A log, unpacked if need be, and when it was written.
+    Log(Coding, std::fs::File, i64),
 }
 
 fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
@@ -127,30 +148,54 @@ fn load(path: &Path, name: &str, wish: Wish) -> std::io::Result<Loaded> {
     if !meta.is_file() {
         return Err(std::io::Error::other(t!("This is a device or a socket, not a file with contents.")));
     }
-    let head = pages::read(&std::fs::File::open(path)?, 0, 64 << 10);
-    let whole = head.len() as u64 >= meta.len();
-    let Some(coding) = wish.coding.or_else(|| text::detect(&head, whole)).filter(|_| !wish.bytes) else { return Ok(Loaded::Bytes) };
+    let mut file = std::fs::File::open(path)?;
+    let named = log::is_log(name) && !wish.text && !wish.bytes;
+    if named && obsidra_core::archive::is_archive(name) {
+        file = obsidra_core::archive::unpacked(path, glib::user_cache_dir().as_path(), UNPACKED)?;
+    }
+    let head = pages::read(&file, 0, 64 << 10);
+    let whole = head.len() as u64 >= file.metadata()?.len();
+    // Of a form that is not for reading: the text it stands for is shown in its place.
+    let hidden = || obsidra_core::ops::nameless(glib::user_cache_dir().as_path());
+    if text::tree::plist::is_binary(&head) && !wish.text && !wish.bytes && meta.len() <= Form::Plist.largest() {
+        let xml = text::tree::plist::as_xml(&pages::read(&file, 0, meta.len() as usize)).ok_or_else(|| std::io::Error::other(t!("This property list is damaged.")))?;
+        let mut file = hidden()?;
+        std::io::Write::write_all(&mut file, xml.as_bytes())?;
+        return Ok(Loaded::Pages(Coding::default(), t!("This property list is stored in a form that is no text. This is what it says; it can’t be edited here.").into(), file));
+    }
+    let Some(coding) = wish.coding.or_else(|| text::detect(&head, whole)).or(wish.text.then(Coding::default)).filter(|_| !wish.bytes) else { return Ok(Loaded::Bytes(file)) };
+    // Other names may hold a log, too; its first lines tell.
+    let maybe = || !wish.text && !wish.format && ["", "txt", "out", "err"].contains(&name.rsplit_once('.').map_or("", |(_, e)| e)) && log::looks_like(&text::decode(&head, coding).0);
+    if named || maybe() {
+        return Ok(Loaded::Log(coding, file, meta.mtime()));
+    }
+    if wish.format && meta.len() > EDIT && meta.len() <= Form::Json(false).largest() {
+        let bytes = pages::read(&file, 0, meta.len() as usize);
+        let mut out = std::io::BufWriter::new(hidden()?);
+        text::json::write(&bytes, Some("  "), loose(name), &mut out)?.map_err(|f| std::io::Error::other(t!("This is not valid JSON. {why}", why = said(&f, &bytes))))?;
+        return Ok(Loaded::Pages(coding, t!("Every value is on a line of its own here. The file itself is as it was.").into(), out.into_inner().map_err(|e| e.into_error())?));
+    }
     let large = || t!("This file is too large to edit here ({size}). You can read all of it and look for words.", size = format::size(meta.len()));
     if meta.len() > EDIT {
-        return Ok(Loaded::Pages(coding, large()));
+        return Ok(Loaded::Pages(coding, large(), file));
     }
     let (bytes, seen) = match text::read(path, EDIT) {
-        Err(e) if e.raw_os_error() == Some(libc::EFBIG) => return Ok(Loaded::Pages(coding, large())),
+        Err(e) if e.raw_os_error() == Some(libc::EFBIG) => return Ok(Loaded::Pages(coding, large(), file)),
         read => read?,
     };
     let (text, lossless) = text::decode(&bytes, coding);
     if text.contains('\0') {
-        return Ok(Loaded::Pages(coding, t!("This file holds bytes that are no text, so it can’t be edited here.").into()));
+        return Ok(Loaded::Pages(coding, t!("This file holds bytes that are no text, so it can’t be edited here.").into(), file));
     }
     let mut text = text;
     let ends = Ends::of(&text);
     let whole = lossless && text::encode(&ends.written(ends.plain(text.clone())), coding).is_ok_and(|b| b == bytes);
     let formatted = wish.format && whole;
     if formatted {
-        text = text::json::format(&text, "  ").map_err(|why| std::io::Error::other(t!("This is not valid JSON. {why}", why)))?;
+        text = text::json::format(&text, Some("  "), loose(name)).map_err(|f| std::io::Error::other(t!("This is not valid JSON. {why}", why = said(&f, text.as_bytes()))))?;
     }
     if text.split(['\n', '\r']).any(|l| l.len() > LONG && l.chars().count() > LONG) {
-        return Ok(Loaded::Pages(coding, t!("This file has a line that is too long to edit here.").into()));
+        return Ok(Loaded::Pages(coding, t!("This file has a line that is too long to edit here.").into(), file));
     }
     let text = ends.plain(text);
     let mut finder = Finder::new(hides(name));
@@ -189,7 +234,7 @@ struct Text {
     turn: Cell<u64>,
 }
 
-pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
+fn make_as(frame: &Rc<Frame>, wish: Wish) -> Rc<dyn Reader> {
     apply_zoom();
     let text = Rc::new_cyclic(|me| Text {
         me: me.clone(),
@@ -200,8 +245,22 @@ pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
         inner: RefCell::default(),
         turn: Cell::default(),
     });
-    text.load(Wish::default());
+    text.load(wish);
     text
+}
+
+pub fn make(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
+    make_as(frame, Wish::default())
+}
+
+/// Any file as text, whatever it looks like.
+pub fn make_text(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
+    make_as(frame, Wish { text: true, ..Default::default() })
+}
+
+/// Any file as the bytes it is made of.
+pub fn make_bytes(frame: &Rc<Frame>, _: &Arc<Entry>) -> Rc<dyn Reader> {
+    make_as(frame, Wish { bytes: true, ..Default::default() })
 }
 
 impl Text {
@@ -219,9 +278,15 @@ impl Text {
             let (title, size) = (name.clone(), frame.entry.borrow().size);
             let inner: Rc<dyn Reader> = match loaded {
                 Ok(Ok(Loaded::Doc(doc))) => editor::Editor::new(&text, &frame, &name, *doc),
-                Ok(Ok(Loaded::Pages(coding, why))) => match paper::Paged::open(&text, &frame, path, name, pages::Kind::Text(coding), hide).await {
+                Ok(Ok(Loaded::Pages(coding, why, file))) => match paper::Paged::open(&text, &frame, paper::Sheet { file, path, name, kind: pages::Kind::Text(coding), hide, log: None }, wish).await {
                     Ok(paged) => {
                         let mut buttons: Vec<super::Button> = vec![];
+                        if is_json(&title) && !wish.format && size > EDIT && size <= Form::Json(false).largest() {
+                            let text = Rc::downgrade(&text);
+                            buttons.push((t!("Format"), Box::new(move |_| if let Some(text) = text.upgrade() {
+                                text.again(Wish { coding: Some(coding), format: true, ..Default::default() });
+                            })));
+                        }
                         if is_json(&title) && size <= EDIT {
                             let text = Rc::downgrade(&text);
                             buttons.push((t!("Format and edit"), Box::new(move |_| if let Some(text) = text.upgrade() {
@@ -233,10 +298,17 @@ impl Text {
                     }
                     Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
                 },
-                Ok(Ok(Loaded::Bytes)) => match paper::Paged::open(&text, &frame, path, name, pages::Kind::Bytes(16), hide).await {
-                    Ok(paged) => paged,
-                    Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
-                },
+                Ok(Ok(other)) => {
+                    let (file, kind, log) = match other {
+                        Loaded::Log(coding, file, written) => (file, pages::Kind::Text(coding), Some(written)),
+                        Loaded::Bytes(file) => (file, pages::Kind::Bytes(16), None),
+                        _ => return,
+                    };
+                    match paper::Paged::open(&text, &frame, paper::Sheet { file, path, name, kind, hide, log }, wish).await {
+                        Ok(paged) => paged,
+                        Err(e) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
+                    }
+                }
                 Ok(Err(e)) => return frame.fail(t!("This file can’t be opened"), &ops::explain(&e)),
                 Err(_) => return frame.fail(t!("This file can’t be opened"), t!("Something went wrong while it was read.")),
             };
@@ -304,6 +376,9 @@ impl Reader for Text {
     }
     fn facts(&self) -> String {
         self.inner().map(|i| i.facts()).unwrap_or_default()
+    }
+    fn way(&self) -> Way {
+        self.inner().map_or(Way::Text, |i| i.way())
     }
     fn zoom(&self, how: Zoom) {
         zoom(how);
@@ -378,8 +453,17 @@ impl Reader for Text {
 // ---- what the editor and the page share
 
 fn is_json(name: &str) -> bool {
-    let name = name.to_lowercase();
-    ["json", "jsonc", "geojson", "webmanifest", "ipynb"].contains(&name.rsplit_once('.').map_or("", |(_, e)| e))
+    matches!(Form::of(name), Some(Form::Json(_)))
+}
+
+fn loose(name: &str) -> bool {
+    matches!(Form::of(name), Some(Form::Json(true)))
+}
+
+/// A mistake in words.
+fn said(flaw: &text::tree::Flaw, text: &[u8]) -> String {
+    let (line, column) = flaw.place(text);
+    t!("Line {line}, column {column}: {what}", line, column, what = flaw.what)
 }
 
 /// A button in the line at the bottom that opens a menu.
@@ -391,14 +475,17 @@ fn foot_button(tip: &str) -> gtk::MenuButton {
 
 /// Asks for the number of a line.
 fn line_asker(button: &gtk::MenuButton, go: impl Fn(u64) + 'static) {
-    let entry = gtk::Entry::builder().placeholder_text(t!("Line number")).input_purpose(gtk::InputPurpose::Digits).width_chars(14).build();
-    entry.update_property(&[gtk::accessible::Property::Label(t!("Line number"))]);
+    asker(button, t!("Line number"), true, move |text| text.parse::<u64>().map(|line| go(line.max(1))).is_ok());
+}
+
+/// Asks for a place. `go` says whether it could be understood.
+fn asker(button: &gtk::MenuButton, what: &str, digits: bool, go: impl Fn(&str) -> bool + 'static) {
+    let entry = gtk::Entry::builder().placeholder_text(what).input_purpose(if digits { gtk::InputPurpose::Digits } else { gtk::InputPurpose::FreeForm }).width_chars(what.chars().count().max(14) as i32).build();
+    entry.update_property(&[gtk::accessible::Property::Label(what)]);
+    entry.connect_changed(|e| e.remove_css_class("error"));
     let popover = gtk::Popover::builder().child(&entry).position(gtk::PositionType::Top).build();
     entry.connect_activate(glib::clone!(#[weak] popover, move |entry| {
-        if let Ok(line) = entry.text().trim().parse::<u64>() {
-            popover.popdown();
-            go(line.max(1));
-        }
+        if go(entry.text().trim()) { popover.popdown() } else { entry.add_css_class("error") }
     }));
     popover.connect_show(glib::clone!(#[weak] entry, move |_| {
         entry.set_text("");
