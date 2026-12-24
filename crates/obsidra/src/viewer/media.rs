@@ -205,7 +205,8 @@ fn make(frame: &Rc<Frame>, entry: &Arc<Entry>) -> Rc<dyn Reader> {
         tools: menu("edit-cut-symbolic", t!("Pictures and parts of it")),
         again,
         list: gtk::ListBox::builder().css_classes(["player-list"]).build(),
-        aside: gtk::Revealer::builder().hexpand(false).vexpand(false).css_classes(["player-aside"]).transition_duration(180).build(),
+        // While it is shut it takes no room only in the direction it slides, and the film is beside it.
+        aside: gtk::Revealer::builder().hexpand(false).vexpand(false).css_classes(["player-aside"]).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(180).build(),
         entry: RefCell::new(entry.clone()),
         media: RefCell::default(),
         surface: RefCell::default(),
