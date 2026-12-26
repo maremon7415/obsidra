@@ -1552,7 +1552,7 @@ impl Pane {
         let (imp, now) = (self.imp(), settings::get());
         let was = imp.prefs.replace(now.clone());
         // Most changes are about other things: the width of the sidebar, the size of a window.
-        let seen = |s: &settings::Settings| (s.view, s.sort, s.group, s.columns.clone(), s.icon_size, s.thumbnails, s.check_boxes, s.show_hidden, (s.folder_sizes, s.folder_previews, s.theme, s.accent));
+        let seen = |s: &settings::Settings| (s.view, s.sort, s.group, s.columns.clone(), s.icon_size, s.thumbnails, s.check_boxes, s.show_hidden, (s.folder_sizes, s.folder_previews, s.theme, s.accent.clone()));
         if seen(&was) == seen(&now) {
             return;
         }

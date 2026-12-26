@@ -6392,6 +6392,10 @@ msgid "Other apps get the desktop’s own window back after you log out and in a
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
+msgid "Own colour"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
 msgid "PDF, Word, sheets, books, letters, databases, 3D models and more"
 msgstr ""
 

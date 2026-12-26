@@ -31,6 +31,15 @@ pub enum Theme {
     Dark,
 }
 
+/// The accent: one of the swatches in Preferences, or a colour of the user's own as "#rrggbb".
+/// Kept untagged so that `0` reads as the first swatch and `"#rrggbb"` as a colour of one's own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Accent {
+    Swatch(usize),
+    Own(String),
+}
+
 /// A saved network place. Passwords stay in the desktop's keyring, never here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Server {
@@ -45,8 +54,8 @@ pub struct Settings {
     /// As in the names of the catalogues, "bn"; empty follows the desktop.
     pub language: String,
     pub theme: Theme,
-    /// Index into the accent swatches in Preferences; None follows the desktop.
-    pub accent: Option<usize>,
+    /// The accent of Preferences; None follows the desktop.
+    pub accent: Option<Accent>,
     pub view: ViewMode,
     pub sort: Sort,
     pub group: GroupBy,
@@ -154,7 +163,7 @@ impl Default for Settings {
         Settings {
             language: String::new(),
             theme: Theme::System,
-            accent: Some(0),
+            accent: Some(Accent::Swatch(0)),
             view: ViewMode::Details,
             sort: Sort::default(),
             group: GroupBy::Nothing,

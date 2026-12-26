@@ -332,6 +332,24 @@ pub const ACCENTS: [(&str, [&str; 3]); 7] = [
     (mark!("Slate"), ["#66727c", "#b3bfc8", "#4c5760"]),
 ];
 
+/// The accent as CSS: the colour, the text on it, and the shade used for marks and focus.
+/// A colour of one's own gets its shades worked out; a broken one falls back to the desktop's.
+fn accent_css(dark: bool, accent: Option<&settings::Accent>) -> String {
+    use obsidra_core::colour::{self, Form};
+    let found = match accent {
+        Some(settings::Accent::Swatch(i)) => ACCENTS.get(*i).map(|(_, c)| (c[0].to_string(), "#ffffff".to_string(), c[if dark { 1 } else { 2 }].to_string())),
+        Some(settings::Accent::Own(hex)) => colour::hex(hex).map(|c| {
+            let ink = colour::towards(c, if dark { [255, 255, 255] } else { [0, 0, 0] }, if dark { 0.4 } else { 0.3 });
+            let text = if colour::is_bright(c) { "#1b2022" } else { "#ffffff" };
+            (Form::Hex.write([c[0], c[1], c[2], 255]), text.to_string(), Form::Hex.write([ink[0], ink[1], ink[2], 255]))
+        }),
+        None => None,
+    };
+    found.map_or_else(String::new, |(bg, text, ink)| {
+        format!("@define-color accent_bg_color {bg}; @define-color accent_fg_color {text}; @define-color accent_color {ink};")
+    })
+}
+
 fn load_resources() {
     gio::resources_register_include!("obsidra.gresource").expect("the built-in resources are valid");
 }
@@ -375,15 +393,13 @@ fn load_style() {
     let style = adw::StyleManager::default();
     let shown = std::cell::Cell::new(None);
     let apply = move |style: &adw::StyleManager| {
-        let (dark, accent_now) = (style.is_dark(), settings::get().accent);
+        let (dark, accent_now) = (style.is_dark(), settings::get().accent.clone());
         // Loading a style sheet makes GTK go over every widget again.
-        if shown.replace(Some((dark, accent_now))) == Some((dark, accent_now)) {
+        if shown.replace(Some((dark, accent_now.clone()))) == Some((dark, accent_now.clone())) {
             return;
         }
         scheme.load_from_resource(&format!("{RESOURCES}/{}.css", if dark { "dark" } else { "light" }));
-        accent.load_from_string(&accent_now.and_then(|i| ACCENTS.get(i)).map_or_else(String::new, |(_, c)| {
-            format!("@define-color accent_bg_color {}; @define-color accent_fg_color #ffffff; @define-color accent_color {};", c[0], c[if dark { 1 } else { 2 }])
-        }));
+        accent.load_from_string(&accent_css(dark, accent_now.as_ref()));
     };
     style.set_color_scheme(by_theme(&settings::get()));
     apply(&style);

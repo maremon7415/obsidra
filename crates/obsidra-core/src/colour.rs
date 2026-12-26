@@ -94,6 +94,23 @@ pub fn is_bright(c: Rgb) -> bool {
     oklab(c)[0] > 0.65
 }
 
+/// "#rgb", "#rrggbb" or "#rrggbbaa" as channels; the alpha is let go.
+pub fn hex(text: &str) -> Option<Rgb> {
+    let text = text.strip_prefix('#')?;
+    let byte = |i: usize| u8::from_str_radix(text.get(i..i + 2)?, 16).ok();
+    let digit = |i: usize| u8::from_str_radix(text.get(i..i + 1)?, 16).ok().map(|d| d * 17);
+    match text.len() {
+        3 | 4 => Some([digit(0)?, digit(1)?, digit(2)?]),
+        6 | 8 => Some([byte(0)?, byte(2)?, byte(4)?]),
+        _ => None,
+    }
+}
+
+/// `part` of the way from `a` toward `b`, channel by channel.
+pub fn towards(a: Rgb, b: Rgb, part: f32) -> Rgb {
+    std::array::from_fn(|i| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * part).round() as u8)
+}
+
 /// The colours a picture is made of, at most `count`, and how much of it each covers. The largest comes first.
 pub fn main(picture: &Pixels, count: usize) -> Vec<(Rgb, f32)> {
     const LOOKS: usize = 24_000;
@@ -185,6 +202,19 @@ mod tests {
             assert_eq!(from_oklab(oklab(c)), c);
         }
         assert!(is_bright([255, 220, 0]) && !is_bright([0, 0, 255]));
+    }
+
+    #[test]
+    fn hex_and_towards() {
+        assert_eq!(hex("#2F9C86"), Some([0x2f, 0x9c, 0x86]));
+        assert_eq!(hex("#abc"), Some([0xaa, 0xbb, 0xcc]));
+        assert_eq!(hex("#3366cc80"), Some([0x33, 0x66, 0xcc]));
+        assert_eq!(hex("3366cc"), None);
+        assert_eq!(hex("#12"), None);
+        assert_eq!(hex("#gggggg"), None);
+        assert_eq!(towards([0, 0, 0], [255, 255, 255], 0.5), [128, 128, 128]);
+        assert_eq!(towards([10, 20, 30], [20, 40, 60], 0.0), [10, 20, 30]);
+        assert_eq!(towards([10, 20, 30], [20, 40, 60], 1.0), [20, 40, 60]);
     }
 
     #[test]

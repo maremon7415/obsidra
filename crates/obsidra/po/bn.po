@@ -6414,6 +6414,10 @@ msgid "Other apps get the desktop’s own window back after you log out and in a
 msgstr "লগ আউট করে আবার লগ ইন করলে অন্য অ্যাপে ডেস্কটপের নিজের উইন্ডো ফিরে আসবে। চালু থাকা অ্যাপ রিস্টার্ট করতে হবে।"
 
 #: crates/obsidra/src/prefs.rs
+msgid "Own colour"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
 msgid "PDF, Word, sheets, books, letters, databases, 3D models and more"
 msgstr "PDF, Word, শিট, বই, চিঠি, ডেটাবেস, 3D মডেল এবং আরও অনেক কিছু"
 

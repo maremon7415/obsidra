@@ -65,7 +65,7 @@ pub fn present_at(window: &Window, page: &str) {
     let looks = make("appearance", t!("Appearance"), "preferences-desktop-appearance-symbolic");
     looks.add(&group(t!("Colours"), &[
         &choice(t!("Theme"), &[(Theme::System, t!("Follow the desktop")), (Theme::Light, t!("Light")), (Theme::Dark, t!("Dark"))], |s| s.theme, |s, v| s.theme = v),
-        accents().upcast_ref(),
+        accents(window).upcast_ref(),
     ]));
     looks.add(&language(window));
     let size = adw::ActionRow::builder().title(t!("Icon size")).subtitle(t!("In the grid and photos views")).build();
@@ -223,7 +223,7 @@ fn terminal_font() -> adw::ActionRow {
     row
 }
 
-fn accents() -> adw::PreferencesRow {
+fn accents(window: &Window) -> adw::PreferencesRow {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).css_classes(["accents"]).build();
     let name = gtk::Label::builder().xalign(0.0).css_classes(["soft", "caption"]).build();
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
@@ -231,8 +231,10 @@ fn accents() -> adw::PreferencesRow {
     head.append(&name);
     column.append(&head);
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let now = settings::get().accent;
+    let now = settings::get().accent.clone();
     let mut first: Option<gtk::ToggleButton> = None;
+    // What each dot stands for, so that a cancelled colour choice can bring the old one back.
+    let mut dots: Vec<(Option<settings::Accent>, gtk::ToggleButton)> = vec![];
     let choices = std::iter::once((None, t!("Desktop's own"))).chain(crate::ACCENTS.iter().enumerate().map(|(i, (n, _))| (Some(i), tr(n))));
     for (index, label) in choices {
         let dot = gtk::ToggleButton::builder().tooltip_text(label).css_classes(["swatch", &format!("swatch-{}", index.map_or("desktop".into(), |i| i.to_string()))]).build();
@@ -241,13 +243,83 @@ fn accents() -> adw::PreferencesRow {
         first.get_or_insert(dot.clone());
         dot.connect_toggled(glib::clone!(#[weak] name, move |d| if d.is_active() {
             name.set_label(label);
-            settings::update(|s| s.accent = index);
+            settings::update(|s| s.accent = index.map(settings::Accent::Swatch));
         }));
-        dot.set_active(index == now);
+        dot.set_active(index.map(settings::Accent::Swatch) == now);
+        dots.push((index.map(settings::Accent::Swatch), dot.clone()));
         line.append(&dot);
     }
+    // A colour of one's own, picked in the same chooser the rest of the app uses.
+    let own = gtk::ToggleButton::builder().tooltip_text(t!("Own colour")).css_classes(["swatch", "swatch-own"]).build();
+    own.update_property(&[gtk::accessible::Property::Label(t!("Own colour"))]);
+    own.set_group(first.as_ref());
+    first.get_or_insert(own.clone());
+    own.set_active(matches!(&now, Some(settings::Accent::Own(_))));
+    if matches!(&now, Some(settings::Accent::Own(_))) {
+        name.set_label(t!("Own colour"));
+    }
+    let fill = own_swatch_provider();
+    if let Some(settings::Accent::Own(hex)) = &now {
+        fill.load_from_string(&own_swatch(hex));
+    }
+    let dots = std::rc::Rc::new(dots);
+    let window = window.clone();
+    own.connect_clicked(glib::clone!(#[weak] name, move |d| {
+        // The colour the chooser starts from: the one kept, else the accent in use.
+        let current = match settings::get().accent.as_ref() {
+            Some(settings::Accent::Own(hex)) => obsidra_core::colour::hex(hex),
+            Some(settings::Accent::Swatch(i)) => crate::ACCENTS.get(*i).and_then(|(_, c)| obsidra_core::colour::hex(c[0])),
+            None => None,
+        };
+        let current = current.map_or_else(|| gdk::RGBA::new(0.4, 0.55, 0.5, 1.0), |[r, g, b]| {
+            gdk::RGBA::new(f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0, 1.0)
+        });
+        let button = d.clone();
+        gtk::ColorDialog::new().choose_rgba(Some(&window), Some(&current), None::<&gio::Cancellable>, glib::clone!(#[weak] name, #[strong] dots, #[strong] fill, move |picked| {
+            match picked {
+                Ok(rgba) => {
+                    let hex = format!("#{:02X}{:02X}{:02X}", (f64::from(rgba.red()) * 255.0).round() as u8, (f64::from(rgba.green()) * 255.0).round() as u8, (f64::from(rgba.blue()) * 255.0).round() as u8);
+                    settings::update(|s| s.accent = Some(settings::Accent::Own(hex.clone())));
+                    fill.load_from_string(&own_swatch(&hex));
+                    name.set_label(t!("Own colour"));
+                }
+                Err(_) => {
+                    // Nothing was picked: the old choice comes back.
+                    button.set_active(false);
+                    let accent = settings::get().accent.clone();
+                    match dots.iter().find(|(a, _)| *a == accent) {
+                        Some((_, back)) => back.set_active(true),
+                        None => button.set_active(true),
+                    }
+                }
+            }
+        }));
+    }));
+    line.append(&own);
     column.append(&line);
     adw::PreferencesRow::builder().title(t!("Accent")).child(&column).activatable(false).build()
+}
+
+thread_local! {
+    /// Paints the swatch of a colour of one's own; one provider serves every Preferences.
+    static OWN_SWATCH: (std::cell::OnceCell<gtk::CssProvider>, std::cell::Cell<bool>) = const { (std::cell::OnceCell::new(), std::cell::Cell::new(false)) };
+}
+
+fn own_swatch_provider() -> gtk::CssProvider {
+    OWN_SWATCH.with(|(provider, added)| {
+        let fill = provider.get_or_init(gtk::CssProvider::new).clone();
+        if !added.replace(true)
+            && let Some(display) = gdk::Display::default()
+        {
+            gtk::style_context_add_provider_for_display(&display, &fill, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        }
+        fill
+    })
+}
+
+/// The swatch of a colour of one's own.
+fn own_swatch(hex: &str) -> String {
+    format!(".swatch.swatch-own {{ background: {hex}; }}\n")
 }
 
 /// The rules for the swatches come from the one table of accents.
