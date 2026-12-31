@@ -87,12 +87,32 @@ pub struct Calendar {
     months: bool,
 }
 
+/// The first day of the week for a locale such as "en_US.UTF-8", counted as
+/// `tm_wday` counts: 0 is Sunday, 6 is Saturday. Monday when the locale says
+/// nothing, as most places start there.
+fn first_weekday(locale: &str) -> i64 {
+    let name = locale.split(['.', '@']).next().unwrap_or_default().replace('-', "_");
+    let land = name.split('_').nth(1).unwrap_or_default();
+    match land {
+        // Sunday first: the Americas from Canada to Peru, much of Asia and
+        // Oceania, and southern and eastern Africa.
+        "US" | "CA" | "MX" | "BR" | "CO" | "PE" | "VE" | "EC" | "DO" | "PR" | "PA" | "GT" | "HN" | "NI" | "JM" | "TT" | "BS" | "BZ" | "GY" | "SR" | "JP" | "KR" | "TW" | "HK" | "PH" | "IN" | "NP" | "TH" | "ID" | "SG" | "MM" | "KH" | "LA" | "IL" | "AU" | "NZ" | "FJ" | "PG" | "GU" | "ZA" | "ZW" | "KE" | "TZ" | "UG" | "NG" | "GH" | "BW" | "ZM" | "MW" | "MZ" | "AO" | "NA" | "MU" => 0,
+        // Saturday first: Egypt and the Gulf, and their neighbours.
+        "EG" | "SA" | "AE" | "QA" | "KW" | "OM" | "JO" | "IQ" | "SY" | "LY" | "DZ" | "SD" | "YE" | "BH" | "IR" | "AF" => 6,
+        _ => 1,
+    }
+}
+
 impl Calendar {
     pub fn new(now: i64, months: bool) -> Self {
+        let locale = ["LC_ALL", "LC_TIME", "LANG"].into_iter().find_map(|v| std::env::var(v).ok().filter(|v| !v.is_empty())).unwrap_or_default();
+        Self::starting(now, months, first_weekday(&locale))
+    }
+
+    fn starting(now: i64, months: bool, first: i64) -> Self {
         let tm = local_time(now);
         let today = day(&tm);
-        // shortcut: weeks start on Monday, ask the locale when someone misses Sunday.
-        Calendar { today, week: today - i64::from(tm.tm_wday + 6) % 7, year: tm.tm_year + 1900, month: tm.tm_mon, months }
+        Calendar { today, week: today - (i64::from(tm.tm_wday) - first).rem_euclid(7), year: tm.tm_year + 1900, month: tm.tm_mon, months }
     }
 
     pub fn group(&self, at: i64) -> (i64, String) {
@@ -150,15 +170,28 @@ mod tests {
     #[test]
     fn dates() {
         // A Tuesday.
-        let c = Calendar::new(at(2026, 12, 22), false);
+        let c = Calendar::starting(at(2026, 12, 22), false, 1);
         let title = |y, m, d| c.group(at(y, m, d)).1;
         let all = [(2026, 12, 23), (2026, 12, 22), (2026, 12, 21), (2026, 12, 20), (2026, 12, 14), (2026, 12, 13), (2026, 11, 30), (2026, 1, 1), (2025, 12, 31), (2019, 1, 1)];
         let titles = ["Later than today", "Today", "Yesterday", "Last week", "Last week", "Earlier this month", "November", "January", "2025", "2019"];
         assert_eq!(all.map(|(y, m, d)| title(y, m, d)), titles);
         let ranks = all.map(|(y, m, d)| c.group(at(y, m, d)).0);
         assert!(ranks.is_sorted(), "{ranks:?}");
-        assert_eq!(Calendar::new(at(2026, 12, 25), false).group(at(2026, 12, 22)).1, "Earlier this week");
-        assert_eq!(Calendar::new(at(2026, 12, 22), true).group(at(2025, 3, 2)).1, "March 2025");
+        assert_eq!(Calendar::starting(at(2026, 12, 25), false, 1).group(at(2026, 12, 22)).1, "Earlier this week");
+        assert_eq!(Calendar::starting(at(2026, 12, 22), true, 1).group(at(2025, 3, 2)).1, "March 2025");
+    }
+
+    #[test]
+    fn week_starts_where_the_locale_says() {
+        assert_eq!([first_weekday("en_US.UTF-8"), first_weekday("ar_EG.UTF-8"), first_weekday("de_DE.UTF-8")], [0, 6, 1]);
+        // Nothing said: Monday, as before.
+        assert_eq!([first_weekday(""), first_weekday("C"), first_weekday("en")], [1, 1, 1]);
+        // A Friday. The Sunday and Saturday before it are this week only
+        // where the week starts on or before them.
+        let title = |first, d| Calendar::starting(at(2026, 12, 25), false, first).group(at(2026, 12, d)).1;
+        assert_eq!([title(1, 20), title(0, 20), title(6, 20)], ["Last week", "Earlier this week", "Earlier this week"]);
+        assert_eq!([title(1, 19), title(0, 19), title(6, 19)], ["Last week", "Last week", "Earlier this week"]);
+        assert_eq!(title(6, 18), "Last week");
     }
 
     #[test]
