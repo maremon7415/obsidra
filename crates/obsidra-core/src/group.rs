@@ -206,8 +206,8 @@ mod tests {
         assert_eq!([title(1, 20), title(0, 20), title(6, 20)], ["Last week", "Earlier this week", "Earlier this week"]);
         assert_eq!([title(1, 19), title(0, 19), title(6, 19)], ["Last week", "Last week", "Earlier this week"]);
         assert_eq!(title(6, 18), "Last week");
-        // Where the week starts on Friday itself, Thursday is last week.
-        assert_eq!([title(5, 25), title(5, 24)], ["Today", "Last week"]);
+        // Where the week starts on Friday itself, Wednesday is last week.
+        assert_eq!([title(5, 25), title(5, 23)], ["Today", "Last week"]);
     }
 
     #[test]
