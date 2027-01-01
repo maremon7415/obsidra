@@ -126,7 +126,7 @@ fn lines(all: impl Iterator<Item = String>) -> String {
 // ---- open in
 
 /// Editors with a window of their own that take a folder as a project, by how their ids begin.
-const EDITORS: [&str; 17] = ["code", "com.visualstudio.code", "codium", "vscodium", "com.vscodium.codium", "code-oss", "cursor", "windsurf", "dev.zed.zed", "zed", "sublime_text", "com.sublimetext", "org.gnome.builder", "org.kde.kate", "jetbrains-", "com.jetbrains.", "com.google.androidstudio"];
+const EDITORS: [&str; 18] = ["code", "com.microsoft.vscode", "com.visualstudio.code", "codium", "vscodium", "com.vscodium.codium", "code-oss", "cursor", "windsurf", "dev.zed.zed", "zed", "sublime_text", "com.sublimetext", "org.gnome.builder", "org.kde.kate", "jetbrains-", "com.jetbrains.", "com.google.androidstudio"];
 /// Those that live in a terminal.
 const IN_TERMINAL: [(&str, &str); 6] = [("nvim", "Neovim"), ("vim", "Vim"), ("hx", "Helix"), ("helix", "Helix"), ("micro", "Micro"), ("emacs", "Emacs")];
 
@@ -212,10 +212,10 @@ mod tests {
         assert_eq!(at("/run/user/1000/gvfs/smb-share:server=nas,share=work").unwrap(), r"\\nas\work");
         assert_eq!(at("/run/user/1000/gvfs/smb-share:server=nas/x"), None);
         assert_eq!(at("/home/ada/x"), None);
-        for yes in ["code.desktop", "code-insiders.desktop", "dev.zed.Zed.desktop", "dev.zed.Zed-Preview.desktop", "jetbrains-rustrover.desktop", "com.jetbrains.IntelliJ-IDEA-Community.desktop"] {
+        for yes in ["code.desktop", "com.microsoft.VSCode.desktop", "code-insiders.desktop", "dev.zed.Zed.desktop", "dev.zed.Zed-Preview.desktop", "jetbrains-rustrover.desktop", "com.jetbrains.IntelliJ-IDEA-Community.desktop"] {
             assert!(is_editor(yes), "{yes}");
         }
-        for no in ["code-url-handler.desktop", "codeblocks.desktop", "org.gnome.TextEditor.desktop", "zedis.desktop"] {
+        for no in ["code-url-handler.desktop", "com.microsoft.VSCode.UrlHandler.desktop", "codeblocks.desktop", "org.gnome.TextEditor.desktop", "zedis.desktop"] {
             assert!(!is_editor(no), "{no}");
         }
     }
