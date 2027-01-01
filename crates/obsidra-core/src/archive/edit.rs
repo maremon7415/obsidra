@@ -42,7 +42,7 @@ pub fn may_change(file: &Path) -> bool {
 
 /// Whether the archive has something at this path. False when it can't be read either.
 pub fn holds(file: &Path, inner: &Path) -> bool {
-    index(file).is_ok_and(|i| i.row(inner).is_some())
+    index(file, &Cancel::default()).is_ok_and(|i| i.row(inner).is_some())
 }
 
 /// Which of these names the folder `into` of the archive already has.
@@ -93,7 +93,7 @@ pub fn change(file: &Path, change: &Change, cancel: &Cancel, tell: OnProgress) -
     let file = real.as_path();
     let (family, before) = (family(file)?, std::fs::metadata(file)?);
     refuse(file, family, password.as_deref())?;
-    let index = Index::read(file, password.as_deref())?;
+    let index = Index::read(file, password.as_deref(), &Cancel::default())?;
     let scratch = Scratch::new(file.parent().context(t!("The archive has no folder"))?)?;
     let (plan, items) = plan(&index, change, family, &scratch, cancel)?;
 
@@ -137,7 +137,7 @@ fn refuse(file: &Path, family: Family, password: Option<&str>) -> Result<()> {
     }
     if family == Family::Packed && !starts_with(file, b"PK") && !starts_with(file, b"7z\xbc\xaf\x27\x1c") {
         // Or it is no archive at all, and the reader says that better.
-        Index::read(file, password)?;
+        Index::read(file, password, &Cancel::default())?;
         bail!(t!("This archive has a program in front of it, which would stop working. Extract it and compress it again."));
     }
     Ok(())
@@ -654,7 +654,7 @@ fn files(file: &Path, password: Option<&str>) -> Result<HashMap<PathBuf, Seen>> 
         let archive = open_with(file, password)?;
         return Ok(archive.entries().iter().filter(|e| !e.is_dir).filter_map(|e| Some((clean(archive.names.of(e).as_bytes())?, Seen { size: e.size, crc: e.crc32 }))).collect());
     }
-    let index = Index::read(file, password)?;
+    let index = Index::read(file, password, &Cancel::default())?;
     let rows = index.folders.iter().flat_map(|(dir, rows)| rows.iter().filter(|e| !e.is_dir()).map(move |e| (dir.join(&e.name), Seen { size: e.size, crc: None })));
     Ok(rows.collect())
 }

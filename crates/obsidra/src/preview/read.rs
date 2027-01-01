@@ -117,7 +117,7 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         return None;
     }
     if archive::is_archive(&entry.display_name()) {
-        return match archive::entries(path, Path::new("")) {
+        return match archive::entries_unless(path, Path::new(""), cancel) {
             Ok(all) => Some(names(all, send)),
             Err(_) => {
                 send(Shown::Nothing(t!("This archive can't be opened")));
@@ -164,7 +164,9 @@ fn contents(entry: &Entry, path: &Path, mime: &str, head: &[u8], dark: bool, can
         send(Shown::Details(details.into_iter().filter_map(|(what, value)| Some((what, value?))).collect()));
         return meta.seconds.map(meta::length);
     }
-    if entry.size > 0 && office::knows(path) {
+    // A table of text is read whole, which is too much for a glance at a large one.
+    let large_table = ["csv", "tsv", "tab"].contains(&ext.as_str()) && entry.size > 8 << 20;
+    if entry.size > 0 && !large_table && office::knows(path) {
         send(Shown::Office);
         return None;
     }

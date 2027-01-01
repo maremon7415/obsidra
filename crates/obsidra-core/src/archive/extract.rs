@@ -679,6 +679,6 @@ pub fn read_members(file: &Path, wanted: &dyn Fn(&Path) -> bool, most: usize, ea
 
 /// Every file in the archive with its size, in no order.
 pub fn files(file: &Path) -> Result<Vec<(PathBuf, u64)>> {
-    let index = index(file)?;
+    let index = index(file, &Cancel::default())?;
     Ok(index.rows.keys().filter_map(|p| Some((p.clone(), index.row(p).filter(|e| !e.is_dir() && !e.is_link)?.size))).collect())
 }

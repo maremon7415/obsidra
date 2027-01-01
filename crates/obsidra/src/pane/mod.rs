@@ -1054,7 +1054,9 @@ impl Pane {
         if imp.live.borrow().is_some() {
             return;
         }
-        let pause = ((imp.last_load.get() + imp.last_sort.get()) * 3).max(Duration::from_millis(150));
+        // "Everything below" reads the whole tree again, so a file that is written all the time must not keep it at that.
+        let least = if matches!(self.location(), Location::Below(_)) { 3000 } else { 150 };
+        let pause = ((imp.last_load.get() + imp.last_sort.get()) * 3).max(Duration::from_millis(least));
         let timer = glib::timeout_add_local_once(
             pause,
             glib::clone!(
