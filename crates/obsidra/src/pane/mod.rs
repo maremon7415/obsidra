@@ -1518,6 +1518,16 @@ impl Pane {
         self.change_sort(|s| {
             s.descending = if s.by == by { !s.descending } else { by.starts_high() };
             s.by = by;
+            s.then = None;
+        });
+    }
+
+    /// Among the files that the sorted column finds equal. The same column again turns it around.
+    pub fn then_by(&self, by: SortBy) {
+        self.change_sort(|s| {
+            if s.by != by {
+                s.then = Some((by, s.then.filter(|t| t.0 == by).map_or(by.starts_high(), |t| !t.1)));
+            }
         });
     }
 

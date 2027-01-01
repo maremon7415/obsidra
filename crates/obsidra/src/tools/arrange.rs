@@ -6,11 +6,13 @@ use crate::icons;
 use crate::pane::kind;
 use crate::transfers;
 use crate::window::Window;
+use crate::settings;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
 use obsidra_core::group;
 use obsidra_core::meta::{self, Need};
 use obsidra_core::ops::{Request, TEMP, names};
+use obsidra_core::rules::{self, Rule};
 use obsidra_core::{Cancel, Entry, format, list, tags};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
@@ -27,16 +29,18 @@ enum By {
     Letter,
     Extension,
     Tag,
+    Rules,
 }
 
 /// How to sort, its name, and what else there is to know about it.
-const CHOICES: [(By, &str, &str); 6] = [
+const CHOICES: [(By, &str, &str); 7] = [
     (By::Kind, mark!("Kind"), mark!("Pictures, documents, music and so on")),
     (By::Year, mark!("Year"), mark!("By the last change, photos by the day they were taken")),
     (By::Month, mark!("Month"), mark!("By the last change, photos by the day they were taken")),
     (By::Letter, mark!("First letter"), mark!("Names that start with a digit or a sign share a folder")),
     (By::Extension, mark!("Extension"), mark!("Files without one stay where they are")),
     (By::Tag, mark!("Tag"), mark!("By the first tag, files without one stay where they are")),
+    (By::Rules, mark!("My rules"), mark!("A file goes into the folder of the first rule it fits. Write the words as in the search: invoice, type:image, ext:zip, size:>10mb, modified:>30d.")),
 ];
 
 /// Files of one folder that are named before the rest is only counted.
@@ -61,17 +65,24 @@ fn place(e: &Entry, by: By) -> Option<(i64, String)> {
         By::Month => Some((0, format!("{:04}-{:02}", day().tm_year + 1900, day().tm_mon + 1))),
         By::Letter => Some(group::letter(&e.display_name())),
         By::Extension => Some(e.extension()).filter(|x| !x.is_empty()).map(|x| (0, x)),
+        // Rules are about several files at once, see `plan`.
+        By::Rules => None,
         By::Tag => tags::of(&e.path()).first().map(|&t| (t.into(), tr(tags::TAGS[usize::from(t)]).into())),
     }
 }
 
 /// `all` is everything in the folder, `files` what is to be sorted.
-fn plan(all: &[Arc<Entry>], files: &[Arc<Entry>], by: By) -> Vec<Shelf> {
+fn plan(all: &[Arc<Entry>], files: &[Arc<Entry>], by: By, own: &[Rule]) -> anyhow::Result<Vec<Shelf>> {
+    let fit = if by == By::Rules { rules::fits(own, files)? } else { Vec::new() };
     let folders: HashSet<&OsString> = all.iter().filter(|e| e.is_dir()).map(|e| &e.name).collect();
     let others: HashSet<&OsString> = all.iter().filter(|e| !e.is_dir()).map(|e| &e.name).collect();
     let mut shelves: BTreeMap<(i64, String), Vec<Arc<Entry>>> = BTreeMap::new();
-    for e in files {
-        if let Some(at) = place(e, by).filter(|(_, name)| names::problem(name.as_ref()).is_none()) {
+    for (i, e) in files.iter().enumerate() {
+        let at = match by {
+            By::Rules => fit[i].map(|rule| (rule as i64, own[rule].into.trim().to_owned())),
+            _ => place(e, by),
+        };
+        if let Some(at) = at.filter(|(_, name)| names::problem(name.as_ref()).is_none()) {
             shelves.entry(at).or_default().push(e.clone());
         }
     }
@@ -82,7 +93,7 @@ fn plan(all: &[Arc<Entry>], files: &[Arc<Entry>], by: By) -> Vec<Shelf> {
         }
         Shelf { old: folders.contains(&OsString::from(&name)), name, files }
     };
-    shelves.into_iter().map(shelf).collect()
+    Ok(shelves.into_iter().map(shelf).collect())
 }
 
 /// Everything in the folder, and what of it is to be sorted.
@@ -113,6 +124,10 @@ pub fn open(window: &Window) {
     let head = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).css_classes(["cleanup-head"]).build();
     head.append(&choices);
     head.append(&note);
+    let saved = settings::get().rules.clone();
+    let own = Rc::new(RefCell::new(if saved.is_empty() { starting_rules() } else { saved }));
+    let editor = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
+    head.append(&editor);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["arrange-list"]).build();
     list.update_property(&[gtk::accessible::Property::Label(t!("The folders this makes"))]);
     let nothing = adw::StatusPage::builder().icon_name("obsidra-arrange-symbolic").css_classes(["compact"]).build();
@@ -133,27 +148,39 @@ pub fn open(window: &Window) {
     page.add_bottom_bar(&foot);
     let dialog = adw::Dialog::builder().title(t!("Sort into folders")).content_width(620).content_height(620).child(&page).default_widget(&go).build();
     let cancel = Cancel::default();
-    dialog.connect_closed(glib::clone!(#[strong] cancel, move |_| cancel.cancel()));
+    dialog.connect_closed(glib::clone!(#[strong] cancel, #[strong] own, move |_| {
+        cancel.cancel();
+        let own = own.borrow().clone();
+        if own != starting_rules() && own != settings::get().rules {
+            settings::update(|s| s.rules = own);
+        }
+    }));
 
     let read_in: Rc<RefCell<Option<Arc<Files>>>> = Rc::default();
     let pairs: Rc<RefCell<Vec<(PathBuf, PathBuf)>>> = Rc::default();
     let (by, turn) = (Rc::new(Cell::new(By::Kind)), Rc::new(Cell::new(0)));
-    let show = Rc::new(glib::clone!(#[strong] by, #[strong] turn, #[strong] pairs, #[strong] read_in, #[strong] root, #[strong] cancel, #[weak] note, #[weak] list, #[weak] stack, #[weak] nothing, #[weak] sum, #[weak] go, move || {
+    let show = Rc::new(glib::clone!(#[strong] by, #[strong] turn, #[strong] pairs, #[strong] read_in, #[strong] root, #[strong] cancel, #[strong] own, #[weak] editor, #[weak] note, #[weak] list, #[weak] stack, #[weak] nothing, #[weak] sum, #[weak] go, move || {
         note.set_label(tr(CHOICES.iter().find(|c| c.0 == by.get()).expect("every way has a note").2));
+        editor.set_visible(by.get() == By::Rules);
         turn.set(turn.get() + 1);
-        let (mine, by) = (turn.get(), by.get());
+        let (mine, by, own) = (turn.get(), by.get(), own.borrow().clone());
         let Some(files) = read_in.borrow().clone() else { return };
-        glib::spawn_future_local(glib::clone!(#[strong] turn, #[strong] pairs, #[strong] root, #[strong] cancel, async move {
+        glib::spawn_future_local(glib::clone!(#[strong] turn, #[strong] pairs, #[strong] root, #[strong] cancel, #[weak] note, async move {
             let work = files.clone();
             let shelves = gio::spawn_blocking(move || {
                 if matches!(by, By::Year | By::Month) {
                     meta::learn(&work.1, Need::MEDIA, None, &cancel);
                 }
-                plan(&work.0, &work.1, by)
-            }).await.unwrap_or_default();
+                plan(&work.0, &work.1, by, &own)
+            }).await.unwrap_or_else(|_| Ok(Vec::new()));
             if turn.get() != mine {
                 return;
             }
+            // A mistake in the words of a rule is said in place of the note, and nothing moves.
+            let shelves = shelves.unwrap_or_else(|e| {
+                note.set_label(&format!("{e:#}"));
+                Vec::new()
+            });
             let moved: usize = shelves.iter().map(|s| s.files.len()).sum();
             let stay = files.1.len() - moved;
             list.remove_all();
@@ -186,6 +213,7 @@ pub fn open(window: &Window) {
             show();
         }));
     }
+    fill_editor(&editor, &own, &show);
     go.connect_clicked(glib::clone!(#[weak] window, #[weak] dialog, #[strong] pairs, move |_| {
         dialog.close();
         transfers::start(&window, Request::Sort(pairs.take()));
@@ -207,6 +235,50 @@ pub fn open(window: &Window) {
             Err(_) => {}
         }
     }));
+}
+
+fn starting_rules() -> Vec<Rule> {
+    [("type:image", t!("Pictures")), ("ext:zip,7z,rar,gz,xz,zst", t!("Archives")), ("modified:>30d", t!("Older than a month"))].map(|(when, into)| Rule { when: when.into(), into: into.into() }).into()
+}
+
+/// One line for each rule: the words, the folder, and a button that drops it.
+fn fill_editor(editor: &gtk::Box, own: &Rc<RefCell<Vec<Rule>>>, show: &Rc<impl Fn() + 'static>) {
+    while let Some(child) = editor.first_child() {
+        editor.remove(&child);
+    }
+    let lines = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+    for (at, rule) in own.borrow().iter().enumerate() {
+        let line = gtk::Box::builder().spacing(8).build();
+        let field = |text: &str, hint: &str, into: bool| {
+            let field = gtk::Entry::builder().text(text).placeholder_text(hint).hexpand(true).build();
+            field.update_property(&[gtk::accessible::Property::Label(hint)]);
+            field.connect_changed(glib::clone!(#[strong] own, #[strong] show, move |f| {
+                if let Some(rule) = own.borrow_mut().get_mut(at) {
+                    if into { rule.into = f.text().into() } else { rule.when = f.text().into() }
+                }
+                show();
+            }));
+            field
+        };
+        line.append(&field(&rule.when, t!("Words of a search"), false));
+        line.append(&gtk::Image::from_icon_name(if line.direction() == gtk::TextDirection::Rtl { "go-previous-symbolic" } else { "go-next-symbolic" }));
+        line.append(&field(&rule.into, t!("Name of the folder"), true));
+        let drop = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(t!("Remove this rule")).css_classes(["flat"]).build();
+        drop.connect_clicked(glib::clone!(#[weak] editor, #[strong] own, #[strong] show, move |_| {
+            own.borrow_mut().remove(at);
+            fill_editor(&editor, &own, &show);
+            show();
+        }));
+        line.append(&drop);
+        lines.append(&line);
+    }
+    editor.append(&gtk::ScrolledWindow::builder().child(&lines).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(200).build());
+    let add = gtk::Button::builder().label(t!("Add a rule")).halign(gtk::Align::Start).css_classes(["flat"]).build();
+    add.connect_clicked(glib::clone!(#[weak] editor, #[strong] own, #[strong] show, move |_| {
+        own.borrow_mut().push(Rule::default());
+        fill_editor(&editor, &own, &show);
+    }));
+    editor.append(&add);
 }
 
 fn words(text: &str) -> gtk::Label {
@@ -255,7 +327,7 @@ mod tests {
         std::fs::create_dir(t.path().join("pdf")).unwrap();
         std::os::unix::fs::symlink("../x", t.path().join("link.pdf")).unwrap();
         let (all, files) = read(t.path(), None).unwrap();
-        let show = |by| plan(&all, &files, by).into_iter().map(|s| (s.name, s.old, s.files.iter().map(|f| f.display_name().into_owned()).collect::<Vec<_>>().join(" "))).collect::<Vec<_>>();
+        let show = |by| plan(&all, &files, by, &[]).unwrap().into_iter().map(|s| (s.name, s.old, s.files.iter().map(|f| f.display_name().into_owned()).collect::<Vec<_>>().join(" "))).collect::<Vec<_>>();
         let text = |n: &str, old, f: &str| (n.to_string(), old, f.to_string());
         // "txt" is a file here, so the folder gets another name.
         assert_eq!(show(By::Extension), [text("pdf", true, "a.PDF b.pdf"), text("txt files", false, "7.txt")]);

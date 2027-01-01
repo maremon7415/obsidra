@@ -39,6 +39,7 @@ pub mod picture;
 pub mod raster;
 pub mod recent;
 pub mod rename;
+pub mod rules;
 pub mod retouch;
 pub mod search;
 pub mod share;

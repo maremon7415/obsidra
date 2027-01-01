@@ -2464,6 +2464,10 @@ msgstr ""
 msgid "This picture is too large to be changed here"
 msgstr ""
 
+#: crates/obsidra-core/src/rules.rs
+msgid "Rules can't look inside files yet."
+msgstr ""
+
 #: crates/obsidra-core/src/search.rs
 msgid "\"{n}\" is not a size. Try size:>10mb."
 msgstr ""
@@ -4004,6 +4008,7 @@ msgstr ""
 #: crates/obsidra/src/folder_look.rs
 #: crates/obsidra/src/pane/facts.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/tools/arrange.rs
 #: crates/obsidra/src/tools/mod.rs
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Pictures"
@@ -5433,6 +5438,7 @@ msgstr ""
 
 #: crates/obsidra/src/pane/facts.rs
 #: crates/obsidra/src/pathbar.rs
+#: crates/obsidra/src/tools/arrange.rs
 #: crates/obsidra/src/tools/mod.rs
 #: crates/obsidra/src/tools/treemap.rs
 msgid "Archives"
@@ -6336,6 +6342,10 @@ msgid "Date modified"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
+msgid "Decode films without the graphics card"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
 msgid "Default file manager"
 msgstr ""
 
@@ -6677,6 +6687,10 @@ msgstr ""
 
 #: crates/obsidra/src/prefs.rs
 msgid "This needs the files of an installed Obsidra. It does not work from a build folder."
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "Try this if a film has sound but stays black. Films need more of the processor then."
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
@@ -7138,6 +7152,14 @@ msgid "This archive does not say what alphabet its file names are in. Pick the l
 msgstr ""
 
 #: crates/obsidra/src/tools/arrange.rs
+msgid "A file goes into the folder of the first rule it fits. Write the words as in the search: invoice, type:image, ext:zip, size:>10mb, modified:>30d."
+msgstr ""
+
+#: crates/obsidra/src/tools/arrange.rs
+msgid "Add a rule"
+msgstr ""
+
+#: crates/obsidra/src/tools/arrange.rs
 msgid "By the first tag, files without one stay where they are"
 msgstr ""
 
@@ -7158,6 +7180,15 @@ msgid "Month"
 msgstr ""
 
 #: crates/obsidra/src/tools/arrange.rs
+msgid "My rules"
+msgstr ""
+
+#: crates/obsidra/src/tools/arrange.rs
+#: crates/obsidra/src/tools/convert.rs
+msgid "Name of the folder"
+msgstr ""
+
+#: crates/obsidra/src/tools/arrange.rs
 msgid "Names that start with a digit or a sign share a folder"
 msgstr ""
 
@@ -7174,7 +7205,15 @@ msgid "Nothing would move"
 msgstr ""
 
 #: crates/obsidra/src/tools/arrange.rs
+msgid "Older than a month"
+msgstr ""
+
+#: crates/obsidra/src/tools/arrange.rs
 msgid "Pictures, documents, music and so on"
+msgstr ""
+
+#: crates/obsidra/src/tools/arrange.rs
+msgid "Remove this rule"
 msgstr ""
 
 #: crates/obsidra/src/tools/arrange.rs
@@ -7192,6 +7231,10 @@ msgstr ""
 
 #: crates/obsidra/src/tools/arrange.rs
 msgid "This folder could not be read"
+msgstr ""
+
+#: crates/obsidra/src/tools/arrange.rs
+msgid "Words of a search"
 msgstr ""
 
 #: crates/obsidra/src/tools/arrange.rs
@@ -7730,10 +7773,6 @@ msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Name and folder"
-msgstr ""
-
-#: crates/obsidra/src/tools/convert.rs
-msgid "Name of the folder"
 msgstr ""
 
 #: crates/obsidra/src/tools/convert.rs

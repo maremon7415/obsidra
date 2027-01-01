@@ -17,6 +17,8 @@ columns { padding: 6px 8px 4px 8px; }
 }
 .column-title:hover image { opacity: 0.4; }
 .column-title.sorted image { opacity: 1; color: @accent_color; }
+.column-title.sorted.second { font-weight: 400; }
+.column-title.sorted.second image { opacity: 0.45; }
 .column-title.down image { -gtk-icon-transform: rotate(180deg); }
 
 /* Rows and tiles */

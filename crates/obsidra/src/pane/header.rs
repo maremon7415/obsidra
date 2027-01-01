@@ -146,7 +146,15 @@ impl Header {
                 button.connect_clicked(glib::clone!(
                     #[weak]
                     pane,
-                    move |_| pane.sort_by(by)
+                    move |button| {
+                        // With Shift it is the second column; only what a file knows by itself can be that.
+                        let shift = button.display().default_seat().and_then(|s| s.keyboard()).is_some_and(|k| k.modifier_state().contains(gtk::gdk::ModifierType::SHIFT_MASK));
+                        if shift && matches!(by, SortBy::Name | SortBy::Size | SortBy::Modified | SortBy::Type | SortBy::Extension | SortBy::Created | SortBy::Permissions) {
+                            pane.then_by(by)
+                        } else {
+                            pane.sort_by(by)
+                        }
+                    }
                 ));
             }
             self.imp().titles.borrow_mut().push((column, button, label));
@@ -190,12 +198,17 @@ impl Header {
             if let Some(c) = column {
                 label.set_label(c.title(trash));
             }
-            let on = column.map_or(Some(SortBy::Name), Column::sort) == Some(sort.by);
+            let by = column.map_or(Some(SortBy::Name), Column::sort);
+            let first = by == Some(sort.by);
+            let second = sort.then.filter(|t| by == Some(t.0));
+            let on = first || second.is_some();
+            let descending = second.map_or(sort.descending, |t| t.1);
             let set = |class, on| if on { button.add_css_class(class) } else { button.remove_css_class(class) };
             set("sorted", on);
-            set("down", on && sort.descending);
+            set("down", on && descending);
+            set("second", second.is_some());
             button.update_state(&[gtk::accessible::State::Pressed(if on { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
-            button.set_tooltip_text(on.then_some(if sort.descending { t!("Sorted from high to low") } else { t!("Sorted from low to high") }));
+            button.set_tooltip_text(on.then_some(if descending { t!("Sorted from high to low") } else { t!("Sorted from low to high") }));
         }
     }
 

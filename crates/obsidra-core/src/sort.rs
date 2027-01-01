@@ -64,16 +64,19 @@ pub struct Sort {
     pub by: SortBy,
     pub descending: bool,
     pub folders_first: bool,
+    /// Among equals: a second column and whether it goes from high to low. Only what an entry knows itself.
+    #[serde(default)]
+    pub then: Option<(SortBy, bool)>,
 }
 
 impl Default for Sort {
     fn default() -> Self {
-        Sort { by: SortBy::Name, descending: false, folders_first: true }
+        Sort { by: SortBy::Name, descending: false, folders_first: true, then: None }
     }
 }
 
 pub fn sort<T: std::ops::Deref<Target = Entry> + Send + Sync>(entries: &mut [T], how: Sort) {
-    let ending = matches!(how.by, SortBy::Type | SortBy::Extension);
+    let ending = [Some(how.by), how.then.map(|t| t.0)].iter().any(|by| matches!(by, Some(SortBy::Type | SortBy::Extension)));
     if !ending && entries.iter().all(|e| e.name.as_encoded_bytes().is_ascii()) {
         return entries.par_sort_unstable_by(|a, b| compare(a, b, how));
     }
@@ -129,17 +132,20 @@ fn order(a: &Entry, b: &Entry, how: Sort, endings: impl Fn() -> Ordering, names:
     }
     // Files from many folders can share a name; then the folder keeps the order the same every time.
     let names = || names().then_with(|| a.name.cmp(&b.name)).then_with(|| a.dir.cmp(&b.dir));
-    let main = match how.by {
-        SortBy::Size => a.size.cmp(&b.size),
-        SortBy::Modified => a.modified.cmp(&b.modified),
-        SortBy::Type | SortBy::Extension => endings(),
-        SortBy::Created => a.created.cmp(&b.created),
-        SortBy::Folder if a.dir != b.dir => natural(a.dir.as_os_str().as_encoded_bytes(), b.dir.as_os_str().as_encoded_bytes()).then_with(|| a.dir.cmp(&b.dir)),
-        SortBy::Permissions => (a.mode & 0o7777).cmp(&(b.mode & 0o7777)),
-        _ => names(),
+    let by = |column: SortBy, descending: bool| {
+        let order = match column {
+            SortBy::Size => a.size.cmp(&b.size),
+            SortBy::Modified => a.modified.cmp(&b.modified),
+            SortBy::Type | SortBy::Extension => endings(),
+            SortBy::Created => a.created.cmp(&b.created),
+            SortBy::Folder if a.dir != b.dir => natural(a.dir.as_os_str().as_encoded_bytes(), b.dir.as_os_str().as_encoded_bytes()).then_with(|| a.dir.cmp(&b.dir)),
+            SortBy::Permissions => (a.mode & 0o7777).cmp(&(b.mode & 0o7777)),
+            _ => names(),
+        };
+        if descending { order.reverse() } else { order }
     };
-    // Equal sizes, dates and types always fall back to A to Z.
-    (if how.descending { main.reverse() } else { main }).then_with(names)
+    // Equal sizes, dates and types fall back to the second column, and in the end to A to Z.
+    by(how.by, how.descending).then_with(|| how.then.map_or(Ordering::Equal, |(column, descending)| by(column, descending))).then_with(names)
 }
 
 /// "img2" before "img10", ignoring case and a leading dot. "a.txt" comes before "a (copy).txt" and that before
@@ -198,7 +204,7 @@ mod tests {
         let file = |name: &str| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: crate::Kind::File, is_link: false, broken: false, size: 0, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
         let order = |descending| {
             let mut all: Vec<_> = ["a9", "b", "c10", "d10"].map(|n| Box::new(file(n))).into();
-            sort_with(&mut all, Sort { by: SortBy::Artist, descending, folders_first: true }, |e| e.name.to_str().unwrap().get(1..).filter(|t| !t.is_empty()).map(|t| Value::Text(t.into())));
+            sort_with(&mut all, Sort { by: SortBy::Artist, descending, folders_first: true, then: None }, |e| e.name.to_str().unwrap().get(1..).filter(|t| !t.is_empty()).map(|t| Value::Text(t.into())));
             all.iter().map(|e| e.name.to_str().unwrap().to_owned()).collect::<Vec<_>>()
         };
         assert_eq!(order(false), ["a9", "c10", "d10", "b"]);
@@ -211,7 +217,7 @@ mod tests {
         let file = |name: &str| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: if name.contains('.') { crate::Kind::File } else { crate::Kind::Dir }, is_link: false, broken: false, size: 0, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
         for by in [SortBy::Name, SortBy::Type, SortBy::Size] {
             for descending in [false, true] {
-                let how = Sort { by, descending, folders_first: true };
+                let how = Sort { by, descending, folders_first: true, then: None };
                 let mut all: Vec<_> = names.map(|n| Box::new(file(n))).into();
                 let mut plain = all.clone();
                 sort(&mut all, how);
@@ -219,6 +225,14 @@ mod tests {
                 assert_eq!(all, plain);
             }
         }
+    }
+
+    #[test]
+    fn a_second_column() {
+        let file = |name: &str, size| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: crate::Kind::File, is_link: false, broken: false, size, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
+        let mut all: Vec<_> = [file("a.txt", 1), file("b.jpg", 1), file("c.jpg", 9)].map(Box::new).into();
+        sort(&mut all, Sort { by: SortBy::Type, then: Some((SortBy::Size, true)), ..Sort::default() });
+        assert_eq!(all.iter().map(|e| e.name.to_str().unwrap()).collect::<Vec<_>>(), ["c.jpg", "b.jpg", "a.txt"]);
     }
 
     #[test]

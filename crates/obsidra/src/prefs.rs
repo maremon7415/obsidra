@@ -82,6 +82,7 @@ pub fn present_at(window: &Window, page: &str) {
         &switch(t!("Folder sizes"), t!("Measures every folder you open in the details view"), |s| s.folder_sizes, |s, v| s.folder_sizes = v),
         size.upcast_ref(),
         &switch(t!("Picture and video thumbnails"), t!("Turn off on a slow drive or network"), |s| s.thumbnails, |s, v| s.thumbnails = v),
+        &switch(t!("Decode films without the graphics card"), t!("Try this if a film has sound but stays black. Films need more of the processor then."), |s| s.films_without_card, |s, v| s.films_without_card = v),
         &switch(t!("Show what is inside on folders"), t!("Up to four pictures on the folder icon"), |s| s.folder_previews, |s, v| s.folder_previews = v),
     ]));
 

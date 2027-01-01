@@ -181,7 +181,7 @@ impl Query {
         Ok(q)
     }
 
-    fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.words.is_empty() && self.extensions.is_empty() && self.kinds.is_empty() && !self.needs_stat
     }
 
@@ -204,7 +204,7 @@ impl Query {
                 }))
     }
 
-    fn stat_fits(&self, e: &Entry) -> bool {
+    pub(crate) fn stat_fits(&self, e: &Entry) -> bool {
         self.facts_fit(e.size, e.modified) && (self.stars.is_empty() && self.comment.is_empty() || self.notes_fit(&notes::of(&e.path())))
     }
 

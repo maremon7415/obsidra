@@ -2432,6 +2432,10 @@ msgstr "ছবিটি নষ্ট, তাই এতে হাত দেওয
 msgid "This picture is too large to be changed here"
 msgstr "ছবিটি এত বড় যে এখানে বদলানো যায় না"
 
+#: crates/obsidra-core/src/rules.rs
+msgid "Rules can't look inside files yet."
+msgstr "নিয়ম এখনও ফাইলের ভেতরে খুঁজতে পারে না।"
+
 #: crates/obsidra-core/src/search.rs
 msgid "\"{n}\" is not a size. Try size:>10mb."
 msgstr "\"{n}\" কোনো সাইজ নয়। এভাবে লিখুন: size:>10mb"
@@ -3960,6 +3964,7 @@ msgstr "আউটপুট সহ একটি উইন্ডো খোলে, 
 #: crates/obsidra/src/folder_look.rs
 #: crates/obsidra/src/pane/facts.rs
 #: crates/obsidra/src/prefs.rs
+#: crates/obsidra/src/tools/arrange.rs
 #: crates/obsidra/src/tools/mod.rs
 #: crates/obsidra/src/transfers/songs.rs
 msgid "Pictures"
@@ -5361,6 +5366,7 @@ msgstr "রেটিং"
 
 #: crates/obsidra/src/pane/facts.rs
 #: crates/obsidra/src/pathbar.rs
+#: crates/obsidra/src/tools/arrange.rs
 #: crates/obsidra/src/tools/mod.rs
 #: crates/obsidra/src/tools/treemap.rs
 msgid "Archives"
@@ -6248,6 +6254,10 @@ msgid "Date modified"
 msgstr "বদলানোর তারিখ"
 
 #: crates/obsidra/src/prefs.rs
+msgid "Decode films without the graphics card"
+msgstr "গ্রাফিক্স কার্ড ছাড়া ভিডিও ডিকোড করুন"
+
+#: crates/obsidra/src/prefs.rs
 msgid "Default file manager"
 msgstr "ডিফল্ট ফাইল ম্যানেজার"
 
@@ -6590,6 +6600,10 @@ msgstr "এটি বদলানো যায়নি: {e}"
 #: crates/obsidra/src/prefs.rs
 msgid "This needs the files of an installed Obsidra. It does not work from a build folder."
 msgstr "এর জন্য Obsidra ইনস্টল করা থাকতে হবে। বিল্ড ফোল্ডার থেকে এটি কাজ করে না।"
+
+#: crates/obsidra/src/prefs.rs
+msgid "Try this if a film has sound but stays black. Films need more of the processor then."
+msgstr "ভিডিওতে শব্দ আছে কিন্তু পর্দা কালো থাকলে এটি চেষ্টা করুন। তখন ভিডিও চালাতে প্রসেসর বেশি লাগে।"
 
 #: crates/obsidra/src/prefs.rs
 msgid "Turn off on a slow drive or network"
@@ -7026,6 +7040,14 @@ msgid "This archive does not say what alphabet its file names are in. Pick the l
 msgstr "ফাইলের নামগুলো কোন লিপিতে লেখা তা এই আর্কাইভে বলা নেই। যে লাইনটি ঠিক পড়া যায় সেটি বাছুন।"
 
 #: crates/obsidra/src/tools/arrange.rs
+msgid "A file goes into the folder of the first rule it fits. Write the words as in the search: invoice, type:image, ext:zip, size:>10mb, modified:>30d."
+msgstr "যে নিয়মের সাথে ফাইলটি আগে মেলে, সেই ফোল্ডারে যায়। খোঁজার মতো করে লিখুন: invoice, type:image, ext:zip, size:>10mb, modified:>30d।"
+
+#: crates/obsidra/src/tools/arrange.rs
+msgid "Add a rule"
+msgstr "নিয়ম যোগ করুন"
+
+#: crates/obsidra/src/tools/arrange.rs
 msgid "By the first tag, files without one stay where they are"
 msgstr "প্রথম ট্যাগ অনুযায়ী, ট্যাগ ছাড়া ফাইল যেখানে আছে সেখানেই থাকবে"
 
@@ -7046,6 +7068,15 @@ msgid "Month"
 msgstr "মাস"
 
 #: crates/obsidra/src/tools/arrange.rs
+msgid "My rules"
+msgstr "আমার নিয়ম"
+
+#: crates/obsidra/src/tools/arrange.rs
+#: crates/obsidra/src/tools/convert.rs
+msgid "Name of the folder"
+msgstr "ফোল্ডারের নাম"
+
+#: crates/obsidra/src/tools/arrange.rs
 msgid "Names that start with a digit or a sign share a folder"
 msgstr "সংখ্যা বা চিহ্ন দিয়ে শুরু নামগুলো এক ফোল্ডারে যায়"
 
@@ -7062,8 +7093,16 @@ msgid "Nothing would move"
 msgstr "কিছুই সরবে না"
 
 #: crates/obsidra/src/tools/arrange.rs
+msgid "Older than a month"
+msgstr "এক মাসের পুরনো"
+
+#: crates/obsidra/src/tools/arrange.rs
 msgid "Pictures, documents, music and so on"
 msgstr "ছবি, ডকুমেন্ট, গান ইত্যাদি"
+
+#: crates/obsidra/src/tools/arrange.rs
+msgid "Remove this rule"
+msgstr "এই নিয়ম সরান"
 
 #: crates/obsidra/src/tools/arrange.rs
 #: crates/obsidra/src/viewer/office/sheet.rs
@@ -7081,6 +7120,10 @@ msgstr "যেসব ফোল্ডার তৈরি হবে"
 #: crates/obsidra/src/tools/arrange.rs
 msgid "This folder could not be read"
 msgstr "ফোল্ডারটি পড়া যায়নি"
+
+#: crates/obsidra/src/tools/arrange.rs
+msgid "Words of a search"
+msgstr "খোঁজার শব্দ"
 
 #: crates/obsidra/src/tools/arrange.rs
 #: crates/obsidra/src/tools/lists.rs
@@ -7575,10 +7618,6 @@ msgstr "{count}টি ফাইল হবে, প্রথমটি {name}"
 #: crates/obsidra/src/tools/convert.rs
 msgid "Name and folder"
 msgstr "নাম আর ফোল্ডার"
-
-#: crates/obsidra/src/tools/convert.rs
-msgid "Name of the folder"
-msgstr "ফোল্ডারের নাম"
 
 #: crates/obsidra/src/tools/convert.rs
 msgid "Name, folder and words on it"

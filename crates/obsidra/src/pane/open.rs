@@ -186,7 +186,7 @@ impl Pane {
         };
         choice("sort", |pane, name| if let Some(by) = std::iter::once(SortBy::Name).chain(Column::all().filter_map(Column::sort)).find(|by| sort_name(*by) == name) {
             pane.change_sort(|s| if s.by != by {
-                *s = Sort { by, descending: by.starts_high(), ..*s }
+                *s = Sort { by, descending: by.starts_high(), then: None, ..*s }
             })
         });
         choice("group", |pane, name| if let Some((by, _)) = GROUPS.iter().find(|g| g.1 == name) {

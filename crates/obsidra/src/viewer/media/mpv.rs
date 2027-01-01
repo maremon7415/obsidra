@@ -499,7 +499,7 @@ impl Stream {
                 // One that this version does not know is no reason to stop.
                 (lib.set_option)(mpv, name.as_ptr(), value.as_ptr());
             }
-            if !has_card() {
+            if !has_card() || crate::settings::get().films_without_card {
                 (lib.set_option)(mpv, c"hwdec".as_ptr(), c"no".as_ptr());
             }
             // Straight to where it was left, without the first picture on the way.

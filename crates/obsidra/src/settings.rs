@@ -59,6 +59,10 @@ pub struct Settings {
     pub view: ViewMode,
     pub sort: Sort,
     pub group: GroupBy,
+    /// One's own rules of "Sort into folders".
+    pub rules: Vec<obsidra_core::rules::Rule>,
+    /// For graphics drivers whose decoder gives a black picture.
+    pub films_without_card: bool,
     /// Of the details view, with their widths.
     pub columns: Columns,
     /// One column of the columns view.
@@ -167,6 +171,8 @@ impl Default for Settings {
             view: ViewMode::Details,
             sort: Sort::default(),
             group: GroupBy::Nothing,
+            rules: Vec::new(),
+            films_without_card: false,
             columns: standard_columns(),
             column_width: 240,
             folder_sizes: false,

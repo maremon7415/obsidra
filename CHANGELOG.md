@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 (2027-01-01)
+
+### New
+
+- **Rules of your own for tidying a folder:** "Sort into folders" has "My rules". Write what goes where in the words of the search, see what would move, and undo it if you change your mind.
+- **Decode films without the graphics card:** a switch in Preferences, for systems where a film has sound but stays black.
+- **Sort by two columns:** <kbd>Shift</kbd>+click a second column title.
+- "This week" begins on the day your locale says. Thanks to @Saksham576.
+
+### Fixed
+
+- VS Code from recent RPMs is found by "Open in editor" again. Thanks to @tom-berthoud.
+
 ## 0.3.1 (2026-12-31)
 
 ### New

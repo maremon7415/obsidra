@@ -35,6 +35,16 @@
 
 For example, `holiday type:image size:>5mb` finds large pictures with "holiday" in their name. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> keeps a search in the sidebar.
 
+## Tidy a folder
+
+"Sort into folders" (find it with <kbd>Ctrl</kbd> + <kbd>K</kbd>) puts the files of a folder into subfolders by kind, date, letter, extension or tag. It shows what would happen first, and <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes it.
+
+With **My rules** you say yourself what goes where, in the words of the search above: `type:image` into `Pictures`, `invoice ext:pdf` into `Bills`, `modified:>30d` into `Old`. The first rule a file fits wins, and your rules are kept.
+
+## Sort by two columns
+
+In the details view, click a column to sort, then <kbd>Shift</kbd>+click a second one: files that are equal in the first are put in order by the second. Name, size, changed, type, extension, created and permissions can be the second.
+
 ## Sharing with other devices
 
 "Share by link" (<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd>) shows a link and a QR code. Any phone or computer in the same network can open it in its browser, and nothing has to be installed there. The connection is not encrypted, so use it in networks you trust.
@@ -85,6 +95,8 @@ sudo ufw allow 8490/tcp
 Removing Obsidra leaves these folders alone.
 
 ## When something does not work
+
+**A film has sound but no picture:** switch on Preferences, "Decode films without the graphics card", and open the film again. This works where films play through `mpv` (`mpv` or `libmpv` installed).
 
 - **After an update the old version is still there:** Obsidra keeps running while a window is open. Quit it with <kbd>Ctrl</kbd> + <kbd>Q</kbd> and start it again.
 - **A feature is greyed out or missing:** it may need one of the [optional helpers](../README.md#optional-helpers).
