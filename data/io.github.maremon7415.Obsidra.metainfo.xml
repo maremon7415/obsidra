@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2027-01-01">
+      <description>
+        <p>Rules of one's own for sorting into folders, sorting by two columns, and a switch for films that stay black.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-31">
       <description>
         <p>An accent colour of your own, and the colour dots that could not be seen are back.</p>

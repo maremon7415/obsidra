@@ -20,16 +20,16 @@ All files are on the [release page](https://github.com/maremon7415/obsidra/relea
 
 | System | File | Install with |
 |---|---|---|
-| Any distro | [AppImage](https://github.com/maremon7415/obsidra/releases/download/v0.3.1/Obsidra-0.3.1-x86_64.AppImage) | `chmod +x Obsidra-0.3.1-x86_64.AppImage`, then start it |
-| Debian 13, Ubuntu 24.04 and newer | [.deb](https://github.com/maremon7415/obsidra/releases/download/v0.3.1/obsidra_0.3.1_amd64.deb) | `sudo apt install ./obsidra_0.3.1_amd64.deb` |
-| Fedora | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.3.1/obsidra-0.3.1.x86_64.rpm) | `sudo dnf install ./obsidra-0.3.1.x86_64.rpm` |
-| openSUSE Tumbleweed | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.3.1/obsidra-0.3.1.x86_64.rpm) | `sudo zypper install --allow-unsigned-rpm ./obsidra-0.3.1.x86_64.rpm` |
-| Arch | [.pkg.tar.zst](https://github.com/maremon7415/obsidra/releases/download/v0.3.1/obsidra-0.3.1-1-x86_64.pkg.tar.zst) | `sudo pacman -U obsidra-0.3.1-1-x86_64.pkg.tar.zst` |
-| Others with GTK 4.14 and libadwaita 1.5 | [.tar.gz](https://github.com/maremon7415/obsidra/releases/download/v0.3.1/obsidra-0.3.1-x86_64.tar.gz) | `sudo tar -xzf obsidra-0.3.1-x86_64.tar.gz --strip-components=1 -C /usr/local` |
+| Any distro | [AppImage](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/Obsidra-0.4.0-x86_64.AppImage) | `chmod +x Obsidra-0.4.0-x86_64.AppImage`, then start it |
+| Debian 13, Ubuntu 24.04 and newer | [.deb](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra_0.4.0_amd64.deb) | `sudo apt install ./obsidra_0.4.0_amd64.deb` |
+| Fedora | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra-0.4.0.x86_64.rpm) | `sudo dnf install ./obsidra-0.4.0.x86_64.rpm` |
+| openSUSE Tumbleweed | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra-0.4.0.x86_64.rpm) | `sudo zypper install --allow-unsigned-rpm ./obsidra-0.4.0.x86_64.rpm` |
+| Arch | [.pkg.tar.zst](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra-0.4.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U obsidra-0.4.0-1-x86_64.pkg.tar.zst` |
+| Others with GTK 4.14 and libadwaita 1.5 | [.tar.gz](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra-0.4.0-x86_64.tar.gz) | `sudo tar -xzf obsidra-0.4.0-x86_64.tar.gz --strip-components=1 -C /usr/local` |
 
 The AppImage brings its own libraries and runs on distros of the last six years or so, Alpine included. Preferences, General puts it into the applications menu. Working as administrator needs one of the packages.
 
-To check a download, put [SHA256SUMS](https://github.com/maremon7415/obsidra/releases/download/v0.3.1/SHA256SUMS) next to it and run `sha256sum -c --ignore-missing SHA256SUMS`.
+To check a download, put [SHA256SUMS](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/SHA256SUMS) next to it and run `sha256sum -c --ignore-missing SHA256SUMS`.
 
 ### From source
 
@@ -56,7 +56,7 @@ Obsidra works without them. The packages recommend or suggest them, under the na
 - **For designers:** pick colours under a magnifier, palettes as swatches, the colours, light and layers of a picture, two pictures beside each other, many pictures resized, converted and signed at once, and fonts with your own words, all their styles and characters.
 - **For developers:** the branch, changes and web links of Git, any file as its bytes with what they mean, logs in colour with a filter that follows what is written, the structure of JSON, YAML, TOML and XML with paths to copy, and what is in programs, libraries, certificates, keys and Parquet files.
 - **Look:** quick look on <kbd>Space</kbd>, a small card with a preview or the facts of every file, and a preview pane that also adds up folders and selections by kind. Light and dark, seven accents. On a touchpad two fingers sideways go back and forward, and pinching sizes the icons.
-- **Change:** copy, move, link and trash with a queue, pause, resume after a crash, conflict questions, "Try again", a speed limit, a check of every copy, undo, redo and a history to go back in. Bulk rename with a live preview, sorting into folders, dates, music details. Properties, earlier versions from snapshots and git, permissions, access lists and checksums. Compare two files or two folders and bring them in step.
+- **Change:** copy, move, link and trash with a queue, pause, resume after a crash, conflict questions, "Try again", a speed limit, a check of every copy, undo, redo and a history to go back in. Bulk rename with a live preview, sorting into folders by kind, date or rules of your own, dates, music details. Properties, earlier versions from snapshots and git, permissions, access lists and checksums. Compare two files or two folders and bring them in step.
 - **As administrator:** a folder can be opened with a password, in the same window. Only a small helper runs as root, never the app.
 - **Archives:** zip, 7z, rar, tar and more than twenty other kinds open like folders, and so do apps, e-books and documents. In zip, 7z and tar files can be added, renamed and removed. Create zip, 7z, tar.gz, tar.xz and tar.zst on every core, with a password for zip and 7z, in parts or one for each item if needed. A damaged archive gives out what is still good. Disc images mount with a click.
 - **Cloud and network:** Google Drive, OneDrive, Dropbox and others through rclone, servers nearby, SFTP, Windows shares, FTP and WebDAV. Share files by a link and a QR code that any phone in the same network can open, or a folder with Windows computers through Samba.

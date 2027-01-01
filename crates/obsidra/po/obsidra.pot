@@ -13710,6 +13710,10 @@ msgid "Quick look with the space bar"
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Rules of one's own for sorting into folders, sorting by two columns, and a switch for films that stay black."
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Search by name or inside files, with filters for type, size and date"
 msgstr ""
 
