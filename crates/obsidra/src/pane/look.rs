@@ -65,7 +65,7 @@ pub fn sort(at: &Location) -> Sort {
     let usual = settings::get().sort;
     match get(at).sort {
         Some(sort) if everywhere || sort.by != SortBy::Match => sort,
-        None if everywhere => Sort { by: SortBy::Match, descending: false, folders_first: usual.folders_first, then: None },
+        None if everywhere => Sort { by: SortBy::Match, descending: false, folders_first: usual.folders_first, hidden_first: usual.hidden_first, then: None },
         _ => usual,
     }
 }
