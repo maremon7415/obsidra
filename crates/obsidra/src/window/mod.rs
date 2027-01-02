@@ -42,6 +42,7 @@ pub const ACTIONS: &[Action] = &[
     Action { name: "reopen-tab", label: mark!("Reopen closed tab"), group: mark!("Tabs and windows"), icon: "obsidra-tab-reopen-symbolic", keys: &["<Ctrl><Shift>t"], run: |w| w.reopen_tab(), enabled: Some(|w| !w.imp().closed.borrow().is_empty()) },
     Action { name: "duplicate-tab", label: mark!("Duplicate tab"), group: mark!("Tabs and windows"), icon: "obsidra-tab-duplicate-symbolic", keys: &[], run: |w| w.duplicate_tab(), enabled: None },
     Action { name: "pin-tab", label: mark!("Pin or unpin tab"), group: mark!("Tabs and windows"), icon: "obsidra-tab-pin-symbolic", keys: &[], run: |w| w.with_page(|tabs, page| tabs.set_page_pinned(page, !page.is_pinned())), enabled: None },
+    Action { name: "rename-tab", label: mark!("Name this tab…"), group: mark!("Tabs and windows"), icon: "obsidra-rename-symbolic", keys: &[], run: |w| w.rename_tab(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
     Action { name: "tab-to-window", label: mark!("Move tab to a new window"), group: mark!("Tabs and windows"), icon: "obsidra-tab-to-window-symbolic", keys: &[], run: |w| w.tab_to_window(), enabled: Some(|w| w.imp().tabs.n_pages() > 1) },
     Action { name: "split", label: mark!("Split view"), group: mark!("Two panes"), icon: "view-dual-symbolic", keys: &["F3"], run: |w| w.split(), enabled: None },
     Action { name: "switch-pane", label: mark!("Switch to the other pane"), group: mark!("Two panes"), icon: "obsidra-switch-pane-symbolic", keys: &["F6"], run: |w| { w.tab().switch(); w.arrived() }, enabled: Some(|w| w.other_folder().is_some() || w.tab().other().is_some()) },
@@ -368,7 +369,7 @@ impl Window {
     fn build_tabs(&self) {
         let tabs = &self.imp().tabs;
         let menu = gio::Menu::new();
-        for names in [&["duplicate-tab", "pin-tab", "tab-to-window"][..], &["reopen-tab"], &["close-other-tabs", "close-tab"]] {
+        for names in [&["duplicate-tab", "rename-tab", "pin-tab", "tab-to-window"][..], &["reopen-tab"], &["close-other-tabs", "close-tab"]] {
             let part = gio::Menu::new();
             for name in names {
                 let action = actions::all().find(|a| a.name == *name).unwrap();
@@ -414,7 +415,7 @@ impl Window {
         tabs.connect_page_detached(glib::clone!(#[weak(rename_to = window)] self, move |tabs, _, _| if tabs.n_pages() == 0 && tabs.is_transferring_page() { window.close() }));
         tabs.connect_page_attached(|_, page, _| {
             if let Some(tab) = page.child().downcast_ref::<Tab>() {
-                page.set_title(&tab.pane().location().title());
+                page.set_title(&tab.title());
             }
         });
         tabs.connect_create_window(glib::clone!(#[weak(rename_to = window)] self, #[upgrade_or] None, move |_| {
@@ -442,7 +443,7 @@ impl Window {
         let tab = Tab::new(saved, !select);
         tab.stack_halves(self.has_css_class("small"));
         let page = if saved.pinned { tabs.append_pinned(&tab) } else { tabs.append(&tab) };
-        page.set_title(&tab.pane().location().title());
+        page.set_title(&tab.title());
         if select {
             tabs.set_selected_page(&page);
             // Arrow keys belong to the files from the start, not to the first button of the header.
@@ -522,6 +523,25 @@ impl Window {
         if let Some(tab) = last {
             self.open_saved(&tab, true);
         }
+    }
+
+    fn rename_tab(&self) {
+        self.with_page(|_, page| {
+            let Some(tab) = page.child().downcast_ref::<Tab>().cloned() else { return };
+            let entry = gtk::Entry::builder().text(tab.title()).activates_default(true).build();
+            let dialog = adw::AlertDialog::builder().heading(t!("Name this tab")).body(t!("Leave it empty to show the folder's name.")).extra_child(&entry).close_response("cancel").default_response("name").build();
+            dialog.add_responses(&[("cancel", t!("Cancel")), ("name", t!("Rename"))]);
+            dialog.set_response_appearance("name", adw::ResponseAppearance::Suggested);
+            dialog.connect_response(Some("name"), glib::clone!(#[weak] page, #[weak] entry, move |_, _| {
+                // The folder's own name, left as it was, is no name of one's own.
+                let name = entry.text();
+                tab.rename(if name == tab.pane().location().title() { "" } else { &name });
+                page.set_title(&tab.title());
+                session::save_soon();
+            }));
+            dialog.present(Some(self));
+            entry.grab_focus();
+        });
     }
 
     fn tab_to_window(&self) {
@@ -764,7 +784,7 @@ impl Window {
         let imp = self.imp();
         let (Some(page), Some(pane)) = (imp.tabs.selected_page(), self.try_pane()) else { return };
         let at = pane.location();
-        page.set_title(&at.title());
+        page.set_title(&self.try_tab().map_or_else(|| at.title(), |t| t.title()));
         page.set_tooltip(&match &at {
             Location::Path(p) => glib::markup_escape_text(&places::short(p)),
             _ => at.title().into(),

@@ -13,6 +13,8 @@
 
 - <kbd>Ctrl</kbd> + <kbd>K</kbd> opens the command palette. Type a few letters of any command, folder or open tab to get there, so there is no need to learn the menus.
 - <kbd>Space</kbd> shows the selected file at once, <kbd>Enter</kbd> opens it in a window of its own.
+- <kbd>Ctrl</kbd> + <kbd>L</kbd> takes a path, and also a command: when there is no such place, the program runs in the terminal panel, in the open folder.
+- Right-click a tab to give it a name of its own.
 - <kbd>F3</kbd> puts two folders side by side, <kbd>F4</kbd> opens a terminal that follows the folder.
 - <kbd>Ctrl</kbd> + <kbd>Z</kbd> takes back copying, moving, renaming and moving to the trash. Deleting permanently can not be taken back.
 - Preferences (<kbd>Ctrl</kbd> + <kbd>,</kbd>) change the look, the panels, the search, your own menu commands and every shortcut.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (2027-01-02)
+
+### New
+
+- **Names for tabs:** "Name this tab" in the menu of a tab. The name stays while you walk through folders, and after a restart.
+- **Commands in the address bar:** type `code .` or `git status` after <kbd>Ctrl</kbd>+<kbd>L</kbd>; when there is no such place, the program runs in the terminal panel, in the open folder.
+
+### Better
+
+- The preview of a large packed tar stops when you move on, large CSV files are shown as text, and "Everything below" rests between reloads. Thanks to @Asmodeus1354.
+
 ## 0.4.0 (2027-01-01)
 
 ### New

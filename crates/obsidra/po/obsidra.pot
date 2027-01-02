@@ -3502,6 +3502,7 @@ msgstr ""
 #: crates/obsidra/src/viewer/pdf/save.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 #: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/window/mod.rs
 msgid "Cancel"
 msgstr ""
 
@@ -5573,6 +5574,7 @@ msgstr ""
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/tree.rs
 #: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/window/mod.rs
 #: crates/obsidra/src/workspaces.rs
 msgid "Rename"
 msgstr ""
@@ -13375,11 +13377,23 @@ msgid "Git branch {name}"
 msgstr ""
 
 #: crates/obsidra/src/window/mod.rs
+msgid "Leave it empty to show the folder's name."
+msgstr ""
+
+#: crates/obsidra/src/window/mod.rs
 msgid "Move tab to a new window"
 msgstr ""
 
 #: crates/obsidra/src/window/mod.rs
 msgid "Move to the other pane"
+msgstr ""
+
+#: crates/obsidra/src/window/mod.rs
+msgid "Name this tab"
+msgstr ""
+
+#: crates/obsidra/src/window/mod.rs
+msgid "Name this tab…"
 msgstr ""
 
 #: crates/obsidra/src/window/mod.rs
@@ -13675,6 +13689,10 @@ msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Much more in one place, and faster."
+msgstr ""
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Names for tabs, and commands typed into the address bar."
 msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml

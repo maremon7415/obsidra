@@ -534,7 +534,13 @@ impl PathBar {
         let path = if text.starts_with("file://") { gio::File::for_uri(&text).path().unwrap_or_default() } else { places::expand(&text, &self.base()) };
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = bar)] self, async move {
             if window.go_path(&path).await {
+                return bar.leave();
+            }
+            // Not a place: a program's name runs it in the terminal panel, in the open folder.
+            let program = text.split_whitespace().next().filter(|w| !w.contains('/') && glib::find_program_in_path(w).is_some());
+            if let (Some(_), Some(Location::Path(folder))) = (program, window.try_pane().map(|p| p.location())) {
                 bar.leave();
+                window.tab().open_console().run_line(text, folder);
             } else {
                 bar.entry.add_css_class("error");
                 window.toast(&t!("There is nothing at {path}", path = places::short(&path)));

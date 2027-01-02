@@ -51,6 +51,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.0" date="2027-01-02">
+      <description>
+        <p>Names for tabs, and commands typed into the address bar.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2027-01-01">
       <description>
         <p>Rules of one's own for sorting into folders, sorting by two columns, and a switch for films that stay black.</p>

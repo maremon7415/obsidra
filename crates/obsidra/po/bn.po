@@ -3504,6 +3504,7 @@ msgstr "{names} এ অন্য একটি প্রোগ্রাম কি
 #: crates/obsidra/src/viewer/pdf/save.rs
 #: crates/obsidra/src/viewer/picture/edit.rs
 #: crates/obsidra/src/viewer/text/editor.rs
+#: crates/obsidra/src/window/mod.rs
 msgid "Cancel"
 msgstr "বাতিল"
 
@@ -5575,6 +5576,7 @@ msgstr "রিলোড"
 #: crates/obsidra/src/transfers/bulk.rs
 #: crates/obsidra/src/tree.rs
 #: crates/obsidra/src/viewer/commands.rs
+#: crates/obsidra/src/window/mod.rs
 #: crates/obsidra/src/workspaces.rs
 msgid "Rename"
 msgstr "নাম বদলান"
@@ -13377,12 +13379,24 @@ msgid "Git branch {name}"
 msgstr "Git ব্রাঞ্চ {name}"
 
 #: crates/obsidra/src/window/mod.rs
+msgid "Leave it empty to show the folder's name."
+msgstr "ফোল্ডারের নাম দেখাতে খালি রাখুন।"
+
+#: crates/obsidra/src/window/mod.rs
 msgid "Move tab to a new window"
 msgstr "ট্যাবটি নতুন উইন্ডোতে নিন"
 
 #: crates/obsidra/src/window/mod.rs
 msgid "Move to the other pane"
 msgstr "অন্য প্যানে সরান"
+
+#: crates/obsidra/src/window/mod.rs
+msgid "Name this tab"
+msgstr "ট্যাবের নাম দিন"
+
+#: crates/obsidra/src/window/mod.rs
+msgid "Name this tab…"
+msgstr "ট্যাবের নাম দিন…"
 
 #: crates/obsidra/src/window/mod.rs
 #: data/io.github.maremon7415.Obsidra.desktop
@@ -13678,6 +13692,10 @@ msgstr "আরও ধরনের আর্কাইভ, সব কোর ব্
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Much more in one place, and faster."
 msgstr "এক জায়গায় আরও অনেক কিছু, আর আরও দ্রুত।"
+
+#: data/io.github.maremon7415.Obsidra.metainfo.xml
+msgid "Names for tabs, and commands typed into the address bar."
+msgstr ""
 
 #: data/io.github.maremon7415.Obsidra.metainfo.xml
 msgid "Obsidra is a file manager for every Linux desktop. Large folders open at once, and everything is a key or two away."

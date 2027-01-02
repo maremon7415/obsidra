@@ -20,16 +20,16 @@ All files are on the [release page](https://github.com/maremon7415/obsidra/relea
 
 | System | File | Install with |
 |---|---|---|
-| Any distro | [AppImage](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/Obsidra-0.4.0-x86_64.AppImage) | `chmod +x Obsidra-0.4.0-x86_64.AppImage`, then start it |
-| Debian 13, Ubuntu 24.04 and newer | [.deb](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra_0.4.0_amd64.deb) | `sudo apt install ./obsidra_0.4.0_amd64.deb` |
-| Fedora | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra-0.4.0.x86_64.rpm) | `sudo dnf install ./obsidra-0.4.0.x86_64.rpm` |
-| openSUSE Tumbleweed | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra-0.4.0.x86_64.rpm) | `sudo zypper install --allow-unsigned-rpm ./obsidra-0.4.0.x86_64.rpm` |
-| Arch | [.pkg.tar.zst](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra-0.4.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U obsidra-0.4.0-1-x86_64.pkg.tar.zst` |
-| Others with GTK 4.14 and libadwaita 1.5 | [.tar.gz](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/obsidra-0.4.0-x86_64.tar.gz) | `sudo tar -xzf obsidra-0.4.0-x86_64.tar.gz --strip-components=1 -C /usr/local` |
+| Any distro | [AppImage](https://github.com/maremon7415/obsidra/releases/download/v0.5.0/Obsidra-0.5.0-x86_64.AppImage) | `chmod +x Obsidra-0.5.0-x86_64.AppImage`, then start it |
+| Debian 13, Ubuntu 24.04 and newer | [.deb](https://github.com/maremon7415/obsidra/releases/download/v0.5.0/obsidra_0.5.0_amd64.deb) | `sudo apt install ./obsidra_0.5.0_amd64.deb` |
+| Fedora | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.5.0/obsidra-0.5.0.x86_64.rpm) | `sudo dnf install ./obsidra-0.5.0.x86_64.rpm` |
+| openSUSE Tumbleweed | [.rpm](https://github.com/maremon7415/obsidra/releases/download/v0.5.0/obsidra-0.5.0.x86_64.rpm) | `sudo zypper install --allow-unsigned-rpm ./obsidra-0.5.0.x86_64.rpm` |
+| Arch | [.pkg.tar.zst](https://github.com/maremon7415/obsidra/releases/download/v0.5.0/obsidra-0.5.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U obsidra-0.5.0-1-x86_64.pkg.tar.zst` |
+| Others with GTK 4.14 and libadwaita 1.5 | [.tar.gz](https://github.com/maremon7415/obsidra/releases/download/v0.5.0/obsidra-0.5.0-x86_64.tar.gz) | `sudo tar -xzf obsidra-0.5.0-x86_64.tar.gz --strip-components=1 -C /usr/local` |
 
 The AppImage brings its own libraries and runs on distros of the last six years or so, Alpine included. Preferences, General puts it into the applications menu. Working as administrator needs one of the packages.
 
-To check a download, put [SHA256SUMS](https://github.com/maremon7415/obsidra/releases/download/v0.4.0/SHA256SUMS) next to it and run `sha256sum -c --ignore-missing SHA256SUMS`.
+To check a download, put [SHA256SUMS](https://github.com/maremon7415/obsidra/releases/download/v0.5.0/SHA256SUMS) next to it and run `sha256sum -c --ignore-missing SHA256SUMS`.
 
 ### From source
 

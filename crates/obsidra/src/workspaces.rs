@@ -201,7 +201,7 @@ mod tests {
         let at = Location::Below("/x/Photos".into());
         let it = Workspace {
             name: "Work".into(),
-            tabs: Tabs { tabs: vec![Tab { panes: vec![at.clone(), Location::Trash], active: 1, pinned: true }, Tab::from(&Location::Path("/x/Code".into()))], selected: 1 },
+            tabs: Tabs { tabs: vec![Tab { panes: vec![at.clone(), Location::Trash], active: 1, pinned: true, name: "Work".into() }, Tab::from(&Location::Path("/x/Code".into()))], selected: 1 },
             looks: vec![(at, Look { view: Some(settings::ViewMode::Grid), ..Look::default() })],
         };
         assert_eq!(serde_json::from_slice::<Workspace>(&serde_json::to_vec(&it).unwrap()).unwrap(), it);

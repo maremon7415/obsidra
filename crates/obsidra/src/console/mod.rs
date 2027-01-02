@@ -315,6 +315,22 @@ impl Console {
     /// Runs a file, or a program with it, once the shell waits for a command.
     pub fn run(self: &Rc<Self>, with: Option<&str>, path: &Path) {
         let (with, path) = (with.map(|w| format!("{w} ")), path.to_owned());
+        self.enter(move |shell| Some(format!("{}{}", with.unwrap_or_default(), quote::quote(&shell.name, &path)?)));
+    }
+
+    /// Runs a typed command line in `folder`.
+    pub fn run_line(self: &Rc<Self>, line: String, folder: PathBuf) {
+        self.enter(move |shell| {
+            // The shell may be somewhere else, when it is not made to follow the pane.
+            let here = std::fs::read_link(format!("/proc/{}/cwd", shell.pid.get())).ok();
+            if here.is_some() && here == folder.canonicalize().ok() {
+                return Some(line);
+            }
+            Some(format!("cd {} && {line}", quote::quote(&shell.name, &folder)?))
+        });
+    }
+
+    fn enter(self: &Rc<Self>, line: impl FnOnce(&Shell) -> Option<String> + 'static) {
         glib::spawn_future_local(glib::clone!(#[weak(rename_to = console)] self, async move {
             // A shell that was started just now reads its settings first.
             for _ in 0..60 {
@@ -330,9 +346,9 @@ impl Console {
             if shell.typing.get() {
                 return window.toast(t!("The terminal has an unfinished line. Finish or clear it first."));
             }
-            let Some(word) = quote::quote(&shell.name, &path) else { return window.toast(t!("This shell has no way to write that name")) };
+            let Some(line) = line(&shell) else { return window.toast(t!("This shell has no way to write that name")) };
             shell.entered.set(true);
-            shell.terminal.feed(format!("{}{word}\r", with.unwrap_or_default()).as_bytes());
+            shell.terminal.feed(format!("{line}\r").as_bytes());
         }));
     }
 

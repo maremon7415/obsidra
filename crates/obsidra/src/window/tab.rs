@@ -20,6 +20,7 @@ mod imp {
     pub struct Tab {
         pub panes: RefCell<Vec<(Pane, gtk::Stack)>>,
         pub active: Cell<usize>,
+        pub name: RefCell<String>,
         pub halves: gtk::Paned,
         pub column: gtk::Box,
         /// Made when it is first opened.
@@ -47,6 +48,7 @@ impl Tab {
     /// `later`: its folders are read when it is first shown.
     pub fn new(saved: &session::Tab, later: bool) -> Self {
         let tab: Self = glib::Object::new();
+        tab.rename(&saved.name);
         let halves = &tab.imp().halves;
         halves.set_resize_start_child(true);
         halves.set_resize_end_child(true);
@@ -69,7 +71,20 @@ impl Tab {
     }
 
     pub fn save(&self, pinned: bool) -> session::Tab {
-        session::Tab { panes: self.imp().panes.borrow().iter().map(|(p, _)| p.location().lasting()).collect(), active: self.imp().active.get(), pinned }
+        session::Tab { panes: self.imp().panes.borrow().iter().map(|(p, _)| p.location().lasting()).collect(), active: self.imp().active.get(), pinned, name: self.name() }
+    }
+
+    pub fn name(&self) -> String {
+        self.imp().name.borrow().clone()
+    }
+
+    pub fn rename(&self, name: &str) {
+        self.imp().name.replace(name.trim().to_owned());
+    }
+
+    /// What the tab is called: its own name, or else the folder's.
+    pub fn title(&self) -> String {
+        Some(self.name()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.pane().location().title())
     }
 
     fn add(&self, at: &Location, later: bool) {

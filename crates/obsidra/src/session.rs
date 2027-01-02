@@ -20,11 +20,14 @@ pub struct Tab {
     pub panes: Vec<Location>,
     pub active: usize,
     pub pinned: bool,
+    /// A name given to the tab; empty shows the folder's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
 }
 
 impl From<&Location> for Tab {
     fn from(at: &Location) -> Self {
-        Tab { panes: vec![at.clone()], active: 0, pinned: false }
+        Tab { panes: vec![at.clone()], active: 0, pinned: false, name: String::new() }
     }
 }
 
