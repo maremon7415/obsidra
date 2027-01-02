@@ -23,7 +23,7 @@ pub struct Details {
 /// Fails with `Locked` when even the names are encrypted.
 pub fn details(file: &Path) -> Result<Details> {
     let family = family(file)?;
-    let index = index(file)?;
+    let index = index(file, &Cancel::default())?;
     let mut d = Details { packed: volumes(file).iter().filter_map(|p| Some(std::fs::metadata(p).ok()?.len())).sum(), ..Default::default() };
     for row in index.folders.values().flatten() {
         if row.is_dir() {

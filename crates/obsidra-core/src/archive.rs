@@ -695,7 +695,7 @@ impl Index {
         self.folders.get(path.parent()?)?.get(*self.rows.get(path)?)
     }
 
-    fn read(file: &Path, password: Option<&str>) -> Result<Index> {
+    fn read(file: &Path, password: Option<&str>, cancel: &Cancel) -> Result<Index> {
         let mut index = Index::default();
         index.folders.insert(PathBuf::new(), vec![]);
         match family(file)? {
@@ -710,7 +710,7 @@ impl Index {
                     index.add(file, &path, Row { kind, is_link: e.is_link, size: e.size, modified: seconds(modified(e)), mode: unix_mode(e, rar) })?;
                 }
             }
-            Family::Tar(packing) => each_tar_member(file, packing, &Arc::default(), &Cancel::default(), false, |e| {
+            Family::Tar(packing) => each_tar_member(file, packing, &Arc::default(), cancel, false, |e| {
                 let Some(path) = clean(&e.path_bytes()) else { return Ok(()) };
                 let kind = e.header().entry_type();
                 let row = |kind, is_link| Row {
@@ -771,14 +771,14 @@ pub fn odd_names(file: &Path) -> Option<(Vec<Vec<u8>>, Alphabet)> {
     Some((index.odd.clone(), index.alphabet?))
 }
 
-fn index(file: &Path) -> Result<Arc<Index>> {
+fn index(file: &Path, cancel: &Cancel) -> Result<Arc<Index>> {
     let meta = std::fs::metadata(file).with_context(|| t!("Could not open {file}", file = file.display()))?;
     let stamp: Stamp = (file.into(), meta.modified()?, meta.len());
     if let Some((_, found)) = RECENT.lock().unwrap().iter().find(|(s, _)| *s == stamp) {
         return Ok(found.clone());
     }
-    let index = match Index::read(file, password(file).as_deref()) {
-        Err(e) if e.is::<Locked>() && try_known(file) => Index::read(file, password(file).as_deref()),
+    let index = match Index::read(file, password(file).as_deref(), cancel) {
+        Err(e) if e.is::<Locked>() && try_known(file) => Index::read(file, password(file).as_deref(), cancel),
         read => read,
     };
     let index = Arc::new(index?);
@@ -792,7 +792,12 @@ fn index(file: &Path) -> Result<Arc<Index>> {
 /// The direct children of `inner` inside the archive. `Entry::dir` is `<archive>/<inner>`.
 /// Fails with `Locked` when even the names are encrypted.
 pub fn entries(file: &Path, inner: &Path) -> Result<Vec<Entry>> {
-    index(file)?.folders.get(inner).cloned().with_context(|| t!("There is no folder {path} in this archive", path = inner.display()))
+    entries_unless(file, inner, &Cancel::default())
+}
+
+/// `entries`, given up when `cancel` says so: a large packed tar has to be unpacked to the end to be listed.
+pub fn entries_unless(file: &Path, inner: &Path, cancel: &Cancel) -> Result<Vec<Entry>> {
+    index(file, cancel)?.folders.get(inner).cloned().with_context(|| t!("There is no folder {path} in this archive", path = inner.display()))
 }
 
 /// How far a job is. `total` is 0 when nothing can tell.
