@@ -71,6 +71,8 @@ pub struct Settings {
     pub folder_sizes: bool,
     pub check_boxes: bool,
     pub show_hidden: bool,
+    /// Hidden files are shown faded; only asked about while hidden files are shown.
+    pub dim_hidden: bool,
     pub single_click: bool,
     /// Icon edge in pixels in the grid view.
     pub icon_size: i32,
@@ -178,6 +180,7 @@ impl Default for Settings {
             folder_sizes: false,
             check_boxes: false,
             show_hidden: false,
+            dim_hidden: true,
             single_click: false,
             icon_size: 96,
             show_preview: false,
@@ -367,5 +370,12 @@ mod tests {
         let s = parse(br#"{"icon_size": 64, "theme": "Neon", "show_hidden": true, "someday": 1}"#);
         assert_eq!((s.icon_size, s.show_hidden, s.theme), (64, true, Theme::System));
         assert_eq!(parse(b"{oops").icon_size, Settings::default().icon_size);
+    }
+
+    #[test]
+    fn dim_hidden_defaults_on_and_a_stored_off_stays_off() {
+        assert!(Settings::default().dim_hidden);
+        assert!(parse(br#"{}"#).dim_hidden);
+        assert!(!parse(br#"{"dim_hidden": false}"#).dim_hidden);
     }
 }
