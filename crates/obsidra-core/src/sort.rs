@@ -64,6 +64,9 @@ pub struct Sort {
     pub by: SortBy,
     pub descending: bool,
     pub folders_first: bool,
+    /// Names starting with a dot come first, as a group, whatever the order is by.
+    #[serde(default)]
+    pub hidden_first: bool,
     /// Among equals: a second column and whether it goes from high to low. Only what an entry knows itself.
     #[serde(default)]
     pub then: Option<(SortBy, bool)>,
@@ -71,7 +74,7 @@ pub struct Sort {
 
 impl Default for Sort {
     fn default() -> Self {
-        Sort { by: SortBy::Name, descending: false, folders_first: true, then: None }
+        Sort { by: SortBy::Name, descending: false, folders_first: true, hidden_first: false, then: None }
     }
 }
 
@@ -109,6 +112,9 @@ pub fn sort_with<T: std::ops::Deref<Target = Entry> + Send>(entries: &mut Vec<T>
     let plain = Sort { by: SortBy::Name, descending: false, ..how };
     let mut rows: Vec<(Option<Value>, T)> = std::mem::take(entries).into_par_iter().map(|e| (value(&e), e)).collect();
     rows.par_sort_unstable_by(|(va, a), (vb, b)| {
+        if how.hidden_first && a.is_hidden() != b.is_hidden() {
+            return b.is_hidden().cmp(&a.is_hidden());
+        }
         if how.folders_first && a.is_dir() != b.is_dir() {
             return b.is_dir().cmp(&a.is_dir());
         }
@@ -127,6 +133,9 @@ pub fn compare(a: &Entry, b: &Entry, how: Sort) -> Ordering {
 }
 
 fn order(a: &Entry, b: &Entry, how: Sort, endings: impl Fn() -> Ordering, names: impl Fn() -> Ordering) -> Ordering {
+    if how.hidden_first && a.is_hidden() != b.is_hidden() {
+        return b.is_hidden().cmp(&a.is_hidden());
+    }
     if how.folders_first && a.is_dir() != b.is_dir() {
         return b.is_dir().cmp(&a.is_dir());
     }
@@ -204,7 +213,7 @@ mod tests {
         let file = |name: &str| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: crate::Kind::File, is_link: false, broken: false, size: 0, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
         let order = |descending| {
             let mut all: Vec<_> = ["a9", "b", "c10", "d10"].map(|n| Box::new(file(n))).into();
-            sort_with(&mut all, Sort { by: SortBy::Artist, descending, folders_first: true, then: None }, |e| e.name.to_str().unwrap().get(1..).filter(|t| !t.is_empty()).map(|t| Value::Text(t.into())));
+            sort_with(&mut all, Sort { by: SortBy::Artist, descending, folders_first: true, hidden_first: false, then: None }, |e| e.name.to_str().unwrap().get(1..).filter(|t| !t.is_empty()).map(|t| Value::Text(t.into())));
             all.iter().map(|e| e.name.to_str().unwrap().to_owned()).collect::<Vec<_>>()
         };
         assert_eq!(order(false), ["a9", "c10", "d10", "b"]);
@@ -217,12 +226,14 @@ mod tests {
         let file = |name: &str| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: if name.contains('.') { crate::Kind::File } else { crate::Kind::Dir }, is_link: false, broken: false, size: 0, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
         for by in [SortBy::Name, SortBy::Type, SortBy::Size] {
             for descending in [false, true] {
-                let how = Sort { by, descending, folders_first: true, then: None };
-                let mut all: Vec<_> = names.map(|n| Box::new(file(n))).into();
-                let mut plain = all.clone();
-                sort(&mut all, how);
-                plain.sort_by(|a, b| compare(a, b, how));
-                assert_eq!(all, plain);
+                for hidden_first in [false, true] {
+                    let how = Sort { by, descending, folders_first: true, hidden_first, then: None };
+                    let mut all: Vec<_> = names.map(|n| Box::new(file(n))).into();
+                    let mut plain = all.clone();
+                    sort(&mut all, how);
+                    plain.sort_by(|a, b| compare(a, b, how));
+                    assert_eq!(all, plain);
+                }
             }
         }
     }
@@ -233,6 +244,39 @@ mod tests {
         let mut all: Vec<_> = [file("a.txt", 1), file("b.jpg", 1), file("c.jpg", 9)].map(Box::new).into();
         sort(&mut all, Sort { by: SortBy::Type, then: Some((SortBy::Size, true)), ..Sort::default() });
         assert_eq!(all.iter().map(|e| e.name.to_str().unwrap()).collect::<Vec<_>>(), ["c.jpg", "b.jpg", "a.txt"]);
+    }
+
+    #[test]
+    fn hidden_first_puts_dot_names_on_top() {
+        let file = |name: &str, kind: crate::Kind| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind, is_link: false, broken: false, size: 0, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
+        let names = |all: &Vec<Box<Entry>>| all.iter().map(|e| e.name.to_str().unwrap().to_owned()).collect::<Vec<_>>();
+        let mut all: Vec<_> = [".config", ".bashrc", "apple", "banana", ".zshrc"].into_iter().map(|n| Box::new(file(n, match n { ".config" | "banana" => crate::Kind::Dir, _ => crate::Kind::File }))).collect();
+        // Folders first inside each group, then A to Z ignoring the dot.
+        sort(&mut all, Sort { by: SortBy::Name, descending: false, folders_first: true, hidden_first: true, then: None });
+        assert_eq!(names(&all), [".config", ".bashrc", ".zshrc", "banana", "apple"]);
+        // Mixed: folders first overall, dot names under their letter (.config under c, after banana).
+        sort(&mut all, Sort { by: SortBy::Name, descending: false, folders_first: true, hidden_first: false, then: None });
+        assert_eq!(names(&all), ["banana", ".config", "apple", ".bashrc", ".zshrc"]);
+    }
+
+    #[test]
+    fn hidden_first_applies_to_size_both_ways() {
+        let file = |name: &str, size| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: crate::Kind::File, is_link: false, broken: false, size, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
+        let names = |all: &Vec<Box<Entry>>| all.iter().map(|e| e.name.to_str().unwrap().to_owned()).collect::<Vec<_>>();
+        let mut all: Vec<_> = [".small", "big", ".mid", "tiny"].into_iter().map(|n| Box::new(file(n, match n { ".small" => 1, ".mid" => 5, "tiny" => 2, _ => 9 }))).collect();
+        sort(&mut all, Sort { by: SortBy::Size, descending: false, folders_first: true, hidden_first: true, then: None });
+        assert_eq!(names(&all), [".small", ".mid", "tiny", "big"]);
+        // Descending turns each group around, but the hidden group stays on top.
+        sort(&mut all, Sort { by: SortBy::Size, descending: true, folders_first: true, hidden_first: true, then: None });
+        assert_eq!(names(&all), [".mid", ".small", "big", "tiny"]);
+    }
+
+    #[test]
+    fn hidden_first_applies_to_sort_with() {
+        let file = |name: &str, size| Entry { dir: std::path::Path::new("/").into(), name: name.into(), kind: crate::Kind::File, is_link: false, broken: false, size, modified: 0, created: None, mode: 0, uid: 0, gid: 0 };
+        let mut all: Vec<_> = [".a", "b", ".c", "d"].into_iter().map(|n| Box::new(file(n, match n { ".a" => 3, ".c" => 2, "b" => 1, _ => 4 }))).collect();
+        sort_with(&mut all, Sort { by: SortBy::Size, descending: false, folders_first: true, hidden_first: true, then: None }, |e| Some(Value::Number(e.size as i64)));
+        assert_eq!(all.iter().map(|e| e.name.to_str().unwrap().to_owned()).collect::<Vec<_>>(), [".c", ".a", "b", "d"]);
     }
 
     #[test]

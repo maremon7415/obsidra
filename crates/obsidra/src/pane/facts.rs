@@ -311,7 +311,7 @@ impl Pane {
         let photos = self.view() == ViewMode::Photos;
         let mut sort = self.sort();
         if photos && sort.by != SortBy::Taken {
-            sort = Sort { by: SortBy::Taken, descending: true, folders_first: false, then: None };
+            sort = Sort { by: SortBy::Taken, descending: true, folders_first: false, then: None, ..sort };
         }
         let at = self.location();
         let group = match self.group() {

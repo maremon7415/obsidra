@@ -27,6 +27,18 @@ fn switch(title: &str, subtitle: &str, get: fn(&Settings) -> bool, set: fn(&mut 
     row.upcast()
 }
 
+/// Shown only while hidden files are shown; its own choice is kept while it is hidden.
+fn hidden_first_row() -> gtk::Widget {
+    let row = switch(t!("Hidden files on top"), t!("Grouped first, instead of mixed in by name"), |s| s.sort.hidden_first, |s, v| s.sort.hidden_first = v);
+    let show = glib::clone!(#[weak] row, #[upgrade_or] false, move |s: &Settings| {
+        row.set_visible(s.show_hidden);
+        row.root().is_some()
+    });
+    show(&settings::get());
+    settings::on_change(show);
+    row
+}
+
 fn choice<T: Copy + PartialEq + 'static>(title: &str, options: &[(T, &'static str)], get: fn(&Settings) -> T, set: fn(&mut Settings, T)) -> gtk::Widget {
     let names: Vec<&str> = options.iter().map(|o| tr(o.1)).collect();
     let values: Vec<T> = options.iter().map(|o| o.0).collect();
@@ -86,11 +98,13 @@ pub fn present_at(window: &Window, page: &str) {
         &switch(t!("Show what is inside on folders"), t!("Up to four pictures on the folder icon"), |s| s.folder_previews, |s, v| s.folder_previews = v),
     ]));
 
+    let hidden_first = hidden_first_row();
     let behaviour = make("general", t!("General"), "preferences-system-symbolic");
     behaviour.add(&group(t!("Files"), &[
         &switch(t!("Open with one click"), "", |s| s.single_click, |s, v| s.single_click = v),
         &switch(t!("Check boxes for selecting"), t!("Shown when you point at a file; handy with one click and on a touch screen"), |s| s.check_boxes, |s, v| s.check_boxes = v),
         &switch(t!("Show hidden files"), t!("Names that start with a dot"), |s| s.show_hidden, |s, v| s.show_hidden = v),
+        &hidden_first,
         &switch(t!("Ask before moving to trash"), t!("Undo brings files back either way"), |s| s.confirm_trash, |s, v| s.confirm_trash = v),
     ]));
     behaviour.add(&group(t!("Open in Obsidra"), &[

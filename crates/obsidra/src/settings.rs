@@ -368,4 +368,5 @@ mod tests {
         assert_eq!((s.icon_size, s.show_hidden, s.theme), (64, true, Theme::System));
         assert_eq!(parse(b"{oops").icon_size, Settings::default().icon_size);
     }
+
 }

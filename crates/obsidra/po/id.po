@@ -6305,6 +6305,14 @@ msgid "Going to another folder runs cd, while nothing else runs in the terminal"
 msgstr ""
 
 #: crates/obsidra/src/prefs.rs
+msgid "Grouped first, instead of mixed in by name"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
+msgid "Hidden files on top"
+msgstr ""
+
+#: crates/obsidra/src/prefs.rs
 msgid "Hidden from the sidebar"
 msgstr ""
 
